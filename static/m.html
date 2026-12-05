@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1d1f22">
+<title>RADIMCOM mobile</title>
+<link rel="icon" href="/static/m-icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/m-icon-192.png">
+<link rel="manifest" href="/static/m-manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="/static/m.css">
+</head>
+<body>
+<div id="app">
+  <nav id="vfoKeys" class="m-vfos keys" data-g="VFO"></nav>
+
+  <section id="lcd" class="m-lcd well" title="Tap to type a frequency; swipe left / right for the next VFO">
+    <div class="m-lcd-top">
+      <span id="vfoFlag" class="flag">VFO-A</span>
+      <span id="vfoNote" class="m-note"></span>
+      <span id="stTxt" class="m-st"></span>
+    </div>
+    <div id="freq" class="freq"></div>
+    <input id="freqIn" class="m-freq-in" type="text" inputmode="decimal" autocomplete="off" hidden
+           placeholder="MHz (or 7074k)">
+    <div class="m-ann">
+      <span id="annMode" class="on">–</span><span id="annBw"></span><span id="annSql">SQL</span>
+      <span id="annRate" class="m-rate"></span>
+    </div>
+    <div class="m-bar"><b>S</b><div id="sBar" class="segs"></div><em id="sTxt">–</em></div>
+  </section>
+
+  <section id="ameter" class="m-ameter well"><svg id="needleSvg" class="meter-face" viewBox="0 0 260 100"></svg></section>
+
+  <section id="screen" class="m-screen">
+    <div class="m-scr-head">
+      <b>SPECTRUM</b><span id="spanTxt" class="m-span"></span>
+      <button id="memKey" class="zk m-memkey" title="Memories of this VFO">MEM</button>
+      <button id="zOut" class="zk" title="Zoom out">−</button>
+      <span id="zoomTxt" class="m-zoom">1×</span>
+      <button id="zIn" class="zk" title="Zoom in">+</button>
+    </div>
+    <div id="axis" class="m-axis"></div>
+    <div id="wfBox" class="m-wfbox">
+      <canvas id="spec" class="m-spec" width="512" height="80"></canvas>
+      <canvas id="wf" class="m-wf" width="256" height="160"></canvas>
+      <canvas id="ov" class="m-ov"></canvas>
+      <div id="mem" class="m-mem" hidden>
+        <div class="m-mem-head">
+          <b>MEMORIES</b><span id="memHint" class="m-mem-hint"></span>
+          <button id="memStore" class="zk">STORE</button>
+          <button id="memClose" class="zk" title="Close">✕</button>
+        </div>
+        <div id="memSlots" class="keys m-mem-slots" data-g="MEM"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="m-grp m-tune">
+    <label class="klabel">TUNE · STEP</label>
+    <div class="keys" data-g="STEP">
+      <button id="dn" class="m-pm">−</button>
+      <span id="steps" class="m-steps"></span>
+      <button id="up" class="m-pm">+</button>
+    </div>
+  </div>
+
+  <div class="m-grp m-mode">
+    <label class="klabel">MODE</label>
+    <div id="modes" class="keys m-modes" data-g="MODE"></div>
+  </div>
+
+  <div class="m-grp m-audio">
+    <label class="klabel">AUDIO</label>
+    <div class="keys m-audio-keys" data-g="AUDIO">
+      <button id="play" class="m-play">PLAY</button>
+      <div class="m-faders">
+        <label class="fader" title="Volume"><span>VOL</span><input id="vol" type="range" min="0" max="100" value="80"></label>
+        <label class="fader" title="Squelch (dBFS); left end = off"><span>SQL</span><input id="sql" type="range" min="-120" max="0" step="1"><em id="sqlTxt">off</em></label>
+      </div>
+    </div>
+  </div>
+  <p id="err" class="m-err" hidden></p>
+</div>
+<script src="/static/m.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "RADIMCOM mobile",
+  "short_name": "RADIMCOM",
+  "description": "The VFOs of RADIMCOM: frequency, spectrum, waterfall and audio",
+  "start_url": "/m",
+  "scope": "/m",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1d1f22",
+  "theme_color": "#1d1f22",
+  "icons": [
+    { "src": "/static/m-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/static/m-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/static/m-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

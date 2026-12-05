@@ -86,6 +86,8 @@ def main():
     src_state = {"setup": setup, "vfos": vfos, "path": VFOS_PATH}   # shared by SDR SOURCES and BACKUP
     sources.register(app, procs, src_state, ensure_configs)
     dxcluster.register(app)                 # /api/dxcluster: DX cluster spots for the DX tab
+    import mobile
+    mobile.register_launcher(app, lambda: src_state["vfos"])   # /m: the light page (phone), one port for all VFOs
 
     @app.route("/")
     def index():
