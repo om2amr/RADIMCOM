@@ -148,7 +148,7 @@ function rotDialDraw(p, info) {
   tg.textContent = !info ? "Rotor state not known yet" : !info.on ? (o.offText || "The rotor link is off (RCTRL › SETTINGS).")
     : !info.connected ? "Connecting to the rotor controller…"
     : info.fault ? `Fault: ${info.fault}`
-    : info.target ? `Moving to AZ ${Math.round(info.target[0])}° EL ${Math.round(info.target[1])}° (${info.source})` : "No target";
+    : info.target ? `${info.on_target ? "On target" : "Moving to"} AZ ${Math.round(info.target[0])}° EL ${Math.round(info.target[1])}° (${info.source})` : "No target";
   tg.classList.toggle("error", !!(info && info.fault));
   $(`${p}Reset`).classList.toggle("warn", !!(info && info.fault));
   $(`${p}Mon`).classList.toggle("on", rotorMonOn());

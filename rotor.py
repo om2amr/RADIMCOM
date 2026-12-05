@@ -34,10 +34,12 @@ MAX_RATE_DEG_S = 10.0    # faster than the rotor can move (measured about 6 deg/
 JUMP_DEG = 15.0          # allowed change between two filtered readings, on top of MAX_RATE_DEG_S
 STALL_S = 10.0           # a move without STALL_DEG of progress for this long is a fault
 STALL_DEG = 3.0
+STALL_MIN_ERR_DEG = 12.0  # the stall check runs only this far from the target (smaller lags are K3NG's tolerance)
 MAX_EL_DEG = 180.0       # above 90 the antenna goes over the top and looks backwards
 K3NG_SPAN = 450.0        # K3NG azimuth range from its left stop (rotation capability)
 RAW_HINT_DEG = 20.0      # a saved raw azimuth within this of a reading decides between K3NG 0-90 and 360-450
 RAW_SLACK_DEG = 8.0      # sensor noise allowed beyond the stops before the raw azimuth is put on the other side
+REPLY_LOG_LEN = 20       # last K3NG replies written to the log with a fault, to tell a sensor jump from a bad reply
 
 _REPLY_AZ = re.compile(rb"AZ=\s*(-?\d+(?:\.\d+)?)\s")
 _REPLY_EL = re.compile(rb"EL=\s*(-?\d+(?:\.\d+)?)\s")
@@ -124,6 +126,8 @@ class Rotor:
         self.on_raw = None         # called with the raw azimuth when it changes, for saving it
         self._raw_reported = None
         self._plan = None          # (target, (az, el) sent to K3NG, true azimuth K3NG will end at)
+        self.on_target = False     # the position is within DEADBAND_DEG of the target: the rotor does not move
+        self._replies = collections.deque(maxlen=REPLY_LOG_LEN)   # (time, K3NG reply, raw before it): logged with a fault
 
     # ---------- control ----------
 
@@ -229,7 +233,7 @@ class Rotor:
         with self.lock:
             return {"on": self.running, "connected": self.port is not None, "device": self.device, "usb_serial": self.usb_serial,
                     "az": self.az, "el": self.el, "k3ng_az": self.raw, "k3ng_guess": self.raw_guess, "az_cal": list(self.az_cal), "el_off": self.el_off, "target": list(self.target) if self.target else None, "target_raw": self.target_raw, "tracker": self.tracker,
-                    "source": self.target_source, "control": self.control, "fault": self.fault, "error": self.error}
+                    "source": self.target_source, "on_target": self.on_target, "control": self.control, "fault": self.fault, "error": self.error}
 
     # ---------- inside (lock held) ----------
 
@@ -263,7 +267,13 @@ class Rotor:
         self._stall_ref = None
 
     def _set_fault(self, text):
-        print(f"Rotor stopped: {text}")
+        print(f"Rotor stopped: {text} (K3NG azimuth 0-450 followed here: {self.raw}, target {self.target}, "
+              f"target K3NG azimuth {self.target_raw}, last command W{self.sent} {self.clock() - self.sent_at:.1f} s ago)")
+        if self._replies:
+            t_end = self._replies[-1][0]
+            print("Rotor: last K3NG replies (s before the fault, reply, K3NG azimuth 0-450 before it): "
+                  + " | ".join(f"{t - t_end:+.2f} {reply!r} {raw if raw is None else round(raw, 1)}"
+                               for t, reply, raw in self._replies))
         self.fault = text
         self.control = False
         self._stop_motion()
@@ -365,9 +375,12 @@ class Rotor:
     def _track(self):
         """Sends the target to K3NG (which drives the motors) and watches that the rotor gets there."""
         now = self.clock()
+        self.on_target = False
         if self.target is None or self.az is None or self.fault:
             return
-        if self._error_to(self.target) <= DEADBAND_DEG:
+        error = self._error_to(self.target)
+        if error <= DEADBAND_DEG:
+            self.on_target = True
             self._stall_ref = None
             return
         command = self._plan[1]
@@ -376,7 +389,9 @@ class Rotor:
             self.sent, self.sent_at = command, now
         if self.sent is None:
             return
-        if self._stall_ref is None:
+        if self._stall_ref is None or error < STALL_MIN_ERR_DEG:
+            # a small lag (a slow satellite near the horizon creeps just past the deadband) is not a stuck rotor:
+            # K3NG may leave a few degrees within its own tolerance; only a rotor far from its target can be stuck
             self._stall_ref = (self.az, self.el, now)
             return
         ref_az, ref_el, ref_at = self._stall_ref
@@ -393,6 +408,7 @@ class Rotor:
             self._write("C2")
         reply = self.port.read(128)        # outside the lock: STOP does not have to wait for the reply
         with self.lock:
+            self._replies.append((self.clock(), reply, self.raw))
             az, el = parse_position(reply)
             if az is not None or el is not None:
                 self._last_reply = self.clock()
