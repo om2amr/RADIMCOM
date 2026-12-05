@@ -178,11 +178,24 @@ function renderMw() {
   if (sig + dyn !== mwDyn) { mwDyn = sig + dyn; drawOverlays(); }
 }
 
-$("mwKey").addEventListener("click", () => {
+$("mwKey").addEventListener("click", (e) => {
   const m = mwInfo();
   if (!m) return;
+  if (e.ctrlKey || e.metaKey) { mwAddMems(m); return; }
   send({ mw_on: !m.on });
 });
+
+/** Ctrl+MW key: MULTIWATCH on, plus a demodulator on every memory shown in the spectrum now (the same ones
+ *  drawMemTags draws; not on the first demodulator, not twice, up to the maximum). */
+function mwAddMems(m) {
+  const v = viewNow(), f0 = v.c - v.span / 2, f1 = v.c + v.span / 2;
+  const tol = Math.max((st.bandwidth[st.mode] || 3000) / 2, 500);
+  const hz = specShowMems ? [...new Set(mems.filter((x) => x.tag !== false && x.freq_hz >= f0 && x.freq_hz <= f1)
+    .map((x) => x.freq_hz))].filter((f) => Math.abs(f - st.tune_hz) > tol && !mwNear(f)) : [];
+  const free = m.max - m.ch.length;
+  if (hz.length > free) adError(`MULTIWATCH: ${m.max} demodulators at most, ${hz.length - free} memories left out`);
+  send(hz.length ? { mw_on: true, mw_add: hz } : { mw_on: true });
+}
 $("mwList").addEventListener("click", (e) => {
   const b = e.target.closest("button"), tr = e.target.closest("tr");
   const m = mwInfo();

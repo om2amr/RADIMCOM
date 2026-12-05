@@ -13,8 +13,9 @@ Cost: one FFT of the whole dongle block (overlap-save, the same method as the MU
 added demodulators; each of them takes only the bins around its frequency with a small inverse FFT (4096 points at
 1.536 MS/s) and runs the usual Channel at fs / DECIM. Nothing runs while MULTIWATCH is off or has no demodulator.
 
-The audio of all demodulators, the first one included, is spread over the stereo field by frequency (the lowest
-on the left, the highest on the right) and mixed into the one stereo stream the VFO sends anyway.
+The audio of all demodulators, the first one included, is placed in the stereo field where it is in the spectrum shown
+now (the left edge of the section on the left, the right edge on the right, outside it at the edge; a zoom or a pan of
+the section moves them, ramped over one block) and mixed into the one stereo stream the VFO sends anyway.
 
 Settings in cfg["mw"]: {"on": bool, "ch": [{"hz": float, "mute": bool}], "solo": None | "main" | hz}.
 """
@@ -102,6 +103,7 @@ class MultiWatch:
         self.blk_ms = 0.0
         self.running = False
         self.pans = {}
+        self.gains = {}              # "main" / id -> (left, right) of the last block: a pan change is ramped, no click
         self.last = None
 
     # --- settings (applied in the receiver thread, from Receiver._apply_pending) ---
@@ -149,7 +151,19 @@ class MultiWatch:
                 m["ch"].sort(key=lambda d: d["hz"])
                 m["on"] = True
                 self.atu_want[i] = None
-        if "mw_move" in changes:                     # dragged in the spectrum: the same demodulator, another frequency
+        if "mw_add" in changes:                      # Ctrl+MW key: the memories shown in the spectrum, added only
+            for hz in changes["mw_add"]:
+                near, tol = self._near(hz)
+                if near is not None or abs(hz - self.rx.cfg["tune_hz"]) <= tol:
+                    continue
+                if len(m["ch"]) >= MAX:
+                    break
+                i = self._next_id(m)
+                m["ch"].append({"hz": hz, "mute": False, "id": i})
+                self.atu_want[i] = None
+            m["ch"].sort(key=lambda d: d["hz"])
+            m["on"] = True
+        if "mw_move" in changes:                    # dragged in the spectrum: the same demodulator, another frequency
             mv = changes["mw_move"]
             d = next((x for x in m["ch"] if x["id"] == mv["id"]), None)
             if d is not None:
@@ -256,6 +270,31 @@ class MultiWatch:
         t = np.arange(n // parts, dtype=np.float32) / (n // parts)
         return (start[:, None] + (g - start)[:, None] * t).ravel()
 
+    def _view(self, fs, c):
+        """(low edge Hz, span Hz) of the spectrum / waterfall section shown now (Receiver's view, set while it makes
+        the waterfall row); before the first row, the section around the tuned frequency."""
+        rx = self.rx
+        zoom = max(1, int(c.get("zoom", 1)))
+        span = fs / zoom
+        start, key = getattr(rx, "view_start", None), getattr(rx, "view_key", None)
+        if start is not None and key == (zoom, c["center_hz"]):
+            return c["center_hz"] - fs / 2 + start * fs / sdr.WF_FFT, span
+        lo = c["center_hz"] - fs / 2
+        return min(max(c["tune_hz"] - span / 2, lo), lo + fs - span), span
+
+    def _mix(self, out, a, key, gains, pan):
+        """Adds mono `a` into the stereo `out` at `pan`; a change from the last block is ramped over the block."""
+        gl, gr = _pan_gains(pan)
+        gains[key] = (gl, gr)
+        pl, pr = self.gains.get(key, (gl, gr))
+        if abs(pl - gl) < 1e-3 and abs(pr - gr) < 1e-3:
+            out[:, 0] += a * gl
+            out[:, 1] += a * gr
+            return
+        t = np.linspace(0, 1, len(a), endpoint=False, dtype=np.float32)
+        out[:, 0] += a * (pl + (gl - pl) * t)
+        out[:, 1] += a * (pr + (gr - pr) * t)
+
     def process(self, iq, audio, mode, bw, cal, main_open):
         """iq: the dongle block (after NB); audio: the first demodulator's final audio (mono or stereo).
         Returns the audio to send: unchanged while MULTIWATCH is off, else the stereo mix of all demodulators."""
@@ -282,16 +321,16 @@ class MultiWatch:
         level = rx.squelch_level(mode)
         solo = m["solo"]
         mutes = {d["hz"]: d["mute"] for d in m["ch"]}
-        # stereo positions by frequency: the first demodulator and all added ones, evenly from left to right
-        order = sorted([("main", c["tune_hz"])] + [(d.hz, d.hz) for d in self.demods], key=lambda x: x[1])
-        k = len(order)
-        self.pans = {key: (0.0 if k == 1 else -PAN + 2 * PAN * i / (k - 1)) for i, (key, _) in enumerate(order)}
+        # stereo positions by where each one is in the spectrum shown now: the left edge left, the right edge right
+        v0, span = self._view(fs, c)
+        pos = lambda hz: PAN * min(1.0, max(-1.0, 2 * (hz - v0) / span - 1))
+        self.pans = {"main": pos(c["tune_hz"])}
+        self.pans.update((d.hz, pos(d.hz)) for d in self.demods)
+        gains = {}
         out = np.zeros((n, 2), np.float32)
         opened = 0
         if solo in (None, "main"):
-            gl, gr = _pan_gains(self.pans["main"])
-            out[:, 0] += main * gl
-            out[:, 1] += main * gr
+            self._mix(out, main, "main", gains, self.pans["main"])
             opened += 1 if main_open else 0
         half = fs / 2 * sdr.BAND_EDGE
         rate = fs / sdr.DECIM
@@ -329,9 +368,8 @@ class MultiWatch:
                 continue
             if d.open:
                 opened += 1
-            gl, gr = _pan_gains(self.pans[d.hz])
-            out[:, 0] += a * gl
-            out[:, 1] += a * gr
+            self._mix(out, a, d.id, gains, self.pans[d.hz])
+        self.gains = gains
         target = 1.0 / math.sqrt(max(1, opened))
         self.norm += NORM_SMOOTH * (target - self.norm)
         out *= np.float32(self.norm)
@@ -397,6 +435,11 @@ def parse(body):
     for k in ("mw_click", "mw_mute"):
         if k in body:
             ch[k] = float(body[k])
+    if "mw_add" in body:                             # [Hz, …]: several demodulators at once (Ctrl+MW key)
+        v = body["mw_add"]
+        if not isinstance(v, list):
+            raise ValueError("mw_add must be a list of Hz")
+        ch["mw_add"] = [float(x) for x in v[:MAX]]
     if "mw_solo" in body:
         v = body["mw_solo"]
         ch["mw_solo"] = v if v in (None, "main") else float(v)
