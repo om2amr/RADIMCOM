@@ -529,6 +529,18 @@ def transmitter(norad, uuid):
     return next((t for t in transmitters(norad)["transmitters"] if t["uuid"] == uuid), None)
 
 
+def uplink_sat(f_sat, down_lo, up_lo, up_hi, invert):
+    """The uplink in the satellite's frame that belongs to the downlink f_sat (Hz): a single frequency is up_lo; on a
+    linear transponder the offset from the bottom of the downlink goes to the same offset from the bottom of the uplink,
+    or from its top when the transponder inverts."""
+    if not up_lo:
+        return None
+    if not down_lo:
+        return float(up_lo)
+    off = f_sat - down_lo
+    return float(up_hi) - off if invert and up_hi else float(up_lo) + off
+
+
 # ---------- Doppler correction of the receive frequency ----------
 
 class Doppler:
@@ -554,13 +566,14 @@ class Doppler:
         self.name = self.label = self.uuid = ""
         self.f_nominal = self.f_sat = None    # Hz as sent by the satellite: from the transmitter data / now (hand tuning)
         self.span = (None, None)              # transponder downlink range (Hz), None for a single frequency
+        self.up = None                        # the transmitter's uplink: {"lo", "hi", "invert"} (Hz), None = none
         self.last_set = None
         self.last_set_at = 0.0
         self.now = {}                         # last calculation: rate, factor, az, el, f_rx
         self.error = ""
         self.stopped = ""                     # why it stopped by itself
 
-    def start(self, norad, f_sat, name, label="", uuid="", span=(None, None), mode=None):
+    def start(self, norad, f_sat, name, label="", uuid="", span=(None, None), mode=None, uplink=None):
         sat = satellites().get(int(norad))
         if not sat:
             return f"satellite {norad} is not in the orbital elements"
@@ -573,6 +586,7 @@ class Doppler:
             self.norad, self.name, self.label, self.uuid = int(norad), name or sat["name"], label, uuid
             self.f_nominal = self.f_sat = float(f_sat)
             self.span = span
+            self.up = uplink if uplink and uplink.get("lo") else None
             self.last_set, self.error, self.stopped, self.now = None, "", "", {}
             self.on = True
             self.thread = threading.Thread(target=self._run, name="doppler", daemon=True)
@@ -597,6 +611,17 @@ class Doppler:
             return {"on": self.on, "step": step, "norad": self.norad, "name": self.name, "label": self.label, "uuid": self.uuid,
                     "f_nominal": self.f_nominal, "f_sat": self.f_sat, "span": list(self.span), "last_set": self.last_set,
                     "error": self.error, "stopped": self.stopped, **self.now}
+
+    def uplink(self):
+        """(TX Hz on the ground, inverting) for the uplink paired with the downlink tuned now, None without one.
+        The satellite hears f_tx x (1 - rate / c), so f_tx = uplink in its frame / factor (the factor of the last tick,
+        at most TICK_S old; the uplink Doppler goes the other way than the downlink's)."""
+        with self.lock:
+            u, f_sat, factor, lo = self.up, self.f_sat, self.now.get("factor"), self.span[0]
+            if not self.on or not u or not factor or f_sat is None:
+                return None
+        ul = uplink_sat(f_sat, lo, u["lo"], u.get("hi"), u.get("invert"))
+        return (round(ul / factor), bool(u.get("invert"))) if ul else None
 
     def _run(self):
         while True:

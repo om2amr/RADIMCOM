@@ -88,6 +88,51 @@ Change log
 
 Ver. 1.3beta1
 (test beta, GitHub branch 1.3beta1; continues the release 1.2)
+Settings
+- Automatic backup (SETTINGS > GENERAL > BACKUP): once a day a full backup (also the map API keys) to
+  RADIMCOM\backup\RADIMCOM_auto_<time>.zip, the newest 7 / 14 / 30 / 60 kept (default 14), BACKUP NOW; the page
+  settings are those the main page sent last (at load, then hourly when changed). ~35 ms and ~2 MB once a day.
+- The backup holds more: Services (spotting, FR24, SpyServer sharing, ATC, GRAVES REC, own sonde sites), Map layers
+  (own layers of the maps and COMPOSITE, vector map notes) and the ppm / upconverter of each dongle with VFO sources.
+Yaesu FT-897
+- The FT-897 follows a VFO over CAT (SETTINGS > FT-897, whole station): frequency and mode one way, USB as DIG with
+  a digital decoder, never keyed by opening the port; CAT through the MIC jack (059 = CAT, 019 = 38400). 0.03 % CPU.
+- SETTINGS > DEBUG > CAT: every CAT command and the radio's reply, in hex and in words, with PTT and port events;
+  the last 500 kept, decoded only while the page is open.
+- PTT key for the Yaesu FT-897 (TX key group, or hold SPACE) on the VFO it follows; SETTINGS > FT-897 > PTT
+  OFF / CAT / RTS / DTR (off by default). Only inside the TX bands; release, a lost page (1.5 s) or 120 s ends TX.
+  While it transmits its VFO is silent and AGC+ holds the gain; PO and HIGH SWR shown; the VFO key gets a red LED and legend (not a red key). No CPU of its own.
+- Satellite uplink with the FT-897: while the Doppler correction tracks a satellite with an uplink, PTT tunes the
+  radio to the uplink (with its own Doppler; on a linear transponder following the downlink, inverting ones with USB /
+  LSB swapped) just before keying and back to the downlink after. Set before each transmission, not during it.
+- FT8 transmitting with the FT-897 (DECODERS > FT8): CQ in the even / odd slot, double click a decode to call it,
+  WSJT-X style auto-sequence (TX off after 3 unanswered sends), SEND, TUNE, HALT; TX1 GRID / REPORT, starts at once in a running slot, waits while the
+  called station works someone else; stations worked on the band struck out in the decodes; km column (also in the
+  QSO window and the log); double click on a map station or on a message to us in the QSO window answers it (TX switches
+  on by itself); several answers to our CQ: the first decoded is worked; AUTO ANS answers a station calling us after a QSO; audio Hz of each line in the QSO window; audio waterfall (click = TX frequency, dashed red line between slots, yellow strip at our TX slots), TX / RX SYNC or SPLIT, the
+  called station on the map with its great circle path; QSOs logged to data\logs\ft8_qso.adi (ADIF). Sound card and level in
+  SETTINGS > FT-897 > FT8 TX AUDIO. TX off after 6 min without an action. First QSO on 20 m. 0.5 % CPU while sending.
+- MIC key (TX group): the page's microphone, processed in RADIMCOM (band, Treble, compressor, limiter), to the DATA
+  jack; USB as DIG, LSB as DIG with the spectrum turned over, FM as PKT; voice spectrum while transmitting.
+  SETTINGS > FT-897 > MIC TX AUDIO with TEST (+ Listen) and TONE. ~1 % CPU while transmitting.
+- TUNE key (TX group): keys the radio for a tuner (at most 30 s), 1 kHz tone in USB / LSB, carrier in FM. PTT is now
+  as tall as two keys, MIC over TUNE beside it.
+- Made in RADIMCOM, the radio only transmits: CTCSS / DCS on TX from TSQ-C / TSQ-D (DCS on the air not working yet),
+  repeater shift 2 m (-600 kHz) / 70 cm (-7.6 MHz) switchable in SETTINGS > FT-897 (back to the output after TX,
+  checked), Cal ppm frequency correction.
+- While transmitting the page plays no VFO (MUTE lit) and the VFO window shows the TX frequency in red; the radio's
+  own mode change (band memory) is corrected.
+MULTIWATCH
+- The audio of each demodulator sits left / right where it is in the shown spectrum (moves with zoom / pan).
+- Ctrl+click on the MW key: a demodulator on every memory shown in the spectrum.
+SpyServer server
+- On takes effect at once; block border connecting... / not reachable / online; NETWORKING SETUP with the router and
+  firewall commands for all VFO ports; a port in use names the program holding it.
+Rotor
+- "On target" shown; a small lag no longer counts as a stuck rotor; a fault logs the last K3NG replies.
+Mobile page
+- /m on the launcher's port: one VFO for a phone (keys or swipe), narrow waterfall, MP3 audio (plays with the screen
+  off), memories, volume and squelch; ~1/10 of the data; nothing used without a mobile client.
 
 Ver. 1.2
 (what is new against 1.1; tested in the betas 1.2beta1 ... 1.2beta6 and the release candidate 1.2rc1)

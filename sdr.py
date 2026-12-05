@@ -1760,6 +1760,7 @@ class Receiver:
         self.has_rtl_agc = cfg.get("driver", "rtl") in ("rtl", "rtltcp")
         self.smeter = -150.0
         self.sagc = SmartAgc()
+        self.tx_blank, self.tx_blank_until, self._blank_was = False, 0.0, False   # FT-897 transmitting (set_tx_blank)
         self._agc_spec_t = 0.0
         self.gain_glitch = 0                    # blocks left that may carry the transient of a tuner gain step (WFM: mono)
         self.wf_comp = wfcomp.GainComp()        # WF GAIN COMP: the rows corrected for the tuner gain
@@ -2531,7 +2532,13 @@ class Receiver:
             if self.spy_server is not None and not self.chained:
                 self.spy_server.publish(raw, self.fs, self.cfg["center_hz"])   # SETTINGS › SPYSERVER (spyshare.py)
             blk_s = len(raw) / (2 if raw.dtype == np.uint8 else 1) / self.fs
-            self.sagc.measure(raw, blk_s)           # the A/D of every block: AGC+, the meters, the RF bar
+            blank = self.tx_blanked()               # FT-897 transmitting: no measuring, no AGC+, no audio
+            if blank != self._blank_was:
+                self._blank_was = blank
+                if not blank:
+                    self.sagc.reset(SAGC_SETTLE, acquire=False)   # the band is back: nothing learnt from the TX gap
+            if not blank:
+                self.sagc.measure(raw, blk_s)       # the A/D of every block: AGC+, the meters, the RF bar
             if self.cfg.get("gain", "auto") != "auto" and not self.cfg.get("smart_agc"):
                 # manual RF gain: the RF bar turns red on clipping
                 # (worst block over 0.3 s, the state goes out every 0.2 s and must not miss a short clip)
@@ -2555,7 +2562,8 @@ class Receiver:
             iq = self._remove_dc(iq)
 
             self._waterfall(iq)
-            self._agc_block(sdr, blocks.qsize(), blk_s)
+            if not blank:
+                self._agc_block(sdr, blocks.qsize(), blk_s)
             if self.gain_glitch > 0:
                 self.gain_glitch -= 1
             if self.scan.on or self.scan.cmds:
@@ -2566,8 +2574,9 @@ class Receiver:
             offset = c["tune_hz"] - c["center_hz"]
             n = len(iq)
             self.out_of_band = self.follows and abs(offset) > self.fs / 2 * BAND_EDGE
-            if self.out_of_band:
-                # the owner VFO moved the dongle away: this VFO is silent until it is tuned into the band again
+            if self.out_of_band or blank:
+                # the owner VFO moved the dongle away: this VFO is silent until it is tuned into the band again;
+                # the FT-897 transmits: silent, and the demodulator's AGC / squelch keep their state for after TX
                 self.smeter = -150.0
                 self.on_audio(bytes(n // DECIM * 4))
                 now = time.time()
@@ -2671,6 +2680,16 @@ class Receiver:
         bw = DSD_BW if mode == DSD_MODE else DRM_BW if mode == DRM_MODE else float(c.get("bandwidth", {}).get(mode, 3000))
         return Target(kind_for(mode, bool(c.get("adsb")), bool(c.get("dab"))), c["tune_hz"], self.fs > 50 * bw,
                       sagc_params(c)["headroom_adj"])
+
+    def set_tx_blank(self, on, tail_s=0.0):
+        """The FT-897 transmits (rigfollow.py): its RX tap is off, so this VFO is silent and AGC+ holds the gain (the
+        audio AGC, noise reduction and squelch keep their state); tail_s more after the end of TX."""
+        if not on and self.tx_blank:
+            self.tx_blank_until = time.monotonic() + tail_s
+        self.tx_blank = bool(on)
+
+    def tx_blanked(self):
+        return self.tx_blank or time.monotonic() < self.tx_blank_until
 
     def _set_gain_now(self, sdr, gain, backlog):
         self.cfg["gain"] = gain

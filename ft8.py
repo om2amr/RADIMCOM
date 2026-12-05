@@ -31,13 +31,25 @@ except Exception as e:  # without PyFT8 the receiver keeps running, only the FT8
 
 import re
 
+import location
 from location import locator_to_latlon
+
+
+def km_between(a, b):
+    """Great circle distance in km between (lat, lon) a and b."""
+    import math
+    f1, f2 = math.radians(a[0]), math.radians(b[0])
+    dl = math.radians(b[1] - a[1])
+    c = math.sin(f1) * math.sin(f2) + math.cos(f1) * math.cos(f2) * math.cos(dl)
+    return round(math.acos(max(-1.0, min(1.0, c))) * 6371.0)
 from sdr import lowpass
 
 FT8_RATE = pft8.SAMP_RATE  # 12 000 Hz
 MAX_FREQ = 3100.0
 STATION_KEEP_S = 24 * 3600   # the station map shows up to the last 24 h
 STATION_MAX = 5000
+WF_ROW_S = 0.5               # audio waterfall of DECODERS › FT8 › TX: one row per 0.5 s
+WF_MAX_HZ = 3000.0
 
 _CALL = re.compile(r"^(?=.*\d)(?=.*[A-Z])[A-Z0-9/]{3,11}$")
 _GRID = re.compile(r"^[A-R]{2}\d{2}$")
@@ -155,6 +167,10 @@ class Ft8Decoder:
         self._dec = None
         self._grid = None
         self._fs = None
+        self.on_row = None           # on_row(bytes): audio waterfall rows (ft8qso.py sets it), None = not computed
+        self._qth, self._qth_at = None, -1e9
+        self._wf_at = 0.0
+        self._wf_ptr = 0             # tfgrid_ptr at the last waterfall row (a wrap = a new 15 s slot began)
         self.lock = threading.Lock()
 
     def set_enabled(self, on):
@@ -203,6 +219,32 @@ class Ft8Decoder:
             grid.feed((np.interp(pos, np.arange(len(y)), y) * 3000).astype(np.float32))
         else:
             self._t -= len(y) - 1
+        if self.on_row is not None:
+            self._wf_row(grid)
+
+    def _wf_row(self, grid):
+        """Every WF_ROW_S one row of the audio waterfall 0-3 kHz for on_row (FT8 TX: the TX / RX frequency is picked
+        in it): the mean of the PyFT8 spectra (3.125 Hz bins, 25 per second) since the last row, 6.25 Hz bins, dB
+        above the row's noise floor in 0.25 dB steps (uint8). ~0.1 ms per row."""
+        now = time.monotonic()
+        if now - self._wf_at < WF_ROW_S:
+            return
+        n = min(int((now - self._wf_at) * pft8.SYM_RATE * pft8.HPS) or 1, pft8.HPC)
+        self._wf_at = now
+        idx = (grid.tfgrid_ptr - np.arange(n)) % pft8.HPC
+        db = grid.tfgrid[0, idx, :].mean(axis=0)
+        nb = int(WF_MAX_HZ / 6.25)
+        db = db[:2 * nb].reshape(nb, 2).max(axis=1)
+        q = np.clip((db - np.percentile(db, 30)) * 4, 0, 255).astype(np.uint8)
+        # the grid's pointer is aligned to the clock (0 = slot start): wrapped since the last row = a slot edge in it
+        edge = grid.tfgrid_ptr < self._wf_ptr
+        self._wf_ptr = grid.tfgrid_ptr
+        # the slot of this row: its start = now - the pointer's place in the cycle; 0 = even (:00 / :30), 1 = odd
+        parity = int(round((time.time() - grid.tfgrid_ptr / (pft8.SYM_RATE * pft8.HPS)) / 15)) % 2
+        try:
+            self.on_row(q.tobytes(), edge, parity)
+        except Exception:  # noqa: BLE001  (the page's update must not stop the receiver)
+            pass
 
     def _station(self, d):
         """Station heard in decode d (with "call"): its newest message, SNR, frequency; the locator stays
@@ -224,6 +266,22 @@ class Ft8Decoder:
             del self.stations[k]
         while len(self.stations) > STATION_MAX:   # still too many: the oldest go
             del self.stations[min(self.stations, key=lambda k: self.stations[k]["ts"])]
+
+    def _km(self, call):
+        """Distance (km, great circle) from the station locator to the centre of the call's locator, from this message
+        or one heard before (the station list); None while it is not known."""
+        s = self.stations.get(call)
+        if not s or s.get("lat") is None:
+            return None
+        now = time.monotonic()
+        if now - self._qth_at > 60:                 # the station location, read again at most once a minute
+            self._qth_at = now
+            try:
+                q = location.load()
+                self._qth = (q["lat"], q["lon"])
+            except (OSError, KeyError, ValueError):
+                self._qth = None
+        return km_between(self._qth, (s["lat"], s["lon"])) if self._qth else None
 
     def station_list(self):
         with self.lock:
@@ -255,6 +313,9 @@ class Ft8Decoder:
                     d["grid"] = grid
                     d["lat"], d["lon"] = locator_to_latlon(grid)
                 self._station(d)
+                km = self._km(call)
+                if km is not None:
+                    d["km"] = km
             self.decodes.append(d)
             self.on_decode(d)
         elif kind == "rollover":

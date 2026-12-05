@@ -46,8 +46,9 @@
   in SSB the suppressed carrier goes onto the red line, snapped to a whole kHz or rounded to 100 Hz (from the carrier-side edge of the voice band, ~2 s). See [Function keys → TUNE](controls.md#function-keys).
 - **Audio processing:** automatic notch filter (NF), audio low-pass and high-pass filters (LPF / HPF; the LPF as steep as the channel filter), automatic audio level (ALC) with smooth gain and SLOW / FAST times (FAST by default), **DNR** – digital noise reduction (spectral, Wiener gain from minimum-statistics noise: the noise lowered also under speech, level 1–10), **HUM** – mains hum filter (narrow notches at 50 / 60 Hz and its multiples, only where the hum is, following the mains of the transmitter; no echo), **NB** – noise blanker (pulses blanked in the wideband samples before the channel filter, stations never), and **NTH** – noise threshold: an expander with a voice detector turns the noise between words down while the speech stays at full level (AUTO and FAST by default: it sets itself, opens sooner and does not drop in a word on weak signals), plus a soft limiter. DNR has two algorithms: **WIENER** and **NR4** (spectral bleaching, less music noise). **TNF** – tracking notch filters set by Shift+click on carriers in the spectrum, staying on them when the VFO is retuned; **APF** – CW audio peak filter (50 / 100 / 200 Hz at the 700 Hz pitch); **BIN** – binaural audio for headphones (CW, SSB, AM).
 - **MULTIWATCH (MW key):** up to 32 more demodulators in the band of one VFO, for FM, airband AM or SSB: Ctrl+click in
-  the spectrum or waterfall adds one, Ctrl+click removes it, Alt+click mutes it, dragging moves it. They take the mode and
-  bandwidth of the VFO, each has its own squelch, and the audio of all is spread from left to right by frequency; the
+  the spectrum or waterfall adds one, Ctrl+click removes it, Alt+click mutes it, dragging moves it; Ctrl+click on the
+  MW key adds one on every memory shown in the spectrum. They take the mode and
+  bandwidth of the VFO, each has its own squelch, and the audio of all sits left / right where it is in the shown spectrum; the
   decoders stay on the first one. One shared FFT: ~6 % of a CPU core for one, ~15–17 % for 16.
   See [Function keys → TUNE](controls.md#function-keys).
 - **SpyServer server (SETTINGS › SPYSERVER):** each VFO shares its dongle with SDR#, SDR++ or SDR Console on its own
@@ -75,6 +76,12 @@
 - **RECORDINGS tab (RECS key):** the recorded files in a table (start, memory, frequency, mode, length, size), played in the browser; **RECS / SCAN RECS** choose the MP3 of REC / REC SQ or the MP3 of the scanner; NEXT plays the next older file, filter, delete. See [RECS](controls.md#function-keys).
 - **Daily logs:** the LOG checkbox in each decoder card writes to `data\logs\<decoder>_YYYY-MM-DD.txt` (UTC, one line per message; WEFAX/SSTV log the names of saved images), classic ACARS to `data\acars\acars_YYYY-MM-DD.txt` and VDL2 to `data\acars\vdl2_YYYY-MM-DD.txt`.
 - **TX with LimeSDR** (optional, off by default), see [Transmitting (LimeSDR)](configuration.md#transmitting-limesdr).
+- **Yaesu FT-897** (SETTINGS › FT-897): the radio follows a VFO over CAT; the **TX** keys **PTT** (or SPACE), **MIC**
+  (the page's microphone, processed here, as DIG for USB / LSB and PKT for FM) and **TUNE** (a tone or a carrier for a
+  tuner); **FT8 transmitting** with a WSJT-X style auto-sequence; repeater shift on 2 m / 70 cm, CTCSS / DCS and the
+  frequency correction made by RADIMCOM; the satellite uplink at PTT; SETTINGS › DEBUG › CAT. See [Yaesu FT-897](ft897.md).
+- **Mobile page** (`/m` on the launcher's port): one VFO at a time with a narrow waterfall and MP3 audio, about 1/10 of
+  the data of the full page, for a phone. See [Mobile page](mobile.md).
 - **HTTP API:** everything the page does can be done from scripts, see [API/API.md](../API/API.md).
 - **Windows setup and app:** `RADIMCOM_Setup_v<version>.exe` installs RADIMCOM with its own Python (no admin rights, no internet), the USB drivers and DSD-FME as options, and upgrades an installation in place (`data\` stays). **RADIMCOM.exe** shows the page in its own window with the RADIMCOM icon (pinnable to the taskbar) and keeps the server in the tray when the window closes; full screen (F11) and MAIN power switch in the green LED of the logo; the SDR setup is SETTINGS › SDR SOURCES (for a first start without a setup still in the same window: dongles → VFO A–H, IDENTIFY by unplugging, any RTL-SDR dongle renamed in its EEPROM). See [Installation](installation.md).
 - **New version notice:** after each start RADIMCOM checks GitHub for a newer version and shows it with a link to its setup; run the setup into the same folder, `data\` and the settings stay. A red RADIMCOM logo shows that a newer version is available; a click on it opens the release page.

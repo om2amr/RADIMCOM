@@ -178,7 +178,7 @@
           </g>
         </svg>
         </a>
-        <span class="r-tag">SDR COMMUNICATIONS RECEIVER</span>
+        <span class="r-tag">SDR COMMUNICATIONS SYSTEM</span>
         <!-- version under the logo (installer and update_check read it from .r-ver); a newer one blinks beside it, DONATE under it -->
         <span class="r-vers"><span class="r-ver">Ver. 1.3beta1</span><a class="r-upd" id="updLink" href="https://github.com/om2amr/RADIMCOM/releases" target="_blank" rel="noopener noreferrer" hidden></a></span>
         <button class="r-don" id="donBtn" type="button" title="Support RADIMCOM – buy us a coffee">☕ DONATE</button>
@@ -230,7 +230,7 @@
     <div class="kgroup" data-g="STEP"><span class="klabel">STEP</span><div class="keys" id="steps"></div></div>
     <div class="kgroup" data-g="TUNE"><span class="klabel">TUNE</span><div class="keys">
       <button id="atuKey" class="key" title="ATU: autotune in USB / LSB / AM / CW. A click on a signal in the spectrum or waterfall listens for a moment and moves the tuning: SSB puts the signal edge on the red line (USB lower, LSB upper edge, ~2 s), AM onto the carrier (&lt;1 s), CW zero beat onto the keyed carrier (~1 s)">ATU</button>
-      <button id="mwKey" class="key" title="MW – MULTIWATCH in FM (narrow), AM, LSB, USB, CW: Ctrl+click in the spectrum or waterfall adds another demodulator on that frequency (up to 32), Ctrl+click near one removes it, Alt+click on it in the spectrum mutes it, drag it in the spectrum to move it. They take the mode and bandwidth of this VFO, each its own squelch, the audio spread from left to right by frequency; decoders stay on the first one. Click = all on/off; the list with MUTE / SOLO in SETTINGS › VFO › AUDIO">MW</button>
+      <button id="mwKey" class="key" title="MW – MULTIWATCH in FM (narrow), AM, LSB, USB, CW: Ctrl+click in the spectrum or waterfall adds another demodulator on that frequency (up to 32), Ctrl+click near one removes it, Alt+click on it in the spectrum mutes it, drag it in the spectrum to move it. They take the mode and bandwidth of this VFO, each its own squelch, the audio left / right where it is in the shown spectrum; decoders stay on the first one. Click = all on/off; Ctrl+click = on, plus a demodulator on every memory shown in the spectrum; the list with MUTE / SOLO in SETTINGS › VFO › AUDIO">MW</button>
     </div></div>
     <div class="kgroup" data-g="AUDIO"><span class="klabel">AUDIO</span><div class="keys">
       <button id="stereoKey" class="key" title="S/M: WFM stereo / mono (mono = less noise on weak stations)">S/M</button>
@@ -267,6 +267,11 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
     <div class="kgroup" data-g="PROP"><span class="klabel">PROP</span><div class="keys">
       <button id="propKey" class="key" aria-controls="propPane" title="PROP: the PROPAGATION tab – space weather from the point of view of a radio amateur (solar flux, sunspots, X-ray flares, solar wind, Kp and its forecast, NOAA R / S / G scales and alerts) and an estimate of the HF bands at the station, now and for the next 24 hours">PROP</button>
       <button id="dxKey" class="key" aria-controls="dxPane" title="DX: the DX CLUSTER tab – the spots of the last 30 minutes (HamQTH DX cluster) split into HF / VHF / UHF; a click on a row tunes this VFO there with the mode; the spots are marked in the spectrum">DX</button>
+    </div></div>
+    <div class="kgroup" data-g="TX"><span class="klabel">TX</span><div class="keys">
+      <button id="pttKey" class="key idle" aria-disabled="true" title="PTT: hold to transmit (or hold SPACE)">PTT</button>
+      <button id="micKey" class="key idle" aria-pressed="false" title="MIC: transmit the microphone through the FT-897">MIC</button>
+      <button id="tuneKey" class="key idle" aria-pressed="false" title="TUNE: key the FT-897 for an antenna tuner">TUNE</button>
     </div></div>
     <div class="kgroup" data-g="MENU"><span class="klabel">MENU</span><div class="keys">
       <button id="setKey" class="key set-key" aria-label="Settings" aria-controls="settingsCard" title="Settings: the SETTINGS tab (SDR dongle, audio, UI, location, antennas)"><svg class="gear-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.7h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
@@ -369,6 +374,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
     <div class="hover-freq" id="hoverFreq" hidden></div>
     <!-- audio spectrum: shown while the mouse is over the passband label -->
     <div class="audio-bubble" id="audioBubble" hidden><canvas id="audioBubbleCanvas"></canvas><div class="audio-bubble-cw" id="audioBubbleCw" hidden></div></div>
+    <div class="audio-bubble mic-bubble" id="micBubble" hidden><canvas id="micBubbleCanvas"></canvas></div><!-- MIC TX: the voice going out (static/mictx.js) -->
     <!-- DAB and DSD tabs: shown while the mode DAB / DSD is selected under MODE; they cover the spectrum like DECODERS -->
     <div class="dec-pane mode-pane" id="dabPane" hidden>
     <section class="card ft8 dab" id="dabCard">
@@ -678,12 +684,48 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <button id="ft8Clear" class="key small">CLR</button>
       </div>
       <p class="note">Decodes the USB passband 0–3 kHz above the tuned frequency in 15 s cycles timed by the PC clock (must be accurate to ±1 s).</p>
+      <!-- FT8 TX through the FT-897 (ft8qso.py, static/ft8tx.js): shown on the VFO that holds the radio -->
+      <div class="ft8tx" id="ft8Tx" hidden>
+        <div class="sdg-b ft8tx-bar" id="ft8TxB">
+          <b>FT8 TX</b>
+          <button class="key small" id="ft8TxEnable" title="Transmit the next message of the sequence in our slots (off: the running transmission ends normally, then nothing more)">ENABLE TX</button>
+          <button class="key small" id="ft8TxHalt" title="Stop transmitting now (PTT released at once) and switch TX off">HALT</button>
+          <button class="key small" id="ft8TxCq" title="Call CQ in the chosen slot (repeats until someone answers, HALT or the 6 min TX watchdog)">CQ</button>
+          <button class="key small" id="ft8TxTune" title="A steady tone at the TX audio frequency (at most 30 s): for the tuner and the DATA level (the ALC meter stays low)">TUNE</button>
+          <span class="bands ft8tx-par" title="Our slot: EVEN = :00 / :30 (1st), ODD = :15 / :45 (2nd); answering a decode takes the other slot than the station's"><button class="key small" data-par="0">EVEN</button><button class="key small" data-par="1">ODD</button></span>
+          <label class="ft8tx-hz tx" title="TX: audio frequency of our signal in the 0–3 kHz passband (the radio transmits dial + this). Click in the audio waterfall, or SHIFT + click a decode">TX <input id="ft8TxHz" type="number" min="200" max="2950" step="1"></label>
+          <label class="ft8tx-hz rx" title="RX: where we listen (the station we answer; its decodes are marked in the table). Right click in the audio waterfall">RX <input id="ft8RxHz" type="number" min="200" max="2950" step="1"></label>
+          <button class="key small" id="ft8TxSync" title="SYNC: TX and RX on one frequency, answering a station moves both to it (WSJT-X without Hold Tx Freq). SPLIT: set apart, answering moves only RX">SYNC</button>
+          <button class="key small" id="ft8TxSkip" title="The first answer to a CQ: TX1 GRID = &quot;DX OM2AMR JN88&quot; (standard), TX1 REPORT = &quot;DX OM2AMR -07&quot; at once, one exchange shorter (WSJT-X Skip Tx1)">TX1 GRID</button>
+          <button class="key small" id="ft8TxAuto" title="AUTO ANSWER: a station calling us while no QSO runs (after a QSO, or after it gave up) is answered by itself like a double click; not after HALT or ENABLE TX off, not later than 6 min after your last action">AUTO ANS</button>
+          <input id="ft8TxMsg" class="ft8tx-msg" maxlength="37" spellcheck="false" placeholder="OK1ABC OM2AMR 73" title="A standard message of our own, sent once in the chosen slot (two callsigns + grid, report, RRR, RR73 or 73)">
+          <button class="key small" id="ft8TxSend" title="Send this message once in the next chosen slot">SEND</button>
+          <span class="ft8tx-st" id="ft8TxSt">OFF</span>
+          <button class="key small" id="ft8LogKey" title="The newest QSOs of data\logs\ft8_qso.adi (ADIF, for import into a logbook): show / hide">QSO LOG</button>
+        </div>
+      </div>
       <div class="ft8-split">
+        <!-- FT8 TX waterfall + QSO above the decode table, the map beside both (shown with #ft8Tx) -->
+        <div class="ft8tx-main" id="ft8TxMain">
+          <div class="sdg-b ft8tx-wfb">
+            <b><span>AUDIO 0–3 kHz</span><span class="ft8tx-next" id="ft8TxNext" title="The message of our next slot"></span></b>
+            <div class="ft8tx-wf" id="ft8WfBox" title="Click: TX frequency (SYNC: RX too) · right click: RX frequency"><canvas id="ft8Wf"></canvas><i class="ft8tx-cur" id="ft8WfCur" hidden></i></div>
+            <div class="ft8tx-prog" title="The transmission (12.64 s)"><i id="ft8TxProg"></i></div>
+          </div>
+          <div class="sdg-b ft8tx-qso" id="ft8QsoB">
+            <b><span>QSO</span><span class="ft8tx-dx" id="ft8QsoDx"></span><span class="ft8tx-st" id="ft8QsoSt"></span></b>
+            <div class="ft8tx-hist" id="ft8QsoHist" title="Messages sent (TX) and received to our call, newest on top"></div>
+          </div>
+        </div>
+        <div class="sdg-b ft8tx-log" id="ft8LogB" hidden>
+          <b><span>QSO LOG</span><span class="ft8tx-st" id="ft8LogN"></span></b>
+          <div class="ft8tx-hist" id="ft8Log"></div>
+        </div>
       <div class="ft8-table">
         <table class="ft8-tbl">
-          <colgroup><col class="c-utc"><col class="c-snr"><col class="c-dt"><col class="c-hz"><col class="c-f"><col><col class="c-cty"><col class="c-cty"></colgroup>
+          <colgroup><col class="c-utc"><col class="c-snr"><col class="c-dt"><col class="c-hz"><col class="c-km"><col class="c-f"><col><col class="c-cty"><col class="c-cty"></colgroup>
           <thead><tr><th>UTC</th><th title="Signal-to-noise ratio in 2.5 kHz">SNR dB</th><th class="num" title="Time offset from the PC clock">DT s</th>
-            <th title="Audio offset in the 0–3 kHz passband">Audio Hz</th><th class="num">kHz</th><th>Message</th><th class="cty" title="Country of the sending station, from its callsign prefix">From</th><th class="cty" title="Country of the called station, from its callsign prefix">To</th></tr></thead>
+            <th class="num" title="Audio offset in the 0–3 kHz passband">Audio Hz</th><th class="num" title="Distance from our locator to the centre of the sending station's locator (from this message or one heard before), great circle">km</th><th class="num">kHz</th><th>Message</th><th class="cty" title="Country of the sending station, from its callsign prefix">From</th><th class="cty" title="Country of the called station, from its callsign prefix">To</th></tr></thead>
           <tbody id="ft8Rows"></tbody>
         </table>
         <div id="ft8Empty" class="ft8-empty">No messages yet.</div>
@@ -703,6 +745,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             <button class="key small" id="ft8RxKey" title="Our report (the SNR we hear a station with) next to the calls on the map (on / off)">RX</button>
           </div>
           <span id="ft8MapInfo" class="muted"></span>
+          <button id="ft8ListKey" class="key small" title="The list of the stations heard beside the map (on / off)">LIST</button>
           <button id="ft8MapClr" class="key small" title="Clear the stations of the map (also in the other tabs of this VFO)">CLR</button>
         </div>
         <div class="ft8-map-body">
@@ -2012,6 +2055,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <button class="key small" data-set-tab="rtl" role="tab" aria-selected="false">RTL_TCP SERVER</button>
           <button class="key small" data-set-tab="spy" role="tab" aria-selected="false" title="Share the dongle of a VFO (or of all VFOs) with SDR#, SDR++ or SDR Console as a SpyServer">SPYSERVER</button>
           <button class="key small" data-set-tab="fr24" role="tab" aria-selected="false" title="The local Flightradar24 receiver of the station: its aircraft on the COMPOSITE map and in the ADS-B decoder (FR24)">FR24 RECEIVER</button>
+          <button class="key small" data-set-tab="rig" role="tab" aria-selected="false" title="The Yaesu FT-897 follows the frequency and mode of a VFO over CAT">FT-897</button>
           <button class="key small" data-set-tab="logs" role="tab" aria-selected="false" title="Logs and data files: browse, read, delete, export, import; which logs run; the histories of the maps">DATA/LOG</button>
           <button class="key small" data-set-tab="dbg" role="tab" aria-selected="false" title="Where RADIMCOM spends its time (the page and the servers), to find the slow places">DEBUG</button>
         </div>
@@ -2167,6 +2211,16 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 pictures are not settings: SETTINGS › DATA/LOG exports them.</p>
             </div>
             <div class="setting">
+              <div class="row"><span>Automatic backup</span><small>every item, once a day</small></div>
+              <div class="sats-row"><label class="bk-auto"><input type="checkbox" id="bkAutoOn"> DAILY</label>
+                <label class="bk-auto">KEEP <select id="bkAutoKeep"></select></label>
+                <button class="key small" id="bkAutoNow">BACKUP NOW</button>
+                <span class="note bk-auto-st" id="bkAutoSt"></span></div>
+              <p class="note">A full backup (also the map API keys) to <code id="bkAutoDir"></code> as
+                <code>RADIMCOM_auto_…zip</code>, the oldest beyond KEEP deleted; restore one below. The page settings are those
+                this page sent last (when it loads, then hourly when they change; the last browser wins).</p>
+            </div>
+            <div class="setting">
               <div class="row"><span>Restore</span><small>from a backup file</small></div>
               <div class="sats-row"><label class="key small bk-file">CHOOSE FILE…<input type="file" id="bkFile" accept=".zip" hidden></label>
                 <span class="note" id="bkStoredNote"></span></div>
@@ -2184,7 +2238,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             <div class="setting bk-reset">
               <div class="row"><span>Factory reset</span><small>everything back to a fresh installation</small></div>
               <p class="note">Deletes all the settings above – VFO settings and sources, memories, station, satellites, ISM devices,
-                map API keys and the page settings of this browser. A full backup is saved first to <code id="bkDir"></code>
+                services, own map layers, map API keys and the page settings of this browser. A full backup is saved first to <code id="bkDir"></code>
                 (restore it here). Logs, recordings and decoder pictures stay. RADIMCOM then restarts like a new installation.</p>
               <div class="sats-row"><button class="key small bk-danger" id="bkReset">FACTORY RESET…</button>
                 <span class="note" id="bkResetMsg"></span></div>
@@ -2585,7 +2639,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   way); up to 32 per VFO, kept after a restart. FM (narrow),
                   AM, LSB, USB and CW, with the mode and bandwidth of the first demodulator. Each has its own channel filter,
                   ALC and squelch (the level of the first one); decoders, DNR, NF, HUM and NTH EXP stay on the first one. The
-                  audio of all is spread from left to right by frequency. One FFT of the band is shared by all of them.
+                  audio of all sits left / right where it is in the shown spectrum. One FFT of the band is shared by all of them.
                   REC SQ records each one into its own file named by its frequency (the first one alone in its file, also
                   a muted one); REC records the mix you hear.</p>
               </div>
@@ -2802,27 +2856,44 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <div class="set-panel spy-panel" data-set-panel="spy" role="tabpanel" hidden>
           <div class="setting">
             <div class="row"><span>SpyServer of the VFOs</span>
-              <span><button class="key small" id="spyAllOn" title="SpyServer on for every VFO that owns a dongle">ALL ON</button>
+              <span><button class="key small" id="spyRtKey" aria-expanded="false" title="NETWORKING SETUP: the commands for the router (port forwarding) and for this PC (Windows firewall), ready for the ports of all VFOs, also those that are off. Click again to go back to the VFOs.">NETWORKING SETUP</button>
+                <button class="key small" id="spyAllOn" title="SpyServer on for every VFO that owns a dongle">ALL ON</button>
                 <button class="key small" id="spyAllOff" title="SpyServer off for every VFO">ALL OFF</button></span></div>
-            <div class="spy-top">
-              <div class="sdg-b spy-net">
-                <b><span>INTERNET</span><span class="spy-st" id="spyNetInfo">…</span></b>
-                <table class="spy-fw"><colgroup><col style="width:22%"><col style="width:18%"><col style="width:30%"><col></colgroup>
-                  <tbody id="spyFw"></tbody></table>
+            <!-- NETWORKING SETUP: a sub-view instead of the VFO blocks (spyshare.js spyRtShow) -->
+            <div class="spy-setup" id="spyRt" hidden>
+              <div class="sdg-b spy-setup-b">
+                <b><span>ROUTER · PORT FORWARDING</span><span class="spy-st" id="spyRtInfo">…</span></b>
                 <div class="spy-ctl">
                   <label title="Which router the commands below are for">Router <select id="spyRouter">
                     <option value="mikrotik">MikroTik</option><option value="other">Other router</option></select></label>
-                  <button class="key small" id="spyCopy" title="Copy the commands to the clipboard">COPY</button>
                   <span class="note" id="spyCopyMsg"></span>
+                  <button class="key small accent" id="spyCopy" title="Copy the commands to the clipboard">COPY</button>
                 </div>
                 <pre class="spy-cmd" id="spyCmd"></pre>
-                <span class="spy-band" id="spyCmdNote"></span>
+                <span class="spy-hint" id="spyCmdNote"></span>
+              </div>
+              <div class="sdg-b spy-setup-b">
+                <b><span>THIS PC · WINDOWS FIREWALL</span><span class="spy-st" id="spyPcInfo">…</span></b>
                 <div class="spy-ctl">
-                  <span title="Allow the ports in the Windows firewall of this PC (Command Prompt as administrator)">Windows firewall (Command Prompt as administrator)</span>
-                  <button class="key small" id="spyWinCopy" title="Copy the command to the clipboard">COPY</button>
+                  <span title="Allow the ports in the Windows firewall of this PC">Command Prompt as administrator, paste:</span>
                   <span class="note" id="spyWinMsg"></span>
+                  <button class="key small accent" id="spyWinCopy" title="Copy the command to the clipboard">COPY</button>
                 </div>
-                <pre class="spy-cmd one" id="spyWin"></pre>
+                <pre class="spy-cmd" id="spyWin"></pre>
+                <span class="spy-hint">Windows asks on the first start whether RADIMCOM may accept connections: allow it for
+                  private networks, or run the command above once. Remove it again: <code>netsh advfirewall firewall delete rule name="RADIMCOM SpyServer"</code></span>
+              </div>
+            </div>
+            <div class="spy-main" id="spyMain">
+            <div class="spy-top">
+              <div class="sdg-b spy-net">
+                <b><span>INTERNET</span><span class="spy-st" id="spyNetInfo">…</span></b>
+                <div class="spy-kv">
+                  <span>Public IP</span><span id="spyPubIp">…</span>
+                  <span>This PC</span><span id="spyLanIp">…</span>
+                  <span>Router</span><span id="spyFwInfo">…</span>
+                </div>
+                <div class="spy-ports" id="spyFw"></div>
               </div>
               <div class="sdg-b spy-dir">
                 <b><span>DIRECTORY · WHOLE STATION</span><a class="spy-st" href="https://airspy.com/directory/" target="_blank" rel="noopener" title="The Airspy SpyServer directory (also in SDR#: SpyServer › Directory)">airspy.com/directory</a></b>
@@ -2845,6 +2916,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               per client. Max kHz limits the I/Q bandwidth of the clients (not the spectrum display). Every connection,
               rejection, disconnection, tuned frequency (held 3 s) and change made by a controlling client is written to
               <code>data\logs\spyserver</code> (daily files, UTC, all VFOs; SETTINGS › DATA/LOG).</p>
+            </div>
           </div>
         </div>
         <!-- ===== FR24 RECEIVER: the local Flightradar24 receiver, its BaseStation stream (fr24.py, static/fr24.js) ===== -->
@@ -2866,11 +2938,100 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               is held only while the map, the ADS-B decoder or this page wants the data.</p>
           </div>
         </div>
+        <!-- ===== FT-897: the radio follows a VFO over CAT (rigfollow.py, static/rig.js) ===== -->
+        <div class="set-panel rig-panel" data-set-panel="rig" role="tabpanel" hidden>
+          <div class="setting">
+            <div class="rig-top">
+              <div class="sdg-b rig-b" id="rigCatB">
+                <b><span>FT-897 · CAT · WHOLE STATION</span><span class="rig-st" id="rigSt">…</span></b>
+                <div class="rig-form">
+                  <label title="The VFO whose frequency and mode the radio follows (OFF = the port stays free, e.g. for WSJT-X)">Follows <select id="rigVfo"></select></label>
+                  <label title="Serial port of the CAT interface (this station: CP2102 of the hamblaster on the MIC jack, menu 059 = CAT)">Port <select id="rigPort"></select></label>
+                  <label title="Menu 019 CAT RATE of the radio; FIND tries 4800, 9600 and 38400">Rate <select id="rigBaud">
+                    <option value="0">FIND</option><option value="4800">4800</option><option value="9600">9600</option><option value="38400">38400</option></select></label>
+                  <label title="USB of the VFO is set as DIG on the radio: the DATA jack's audio goes out only in DIG (menu 038 DIG MODE = USER-U)">USB as DIG <select id="rigDig">
+                    <option value="auto">WITH DECODER</option><option value="on">ALWAYS</option><option value="off">NEVER</option></select></label>
+                  <label title="How the PTT key and SPACE key the radio on the VFO it follows: CAT = CAT command (audio from the MIC jack), RTS / DTR = that line of the port (this station: RTS keys the hamblaster in the DATA jack; the DATA audio goes out in DIG / PKT). OFF = never keyed">PTT <select id="rigPtt">
+                    <option value="off">OFF</option><option value="cat">CAT</option><option value="rts">RTS</option><option value="dtr">DTR</option></select></label>
+                  <label title="Frequency calibration of the radio: its own error in ppm (+ = it really is higher than it shows). RADIMCOM tunes it by that much the other way, so it transmits and receives on the VFO's frequency. Measure: send TONE (1 kHz) and look where it lands on a calibrated VFO; ppm = (found − expected) Hz ÷ frequency in MHz, e.g. 100 Hz low at 28.325 MHz = −3.5">Cal <input id="rigPpm" type="number" min="-50" max="50" step="0.1"> ppm</label>
+                  <label title="Repeater shift 2 m (FM): a VFO on a repeater output 145.600–145.7875 MHz (IARU R1, RV48–RV63) transmits on output + shift (standard −600 kHz). The radio is retuned to the input just before PTT and back after"><input id="rigRpt2" type="checkbox"> RPT 2 m <input id="rigRpt2Khz" class="rig-khz" type="number" step="100"> kHz</label>
+                  <label title="Repeater shift 70 cm (FM): a VFO on a repeater output 438.650–439.425 MHz (IARU R1, RU368–RU399) transmits on output + shift (standard −7600 kHz). The radio is retuned to the input just before PTT and back after"><input id="rigRpt70" type="checkbox"> RPT 70 cm <input id="rigRpt70Khz" class="rig-khz" type="number" step="100"> kHz</label>
+                </div>
+                <div class="rig-ctl"><button class="key small accent" id="rigSave">SAVE</button><span class="note" id="rigMsg"></span></div>
+              </div>
+              <div class="sdg-b rig-b" id="rigRadioB">
+                <b><span>RADIO</span><span class="rig-st" id="rigRadioSt"></span></b>
+                <div class="rig-kv">
+                  <span>Frequency</span><span id="rigHz">—</span>
+                  <span>Mode</span><span id="rigMode">—</span>
+                  <span>S-meter</span><span id="rigS">—</span>
+                  <span>Sent</span><span id="rigSent">—</span>
+                </div>
+              </div>
+              <div class="sdg-b rig-b" id="ft8TxSetB">
+                <b><span>FT8 TX AUDIO · WHOLE STATION</span><span class="rig-st" id="ft8TxSetSt"></span></b>
+                <div class="rig-form">
+                  <label title="The sound card output wired to the radio's DATA jack (this station: the hamblaster's transformers)">Output <select id="ft8TxDev"></select></label>
+                  <label title="Level of the FT8 tones: set it with TUNE so that the radio's ALC meter stays low (no ALC action, clean signal)">Level <input id="ft8TxGain" type="number" min="-40" max="0" step="0.5"> dB</label>
+                  <label title="How many times one message of a QSO goes out without an answer before the QSO is given up (WSJT-X: 5)">Retries <input id="ft8TxRetries" type="number" min="1" max="20" step="1"></label>
+                </div>
+                <div class="rig-ctl"><button class="key small accent" id="ft8TxSave">SAVE</button><span class="note" id="ft8TxSetMsg"></span></div>
+              </div>
+              <div class="sdg-b rig-b" id="micTxSetB" title="MIC key (TX group): the microphone of this page through the radio's DATA input, on the output of FT8 TX AUDIO">
+                <b><span>MIC TX AUDIO · WHOLE STATION</span></b>
+                <div class="mic-sl">
+                  <span title="Gain of the microphone before the processing">Mic</span><input id="micTxMic" type="range" step="1"><output id="micTxMicV"></output>
+                  <span title="Compression: 0 = only the limiter; more = louder average, more background noise">Comp</span><input id="micTxComp" type="range" step="1"><output id="micTxCompV"></output>
+                  <span title="Treble: the voice's highs rise from 800 Hz by this much (a bassy microphone loses the 1–3 kHz that carry the words; SSB needs them)">Treble</span><input id="micTxTreble" type="range" step="1"><output id="micTxTrebleV"></output>
+                  <span title="Level to the DATA input in USB / LSB (radio: DIG, menu 037 DIG GAIN): the ALC meter should stay low">SSB</span><input id="micTxSsb" type="range" step="0.5"><output id="micTxSsbV"></output>
+                  <span title="Level to the DATA input in FM (radio: PKT, menu 073 PKT RATE = 1200, 071 PKT 1200): set for ±2.5 kHz deviation">FM</span><input id="micTxFm" type="range" step="0.5"><output id="micTxFmV"></output>
+                </div>
+                <input id="micTxLow" type="hidden"><input id="micTxHigh" type="hidden">
+                <div class="rig-form">
+                  <label title="TEST: play the processed voice here as a receiver in this mode hears it (USB, LSB as on the air: turned over for the radio and back; FM). Use headphones: from the speakers it goes back into the microphone and howls. OFF = only the meter, in the VFO's mode">Listen <select id="micTxListen"><option value="">OFF</option><option value="USB">USB</option><option value="LSB">LSB</option><option value="FM">FM</option></select></label>
+                  <label title="FM pre-emphasis +6 dB/octave 300–3000 Hz, if the radio's PKT input does not add it (to be measured)"><input id="micTxPre" type="checkbox"> FM pre-emphasis</label>
+                </div>
+                <canvas id="micTestCanvas" class="mic-test" title="Voice band: drag the two lines — the high-pass (rumble, hum) and the low-pass (the SSB width, no splatter); the darkened sides are cut. TEST: the spectrum of the processed microphone.IN = the microphone itself (red at 0 dB: it clips in the browser, lower it in Windows), PK = the peak after the processing, GR = how much the compressor holds it down"></canvas>
+                <div class="rig-ctl"><button class="key small accent" id="micTxSave">SAVE</button><button class="key small" id="micTest" title="TEST: speak and watch the meter — the microphone goes through the same processing as on the air, but nothing is transmitted (no PTT, no sound card, the radio is not touched). Changes are saved at once while it runs">TEST</button><button class="key small" id="micTone" title="TONE: while MIC is armed, PTT / SPACE sends a steady 1 kHz tone at the voice's peak instead of the microphone. Set the levels with it: SSB — raise the radio's 037 DIG GAIN (or SSB here) until full PO with only a little ALC, and lower SSB here if the radio distorts first; FM — 071 PKT 1200 / FM here for ±2.5 kHz">TONE</button><span class="note" id="micTxSetMsg"></span></div>
+              </div>
+            </div>
+            <p class="note">The radio follows the chosen VFO one way: tuning the VFO tunes the FT-897, its own knob does not
+              move the VFO. USB, LSB, CW, AM and FM are set as they are (DSD as FM); WFM and DRM leave the radio's mode alone.
+              USB as DIG WITH DECODER: DIG while FT8, WSPR, MSK144, Q65 or RTTY runs on the VFO, else USB. Radio menus:
+              059 MIC SEL = CAT (CAT on the MIC jack, the tuner stays on CAT/LINEAR), 019 CAT RATE, 038 DIG MODE = USER-U,
+              036 DIG DISP and 039 DIG SHIFT = 0 Hz. PTT OFF: RADIMCOM never keys the radio (RTS and DTR stay low). PTT on:
+              hold the PTT key (TX group) or SPACE with the VFO it follows selected; keyed only inside the allowed TX bands,
+              split is switched off first, releasing it, a lost page (1.5 s) or 120 s ends it, and after such an end it is
+              not keyed again until released. While it transmits the VFO it follows is silent and AGC+ holds its gain (the
+              radio's RX tap is off), and the frequency and mode go to the radio after TX (it ignores CAT tuning on the
+              air). The port is held by the VFO it follows; close WSJT-X first, a port opens in one program only. One
+              setting for the whole station (<code>data\rig.json</code>). Cost: one CAT command per change, one read per
+              second, one more every 300 ms while PTT is held.</p>
+          </div>
+        </div>
         <!-- ===== DEBUG: where RADIMCOM spends its time (static/debug.js, dbgstats.py) ===== -->
         <div class="set-panel dbg-panel has-sub" data-set-panel="dbg" role="tabpanel" hidden>
           <div class="set-subtabs" role="tablist">
             <button class="key small on" data-set-sub="dbg:global" role="tab" aria-selected="true" title="Where RADIMCOM spends its time (the page and the servers)">GLOBAL</button>
             <button class="key small" data-set-sub="dbg:atc" role="tab" aria-selected="false" title="ATC speech to text of this VFO: each transcribed transmission whole, with its time, frequency and the callsign found">ATC-AI</button>
+            <button class="key small" data-set-sub="dbg:cat" role="tab" aria-selected="false" title="FT-897 CAT: every command RADIMCOM sends to the radio and the radio's reply, in hex and in words, with PTT and port events">CAT</button>
+          </div>
+          <!-- ===== DEBUG › CAT: the exchanges with the FT-897 (static/catdbg.js, catlog.py, rigfollow.py) ===== -->
+          <div class="set-subpanel cat-dbg" data-set-subpanel="dbg:cat" role="tabpanel" hidden>
+            <div class="sdg-b k-log" id="catDbgB"><b><span>FT-897 · CAT · COMMANDS AND REPLIES · NEWEST ON TOP</span><span class="cat-dbg-st" id="catDbgSt"></span></b>
+              <div class="cat-dbg-keys">
+                <button class="key small" id="catDbgRun" title="Stop / go on adding new lines (the server keeps recording the last 500)">PAUSE</button>
+                <button class="key small" id="catDbgClr" title="Clear the list here and on the server">CLR</button>
+                <button class="key small" id="catDbgCopy" title="Copy the list as text (tab-separated)">COPY</button>
+                <label class="wf-opt" title="Also the polls the radio gets every second (read frequency, RX status, TX status). Failed polls are always shown"><input type="checkbox" id="catDbgPolls">POLLS</label>
+              </div>
+              <div class="cat-dbg-row cat-dbg-head"><span>TIME</span><span>SENT (HEX)</span><span>COMMAND</span><span>REPLY (HEX)</span><span>MEANING</span><span>MS</span></div>
+              <div class="cat-dbg-list" id="catDbgList"></div>
+            </div>
+            <p class="note">Every exchange of the VFO holding the FT-897 (SETTINGS › FT-897): the 5 bytes sent (4 parameters,
+              the command last), the reply and the time it took. Commands without data are acknowledged with one 00 byte;
+              F7 (TX status) means something only while transmitting (FF in RX). The radio ignores frequency changes while it
+              transmits. The server keeps the last 500 exchanges and decodes them only while this page is open.</p>
           </div>
           <!-- ===== DEBUG › ATC-AI: the transcripts of the ATC key of this VFO (static/atc.js, atc.py) ===== -->
           <div class="set-subpanel atc-dbg" data-set-subpanel="dbg:atc" role="tabpanel" hidden>
@@ -3050,6 +3211,10 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/atc.js"></script><!-- AUDIO › ATC: airband speech to text, subtitle in the AD (atc.py) -->
 <script src="/static/drm.js"></script><!-- DRM mode: the DRM tab, the AD (drm.py, Dream) -->
 <script src="/static/spyshare.js"></script><!-- SETTINGS › SPYSERVER (spyshare.py) -->
+<script src="/static/rig.js"></script><!-- SETTINGS › FT-897 (rigfollow.py) -->
+<script src="/static/ft8tx.js"></script><!-- DECODERS › FT8 › TX, SETTINGS › FT-897 › FT8 TX (ft8qso.py) -->
+<script src="/static/mictx.js"></script><!-- the MIC key, SETTINGS › FT-897 › MIC TX (mictx.py) -->
+<script src="/static/catdbg.js"></script><!-- SETTINGS › DEBUG › CAT: the FT-897 CAT exchanges (catlog.py) -->
 <script src="/static/multiwatch.js"></script><!-- MULTIWATCH (multiwatch.py) -->
 <script src="/static/colorsedit.js"></script><!-- colour editor of the spectrum / waterfall schemes (double click on a scheme) -->
 <script src="/static/fr24.js"></script><!-- SETTINGS › FR24 RECEIVER, COMPOSITE source FR24, ADS-B FR24 (fr24.py) -->

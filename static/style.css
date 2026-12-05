@@ -87,9 +87,8 @@ body {
 /* VFO keys beside the S-meter: four under one another, centred on the S-meter with its window, as high as the other keys; the active one lit */
 .vfo-keys { align-self: center; display: grid; gap: 6px; }
 .vfo-keys .vfo-sel { min-width: 0; padding-left: 2px; padding-right: 2px; }
-/* squelch open on an inactive VFO: green LED line; transmitting: red key */
+/* squelch open on an inactive VFO: green LED line; transmitting: red LED (below, .vfo-keys .vfo-sel.tx) */
 .key.vfo-sel.busy { color: var(--green); box-shadow: var(--key-raised, none), inset 0 -2px 0 var(--green), 0 0 8px rgba(60, 240, 124, .35); }
-.key.vfo-sel.tx { color: #fff; background: var(--red); border-color: var(--red); box-shadow: 0 0 12px rgba(255, 75, 62, .7); }
 .meter-box { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
 /* dark window under the S-meter (as wide as the meter): S reading and the PC load */
 .meter-info { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 8px 4px;
@@ -1115,7 +1114,8 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .ft8-tbl col.c-utc { width: 82px; }
 .ft8-tbl col.c-snr { width: 128px; }
 .ft8-tbl col.c-dt { width: 64px; }
-.ft8-tbl col.c-hz { width: 168px; }
+.ft8-tbl col.c-hz { width: 80px; }
+.ft8-tbl col.c-km { width: 72px; }
 .ft8-tbl col.c-f { width: 92px; }
 .ft8 .ft8-tbl th { background: #10151b; border-bottom: 1px solid var(--line); z-index: 2; }
 .ft8 .ft8-tbl th.num { text-align: right; }
@@ -1138,12 +1138,8 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .ft8-tbl td.s-lo { color: #ff6b6b; }
 .ft8 .ft8-tbl td.dt-warn { color: var(--amber); }
 .ft8 .ft8-tbl td.dt-bad { color: #ff6b6b; font-weight: 700; }
-/* Audio Hz: where the signal sits in the 0–3 kHz passband + the value */
-.ft8-tbl .hz-b { position: relative; flex: 1 1 auto; height: 8px; border-radius: 2px;
-  background: linear-gradient(90deg, rgba(95, 215, 255, .05), rgba(95, 215, 255, .14) 50%, rgba(95, 215, 255, .05)); }
-.ft8-tbl .hz-b i { position: absolute; top: -2px; bottom: -2px; width: 3px; margin-left: -1px; border-radius: 1px;
-  background: #5fd7ff; box-shadow: 0 0 6px #5fd7ff; }
-.ft8-tbl .hz-v { flex: none; width: 4ch; text-align: right; color: var(--muted); }
+/* Audio Hz and km: plain values */
+.ft8 .ft8-tbl td.hz, .ft8 .ft8-tbl td.km { color: var(--muted); }
 .ft8 .ft8-tbl td.fq { color: var(--text); }
 /* the message: coloured tokens */
 .ft8 .ft8-tbl td.msg { color: #e8ecf0; font-weight: 600; letter-spacing: .02em; }
@@ -1155,7 +1151,7 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .ft8-tbl .t-rep { color: var(--yellow); }
 .ft8-tbl .t-73 { color: #a78bfa; }
 .ft8-tbl .t-hash { color: var(--dim); }
-/* cycle separator: time, number of decodes, slot and a strip with one tick per decode at its audio offset */
+/* cycle separator: time, number of decodes, slot */
 .ft8 .ft8-tbl tr.cycle td { padding: 5px 10px; font: 600 11px system-ui, sans-serif; color: var(--muted);
   background: linear-gradient(90deg, rgba(95, 215, 255, .09), rgba(255, 255, 255, .015) 60%); border-top: 1px solid var(--line); }
 .ft8 .ft8-tbl tr.cycle.odd td { background: linear-gradient(90deg, rgba(167, 139, 250, .1), rgba(255, 255, 255, .015) 60%); }
@@ -1165,12 +1161,6 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .ft8-tbl .cy-n { margin-left: 10px; padding: 0 7px; border-radius: 8px; background: rgba(255, 255, 255, .08); color: var(--text); }
 .ft8-tbl .cy-n::after { content: " decodes"; color: var(--muted); font-weight: 400; }
 .ft8-tbl .cy-s { margin-left: 10px; color: var(--dim); font-weight: 400; }
-.ft8-tbl .cy-strip { position: relative; display: inline-block; width: min(320px, 30%); height: 10px; margin-left: 14px;
-  border-radius: 2px; background: rgba(255, 255, 255, .05); }
-.ft8-tbl .cy-strip b { position: absolute; top: 0; bottom: 0; width: 2px; background: #5fd7ff; }
-.ft8-tbl .cy-strip b.k-cq { background: var(--green); }
-.ft8-tbl .cy-strip b.k-rep { background: var(--amber); }
-.ft8-tbl .cy-strip b.k-end { background: #a78bfa; }
 /* FT8: the table and the station map side by side, half each (one under the other on a narrow screen) */
 .dec-pane .ft8-split { flex: 1 1 0; min-height: 300px; display: flex; gap: 10px; }
 .dec-pane .ft8-split > .ft8-table { flex: 1 1 0; min-width: 0; }
@@ -1250,7 +1240,8 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 @media (max-width: 1500px) {
   .ft8-tbl col.c-snr { width: 70px; }
   .ft8-tbl col.c-hz { width: 64px; }
-  .ft8-tbl .snr-b, .ft8-tbl .hz-b, .ft8-tbl .cy-strip { display: none; }
+  .ft8-tbl col.c-km { width: 58px; }
+  .ft8-tbl .snr-b { display: none; }
 }
 @media (max-width: 1000px) {
   .dec-pane .ft8-split { flex-direction: column; }
@@ -1262,7 +1253,7 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
   .ft8-tbl col.c-snr { width: 70px; }
   .ft8-tbl col.c-hz { width: 60px; }
   .ft8-tbl col.c-f { width: 72px; }
-  .ft8-tbl .snr-b, .ft8-tbl .hz-b, .ft8-tbl .cy-strip, .ft8-tbl .cy-s { display: none; }
+  .ft8-tbl .snr-b, .ft8-tbl .cy-s { display: none; }
   .ft8 .ft8-tbl td { padding: 3px 5px; }
 }
 /* ACARS: the message text can have several lines; bad CRC dimmed */
@@ -2763,6 +2754,11 @@ html.compact .r-keys .keys button { --led-at: left 3px top 2px / 6px 3px no-repe
 .r-keys .kgroup[data-g="DECODE"] { --kc: #e45cff; }
 .r-keys .kgroup[data-g="TRACKING"] { --kc: #6db3ff; }
 .r-keys .kgroup[data-g="MENU"] { --kc: #2fe0c0; }
+.r-keys .kgroup[data-g="TX"] { --kc: #ff4b3e; }   /* PTT (FT-897 / LimeSDR): lit red while transmitting */
+/* TX: PTT as tall as two keys on the left, MIC over TUNE beside it */
+.r-keys .keys > #pttKey { grid-column: 1; grid-row: 1 / span 2; height: auto; }
+.r-keys .keys > #micKey { grid-column: 2; grid-row: 1; }
+.r-keys .keys > #tuneKey { grid-column: 2; grid-row: 2; }
 .r-keys .keys button { --led: var(--kc); }
 .r-keys .keys button.active, .r-keys .keys button.on, .r-keys #atuKey.busy { color: var(--kc); }
 /* blinking keys (AFI on, ATU listening): the group colour dimmed, legend and LED together */
@@ -2773,8 +2769,15 @@ html.compact .r-keys .keys button { --led-at: left 3px top 2px / 6px 3px no-repe
     radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
     linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
 .vfo-keys .vfo-sel.on.busy { box-shadow: var(--key-lit); }
-.vfo-keys .vfo-sel.tx { background: var(--red); box-shadow: 0 0 12px rgba(255, 75, 62, .7); }
-
+/* the VFO transmitting: only its LED red (the key itself as it is, pressed or not) */
+.vfo-keys .vfo-sel.tx { --led: var(--red);
+  background: linear-gradient(var(--led), var(--led)) var(--led-at),
+    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
+    linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
+.vfo-keys .vfo-sel.tx, .vfo-keys .vfo-sel.on.tx { color: var(--red); text-shadow: 0 0 6px rgba(255, 75, 62, .6); }
+.vfo-keys .vfo-sel.on.tx { background: linear-gradient(var(--led), var(--led)) var(--led-at),
+    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
+    linear-gradient(180deg, #3a3f47, #2a2e34); }
 /* speaker and REC keys: a wider LED window. Speaker: green = sound on, pressed with a red LED = muted.
  * REC / REC SQ: pressed with a red LED while recording (blinking while a file is written, steady while REC SQ waits). */
 .spk, .rec { --led-at: left 8px center / 13px 5px no-repeat; --led-glow: left 0 center / 29px 17px no-repeat; }
@@ -4659,6 +4662,9 @@ body.map-only #comStatus, #comPane:fullscreen #comStatus { display: flex; }
 .bk-item small { color: var(--muted); font-size: 11px; line-height: 1.35; }
 .bk-item em { color: var(--amber); font-style: normal; font-size: 10px; text-transform: uppercase; margin-left: 4px; }
 .bk-file { cursor: pointer; }
+.bk-auto { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.bk-stored { max-height: 232px; overflow-y: auto; }
+.bk-auto-st { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 0; }
 .bk-stored { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 6px; }
 .bk-row { display: flex; align-items: center; gap: 10px; font-size: 12px; }
 .bk-row span { font-family: ui-monospace, Consolas, monospace; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -5256,6 +5262,28 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .dbg-panel > .set-subpanel { grid-template-columns: minmax(0, 1fr); max-width: none; }   /* DEBUG sub-pages: the whole width */
 /* SETTINGS › DEBUG › ATC-AI (static/atc.js): the key row, then the transcripts whole (wrapped), the callsign at the end */
 .atc-dbg-keys { display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: 24px; }
+/* SETTINGS › DEBUG › CAT (catdbg.js): the FT-897 CAT exchanges, newest on top */
+.cat-dbg > .sdg-b > b { display: flex; justify-content: space-between; gap: 10px; min-width: 0; }
+.cat-dbg > .sdg-b > b > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-dbg > .sdg-b > b > span:first-child { flex-shrink: 0; }
+.cat-dbg-st { font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text); }
+.cat-dbg-st.err { color: var(--red); }
+.cat-dbg-keys { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cat-dbg-list { max-height: 62vh; min-height: 160px; overflow-y: auto; font: 12px/1.45 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color: var(--text); }
+.cat-dbg-row { display: grid; grid-template-columns: 12ch 15ch minmax(0, 1.1fr) 15ch minmax(0, 1.6fr) 6ch; gap: 10px;
+  padding: 1px 0; border-bottom: 1px solid var(--line); }
+.cat-dbg-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-dbg-head { border-bottom-color: var(--line2); font: 700 10px system-ui, sans-serif; letter-spacing: .08em; color: var(--muted); }
+.cat-dbg-head > span:last-child, .cat-dbg-ms { text-align: right; }
+.cat-dbg-t, .cat-dbg-ms { color: var(--muted); }
+.cat-dbg-hex { color: #7fb8ff; }
+.cat-dbg-c i { font-style: normal; color: var(--amber); }
+.cat-dbg-row.ok .cat-dbg-m { color: var(--green); }
+.cat-dbg-row.bad .cat-dbg-m, .cat-dbg-row.bad .cat-dbg-note { color: var(--red); }
+.cat-dbg-row.note.ok .cat-dbg-note { color: var(--green); }
+.cat-dbg-note { grid-column: 2 / -1; font-family: system-ui, sans-serif; color: var(--muted); }
+.cat-dbg-list:not(.polls) .cat-dbg-row.poll:not(.bad) { display: none; }
 .atc-dbg-state { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 12px; }
 .atc-dbg-list { max-height: 62vh; min-height: 120px; overflow-y: auto; font: 12px/1.4 ui-monospace, Consolas, monospace; color: var(--text);
   user-select: text; }
@@ -5538,6 +5566,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .spy-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 10px; margin: 8px 0; }
 .spy-b > b { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
 .spy-b > b > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spy-b > b > span:first-child { flex-shrink: 0; }   /* the VFO name stays whole, a long state is cut (tooltip) */
 .spy-b .spy-st { font-weight: 600; letter-spacing: 0; text-transform: none; }
 .spy-b.bad .spy-st { color: var(--red); }
 .spy-ctl { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; white-space: nowrap; font-size: 12px; }
@@ -5552,11 +5581,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .spy-cl td { padding: 1px 4px 1px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; height: 1.45em; }
 .spy-cl tr.empty td { color: var(--muted); }
 .spy-top { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 10px; margin: 8px 0; }
-.spy-fw { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11.5px; }
-.spy-fw td { padding: 1px 4px 1px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; height: 1.45em; }
-.spy-fw td.ok { color: var(--accent); font-weight: 700; }
-.spy-fw td.err, .spy-b .spy-band.err { color: var(--red); }
-.spy-fw tr.empty td { color: var(--muted); }
+.spy-b .spy-band.err { color: var(--red); }
 .spy-cmd { margin: 0; padding: 6px; height: 7.4em; overflow: auto; white-space: pre; font: 11px/1.4 ui-monospace, "Cascadia Mono", Consolas, monospace;
   background: color-mix(in srgb, var(--text) 5%, transparent); border-radius: 4px; user-select: all; }
 .spy-dir > label { display: flex; align-items: center; gap: 8px; font-size: 12px; }
@@ -5568,6 +5593,46 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .spy-ctl .spy-txt.wide { flex: 1; width: auto; }
 @media (max-width: 900px) { .spy-top { grid-template-columns: 1fr; } }
 .spy-cmd.one { height: auto; min-height: 1.4em; white-space: pre-wrap; word-break: break-all; }
+/* NETWORKING SETUP sub-view: ROUTER and THIS PC side by side, the commands wrapped, as tall as they are (no scrolling) */
+.spy-setup { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 10px; margin: 8px 0; align-items: stretch; }
+.spy-setup[hidden], .spy-main[hidden] { display: none; }
+.spy-setup-b { gap: 6px; }
+.spy-setup-b > b { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+.spy-setup-b > b > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spy-setup-b .spy-st { font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text); }
+.spy-setup .spy-cmd { height: auto; max-height: none; overflow: visible; white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px 10px;
+  border: 1px solid var(--line, rgba(255, 255, 255, .08)); font-size: 11.5px; line-height: 1.5; }
+.spy-setup .spy-ctl > .note { margin-left: auto; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.spy-setup .spy-ctl > .note + button { margin-left: 0; }
+.spy-setup .spy-hint { font-size: 11px; color: var(--muted); white-space: normal; line-height: 1.4; }
+.spy-setup .spy-hint code { font-size: 10.5px; overflow-wrap: anywhere; }
+@media (max-width: 900px) { .spy-setup { grid-template-columns: 1fr; } }
+/* INTERNET block: title + summary, key / value rows, one chip per VFO port coloured by its state */
+.spy-net { gap: 6px; }
+.spy-net > b { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+.spy-net > b > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spy-net .spy-st { font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text); }
+.spy-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 14px; row-gap: 2px; align-items: baseline; }
+.spy-kv > span:nth-child(odd) { font: 700 10px system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.spy-kv > span:nth-child(even) { font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spy-ports { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 2px; }
+.spy-port { display: inline-flex; align-items: baseline; gap: 6px; padding: 2px 8px; border-radius: 4px; white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent); font-size: 11px; color: var(--muted); }
+.spy-port b { color: var(--text); font-weight: 700; }
+.spy-port i { font-style: normal; font-weight: 700; font-size: 10px; letter-spacing: .05em; }
+.spy-port { max-width: 100%; min-width: 0; }
+.spy-port i { overflow: hidden; text-overflow: ellipsis; }
+.spy-port.ok { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.spy-port.ok i { color: var(--accent); }
+.spy-port.warn { border-color: var(--amber); }
+.spy-port.warn i { color: var(--amber); }
+.spy-port.bad { border-color: var(--red); }
+.spy-port.bad i { color: var(--red); }
+.spy-port.empty { border-style: dashed; }
+/* a VFO block: off = plain, on = amber while it connects (port / directory), green once online */
+.spy-b.warn .spy-st { color: var(--amber); }
+.spy-b.lit .spy-st { color: var(--accent); }
 /* VFO display: a SpyServer client listens on this VFO (spyshare.js); cyan, amber when it controls the dongle */
 .spy-tag { display: inline-flex; align-items: center; gap: 1px; color: #5ee6e6; cursor: pointer; flex: none;
   filter: drop-shadow(0 0 3px rgba(94, 230, 230, .7)); }
@@ -5635,3 +5700,137 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 /* the BANK, VFO, MUTE and CUE keys under the VFO windows: the same height and legend, their widths as they were */
 .vfo-keys .vfo-sel, .vfo-keys .vfo-cuekey, .vfo-keys .vfo-mutekey, .vfo-banks .vfo-bank {
   height: 22px; padding-top: 4px; font: 700 10px/1.2 system-ui, sans-serif; }
+
+/* ===== SETTINGS › FT-897 (static/rig.js, rigfollow.py): two blocks side by side, the same height ===== */
+.set-panel.rig-panel { display: block; }
+.rig-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "cat radio mic" "cat ft8 mic";
+  grid-template-rows: auto 1fr; gap: 10px; margin: 8px 0; align-items: stretch; }
+#rigCatB { grid-area: cat; } #rigRadioB { grid-area: radio; } #ft8TxSetB { grid-area: ft8; } #micTxSetB { grid-area: mic; }
+.rig-panel select, .rig-panel input[type=number] { padding: 2px 6px; font-size: 12px; }
+.rig-b { gap: 6px; }
+.rig-b > b { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+.rig-b > b > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rig-b > b > span:first-child { flex-shrink: 0; }
+.rig-b .rig-st { font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text); }
+.rig-b .rig-st.err { color: var(--red); }
+.rig-form { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 12px; }
+.rig-form label { display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; white-space: nowrap; }
+.rig-form select { flex: 0 1 auto; min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+.rig-ctl { display: flex; align-items: center; gap: 10px; white-space: nowrap; font-size: 12px; min-width: 0; }
+.rig-ctl .note { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rig-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 14px; row-gap: 2px; align-items: baseline; }
+.rig-kv > span:nth-child(odd) { font: 700 10px system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.rig-kv > span:nth-child(even) { font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.3em; }
+.rig-kv > span.err { color: var(--red); }
+@media (max-width: 900px) { .rig-top { grid-template-columns: 1fr; grid-template-areas: "cat" "radio" "ft8" "mic"; grid-template-rows: none; } }
+/* MIC TX (static/mictx.js): the settings block (sliders, the voice band dragged in the spectrum) and the bubble of the voice going out (red: transmitting) */
+#rigPpm { width: 66px; }
+.rig-form input.rig-khz { width: 72px; }
+/* the VFO window while it transmits: the TX frequency in red (app.js renderVfoDisplaysNow) */
+.vfo-row .freq.txf .on, .vfo-row .freq.txf svg:nth-last-of-type(-n+3) .on { fill: var(--red); filter: drop-shadow(0 0 4px rgba(255, 75, 62, .6)); }
+.mic-sl { display: grid; grid-template-columns: max-content minmax(0, 1fr) 54px; gap: 2px 8px; align-items: center; font-size: 12px; }
+.mic-sl input[type=range] { width: 100%; min-width: 0; margin: 0; }
+.mic-sl output { font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#micTxSetB canvas.mic-test { display: block; width: 100%; flex: none; height: 84px; border-radius: 4px; background: rgba(8, 12, 16, .92); touch-action: none; user-select: none; }
+.audio-bubble.mic-bubble { width: 240px; border-color: rgba(255, 110, 90, .8); }
+
+/* ===== DECODERS › FT8 › TX (static/ft8tx.js, ft8qso.py): one bar of keys, then the audio waterfall, QSO, QSO LOG ===== */
+.ft8tx { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 6px; }
+.ft8tx-bar { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 5px 6px; padding: 5px 8px; }
+.ft8tx-bar > b { flex: none; margin-right: 4px; }
+.ft8tx-bar > .key, .ft8tx-bar .ft8tx-par button { flex: none; min-width: 0; padding: 3px 8px; font-size: 11px; }
+.ft8tx-bar .ft8tx-par { flex: none; display: flex; }
+.ft8tx-hz { flex: none; display: flex; align-items: center; gap: 4px; font: 700 10px system-ui, sans-serif; letter-spacing: .08em; }
+.ft8tx-hz.tx { color: #ff6b5a; }
+.ft8tx-hz.rx { color: var(--green); }
+.ft8tx-hz input { width: 74px; font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.ft8tx-hz input:disabled { opacity: .55; }
+.ft8tx-msg { flex: 0 1 270px; min-width: 120px; font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; text-transform: uppercase; }
+.ft8tx-bar .ft8tx-st { flex: 1 1 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
+  font: 600 11px system-ui, sans-serif; color: var(--text); }
+.ft8tx .ft8tx-st.err, .ft8tx-main .ft8tx-st.err { color: var(--red); }
+.ft8tx-bar.bad .ft8tx-st { color: var(--red); font-weight: 700; }
+#ft8TxHalt { border-color: var(--red); color: var(--red); }
+#ft8TxEnable.on, #ft8TxCq.on, #ft8TxTune.on { background: color-mix(in srgb, var(--red) 30%, transparent); border-color: var(--red); color: #fff; }
+#ft8TxSync.on, #ft8TxSkip.on, #ft8TxAuto.on { border-color: var(--amber); color: var(--amber); }
+/* the QSO window as wide as its lines (time, SNR, a message up to ~28 characters), the rest for the waterfall */
+.ft8tx-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 390px); gap: 6px; height: 112px; }
+/* with FT8 TX: waterfall + QSO above the decode table (as wide as it), the map beside both up to the top;
+ * the QSO LOG (folded by default) above the map, as high as the waterfall */
+#ft8Tx[hidden] + .ft8-split > .ft8tx-main, #ft8Tx[hidden] + .ft8-split > .ft8tx-log { display: none; }
+.dec-pane #ft8Tx:not([hidden]) + .ft8-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-rows: auto minmax(0, 1fr); gap: 6px 10px; }
+#ft8Tx:not([hidden]) + .ft8-split > .ft8tx-main { grid-column: 1; grid-row: 1; }
+#ft8Tx:not([hidden]) + .ft8-split > .ft8-table { grid-column: 1; grid-row: 2; }
+#ft8Tx:not([hidden]) + .ft8-split > .ft8tx-log { grid-column: 2; grid-row: 1; }
+#ft8Tx:not([hidden]) + .ft8-split > .ft8-map { grid-column: 2; grid-row: 2; }
+#ft8Tx:not([hidden]) + .ft8-split .ft8-map-bar { flex-wrap: nowrap; }
+#ft8Tx:not([hidden]) + .ft8-split .ft8-map-bar > * { flex: none; }
+#ft8Tx:not([hidden]) + .ft8-split #ft8MapInfo { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; text-align: right; }
+#ft8Tx:not([hidden]) + .ft8-split > .ft8tx-log[hidden] ~ .ft8-map { grid-row: 1 / span 2; }
+.ft8-split > .ft8tx-log { height: 112px; min-height: 0; overflow: hidden; gap: 4px; padding: 5px 8px; }
+.ft8-split > .ft8tx-log[hidden] { display: none; }
+.ft8-split > .ft8tx-log > b { display: flex; gap: 8px; min-width: 0; white-space: nowrap; }
+.ft8-split > .ft8tx-log > b > .ft8tx-st { margin-left: auto; flex: none; font-weight: 600; letter-spacing: 0; color: var(--text); }
+@media (max-width: 1000px) {
+  .dec-pane #ft8Tx:not([hidden]) + .ft8-split { display: flex; }
+}
+.ft8tx-main > .sdg-b { min-height: 0; overflow: hidden; gap: 4px; padding: 5px 8px; }
+.ft8tx-main .sdg-b > b { display: flex; gap: 8px; min-width: 0; white-space: nowrap; }
+.ft8tx-main .sdg-b > b > span { overflow: hidden; text-overflow: ellipsis; }
+.ft8tx-main .sdg-b > b > span:first-child { flex: none; }
+.ft8tx-main .sdg-b > b > .ft8tx-st { margin-left: auto; flex: none; font-weight: 600; letter-spacing: 0; color: var(--text); }
+.ft8tx-next { flex: 0 1 auto; min-width: 0; font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 0;
+  color: #ffd84a; margin-left: auto; }
+.ft8tx-next.tx { color: #ffd84a; text-shadow: 0 0 6px rgba(255, 216, 74, .5); }
+.ft8tx-dx { flex: 0 1 auto; font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 0; color: var(--yellow); }
+/* the audio waterfall: newest row on top, TX / RX bands, cursor with its Hz, scale */
+.ft8tx-wf { position: relative; flex: 1 1 0; min-height: 0; border-radius: 4px; overflow: hidden; background: #000; cursor: crosshair; }
+.ft8tx-wf canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.ft8wf-scale { position: absolute; left: 0; right: 0; bottom: 0; height: 12px; pointer-events: none; }
+.ft8wf-scale span { position: absolute; bottom: 0; transform: translateX(-50%); font: 9px/12px ui-monospace, Consolas, monospace;
+  color: rgba(255, 255, 255, .55); border-left: 1px solid rgba(255, 255, 255, .25); padding-left: 2px; }
+.ft8wf-m { position: absolute; top: 0; bottom: 12px; box-sizing: border-box; pointer-events: none; }
+.ft8wf-m.tx { border-left: 2px solid #ff4b3c; border-right: 2px solid #ff4b3c; background: rgba(255, 75, 60, .14); }
+.ft8wf-m.rx { border-left: 2px dashed var(--green); border-right: 2px dashed var(--green); top: 0; bottom: 12px; }
+.ft8tx-wf.sync .ft8wf-m.rx { display: none; }
+/* the cursor: the 50 Hz band a click would put the signal on (like the TX band), its Hz beside it */
+.ft8tx-cur { position: absolute; top: 0; bottom: 12px; box-sizing: border-box; border-left: 2px solid rgba(255, 255, 255, .85);
+  border-right: 2px solid rgba(255, 255, 255, .85); background: rgba(255, 255, 255, .1); pointer-events: none; }
+.ft8tx-cur span { position: absolute; top: 1px; left: calc(100% + 4px); padding: 0 3px; border-radius: 2px; background: rgba(0, 0, 0, .7);
+  font: 700 10px/14px ui-monospace, Consolas, monospace; color: #fff; white-space: nowrap; }
+.ft8tx-cur.flip span { left: auto; right: calc(100% + 4px); }
+.ft8tx-prog { flex: none; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.ft8tx-prog i { display: block; height: 100%; width: 0; background: var(--red); }
+/* QSO messages and the QSO LOG: fixed columns, newest on top */
+.ft8tx-hist { flex: 1 1 0; min-height: 0; overflow: auto; font: 11.5px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.ft8tx-hist > div { display: grid; grid-template-columns: 8ch 4ch 4ch minmax(0, 1fr); gap: 8px; white-space: nowrap; padding: 0 4px; border-radius: 3px; }
+.ft8tx-hist > div > span { overflow: hidden; text-overflow: ellipsis; }
+.ft8tx-hist > div > span:first-child { color: var(--dim); }
+.ft8tx-hist > div > span:nth-child(2) { text-align: right; font-weight: 700; }
+.ft8tx-hist > div > span.hz { text-align: right; opacity: .7; }   /* audio Hz: ours on TX lines, the station's on received */
+.ft8tx-hist > .tx { color: #ffd84a; background: rgba(255, 216, 74, .08); }
+.ft8tx-hist > .rx { color: var(--green); }
+.ft8tx-hist > .rx.me { color: #ff6b5a; background: rgba(255, 75, 60, .1); }
+.ft8tx-hist > .dx { color: var(--muted); }
+.ft8tx-hist > .note { color: var(--muted); font-style: italic; }
+.ft8tx-hist > .muted { display: block; font-family: system-ui, sans-serif; }
+.ft8tx-log .ft8tx-hist > div { grid-template-columns: 11ch minmax(0, 9ch) minmax(0, 1fr) 7ch; }
+.ft8tx-hist > .log > span:nth-child(2) { color: var(--text); text-align: left; }
+.ft8tx-hist > .log > span:last-child { color: var(--muted); text-align: right; }
+/* decode table: to our call, the QSO partner, near our RX frequency */
+.ft8-tbl tr.to-me td { background: rgba(255, 80, 80, .13) !important; }
+.ft8-tbl tr.to-me { --k: var(--red); }
+.ft8-tbl tr.from-dx td { background: rgba(255, 200, 60, .08); }
+.ft8-tbl tr.at-rx td.hz { box-shadow: inset 0 -2px 0 rgba(80, 220, 120, .7); }
+/* the map: the station we call; the list of stations heard is folded by default (LIST) */
+.ft8tx-ring { animation: ft8tx-ring 1.4s ease-in-out infinite; }
+@keyframes ft8tx-ring { 50% { stroke-opacity: .25; } }
+.ft8tx-maplbl span { display: inline-block; transform: translate(12px, -22px); padding: 0 4px; border-radius: 3px; background: rgba(0, 0, 0, .75);
+  border: 1px solid #ff9f1a; color: #ffb347; font: 700 11px ui-monospace, Consolas, monospace; white-space: nowrap; }
+.ft8-ml-box.ft8-list-off { display: none; }
+.ft8-tbl td.msg .t-call.worked { text-decoration: line-through; text-decoration-thickness: 2px; opacity: .6; }
+.ft8tx-hist > [data-msg] { cursor: pointer; }
+.ft8tx-hist > [data-msg]:hover { outline: 1px solid rgba(255, 107, 90, .6); }

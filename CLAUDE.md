@@ -51,6 +51,9 @@ To avoid the most common conflicts, a pull request must not edit these:
 
 ## Project conventions
 
+- Verify everything you build before you call it done: run it for real (tests, the running server, the page in a
+  browser; a phone page in an Android emulator), look at the result yourself, and fix what you see. Unit tests or a
+  syntax check alone are not a verification.
 - Code, comments and documentation in English.
 - Every new feature is built with the least CPU and memory it can do with: the cheapest algorithm that is good enough,
   work done once and shared (not per channel / per client), nothing running while the feature is off. Some features

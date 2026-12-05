@@ -10,6 +10,8 @@
 | [Controls](controls.md) | tuning, VFO window, frequency display, function keys, SETTINGS, MEM |
 | [Configuration](configuration.md) | `vfos.json`, SDR SOURCES, network sources (rtl_tcp, SpyServer), VFO chaining, `setup_sdr.py`, TX with LimeSDR, `eeprom_tool.py`, import from SDR#, HTTP API |
 | [Propagation (PROP)](propagation.md) | space weather, HF bands at the station for the next 24 h, ionosondes, magnetogram, aurora oval, FT8 BAND TEST |
+| [Yaesu FT-897](ft897.md) | CAT follow of a VFO, PTT, MIC (voice from the page), TUNE, FT8 TX, repeater shift, CTCSS / DCS, CAT log |
+| [Mobile page (/m)](mobile.md) | a light page for a phone: one VFO, waterfall, audio as MP3, memories |
 | [Satellite tracking](satellites.md) | passes, map, Doppler correction, K3NG rotor, rotor control map (RCTRL) |
 | [Development](development.md) | block diagram, files, the `data\` folder, backup and upgrade |
 

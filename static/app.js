@@ -3411,7 +3411,8 @@ function renderTsqKeys() {
     $(id).classList.toggle("on", fm && !!on);
     $(id).title = `${id === "tsqcKey" ? "TSQ-C" : "TSQ-D"}: ${what} tone squelch in FM, in addition to the SQL bar or ASQ` +
       `${fm && on ? (st.tone_match ? " – received now" : " – not received") : ""}. Click = on/off, mouse wheel = ` +
-      `${id === "tsqcKey" ? "tone" : "code"} (also in SETTINGS › VFO › AUDIO)`;
+      `${id === "tsqcKey" ? "tone" : "code"} (also in SETTINGS › VFO › AUDIO)` +
+      (st.mictx ? `. FT-897 MIC TX: the ${id === "tsqcKey" ? "tone" : "code"} is also sent under the FM voice while it is on` : "");
   }
   if (document.activeElement !== $("ctcssHz")) $("ctcssHz").value = String(hz);
   if (document.activeElement !== $("dcsCode")) $("dcsCode").value = code.slice(0, 3);
@@ -3704,8 +3705,8 @@ function addFt8(d, fresh) {
     const sep = document.createElement("tr");
     const odd = Math.floor(Number(String(d.time).slice(-2)) / 15) % 2;   // 00/30 = even slot, 15/45 = odd
     sep.className = "cycle " + (odd ? "odd" : "even");
-    sep.innerHTML = `<td colspan="8"><span class="cy-t">${d.time}</span><span class="cy-n">0</span>` +
-      `<span class="cy-s">${odd ? "2nd / odd" : "1st / even"}</span><i class="cy-strip"></i></td>`;
+    sep.innerHTML = `<td colspan="9"><span class="cy-t">${d.time}</span><span class="cy-n">0</span>` +
+      `<span class="cy-s">${odd ? "2nd / odd" : "1st / even"}</span></td>`;
     tb.prepend(sep);
   }
   const sep = tb.firstChild;
@@ -3717,21 +3718,16 @@ function addFt8(d, fresh) {
   const lvl = Math.max(0, Math.min(1, (d.snr + 24) / 44));
   const snrCls = d.snr >= 0 ? "s-hi" : d.snr >= -12 ? "s-mid" : "s-lo";
   const dtCls = Math.abs(d.dt) > 1 ? "dt-bad" : Math.abs(d.dt) > 0.5 ? "dt-warn" : "";
-  const pos = Math.max(0, Math.min(100, d.df / 30));   // 0–3000 Hz → %
   tr.innerHTML = `<td class="utc">${d.time}</td>` +
     `<td class="snr ${snrCls}"><div class="cf"><span class="snr-v">${d.snr > 0 ? "+" : ""}${d.snr}</span><span class="snr-b"><i style="width:${(lvl * 100).toFixed(0)}%"></i></span></div></td>` +
     `<td class="num ${dtCls}">${d.dt >= 0 ? "+" : ""}${d.dt.toFixed(1)}</td>` +
-    `<td class="hz"><div class="cf"><span class="hz-b"><i style="left:${pos.toFixed(1)}%"></i></span><span class="hz-v">${d.df}</span></div></td>` +
+    `<td class="num hz">${d.df}</td><td class="num km">${d.km != null ? d.km.toLocaleString("en") : ""}</td>` +
     `<td class="num fq">${fmtKHz(d.freq_hz, 1)}</td><td class="msg" title="${escHtml(d.msg)}">${ft8MsgHtml(d.msg)}</td>${ft8CtyCells(d.msg)}`;
+  if (typeof ft8TxRow === "function") ft8TxRow(tr, d);   // FT8 TX: double click answers, our QSO marked (static/ft8tx.js)
   // New messages go to the top, right under the separator of their cycle.
   tb.insertBefore(tr, sep.nextSibling);
   const n = sep.querySelector(".cy-n");
   n.textContent = Number(n.textContent) + 1;
-  // the cycle strip: one tick per decode at its audio offset (0–3 kHz), coloured by the message kind
-  const tick = document.createElement("b");
-  tick.className = "k-" + ft8Kind(d.msg);
-  tick.style.left = pos.toFixed(1) + "%";
-  sep.querySelector(".cy-strip").append(tick);
   while (tb.rows.length > FT8_MAX_ROWS) tb.lastChild.remove();
   ft8Count++;
 }
@@ -3861,6 +3857,7 @@ async function ft8MapOpen() {
         ft8Qth = { lat: s.lat, lon: s.lon };
         L.circleMarker([s.lat, s.lon], { radius: 6, color: "#000", weight: 2, fillColor: "#ff5a3c", fillOpacity: 1 })
           .bindTooltip(`QTH${s.locator ? " " + escHtml(s.locator) : ""}`).addTo(ft8Map);
+        if (ft8MapFitted) ft8Map.setView([s.lat, s.lon], ft8Map.getZoom(), { animate: false });   // a kept view: its zoom, centred on the QTH
       }
     } catch { /* server unreachable */ }
   }
@@ -3971,6 +3968,8 @@ async function drawFt8Map() {
         .bindPopup(() => ft8Popup(ft8St.get(call) || s), { className: "ft8-popup" })
         .bindTooltip(ft8LabelHtml(s), { permanent: true, direction: "bottom", offset: [0, -1], className: "ft8-label" }).addTo(lay.st);
       mk.on("click", () => ft8Select(call, false));
+      // FT8 TX: a double click calls the station like a double click on its decode (static/ft8tx.js), no zoom
+      mk.on("dblclick", (e) => { L.DomEvent.stop(e); if (typeof ft8TxAnswerCall === "function") ft8TxAnswerCall(call); });
       mk._ft8 = { cls, grid: s.grid, snr: s.snr };
       lay.marks.set(call, mk);
     }
@@ -3985,15 +3984,21 @@ async function drawFt8Map() {
     if (sel && ft8Qth) L.polyline([[ft8Qth.lat, ft8Qth.lon], ft8Spread(s)], { color: "#ff4b3c", weight: 1.5, dashArray: "4 4", opacity: 0.8, interactive: false }).addTo(lay.path);
   }
   for (const [k, mk] of lay.marks) if (!keep.has(k)) { mk.remove(); lay.marks.delete(k); }
+  if (typeof ft8TxMapPath === "function") ft8TxMapPath(lay.path, ft8Qth);   // FT8 TX: the station we call (ft8tx.js)
   if (!ft8MapFitted && lay.marks.size) {
     ft8MapFitted = true;
     const pts = [...lay.marks.values()].map((m) => m.getLatLng());
-    if (ft8Qth) pts.push(L.latLng(ft8Qth.lat, ft8Qth.lon));
-    ft8Map.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 6 });
+    if (ft8Qth) {
+      // centred on the QTH: the zoom that shows the stations up to 4000 km, mirrored around it (far DX does not pull the view away)
+      const q = L.latLng(ft8Qth.lat, ft8Qth.lon), near = pts.filter((p) => q.distanceTo(p) < 4e6);
+      const b = L.latLngBounds([q, ...near, ...near.map((p) => L.latLng(2 * q.lat - p.lat, 2 * q.lng - p.lng))]);
+      ft8Map.setView(q, Math.max(3, Math.min(6, ft8Map.getBoundsZoom(b.pad(0.1)))));
+    } else ft8Map.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 6 });
   }
   const far = list.reduce((m, s) => { const da = ft8DistAz(s.lat, s.lon); return da && da.km > m.km ? { km: da.km, call: s.call } : m; }, { km: 0 });
   $("ft8MapInfo").textContent = `${all.length} station${all.length === 1 ? "" : "s"} · ${list.length} on the map` +
     (far.km ? ` · farthest ${far.call} ${far.km.toLocaleString("en")} km` : "");
+  $("ft8MapInfo").title = $("ft8MapInfo").textContent;   // cut with … in the narrower map of FT8 TX
   $("ft8MapList").innerHTML = `<div class="ais-ml-head">${all.length} heard · ${all.length - list.length} without a locator yet${all.length > FT8_LIST_MAX ? ` · newest ${FT8_LIST_MAX} listed` : ""}</div>` +
     all.slice(0, FT8_LIST_MAX).map((s) => {
       const da = s.lat != null ? ft8DistAz(s.lat, s.lon) : null;
@@ -12271,10 +12276,12 @@ function setSubOpened(name) {
   if (name === "gen:backup") setTimeout(() => bkLoad());                   // SETTINGS › GENERAL › BACKUP (declared further down)
   if (name.startsWith("logs:")) setTimeout(() => lgOpened(name));          // SETTINGS › LOGS (declared further down)
   if (name === "dbg:atc") setTimeout(() => atcDbgOpened());                // SETTINGS › DEBUG › ATC-AI (atc.js)
+  if (name === "dbg:cat") setTimeout(() => catDbgOpened());                // SETTINGS › DEBUG › CAT (catdbg.js)
   if (name === "" && !document.querySelector('[data-set-panel="sta"]').hidden) setTimeout(sdgStart);   // STATION: no sub-pages
   if (name === "" && !document.querySelector('[data-set-panel="rtl"]').hidden) setTimeout(rtlStart);   // RTL_TCP: no sub-pages
   if (name === "" && !document.querySelector('[data-set-panel="fr24"]').hidden) setTimeout(fr24SetStart);   // FR24 RECEIVER (fr24.js)
   if (name === "" && !document.querySelector('[data-set-panel="spy"]').hidden) setTimeout(spyStart);   // SPYSERVER (spyshare.js)
+  if (name === "" && !document.querySelector('[data-set-panel="rig"]').hidden) setTimeout(rigSetStart);   // FT-897 (rig.js)
   if (name === "" && !document.querySelector('[data-set-panel="src"]').hidden) setTimeout(srcsStart);  // SDR SOURCES
 }
 /** The rotor settings (RCTRL › SETTINGS; SETTINGS › GENERAL › ROTOR until 1.0beta2) are on the screen. */
@@ -14533,6 +14540,8 @@ function onStatus(s) {
   renderRds();
   $("ft8On").checked = s.ft8;
   renderFt8Info();
+  if (typeof ft8TxStatus === "function") ft8TxStatus(s);   // DECODERS › FT8 › TX (static/ft8tx.js)
+  if (typeof micTxStatus === "function") micTxStatus(s);   // the MIC key (static/mictx.js)
   wsprStatus(s);
   mskStatus(s);
   q65Status(s);
@@ -14683,6 +14692,7 @@ function connectEvents(v) {
   on("meter", (d) => setMeterTarget(d.db));
   on("wide", (d) => { if (snCollect) snCollect(d.db); });     // SUN NOISE measures the noise of the whole band (sdr.wide_noise_db)
   on("memories", () => memChanged());
+  on("ft8wf", (d) => { if (typeof ft8WfRow === "function") ft8WfRow(d.row, d.edge, d.p); });   // FT8 TX audio waterfall (static/ft8tx.js)
   on("ft8", (d) => {
     addFt8(d, true);
     renderFt8Info(`cycle ${ft8Cycle} · ${ft8Count} messages`);
@@ -14874,7 +14884,7 @@ function renderVfoTone(row, s) {
   }
 }
 const vfoInfoHtml = () => `<div class="vfo-info">` +
-  `<span class="ann rx" title="RX / TX (hold SPACE to transmit: PTT, only with the LimeSDR VFO selected)">RX</span>` +
+  `<span class="ann rx" title="RX / TX (hold SPACE or the PTT key to transmit: the VFO holding the FT-897, or a LimeSDR VFO)">RX</span>` +
   `<span class="ann bw" title="Filter width"></span>` +
   `<span class="ann hpf">${PASS_ICON.hpf}<b></b></span><span class="ann lpf">${PASS_ICON.lpf}<b></b></span>` +
   `<span class="ann st" title="Stereo: 19 kHz pilot detected (WFM)"><svg class="st-icon" viewBox="0 0 30 20" aria-hidden="true">` +
@@ -15121,12 +15131,17 @@ function renderVfoDisplaysNow(only) {
     const fr = row.querySelector(".freq");
     fr.title = isActive ? "Click to enter a frequency" : `Switch to VFO ${v.name}`;
     if (s) {
-      const { txt, unit } = freqDigits(s.tune_hz);
+      // while this VFO transmits: the TX frequency (a repeater's input, rigfollow.RPT_BANDS) in red, as on a radio
+      const txHere = !!(s.tx || (ptt && ptt.v === v));
+      const showHz = txHere && s.rig_rpt_hz ? s.rig_rpt_hz : s.tune_hz;
+      fr.classList.toggle("txf", txHere);
+      const { txt, unit } = freqDigits(showHz);
       if (txt !== v.shown) {
         v.shown = txt;
         fr.innerHTML = seg7(txt) + freqUnitHtml(unit, !!v.name);
-        fr.setAttribute("aria-label", `${fmtMHz(s.tune_hz, 6)} MHz`);
+        fr.setAttribute("aria-label", `${fmtMHz(showHz, 6)} MHz`);
       }
+      if (txHere) fr.title = `TX on ${fmtMHz(showHz, 6)} MHz${s.rig_rpt_hz ? ` (${s.rig_tx_what || "repeater input"})` : ""}`;
       // red struck-through speaker in the top row: the audio of this VFO is muted by a decoder or by its MUTE key
       const mt = row.querySelector(".mute-tag");
       mt.hidden = !s.audio_muted && !v.mute;
@@ -15257,12 +15272,38 @@ rtl_tcp SERVER: ${netWarn.join(", ").toUpperCase()} (SETTINGS › RTL_TCP SERVER
 }
 
 // ---------- vysielanie (PTT) ----------
-// PTT = space bar held. Works only when the selected VFO can transmit (LimeSDR);
-// with another VFO selected the space bar does nothing. Switching the VFO during PTT ends the transmission.
+// PTT = space bar or the PTT key (TX group) held. Works only when the selected VFO can transmit: a LimeSDR VFO with
+// TX enabled in SET, or the VFO holding the FT-897 with its PTT on (SETTINGS › FT-897, rigfollow.py) and the radio
+// inside the TX bands; otherwise the space bar does nothing and the key is grey with the reason in its tooltip.
+// Switching the VFO during PTT ends the transmission.
 // While PTT is held, {"ptt": true} is sent every 300 ms; without it the server turns transmitting off itself.
 let ptt = null;
 
 function txVfo() { return active && active.online && active.st && active.st.can_tx ? active : null; }
+
+/** Why the PTT key cannot transmit on the selected VFO ("" = it can). */
+function pttWhy() {
+  const s = active && (st || active.st);
+  if (txVfo()) return "";
+  if (s && s.tx_why) return s.tx_why;
+  const holder = vfos.find((v) => v !== active && v.st && v.st.rig_ptt);
+  if (holder) return `the FT-897 is on VFO ${holder.name}: select that VFO to transmit`;
+  if (s && s.tx_capable && !s.tx_enabled) return "TX is disabled (enable it in SET)";
+  return "this VFO cannot transmit (switch PTT on in SETTINGS › FT-897, or a LimeSDR VFO with TX enabled in SET)";
+}
+
+/** The PTT key: grey with the reason when this VFO cannot transmit, lit red while transmitting. */
+function renderPttKey() {
+  const k = $("pttKey");
+  if (!k) return;
+  const s = active && (st || active.st);
+  const on = !!ptt || !!(s && s.tx), why = on ? "" : pttWhy();
+  k.classList.toggle("on", on);
+  k.classList.toggle("idle", !!why);
+  k.setAttribute("aria-disabled", why ? "true" : "false");
+  k.title = why ? `PTT: ${why}` : "PTT: hold to transmit (or hold SPACE); releasing it ends the transmission" +
+    (s && s.rig_rpt_hz ? ` — ${s.rig_tx_what || "repeater input"}: TX on ${(s.rig_rpt_hz / 1e6).toFixed(4)} MHz` : "");
+}
 
 function pttSend(v, on) {
   return fetch(v.base + "/api/tx", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -15275,6 +15316,7 @@ function pttDown() {
   if (!v) return;
   const me = ptt = { v, timer: setInterval(() => pttSend(v, true), 300) };
   renderTx();
+  if (typeof micTxPtt === "function") micTxPtt(v, true);   // MIC armed: the microphone goes out (static/mictx.js)
   pttSend(v, true).then((r) => {
     if (r && r.error && ptt === me) { pttUp(); pttError(r.error); }
   });
@@ -15284,6 +15326,8 @@ function pttUp() {
   if (!ptt) return;
   clearInterval(ptt.timer);
   pttSend(ptt.v, false);
+  if (typeof micTxPtt === "function") micTxPtt(ptt.v, false);
+  if (ptt.tune && typeof tuneEnd === "function") tuneEnd(ptt);   // TUNE key (static/mictx.js)
   ptt = null;
   renderTx();
 }
@@ -15292,8 +15336,22 @@ function pttError(msg) {
   adError(`TX: ${msg}`);
 }
 
+// While anything transmits (PTT held here or a VFO reports TX) the page plays no VFO (MAIN and CUE at 0): the other
+// receivers hear our own signal and would feed it back into the microphone.
+let txMuted = false;
+
 /** RX / TX in the info row of each VFO window (TX = that VFO transmits, also while PTT is held before the server answers). */
 function renderTx() {
+  const txNow = !!ptt || vfos.some((v) => { const s = v === active ? st || v.st : v.st; return !!(s && s.tx); });
+  if (txNow !== txMuted) {
+    txMuted = txNow;
+    if (actx) {
+      masterGain.gain.setTargetAtTime(volumeNow(), actx.currentTime, 0.01);
+      cueGain.gain.setTargetAtTime(cueVolumeNow(), actx.currentTime, 0.01);
+    }
+    renderVolume();                   // MUTE lit while transmitting
+    renderVfoDisplays();              // the TX frequency in the VFO window (red)
+  }
   for (const v of vfos) {
     const f = v.row && v.row.querySelector(".vfo-info .rx");
     if (!f) continue;
@@ -15302,6 +15360,7 @@ function renderTx() {
     f.textContent = on ? "TX" : "RX";
     f.classList.toggle("tx", on);
   }
+  renderPttKey();
 }
 
 const isSpace = (e) => !MAP_ONLY && e.code === "Space" && !e.target.closest("input, select, textarea");
@@ -15311,6 +15370,20 @@ document.addEventListener("keydown", (e) => {
   if (!e.repeat) pttDown();
 });
 document.addEventListener("keyup", (e) => { if (isSpace(e)) { e.preventDefault(); pttUp(); } });
+// the PTT key: held with the mouse (or a finger); the pointer is captured, so releasing it anywhere ends TX
+const pttKeyEl = document.getElementById("pttKey");
+if (pttKeyEl) {
+  pttKeyEl.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const why = pttWhy();
+    if (why) { pttError(why); return; }
+    pttKeyEl.setPointerCapture(e.pointerId);
+    pttDown();
+  });
+  for (const ev of ["pointerup", "pointercancel", "lostpointercapture"]) pttKeyEl.addEventListener(ev, pttUp);
+  pttKeyEl.addEventListener("keydown", (e) => { if (e.key === "Enter") e.preventDefault(); });   // no TX by Enter
+}
 window.addEventListener("blur", pttUp);
 document.addEventListener("visibilitychange", () => { if (document.hidden) pttUp(); });
 
@@ -17255,18 +17328,24 @@ requestAnimationFrame(animateVu);
 
 let muted = false;
 // MUTE silences both MAIN and CUE.
-function volumeNow() { return muted ? 0 : Number($("volume").value); }
-function cueVolumeNow() { return muted ? 0 : Number($("cueVolume").value); }
+function volumeNow() { return muted || txMuted ? 0 : Number($("volume").value); }
+function cueVolumeNow() { return muted || txMuted ? 0 : Number($("cueVolume").value); }
 // colouring of the slider track by level (CSS --p = fill height, --vc = thumb colour)
 function renderVolume() {
   for (const [id, name] of [["volume", "MAIN"], ["cueVolume", "CUE"]]) {
     const el = $(id);
     const p = (el.value - el.min) / (el.max - el.min);
     el.style.setProperty("--p", (p * 100).toFixed(1) + "%");
-    el.style.setProperty("--vc", muted ? "#7d8794" : p <= 0.67 ? "#3cf07c" : p < 0.84 ? "#ffd84a" : "#ff4b3e");
+    el.style.setProperty("--vc", muted || txMuted ? "#7d8794" : p <= 0.67 ? "#3cf07c" : p < 0.84 ? "#ffd84a" : "#ff4b3e");
     el.title = `${name} level ${Math.round(el.value * 100)} %`;
   }
-  $("volume").closest(".vol").classList.toggle("muted", muted);
+  $("volume").closest(".vol").classList.toggle("muted", muted || txMuted);
+  // MUTE lit also while transmitting (the page's own mute for TX, renderTx), with the reason in its tip
+  const mb = $("muteBtn");
+  mb.classList.toggle("on", muted || txMuted);
+  mb.classList.toggle("tx-mute", txMuted && !muted);
+  if (!mb.dataset.tip0) mb.dataset.tip0 = mb.title;
+  mb.title = txMuted && !muted ? "MUTE: on while transmitting (all VFOs are silent until PTT is released)" : mb.dataset.tip0;
 }
 function applyVolume() {
   if (masterGain) masterGain.gain.value = volumeNow();
@@ -17277,7 +17356,6 @@ $("volume").addEventListener("input", applyVolume);
 $("cueVolume").addEventListener("input", applyVolume);
 $("muteBtn").addEventListener("click", () => {
   muted = !muted;
-  $("muteBtn").classList.toggle("on", muted);
   applyVolume();
 });
 renderVolume();
@@ -22495,8 +22573,59 @@ async function bkLoad() {
   bk.info = j;
   $("bkExportItems").innerHTML = bkItemsHtml(j.items, "bkx", (it) => it.default);
   $("bkDir").textContent = j.dir;
-  $("bkStoredNote").textContent = j.stored.length ? `or one of ${j.dir}:` : "";
-  $("bkStored").innerHTML = j.stored.map((s) =>
+  $("bkAutoDir").textContent = j.dir;
+  bkAutoShow(j.auto);
+  bkStoredShow(j.stored);
+}
+
+/** The automatic backup: DAILY, KEEP, the last / next one. */
+function bkAutoShow(a) {
+  if (!a) return;
+  const t = (s) => new Date(s * 1000).toLocaleString(LOCALE);
+  $("bkAutoOn").checked = a.auto;
+  $("bkAutoKeep").innerHTML = a.keeps.map((n) => `<option value="${n}"${n === a.keep ? " selected" : ""}>${n}</option>`).join("");
+  const st = `${a.last ? `last ${t(a.last)} · ${a.count} kept` : "none yet"}` +
+    `${a.auto ? ` · next ${a.next ? t(a.next) : "within 10 min"}` : " · off"}` +
+    ` · page settings ${a.browser ? `from ${t(a.browser)}` : "not sent yet"}`;
+  $("bkAutoSt").textContent = st;
+  $("bkAutoSt").title = st;
+}
+
+async function bkAutoPost(body) {
+  try {
+    const r = await fetch("/api/backup/auto", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.statusText);
+    bkAutoShow(j);
+    bkStoredShow(j.stored);
+  } catch (e) { $("bkAutoSt").textContent = `Failed: ${e.message}`; }
+}
+$("bkAutoOn").addEventListener("change", (e) => bkAutoPost({ auto: e.target.checked }));
+$("bkAutoKeep").addEventListener("change", (e) => bkAutoPost({ keep: +e.target.value }));
+$("bkAutoNow").addEventListener("click", async () => {
+  $("bkAutoNow").disabled = true;
+  await bkAutoSendBrowser(true);
+  await bkAutoPost({ now: true });
+  $("bkAutoNow").disabled = false;
+});
+
+// the page settings (localStorage) to the launcher for the automatic backup: at load, then hourly when they changed
+let bkAutoSent = "";
+async function bkAutoSendBrowser(force) {
+  const s = JSON.stringify(bkBrowser());
+  if (!force && s === bkAutoSent) return;
+  try {
+    const r = await fetch("/api/backup/browser", { method: "POST", headers: { "Content-Type": "application/json" }, body: s });
+    if (r.ok) bkAutoSent = s;
+  } catch (e) { /* no launcher: no automatic backup */ }
+}
+setTimeout(() => bkAutoSendBrowser(), 30000);
+setInterval(() => bkAutoSendBrowser(), 3600000);
+
+function bkStoredShow(list) {
+  const dir = (bk.info && bk.info.dir) || "";
+  $("bkStoredNote").textContent = list.length ? `or one of ${dir}:` : "";
+  $("bkStored").innerHTML = list.map((s) =>
     `<div class="bk-row"><span>${bkEsc(s.name)}</span><small>${new Date(s.mtime * 1000).toLocaleString(LOCALE)} · ${bkSize(s.size)}</small>` +
     `<button class="key small" data-bk-use="${bkEsc(s.name)}">RESTORE…</button>` +
     `<a class="key small" href="/api/backup/stored/${encodeURIComponent(s.name)}" download>DOWNLOAD</a></div>`).join("");

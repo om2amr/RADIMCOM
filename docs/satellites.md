@@ -48,6 +48,12 @@ at most once a second. The page shows the frequency the satellite sends, the one
 the VFO by hand moves the frequency within the transponder and the correction keeps it; tuning more than 50 kHz outside the
 transponder stops it. The name frame of the VFO shows the satellite and transponder in blue while the correction is on.
 
+**Uplink with the FT-897:** on the VFO the [FT-897](ft897.md) follows, PTT tunes the radio to the transmitter's uplink
+just before keying and back to the downlink after it. On a linear transponder the uplink follows the downlink tuned
+(the same offset from the bottom, from the top on an inverting one, where USB and LSB are swapped too), with the
+uplink's own Doppler (sent at f / (1 − range rate / c)). The radio takes no CAT tuning on the air, so the uplink is set
+before each transmission and not retuned during it. The PTT key's tooltip and the red TX frequency of the VFO show it.
+
 ## The Moon (EME)
 
 **MOON (EME)** is one more "satellite" in SETUP (its own tab **Moon (EME)**): choose it there like a satellite and it gets

@@ -75,7 +75,7 @@ UPGRADE_BAT = r"""@echo off
 rem RADIMCOM upgrade: updates the Python packages in .venv; data\ and the configuration stay untouched.
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (echo .venv not found - for a new installation use the install zip and install.bat & pause & exit /b 1)
-".venv\Scripts\python.exe" -m pip install --disable-pip-version-check --only-binary=numpy,scipy,lameenc -r requirements.txt
+".venv\Scripts\python.exe" -m pip install --disable-pip-version-check --only-binary=numpy,scipy,lameenc,pyaudio -r requirements.txt
 if errorlevel 1 (echo Package installation failed - check the internet connection. & pause & exit /b 1)
 echo Upgrade done. Start the receiver with the RADIMCOM shortcut (or start.bat).
 if not exist "lib\dsd-fme\dsd-fme.exe" echo Optional, for the DSD mode (digital voice): run install_dsd.bat, it downloads the decoder.
@@ -102,7 +102,7 @@ def make_upgrade(full_zip):
 
 
 CODE = ["app.py", "launcher.py", "paths.py", "serverlog.py", "sdr.py", "gainctl.py", "autotune.py", "lime.py", "airspy.py", "rds.py", "cw.py", "rtty.py", "packet.py", "pocsag.py", "sonde.py", "sonde_ext.py", "sonde_sites.py", "wind.py", "aprs.py", "daylog.py", "ft8.py", "wspr.py", "clocksync.py", "spyserver.py", "spyshare.py", "multiwatch.py", "sources.py", "backup.py", "countries.json", "wefax.py", "sstv.py", "acars.py", "cpdlc.py", "cpdlc_schema.py", "adsc.py", "vdl2.py", "hfdl.py", "ais.py", "adsb.py", "fr24.py", "atc.py", "openflights_airlines.dat","tonesq.py", "scanner.py", "airports.py", "dab.py", "ism.py", "dsd.py", "recorder.py", "iqrec.py", "iqplay.py","install_dsd.py", "install_dsd.bat", "install_atc.py", "install_atc.bat",
-        "memories.py", "datafiles.py", "satellites.py", "update_check.py", "sattrack.py", "moon.py", "satplan.py", "audiofx.py", "nrx.py", "wfcomp.py", "imd.py", "msk144.py", "msk144_ldpc.py", "q65.py", "bpsk.py", "funcube.py", "vectormaps.py", "spotting.py", "meteor.py", "meteor_sat.py", "meteor_air.py", "meteor_store.py", "meteor_audio.py", "meteor_fine.py", "meteor_weak.py", "meteor_rec.py", "meteor_phys.py", "meteor_head.py", "meteor_size.py", "navtex.py", "drm.py","dbgstats.py", "retro.py", "sunnoise.py", "location.py", "antennas.py", "sysload.py", "rotor.py", "iqshare.py", "eeprom_tool.py", "setup_sdr.py", "setup_web.py", "rtltcp.py", "spacewx.py", "dxcluster.py", "start.bat", "setup.bat", "README.md", "CHANGELOG.md",
+        "memories.py", "datafiles.py", "satellites.py", "update_check.py", "sattrack.py", "moon.py", "satplan.py", "audiofx.py", "nrx.py", "wfcomp.py", "imd.py", "msk144.py", "msk144_ldpc.py", "q65.py", "bpsk.py", "funcube.py", "vectormaps.py", "spotting.py", "meteor.py", "meteor_sat.py", "meteor_air.py", "meteor_store.py", "meteor_audio.py", "meteor_fine.py", "meteor_weak.py", "meteor_rec.py", "meteor_phys.py", "meteor_head.py", "meteor_size.py", "navtex.py", "drm.py","dbgstats.py", "retro.py", "sunnoise.py", "location.py", "antennas.py", "sysload.py", "rotor.py", "iqshare.py", "eeprom_tool.py", "setup_sdr.py", "setup_web.py", "rtltcp.py", "spacewx.py", "dxcluster.py", "rig897.py", "rigfollow.py", "catlog.py", "txaudio.py", "txdsp.py", "ft8tx.py", "ft8qso.py", "mictx.py", "mobile.py", "start.bat", "setup.bat", "README.md", "CHANGELOG.md",
         "LICENSE", "NOTICE.md", "API/API.md",
         # rtl_tcp server for a Raspberry Pi (brjanicek): install script + manager, also pushed by the UPDATE key (rtltcp.latest_manager)
         "rpi/install_rtltcp.sh", "rpi/rtltcp_manager.py"]
@@ -250,15 +250,15 @@ def python_runtime():
     py = os.path.join(tmp, "python.exe")
     # -I: isolated, the user site-packages of this PC (%APPDATA%\Python) must not count as installed
     pip = [py, "-I", "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location"]
-    subprocess.run(pip + ["--only-binary=numpy,scipy,lameenc", "-r", os.path.join(HERE, "requirements.txt")], check=True)
-    subprocess.run(pip + ["--no-deps", "PyFT8"], check=True)      # FT8 decoder; PyAudio is not needed
+    subprocess.run(pip + ["--only-binary=numpy,scipy,lameenc,pyaudio", "-r", os.path.join(HERE, "requirements.txt")], check=True)
+    subprocess.run(pip + ["--no-deps", "PyFT8"], check=True)      # FT8 decoder (its own PyAudio need is stubbed; txaudio uses the real one)
     # the .exe launchers of the packages have the path of this build folder in them; python -m works without them
     shutil.rmtree(os.path.join(tmp, "Scripts"), ignore_errors=True)
     for dirpath, dirs, _ in os.walk(tmp):
         for d in [d for d in dirs if d in ("tests", "test") and "site-packages" in dirpath]:
             shutil.rmtree(os.path.join(dirpath, d), ignore_errors=True)
             dirs.remove(d)
-    subprocess.run([py, "-I", "-c", "import flask, numpy, scipy, serial, lameenc, sgp4; print('python ok')"], check=True)
+    subprocess.run([py, "-I", "-c", "import flask, numpy, scipy, serial, lameenc, sgp4, pyaudio; print('python ok')"], check=True)
     for _ in range(30):              # the virus scanner still holds the new files for a while
         try:
             os.replace(tmp, out)

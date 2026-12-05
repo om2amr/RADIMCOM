@@ -6,6 +6,131 @@ Test beta (GitHub branch `1.3beta1`; continues the release 1.2).
 
 ### Changes
 
+#### Settings
+
+- **Automatic backup** (SETTINGS › GENERAL › BACKUP): once a day a full backup of every item (also the map API keys)
+  to `RADIMCOM\backup\RADIMCOM_auto_<time>.zip`, the newest 7 / 14 / 30 / 60 kept (default 14), **BACKUP NOW**, the last
+  and the next one shown; restored like any other backup there. The page settings come from the main page, which sends
+  them when it loads and then hourly when they changed (the last browser wins). One backup ~35 ms and ~2 MB of memory
+  for a moment, once a day (~94 kB ZIP).
+- **Backup holds more:** new items **Services** (spotting, FR24 receiver, SpyServer sharing, ATC speech to text,
+  GRAVES REC, own sonde sites) and **Map layers** (own GeoJSON / KML / GPX layers of the maps and COMPOSITE, own notes
+  of vector map objects); **VFO sources** also hold the ppm / upconverter of each dongle (`dongle_cal.json`). The 6 h
+  position history of COMPOSITE is no setting and stays out.
+
+#### Yaesu FT-897
+
+- **The FT-897 follows a VFO over CAT** (SETTINGS › FT-897, one setting for the whole station in `data\rig.json`):
+  the frequency and mode of the chosen VFO go to the radio (one way: the radio's knob does not move the VFO), USB as DIG
+  while a digital decoder runs (or always / never), WFM and DRM leave the radio's mode alone, frequencies outside the
+  radio's receive ranges are not sent; the RADIO block shows its frequency, mode and S-meter. Only the followed VFO
+  holds the serial port (opened with RTS / DTR low, so it never keys the radio). This station: CAT through the front MIC
+  jack (menu 059 MIC SEL = CAT, 019 CAT RATE = 38400) with the LDG tuner left on CAT/LINEAR. Measured 0.03 % of one
+  CPU core.
+- **SETTINGS › DEBUG › CAT:** every CAT command sent to the radio and its reply, in hex and decoded into words (the
+  frequency, mode, S-meter, TX status, the 00 acknowledge, missing replies), the time it took, and the PTT, port and
+  error events; newest on top, the polls of every second hidden unless POLLS, PAUSE / CLR / COPY. The server keeps the
+  last 500 exchanges and decodes them only while the sub-page is open (~1 µs per command, at most ~200 kB).
+- **PTT key for the Yaesu FT-897** (new **TX** key group; or hold **SPACE**): hold it to transmit on the VFO the
+  FT-897 follows (SETTINGS › FT-897, new **PTT: OFF / CAT / RTS / DTR**, off by default, switching it on asks for the
+  transmitting notice). Keyed only inside the allowed TX bands, split switched off first; releasing it, a lost page
+  (1.5 s) or 120 s ends TX, and after such an end it is not keyed again until released. The key is grey with the
+  reason in its tooltip where it cannot transmit. While the FT-897 transmits, its VFO is silent and AGC+ holds the
+  gain (the radio's RX tap is off), 0.3 s more after TX; the RADIO block shows the PO meter and HIGH SWR, and the LED and legend of its VFO key turn red (the key itself stays as it is). Tested on
+  the radio with CAT PTT through the MIC jack. Cost: no CPU of its own, one CAT read every 300 ms while PTT is held.
+- **Satellite uplink with the FT-897:** while the Doppler correction tracks a satellite transmitter that has an uplink
+  (SatNOGS data) on the VFO the FT-897 follows, PTT tunes the radio to the uplink just before keying and back to the
+  downlink after it. The uplink is worked out at each press: on a linear transponder it follows the downlink tuned
+  (the same offset from the bottom, from the top on an inverting one, where USB and LSB are swapped too), with the
+  uplink's own Doppler (sent at f / (1 − range rate / c)); another band sends the mode as well. The TX band check
+  looks at the uplink; the PTT key's tooltip and the red TX frequency of the VFO show it. The radio takes no CAT
+  tuning on the air, so the uplink is set before each transmission and not retuned during it. Tested on the radio
+  with a USB satellite (the retune to the uplink and back); inverting transponders only in tests. Cost: one division
+  per PTT press, nothing measurable.
+- **FT8 transmitting with the FT-897** (DECODERS › FT8, on the VFO the radio follows, with the FT8 decoder on): **CQ**
+  in the chosen slot (**EVEN / ODD**), a **double click on a decode** calls that station, and the QSO goes on by itself
+  like the WSJT-X auto-sequence (grid → report → R+report → RR73 → 73; given up and TX off after 3 unanswered sends, Retries in the settings). **SEND**
+  sends one standard message of your own, **TUNE** a steady tone (at most 30 s) for the tuner and the DATA level,
+  **HALT** stops at once, **ENABLE TX** switches the next transmissions on / off. All keys are in one bar on top; under
+  it, above the decode table (the map beside them up to the bar, the QSO LOG over the map when open), an **audio waterfall 0–3 kHz** (a click sets the TX frequency, a right click the RX frequency, the TX band red, the
+  RX band green) with the next message and the progress of the transmission, and the **QSO** window (the station,
+  grid, reports, the messages sent and received to our call with their times). **TX / RX** audio frequency: **SYNC**
+  (one moves the other, answering a station moves both to it) or **SPLIT** (transmit apart from where you listen,
+  answering moves only RX); TX also by SHIFT + click on a decode. **QSO LOG** (folded by default) lists the newest QSOs.
+  Decodes to our call are red, the QSO partner's amber, the ones on our RX frequency underlined green; the calls
+  worked before on that band (in the QSO log) are struck out; the FT8 map
+  marks the station we call with a dashed great circle path to it and opens centred on our QTH (far DX does not pull it away). The list of the stations heard beside the map is
+  folded by default (**LIST**). A double click on a station of the map calls it like a double click on its decode. In
+  the QSO window the messages calling us are red, ours yellow; a double click on a message to us there answers it; each line shows its audio Hz (ours on TX, the station's on received). **AUTO ANS** (on by default): a station calling us while no QSO runs is answered by itself (not after HALT / ENABLE TX off, not later than the 6 min watchdog after the last action). An
+  answer switches TX on by itself. When several stations answer our CQ, the first one decoded in the slot is worked. The decode table shows Audio Hz as a plain value (the
+  position bar and the strip of the cycle row are gone) and a new **km** column: the distance from our locator to the
+  sending station's locator (from the message or one heard before); the distance is also in the QSO window, the QSO LOG
+  and the ADIF record (DISTANCE). RX follows the station of the QSO (the one we call or the one calling us; in SPLIT TX
+  stays). **TX1 GRID / TX1 REPORT:** answer a CQ with the grid (standard) or at once with the report "DX OM2AMR -07"
+  (WSJT-X Skip Tx1). A CQ, an answer or SEND goes **at once** in our slot even when it already runs (up to 4.5 s into
+  it: the first 1.1 s of lateness sent whole, more cut from the start), not one slot later. While the station we call
+  works someone else, our slot is **skipped** (not counted as a try; shown in the QSO window); its CQ or its RR73 / 73 to
+  the other station lets us call again. The audio waterfall shows two cycles (30 s) and moves smoothly (each frame
+  shifted by the time passed, like the GRAVES waterfall), a thin dashed red line between the slots and a yellow strip on the left edge beside the rows of our TX slot (EVEN / ODD). The QSO is logged to `data\logs\ft8_qso.adi` (ADIF) when RR73 goes out or RRR / RR73 comes in. Standard
+  messages only (no compound calls, free text, contest messages). Safety: only in the allowed TX bands and in DIG,
+  TX off after 6 min without an action of the user (as the WSJT-X Tx watchdog), PTT through the radio's keepalive
+  watchdog. The sound card output to the DATA jack, its level and the retries are in SETTINGS › FT-897 › **FT8 TX
+  AUDIO** (whole station, `data\ft8tx.json`); the callsign is the one of SETTINGS › GENERAL › SPOTS. First QSO on the
+  air 2026-12-04 (20 m, CAT PTT: the FT-897 in DIG takes the DATA audio with CAT PTT too). Cost: nothing while TX is
+  off; per message 16 ms of synthesis and 2.4 MB, playing it 0.5 % of one CPU core; the audio waterfall 0.3 ms per
+  row, 2 rows a second, only on the VFO that holds the radio (measured).
+- **Voice from the page's microphone (MIC key, TX group):** MIC arms the browser's microphone (echo cancelling, noise
+  suppression and auto gain off); PTT / SPACE then sends it, processed in RADIMCOM (band 300–2700 Hz, Treble from
+  800 Hz, compressor and limiter), through the sound card of FT8 TX AUDIO to the DATA jack. The radio only transmits:
+  **USB** as DIG (USER-U), **LSB** as DIG with the voice spectrum turned over and the dial 3 kHz lower, **FM** as PKT.
+  A small spectrum of the processed voice over the passband label while transmitting. SETTINGS › FT-897 › **MIC TX
+  AUDIO**: Mic, Comp, Treble, SSB / FM levels, FM pre-emphasis, **TEST** (the meter without TX, with **Listen** as a
+  receiver in USB / LSB / FM would hear it) and **TONE** (a steady 1 kHz for setting the levels). The card stream stays
+  open while MIC is armed (no burst of noise at keying); the last transmission is kept in `data\mictx_last.wav`. Cost:
+  ~1 % of one CPU core while transmitting (0.55 ms per 50 ms block, measured), nothing otherwise.
+- **TUNE key (TX group):** keys the FT-897 for an antenna tuner, at most 30 s (another click, SPACE or leaving the page
+  stops it): a steady 1 kHz tone at the TONE level in USB / LSB, only the carrier in FM. It arms MIC itself for DIG /
+  PKT (without opening the microphone) and disarms it after. ~0.1 % of one core while tuning. The TX group: PTT as tall
+  as two keys, MIC over TUNE beside it.
+- **Generated in RADIMCOM, the radio only transmits:** **CTCSS / DCS on TX** from the TSQ-C / TSQ-D keys of the VFO
+  under the FM voice (CTCSS checked on the air with another VFO's tone squelch; DCS goes out with the polarity turned
+  over, as the card and the DATA input invert it, measured from the IQ of another VFO; DCS on the air not working yet:
+  the DATA input cuts below ~60 Hz); **repeater shift** on 2 m (outputs 145.600–145.7875 MHz) and 70 cm (438.650–439.425
+  MHz), −600 kHz / −7.6 MHz by default, each switchable in SETTINGS › FT-897: the radio goes to the input just before
+  PTT and back to the output after (the return is read back and sent again when the radio refused it right after PTT
+  OFF); **Cal ppm**: the radio's own frequency error, corrected on every frequency sent.
+- **While transmitting:** the page plays no VFO and the **MUTE** key is lit for that time; the VFO window shows the
+  transmit frequency in red (repeater input, satellite uplink). The radio's own mode change (band memory) is noticed at
+  the next read and our mode sent again; a band change sends the mode again.
+
+#### MULTIWATCH
+
+- The audio of each demodulator sits in the stereo field **where it is in the spectrum shown now** (left edge left,
+  right edge right, outside the section at the edge); zooming or panning moves them smoothly (ramped, no click).
+- **Ctrl+click on the MW key:** MULTIWATCH on and a demodulator on every memory shown in the spectrum.
+
+#### SpyServer server
+
+- The **On** switch of a VFO takes effect at once; the border of its block shows **connecting…** (amber, also until
+  the Airspy directory reaches the port; the page asks every 15 s then), **not reachable**, or **online / listening**.
+- **NETWORKING SETUP** (beside ALL ON / ALL OFF): the router port forwarding and Windows firewall commands, for the
+  ports of all VFOs with their own dongle (also those off), each with COPY; INTERNET shows only the addresses and ports.
+- A port already in use says which program holds it (with a hint for the Android emulator, which takes 5554–5585).
+
+#### Rotor
+
+- The AD and the rotor status say **On target** when the rotor is within its deadband; a small lag (a slow satellite
+  near the horizon) is no longer taken for a stuck rotor (the stall check only from 12° off the target); a fault logs
+  the last K3NG replies.
+
+#### Mobile page
+
+- **`/m` on the launcher's port:** a light page for a phone or a remote browser, one VFO at a time (keys or a swipe):
+  frequency (tap to type), mode, step, S-meter (bar and needle), a narrow spectrum and waterfall with zoom, 8 memories
+  per VFO in the browser, volume and squelch; audio as one MP3 stream (plays on with the screen off, ~1 s late),
+  about 1/10 of the data of the full page. The work is shared per VFO and costs nothing with no mobile client.
+  Installable on the home screen. See docs/mobile.md.
+
 ## Ver. 1.2
 
 What is new against 1.1 (tested in the betas `1.2beta1` … `1.2beta6` and the release candidate `1.2rc1`).
