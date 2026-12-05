@@ -66,7 +66,7 @@ Test beta (GitHub branch `1.3beta1`; continues the release 1.2).
   position bar and the strip of the cycle row are gone) and a new **km** column: the distance from our locator to the
   sending station's locator (from the message or one heard before); the distance is also in the QSO window, the QSO LOG
   and the ADIF record (DISTANCE). RX follows the station of the QSO (the one we call or the one calling us; in SPLIT TX
-  stays). **TX1 GRID / TX1 REPORT:** answer a CQ with the grid (standard) or at once with the report "DX OM2AMR -07"
+  stays). **TX1 GRID / TX1 REPORT:** answer a CQ with the grid (standard) or at once with the report "DX OM0ABC -07"
   (WSJT-X Skip Tx1). A CQ, an answer or SEND goes **at once** in our slot even when it already runs (up to 4.5 s into
   it: the first 1.1 s of lateness sent whole, more cut from the start), not one slot later. While the station we call
   works someone else, our slot is **skipped** (not counted as a try; shown in the QSO window); its CQ or its RR73 / 73 to

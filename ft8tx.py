@@ -5,8 +5,8 @@ Used by ft8qso.py (DECODERS › FT8 › TX). The radio side (PTT, frequency) is 
 side txaudio.py.
 
 Messages: the 77-bit "standard" type (i3 = 1, /P: i3 = 2) with two standard callsigns or CQ/QRZ/DE, and a grid,
-report, R+report, RRR, RR73, 73 or nothing: "CQ OM2AMR JN88", "OK1ABC OM2AMR -12", "OM2AMR OK1ABC R-09",
-"OK1ABC OM2AMR RR73", "OK1ABC OM2AMR 73". Compound calls (OK/OM2AMR), free text, "CQ DX" and contest messages are
+report, R+report, RRR, RR73, 73 or nothing: "CQ OM0ABC JN88", "OK1ABC OM0ABC -12", "OM0ABC OK1ABC R-09",
+"OK1ABC OM0ABC RR73", "OK1ABC OM0ABC 73". Compound calls (OK/OM0ABC), free text, "CQ DX" and contest messages are
 not supported and are refused. Packing and the LDPC/CRC come from PyFT8 (already used by the FT8 decoder); the
 channel symbols are checked against WSJT-X's ft8code in tests/test_ft8tx.py.
 
