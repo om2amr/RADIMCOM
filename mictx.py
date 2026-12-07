@@ -1,0 +1,596 @@
+"""MIC TX: the operator's voice from the page's microphone, transmitted by the FT-897 through its DATA input.
+
+The radio takes the DATA jack's audio only in DIG and PKT, so while MIC TX is armed (the MIC key, rigfollow.voice) the
+radio follows the VFO as rigfollow.VOICE_MAP: USB = DIG (USER-U), LSB = DIG 3 kHz lower with the audio's spectrum
+turned over (a -> 3000 - a, so the signal on the air is LSB at the VFO's frequency), FM = PKT (menu 073 = 1200). The
+mode goes to the radio before PTT can key it (the radio ignores CAT while it transmits).
+
+The page (static/mictx.js) captures the microphone at in_rate = the output card's rate / 3 (16 kHz for a 48 kHz card,
+the browser resamples), with its echo cancelling, noise suppression and automatic gain off, and while PTT is held posts
+it here as 16-bit blocks of ~50 ms (the next block only after the answer, so blocks never overtake each other).
+
+Here, per block: FM only: pre-emphasis (optional, +6 dB/octave 300-3000 Hz, 0 dB at 1 kHz; before the limiter, so the
+limiter limits the deviation) -> MicChain (txdsp.py: high-pass low_hz, low-pass high_hz, gate, compressor, soft
+limiter, low-pass again); USB / LSB: Treble -> ssbproc.SsbProc (band, gate, compressor, envelope clipper clip_db and
+limiter on the analytic signal: the envelope's peak = TONE_PEAK, the most talk power for the PEP; LSB turned over on
+the analytic signal) -> PeakLimiter -> x3 to the card's rate -> txaudio.Stream (jitter buffer 120 ms) ->
+the radio's DATA input, at the level ssb_db / fm_db (menus 037 DIG GAIN / 071 PKT 1200 set the radio's side).
+The answer of each block carries a small spectrum of the processed voice (before the turn-over: as spoken, 0-3.5 kHz),
+its peak and the compressor's gain reduction, for the bubble under the passband label while transmitting.
+
+Settings for the whole station in data\\mictx.json; the output card is the one of FT8 TX AUDIO (the same DATA input).
+Cost: nothing while not transmitting (armed is only a flag); while transmitting the chain at 16 kHz, the ×3 filter and
+a 512-point FFT per block: ~1-2 % of one core, one output stream, < 1 MB.
+"""
+import base64
+import json
+import os
+import threading
+import time
+
+import numpy as np
+from flask import jsonify, request
+from scipy.signal import bilinear_zpk, butter, ellip, freqz_zpk, sosfilt, sosfilt_zi, zpk2sos
+
+import rigfollow
+import ssbproc
+import tonesq
+import txdsp
+
+SETTINGS_FILE = "mictx.json"
+DEFAULTS = {"mic_db": 0.0, "comp_db": 10.0, "ssb_db": -10.0, "fm_db": -10.0, "low_hz": 300, "high_hz": 2700,
+            "preemph": False, "treble_db": 6.0, "clip_db": 3.0}
+LIMITS = {"mic_db": (-20.0, 40.0), "comp_db": (0.0, 20.0), "ssb_db": (-40.0, 0.0), "fm_db": (-40.0, 0.0),
+          "low_hz": (100, 500), "high_hz": (2000, 3000), "treble_db": (0.0, 15.0), "clip_db": (0.0, 12.0)}
+HEADROOM = 4.0          # the page sends the microphone ×1/HEADROOM (12 dB), so no peak is cut in its 16-bit samples
+TREBLE_F1 = 800.0       # Treble: the shelf rises from here (a bassy microphone loses the 1-3 kHz of the words)
+TONE_HZ = 1000.0        # TONE: this steady tone goes out instead of the voice
+TONE_PEAK = 0.8         # its peak = the voice's peak after the limiter (~ -2 dBFS)
+SUB_LEVEL = 0.12        # CTCSS / DCS under the FM voice: ~15 % of the voice's peak
+# The sound card + the FT-897's DATA input (PKT) turn the deviation over: a DCS 023N sent as tonesq decodes it came
+# back on the air as 023I (IQ of another VFO, phase of the code's harmonics, 2026-12-05). The code goes out inverted.
+DCS_TX_INVERT = True
+UP = 3                  # the page sends at the card's rate / UP
+SPEC_N = 512            # FFT of the meter (31 Hz bins at 16 kHz)
+SPEC_TOP_HZ = 3500      # the meter's spectrum goes up to here
+STALE_S = 1.0           # a session whose radio does not transmit this long after its start is ended
+KEEP_MIN_S = 1.0        # a transmission shorter than this does not replace mictx_last.wav of a longer one
+
+
+def load(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        d = {}
+    return {k: type(v)(d.get(k, v)) for k, v in DEFAULTS.items()}
+
+
+def clean(body, old):
+    c = dict(old)
+    for k, (lo, hi) in LIMITS.items():
+        if k in body:
+            v = float(body[k])
+            if not lo <= v <= hi:
+                raise ValueError(f"{k} is {lo} to {hi}")
+            c[k] = type(DEFAULTS[k])(round(v, 1))
+    if "preemph" in body:
+        c["preemph"] = bool(body["preemph"])
+    if c["high_hz"] - c["low_hz"] < 1500:
+        raise ValueError("the voice band must be at least 1500 Hz wide")
+    return c
+
+
+class Inverter:
+    """Turns the spectrum over: a -> shift - a for audio below shift. x·2cos(2π·shift·t) gives shift - a and shift + a;
+    a steep elliptic low-pass (pass edge shift - low_hz, the unwanted sum starts at shift + low_hz) keeps the first."""
+
+    def __init__(self, fs, shift=rigfollow.LSB_SHIFT_HZ, low_hz=300.0):
+        self.dphi = 2 * np.pi * shift / fs
+        self.phi = 0.0
+        self.sos = ellip(10, 0.1, 70, shift - low_hz + 20, fs=fs, output="sos")
+        self.zi = sosfilt_zi(self.sos) * 0
+
+    def process(self, x):
+        ph = self.phi + self.dphi * np.arange(len(x))
+        self.phi = float((self.phi + self.dphi * len(x)) % (2 * np.pi))
+        y, self.zi = sosfilt(self.sos, 2 * x * np.cos(ph), zi=self.zi)
+        return y
+
+
+class PeakLimiter:
+    """The last stage before the card: keeps the peaks under `ceiling` without the hard clip of the card. The LSB
+    inverter turns the phases of the voice around and its peaks then rise ~2 dB over the limiter of MicChain (seen
+    2026-12-06: +1.8 dB, cut by the card). The block is split into 1 ms pieces; each gets the gain its own and the next
+    piece's peak need (a look-ahead of 1 ms), the gain ramps between pieces and comes back with `release_ms`. A signal
+    under the ceiling passes untouched. Cost: ~50 small steps per 50 ms block."""
+    PIECE_S = 0.001
+
+    def __init__(self, fs, ceiling=0.9, release_ms=50.0):
+        self.ceiling = ceiling
+        self.n = max(1, int(fs * self.PIECE_S))
+        self.rel = 1.0 - np.exp(-self.PIECE_S / (release_ms * 1e-3))   # share of the way back to 1 per piece
+        self.g = 1.0
+
+    def process(self, x):
+        x = np.asarray(x, np.float64)
+        if not len(x):
+            return x
+        edges = list(range(0, len(x), self.n)) + [len(x)]
+        need = np.array([min(1.0, self.ceiling / max(float(np.max(np.abs(x[a:b]))), 1e-12))
+                         for a, b in zip(edges[:-1], edges[1:])])
+        if self.g >= 1.0 and need.min() >= 1.0:
+            return x                    # nothing over the ceiling and no gain to bring back
+        ahead = np.minimum(need, np.append(need[1:], need[-1])).tolist()
+        g = [self.g]                    # the gain at each piece's start, then at the block's end (plain floats)
+        for t in ahead:
+            g.append(min(t, g[-1] + (1.0 - g[-1]) * self.rel))
+        self.g = g[-1]
+        ramp = np.interp(np.arange(len(x)), edges, g)                     # linear between the pieces' starts
+        gain = np.minimum(ramp, np.repeat(need, np.diff(edges)))
+        return np.clip(x * gain, -self.ceiling, self.ceiling)   # what the look-ahead missed at a block's edge
+
+
+class PreEmphasis:
+    """+6 dB/octave between f1 and f2 (first order), 0 dB at norm_hz. FM pre-emphasis: 300-3000 Hz, 0 dB at 1 kHz;
+    Treble (shelf): f1 = 800 Hz, f2 = f1 · 10^(dB/20), 0 dB at the bass (norm_hz = 100)."""
+
+    def __init__(self, fs, f1=300.0, f2=3000.0, norm_hz=1000.0):
+        z, p, k = bilinear_zpk([-2 * np.pi * f1], [-2 * np.pi * f2], 1.0, fs)
+        k /= abs(freqz_zpk(z, p, k, worN=[norm_hz], fs=fs)[1][0])
+        self.sos = zpk2sos(z, p, k)
+        self.zi = sosfilt_zi(self.sos) * 0
+
+    def process(self, x):
+        y, self.zi = sosfilt(self.sos, x, zi=self.zi)
+        return y
+
+
+class Up:
+    """×UP to the card's rate: zeros between the samples, then a low-pass above the voice removes the images."""
+
+    def __init__(self, fs_out, top_hz):
+        self.sos = butter(10, min(top_hz * 1.25, 0.45 * fs_out / UP), fs=fs_out, output="sos")
+        self.zi = sosfilt_zi(self.sos) * 0
+
+    def process(self, x):
+        y = np.zeros(len(x) * UP)
+        y[::UP] = x * UP
+        y, self.zi = sosfilt(self.sos, y, zi=self.zi)
+        return y.astype(np.float32)
+
+
+class SubTone:
+    """The VFO's CTCSS tone (TSQ-C) or DCS code (TSQ-D) under the voice while transmitting FM, as a radio sends its
+    tone squelch. CTCSS: a sine at SUB_LEVEL (~15 % of the voice's peak deviation: ~0.35 kHz of ±2.5 kHz). DCS: the
+    23-bit word of tonesq.dcs_word at 134.4 bit/s, bit 0 first, N = bit 1 up (as tonesq decodes it), NRZ through a
+    300 Hz low-pass. The voice's own high-pass (low_hz) keeps the sub-audio band free for it."""
+
+    def __init__(self, fs, ctcss_hz=None, dcs_code=None, level=None, invert=DCS_TX_INVERT):
+        self.fs, self.n = fs, 0
+        self.level = SUB_LEVEL if level is None else level
+        self.hz, self.bits = ctcss_hz, None
+        if dcs_code:
+            w = tonesq.dcs_word(dcs_code[:3])
+            b = np.array([1.0 if w >> i & 1 else -1.0 for i in range(tonesq.DCS_BITS)])
+            self.bits = (b if dcs_code[3:] != "I" else -b) * (-1.0 if invert else 1.0)
+            self.sos = butter(2, 300.0, fs=fs, output="sos")
+            self.zi = sosfilt_zi(self.sos) * 0
+        self.label = f"DCS {dcs_code}" if dcs_code else f"CTCSS {ctcss_hz:.1f}"
+
+    def make(self, n):
+        t = self.n + np.arange(n)
+        self.n += n
+        if self.bits is None:
+            return self.level * np.sin(2 * np.pi * self.hz / self.fs * t)
+        x = self.level * self.bits[(t * tonesq.DCS_RATE / self.fs).astype(np.int64) % tonesq.DCS_BITS]
+        x, self.zi = sosfilt(self.sos, x, zi=self.zi)
+        return x
+
+
+def sub_tone(fs, vcfg):
+    """SubTone from the VFO's settings (TSQ-C / TSQ-D keys), or None when neither is on."""
+    if not vcfg:
+        return None
+    if vcfg.get("ctcss"):
+        return SubTone(fs, ctcss_hz=float(vcfg.get("ctcss_hz", tonesq.CTCSS_DEFAULT_HZ)))
+    if vcfg.get("dcs"):
+        return SubTone(fs, dcs_code=str(vcfg.get("dcs_code", tonesq.DCS_DEFAULT)))
+    return None
+
+
+def _stream(device, gain_db):
+    import txaudio
+    return txaudio.Stream(device, gain_db=gain_db).start()
+
+
+def _card_rate(device):
+    import txaudio
+    return txaudio.find(device, "output")["rate"]
+
+
+class MicTx:
+    """follow: rigfollow.RigFollow of this VFO; device_fn() -> the output card's name; on_change() after arming."""
+
+    def __init__(self, path, follow, device_fn, on_change=None, stream_factory=_stream, card_rate=_card_rate,
+                 clock=time.monotonic, vfo_cfg=None):
+        self.path, self.follow, self.device_fn, self.on_change = path, follow, device_fn, on_change
+        self.vfo_cfg = vfo_cfg or (lambda: {})   # the VFO's settings: TSQ-C / TSQ-D are sent in FM (SubTone)
+        self.stream_factory, self.card_rate, self.clock = stream_factory, card_rate, clock
+        self.cfg = load(path)
+        self.lock = threading.RLock()
+        self.session = None             # {mode, t0, chain, stream, up, hist, ...} while the voice goes out
+        self.test = None                # the same without the card: TEST in SETTINGS (setting the level without TX)
+        self.stream = None              # the card's stream, open while armed
+        self.ended = False              # the radio stopped transmitting while PTT is held: no new session until released
+        self.rate_in = None             # the page's capture rate (set when armed)
+        self.error = ""
+        self.last = {}                  # summary of the last transmission (_keep_last)
+        self.tone = False               # TONE: a steady TONE_HZ instead of the voice, for setting the levels
+        self._tone_phi = 0.0
+        self.tuning = False             # TUNE: keyed by the page without the microphone (USB / LSB a tone, FM a carrier)
+        self._tune_armed = False        # TUNE armed MIC itself: disarmed again when TUNE ends
+        self._tune_thread = None
+
+    @property
+    def armed(self):
+        return self.follow.voice
+
+    # ---------- arming (the MIC key) ----------
+    def capture_rate(self):
+        """The page's capture rate: the output card's rate / UP (asked again only when the card changes)."""
+        dev = self.device_fn()
+        if not dev:
+            raise ValueError("no sound card for the DATA input (SETTINGS › FT-897 › FT8 TX AUDIO › Output)")
+        if getattr(self, "_rate_dev", None) != dev:
+            rate = self.card_rate(dev)
+            if rate % UP:
+                raise ValueError(f"the card's rate {rate} Hz cannot be divided by {UP}")
+            self._rate_dev, self.rate_in = dev, rate // UP
+        return self.rate_in
+
+    def set_test(self, on):
+        """TEST: the microphone is processed and measured, nothing goes to the card (no TX)."""
+        with self.lock:
+            self.test = None
+            if on:
+                self.capture_rate()
+
+    def arm(self, on):
+        """MIC on: the card's stream opens now and plays silence between transmissions (opening it at the moment of
+        PTT gave a burst of noise on the air); MIC off: it is closed."""
+        with self.lock:
+            self.error = ""
+            if on:
+                self.capture_rate()
+                try:
+                    self._open_stream()
+                except Exception as e:  # noqa: BLE001  the card is missing or busy
+                    raise ValueError(f"sound card: {e}") from e
+            else:
+                self.stop()
+                self.tone = False
+                self.tuning = self._tune_armed = False     # MIC off ends TUNE too
+                self._close_stream()
+            self.follow.voice = bool(on)
+        if self.on_change:
+            self.on_change()
+
+    # ---------- the voice ----------
+    def _build(self, mode):
+        """The processing of one transmission (or of TEST) for the VFO's mode."""
+        c = self.cfg
+        fs = self.rate_in
+        comp = c["comp_db"]
+        chain = txdsp.MicChain(fs=fs, low_hz=c["low_hz"], high_hz=c["high_hz"], threshold_db=-6.0 - comp, ratio=4.0,
+                               makeup_db=0.75 * comp, gain_db=c["mic_db"])
+        fm = mode == "FM"
+        # USB / LSB: the envelope processor (ssbproc.py: most talk power for the PEP, envelope = TONE's); FM: MicChain
+        # Clip 0 = the plain MicChain (+ Inverter in LSB), as before ssbproc
+        ssb = None if fm or c["clip_db"] <= 0 else ssbproc.SsbProc(fs, c["low_hz"], c["high_hz"], mic_db=c["mic_db"], comp_db=comp,
+                                               clip_db=c["clip_db"], ceiling=TONE_PEAK,
+                                               lsb_shift_hz=rigfollow.LSB_SHIFT_HZ if mode == "LSB" else None)
+        return {"mode": mode, "t0": self.clock(), "chain": chain, "stream": None, "ssb": ssb, "z": None,
+                "pre": PreEmphasis(fs) if fm and c["preemph"] else None,
+                "eq": PreEmphasis(fs, TREBLE_F1, TREBLE_F1 * 10 ** (c["treble_db"] / 20), norm_hz=100.0)
+                if c["treble_db"] > 0 else None,
+                # LSB: turned over by SsbProc.out (on the analytic signal), with Clip 0 by the Inverter
+                "inv": Inverter(fs, low_hz=c["low_hz"]) if mode == "LSB" and ssb is None else None,
+                "up": Up(fs * UP, max(c["high_hz"], 3000.0)), "hist": np.zeros(SPEC_N),
+                "lim": PeakLimiter(fs, ceiling=chain.ceiling)}
+
+    def _start(self, mode):
+        s = self._build(mode)
+        self._open_stream()             # armed before a restart of the card (e.g. closed after an error) or a new card
+        self.stream.gain = np.float32(10 ** ((self.cfg["fm_db"] if mode == "FM" else self.cfg["ssb_db"]) / 20))
+        s["stream"], s["u0"] = self.stream, getattr(self.stream, "underruns", 0)
+        s["sub"] = sub_tone(self.rate_in, self.vfo_cfg()) if mode == "FM" else None
+        self.session = s
+
+    def _open_stream(self):
+        """The card's stream on the chosen card: opened when there is none, opened again when the card changed (the
+        output chosen in SETTINGS › FT-897 while MIC is armed: the old card would get the voice)."""
+        dev = self.device_fn()
+        if self.stream is not None and getattr(self, "_stream_dev", dev) != dev:
+            self._close_stream()
+        if self.stream is None:
+            self.stream = self.stream_factory(dev, self.cfg["ssb_db"])
+            self._stream_dev = dev
+
+    def _close_stream(self):
+        st, self.stream = self.stream, None
+        if st is not None:
+            try:
+                st.close()
+            except Exception as e:  # noqa: BLE001
+                self.error = f"closing the sound card: {e}"
+
+    @staticmethod
+    def _process(s, pcm):
+        """16-bit block -> (the microphone as it came, ±1 = the browser's full scale; the processed voice)."""
+        x_in = np.frombuffer(pcm, "<i2").astype(np.float64) * (HEADROOM / 32768.0)
+        x = x_in
+        if s["eq"] is not None:
+            x = s["eq"].process(x)
+        if s["pre"] is not None:
+            x = s["pre"].process(x)
+        if s.get("ssb") is not None:    # SSB: the analytic signal is kept for the output (s["z"]), its real part metered
+            s["z"] = s["ssb"].analytic(x)
+            return x_in, np.real(s["z"])
+        return x_in, s["chain"].process(x).astype(np.float64)
+
+    def _test_block(self, pcm, rate, mode=None, listen=False):
+        """TEST: mode = USB / LSB / FM to try (default the VFO's); listen: the answer carries "mon", the voice as a
+        receiver in that mode demodulates it (LSB: turned over for the card and back, as on the air), 16-bit
+        little-endian at the capture rate, base64."""
+        if not self.rate_in or rate != self.rate_in:
+            raise ValueError(f"the microphone must be sent at {self.rate_in} Hz, not {rate}")
+        if mode not in rigfollow.VOICE_MAP:
+            mode = self.follow.get_vfo()[1]
+            mode = mode if mode in rigfollow.VOICE_MAP else "USB"
+        if self.test is None or self.test["mode"] != mode:
+            self.test = self._build(mode)
+        s = self.test
+        x_in, y = self._process(s, pcm)
+        d = dict(self._meter(s, y, x_in), on_air=False, test=True)
+        if listen:
+            mon = y                     # LSB is turned over on the analytic signal and back by the receiver: as spoken
+            d["mon"] = base64.b64encode((np.clip(mon, -1, 1) * 32767).astype("<i2").tobytes()).decode()
+        return d
+
+    def stop(self):
+        with self.lock:
+            s, self.session = self.session, None
+            if s is not None:             # the card's stream stays open (silence) while MIC is armed
+                self._keep_last(s)
+
+    def _keep_last(self, s):
+        """The last transmission for checking it: data\\mictx_last.wav (left = the microphone as it came, right = what
+        went to the card before the level and the ×3) and self.last (blocks, gaps, underruns, levels)."""
+        rec_in, rec_out = s.get("rec_in"), s.get("rec_out")
+        if not rec_in:
+            return
+        if sum(len(b) for b in rec_in) < self.rate_in * KEEP_MIN_S and self.last.get("seconds", 0) >= KEEP_MIN_S:
+            return                      # a short tap of PTT does not replace the last real transmission
+        a, b = np.concatenate(rec_in), np.concatenate(rec_out)
+        arr = s.get("arrivals") or [0.0]
+        gaps = np.diff(arr) * 1000 if len(arr) > 1 else np.zeros(1)
+        db = lambda v: round(20 * np.log10(v + 1e-9), 1)  # noqa: E731
+        self.last = {"mode": s["mode"], "seconds": round(len(a) / self.rate_in, 2), "blocks": len(rec_in),
+                     "gap_ms_max": round(float(gaps.max()), 1), "gap_ms_median": round(float(np.median(gaps)), 1),
+                     "underruns": getattr(s["stream"], "underruns", 0) - s.get("u0", 0),
+                     "in_peak_db": db(np.max(np.abs(a))), "in_rms_db": db(np.sqrt(np.mean(a * a))),
+                     "out_peak_db": db(np.max(np.abs(b))), "out_rms_db": db(np.sqrt(np.mean(b * b))),
+                     "level_db": self.cfg["fm_db"] if s["mode"] == "FM" else self.cfg["ssb_db"]}
+        try:
+            from scipy.io import wavfile
+            st = np.stack((a, b), axis=1)
+            wavfile.write(os.path.join(os.path.dirname(self.path), "mictx_last.wav"), self.rate_in,
+                          (np.clip(st, -1, 1) * 32767).astype(np.int16))
+        except Exception as e:  # noqa: BLE001
+            self.last["wav_error"] = str(e)
+
+    def audio(self, pcm, rate, test=False, mode=None, listen=False):
+        """One block from the page (16-bit little-endian mono at `rate`) -> the meter for the bubble.
+        test: processed and measured only (TEST in SETTINGS), nothing goes to the card; mode / listen: _test_block."""
+        with self.lock:
+            if test:
+                return self._test_block(pcm, rate, mode, listen)
+            if not self.armed:
+                raise ValueError("MIC TX is not armed")
+            if self.tuning:             # TUNE owns the card: the microphone goes nowhere
+                return {"on_air": False}
+            self.capture_rate()         # the card may have changed while armed: the page then reopens at the new rate
+            if rate != self.rate_in:
+                raise ValueError(f"the microphone must be sent at {self.rate_in} Hz, not {rate}")
+            f = self.follow
+            mode = f.get_vfo()[1]
+            if not f.tx_req:            # PTT not held (not yet keyed, released or refused): the voice goes nowhere
+                self.ended = False
+                self.stop()
+                return {"on_air": False}
+            if self.session is not None and getattr(self, "_stream_dev", None) != self.device_fn():
+                self.stop()             # a new card during the transmission: _start opens it
+            s = self.session
+            if s is not None and not f.transmitting() and self.clock() - s["t0"] > STALE_S:
+                self.ended = True       # the radio stopped (watchdog, time limit, out of the band)
+                self.stop()
+            if self.ended:
+                return {"on_air": False}
+            if mode not in rigfollow.VOICE_MAP:
+                raise ValueError(f"MIC TX: USB, LSB or FM only (the VFO is {mode})")
+            if s is None or s["mode"] != mode:
+                self.stop()
+                try:
+                    self._start(mode)
+                except Exception as e:  # noqa: BLE001  the card is missing or busy
+                    self.error = f"sound card: {e}"
+                    raise ValueError(self.error) from e
+                s = self.session
+            x_in, y = self._process(s, pcm)
+            if self.tone:               # TONE: the same peak as the processed voice, steady (PO, ALC, deviation)
+                ph = self._tone_phi + 2 * np.pi * TONE_HZ / self.rate_in * np.arange(len(y))
+                self._tone_phi = float((ph[-1] + 2 * np.pi * TONE_HZ / self.rate_in) % (2 * np.pi)) if len(y) else 0.0
+                y = TONE_PEAK * np.sin(ph)
+                if s.get("ssb") is not None:
+                    s["z"] = TONE_PEAK * np.exp(1j * (ph - np.pi / 2))   # real part = the sine; envelope TONE_PEAK
+            if s.get("sub") is not None:
+                y = y + s["sub"].make(len(y))
+            m = self._meter(s, y, x_in)
+            if s.get("sub") is not None:
+                m["sub"] = s["sub"].label
+            if s.get("ssb") is not None:
+                y = s["ssb"].out(s["z"])                # USB as it is, LSB turned over with the same envelope
+            elif s["inv"] is not None:
+                y = s["inv"].process(y)
+            y = s["lim"].process(y)     # the peaks of the FM sub-tone under the ceiling (SSB: already under it)
+            if len(s.setdefault("rec_in", [])) < 120 * 20:        # up to ~2 minutes for mictx_last.wav
+                s["rec_in"].append(x_in)
+                s.setdefault("rec_out", []).append(y)
+                s.setdefault("arrivals", []).append(self.clock())
+            s["stream"].write(s["up"].process(y))
+            return dict(m, on_air=f.transmitting(), buf_ms=round(s["stream"].buffered_s() * 1000))
+
+    def _meter(self, s, y, x_in):
+        """Spectrum of the processed voice; PK its peak, IN the microphone's own peak (0 dB = the page clips: lower
+        the microphone in Windows), GR the compressor's gain reduction."""
+        h = np.concatenate((s["hist"], y))[-SPEC_N:]
+        s["hist"] = h
+        win = np.hanning(SPEC_N)
+        mag = np.abs(np.fft.rfft(h * win)) * (2.0 / win.sum())      # a full-scale sine = 0 dB
+        bin_hz = self.rate_in / SPEC_N
+        n = int(SPEC_TOP_HZ / bin_hz) + 1
+        db = 20 * np.log10(mag[:n] + 1e-7)
+        pk = float(np.max(np.abs(y))) if len(y) else 0.0
+        pin = float(np.max(np.abs(x_in))) if len(x_in) else 0.0
+        return {"spec": np.round(db).astype(int).tolist(), "bin_hz": bin_hz, "mode": s["mode"],
+                "peak_db": round(20 * np.log10(pk + 1e-7), 1), "in_db": round(20 * np.log10(pin + 1e-7), 1), "gr_db": round(float((s.get("ssb") or s["chain"]).last_gr_db), 1),
+                "low_hz": self.cfg["low_hz"], "high_hz": self.cfg["high_hz"]}
+
+    # ---------- TUNE (an antenna tuner, PO / SWR): keyed by the page like PTT, the audio made here ----------
+    def tune(self, on):
+        """TUNE on: arms MIC if it is not (the radio goes to DIG / PKT; CAT PTT in its own modes would send the
+        MIC jack's noise) and feeds the card while the page keys PTT: USB / LSB a steady TONE_HZ at the TONE level,
+        FM nothing (the bare carrier, no CTCSS / DCS). TUNE off: disarms what it armed."""
+        with self.lock:
+            if on and not self.tuning:
+                if not self.armed:
+                    self.arm(True)
+                    self._tune_armed = True
+                self.capture_rate()     # a card changed while armed: TUNE plays on the new one
+                self._open_stream()
+                self.stop()
+                self.tuning = True
+                self.follow.tune_hold = True    # HIGH SWR does not end a TUNE (rigfollow: the tuner needs it)
+                self._tune_thread = threading.Thread(target=self._tune_run, name="mictx-tune", daemon=True)
+                self._tune_thread.start()
+            elif not on and self.tuning:
+                self.tuning = False
+                self.follow.tune_hold = False
+                if self._tune_armed:
+                    self._tune_armed = False
+                    self.arm(False)
+        if self.on_change:
+            self.on_change()
+
+    def _tune_block(self, t, n):
+        """n samples of TUNE for the state t (at the capture rate, before the ×UP); None in FM (the carrier only)."""
+        if t["mode"] == "FM":
+            return None
+        ph = t["phi"] + 2 * np.pi * TONE_HZ / self.rate_in * np.arange(n)
+        t["phi"] = float((ph[-1] + 2 * np.pi * TONE_HZ / self.rate_in) % (2 * np.pi))
+        y = TONE_PEAK * np.sin(ph)
+        return t["inv"].process(y) if t["inv"] is not None else y
+
+    def _tune_run(self, period=0.04, ahead_s=0.2):
+        t = None
+        while self.tuning:
+            with self.lock:
+                f = self.follow
+                if f.tx_req and f.transmitting() and self.stream is not None:
+                    mode = f.get_vfo()[1]
+                    if t is None or t["mode"] != mode:
+                        t = {"mode": mode, "phi": 0.0, "up": Up(self.rate_in * UP, 3000.0),
+                             "inv": Inverter(self.rate_in, low_hz=self.cfg["low_hz"]) if mode == "LSB" else None}
+                        self.stream.gain = np.float32(10 ** ((self.cfg["fm_db"] if mode == "FM" else self.cfg["ssb_db"]) / 20))
+                    n = int((ahead_s - self.stream.buffered_s()) * self.rate_in)
+                    if n > 0:
+                        y = self._tune_block(t, n)
+                        if y is not None:
+                            self.stream.write(t["up"].process(y))
+                else:
+                    t = None
+            time.sleep(period)
+
+    # ---------- settings, state ----------
+    def set_settings(self, body):
+        with self.lock:
+            c = clean(body, self.cfg)
+            tmp = self.path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(c, fh, indent=1)
+            os.replace(tmp, self.path)
+            self.cfg = c
+            self.stop()                 # the next block builds the chain with the new settings
+            self.test = None
+
+    def status(self):
+        sub = sub_tone(1000, self.vfo_cfg()) if self.follow.get_vfo()[1] == "FM" else None
+        return {"armed": self.armed, "in_rate": self.rate_in, "on_air": self.session is not None, "error": self.error,
+                "tone": self.tone, "sub": sub.label if sub else "", "tune": self.tuning,
+                "tune_armed": self._tune_armed}
+
+
+def register(app, mic, same_host):
+    """/api/mictx: POST {arm: bool}; /api/mictx/audio?rate=N: POST the raw 16-bit block; /api/mictx/stop: POST;
+    /api/mictx/settings: GET / POST."""
+
+    def local():
+        return same_host(request)
+
+    @app.route("/api/mictx", methods=["GET", "POST"])
+    def api_mictx():
+        if request.method == "POST":
+            if not local():
+                return jsonify({"error": "transmitting is accepted only from this RADIMCOM page"}), 403
+            body = request.get_json(force=True, silent=True) or {}
+            try:
+                if "tune" in body:
+                    mic.tune(bool(body["tune"]))
+                elif "tone" in body:
+                    mic.tone = bool(body["tone"])
+                elif "test" in body:
+                    mic.set_test(bool(body["test"]))
+                else:
+                    mic.arm(bool(body.get("arm")))
+            except (ValueError, LookupError, OSError, RuntimeError) as e:
+                print(f"MIC TX: {body} from {request.remote_addr} refused: {e}")   # the log: why a page could not arm
+                return jsonify({"error": str(e)}), 400
+        return jsonify(mic.status())
+
+    @app.route("/api/mictx/audio", methods=["POST"])
+    def api_mictx_audio():
+        if not local():
+            return jsonify({"error": "transmitting is accepted only from this RADIMCOM page"}), 403
+        try:
+            a = request.args
+            return jsonify(mic.audio(request.get_data(), int(a.get("rate", 0)), bool(a.get("test")),
+                                     a.get("mode") or None, bool(a.get("listen"))))
+        except (ValueError, TypeError) as e:
+            return jsonify({"error": str(e)}), 400
+
+    @app.route("/api/mictx/stop", methods=["POST"])
+    def api_mictx_stop():
+        mic.stop()
+        return jsonify(mic.status())
+
+    @app.route("/api/mictx/settings", methods=["GET", "POST"])
+    def api_mictx_settings():
+        if request.method == "POST":
+            if not local():
+                return jsonify({"error": "accepted only from this RADIMCOM page"}), 403
+            try:
+                mic.set_settings(request.get_json(force=True) or {})
+            except (ValueError, TypeError, OSError) as e:
+                return jsonify({"error": str(e)}), 400
+        return jsonify({"cfg": dict(mic.cfg), "limits": LIMITS, "last": mic.last})

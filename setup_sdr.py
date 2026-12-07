@@ -220,11 +220,12 @@ def label(d):
     return f"{DEVICE_NAMES[d['driver']]} '{d['serial']}'"
 
 
-def devices(servers=None):
+def devices(servers=None, lime=True):
     """All connected SDRs: [{driver, serial, name, index (RTL-SDR)}], with the dongles of the rtl_tcp servers
-    (servers None = the saved ones)."""
+    (servers None = the saved ones). lime=False skips the LimeSDR search: while a VFO has a LimeSDR open, the
+    search from another process leaves its FT601 driver "busy" and the VFO cannot open it again."""
     devs = [dict(d, driver="rtl", name=f"{d.get('vendor', '')} {d.get('product', '')}".strip()) for d in rtl_devices()]
-    devs += [dict(d, driver="lime") for d in lime_devices()]
+    devs += [dict(d, driver="lime") for d in lime_devices()] if lime else []
     devs += [dict(d, driver="airspy", name=d.get("name", "Airspy")) for d in airspy_devices()]
     servers = rtltcp_servers() if servers is None else servers
     if servers:

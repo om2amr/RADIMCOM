@@ -2,11 +2,17 @@
 
 Runs in the launcher (all VFOs at once). A backup is a ZIP with
     manifest.json   {"app": "RADIMCOM", "version", "created", "items": [...]}
-    data/<file>     the files of the items chosen (from data\\)
+    data/<file>     the files of the items chosen (from data\\; the own map layers in data/maplayers/<id>.json)
     browser.json    the page settings of the browser that made it (its localStorage), when "browser" was chosen
-Items (ITEMS): VFO settings, VFO sources, memories, station, satellites, ISM devices, map API keys (secret: not chosen by
-default) and the page settings of the browser. Logs, recordings, decoder pictures and histories are not settings: they
-stay in data\\ (SETTINGS › DATA/LOG exports them).
+Items (ITEMS): VFO settings, VFO sources, memories, station, satellites, ISM devices, services, map layers, map API keys
+(secret: not chosen by default) and the page settings of the browser. Logs, recordings, decoder pictures and histories
+(also the 6 h position history of COMPOSITE, data\\composite_<VFO>.json) are not settings: they stay in data\\
+(SETTINGS › DATA/LOG exports them).
+
+Automatic backup: once a day a full backup (every item) to RADIMCOM\\backup\\RADIMCOM_auto_<time>.zip, the newest
+"keep" of them kept (data\\backup.json: {"auto", "keep"}). The page settings live in the browser, which the server
+cannot read: the main page sends its localStorage here when it loads and then hourly when it changed
+(data\\backup_browser.json, the last browser wins), and the daily backup takes that.
 
 Restore: the VFOs stop, the files are written, the VFOs start again; the page writes browser.json into its
 localStorage. "VFO sources" from another PC: a VFO whose USB dongle is not here stays without a source (a warning
@@ -35,10 +41,11 @@ RESTART_CODE = 75                           # the launcher ends with it: RADIMCO
 # key, title, what it holds, files in data\ (a regex for the VFO configs), chosen by default
 ITEMS = [
     {"key": "vfo", "title": "VFO settings", "default": True,
-     "note": "frequency, mode, filters, AGC+, audio, decoders and the other settings of each VFO (A–D)",
+     "note": "frequency, mode, filters, AGC+, audio, decoders and the other settings of each VFO (A–H)",
      "files": ["config.json"], "pattern": r"config_[A-Z]\.json"},
     {"key": "sources", "title": "VFO sources", "default": True,
-     "note": "which dongle, rtl_tcp or SpyServer each VFO uses (SETTINGS › SDR SOURCES)", "files": ["vfos.json"]},
+     "note": "which dongle, rtl_tcp or SpyServer each VFO uses, ppm / upconverter of each dongle (SETTINGS › SDR SOURCES)",
+     "files": ["vfos.json", "dongle_cal.json"]},
     {"key": "memories", "title": "Memories", "default": True,
      "note": "the frequency memories and their groups", "files": ["memories.json", "memory_groups.json"]},
     {"key": "station", "title": "Station", "default": True,
@@ -48,15 +55,36 @@ ITEMS = [
      "note": "the satellites chosen and their groups", "files": ["sat_setup.json", "sat_groups.json"]},
     {"key": "ism", "title": "ISM devices", "default": True,
      "note": "names, pins and hidden ISM devices, the devices heard", "files": ["ism_devices.json", "ism_known.json"]},
+    {"key": "services", "title": "Services", "default": True,
+     "note": "spotting (PSK Reporter, WSPRnet), FR24 receiver, SpyServer sharing, ATC speech to text, GRAVES REC, "
+             "own sonde sites",
+     "files": ["spotting.json", "fr24.json", "spyshare.json", "atc.json", "sonde_sites_extra.json"],
+     "pattern": r"meteor_rec(_[A-Z])?\.json"},
+    {"key": "maps", "title": "Map layers", "default": True,
+     "note": "own map layers (GeoJSON / KML / GPX) of the maps and COMPOSITE, own notes of vector map objects",
+     "files": ["vectormaps_notes.json"], "dirs": ["maplayers"]},
+    {"key": "hamlog", "title": "HAMLOG", "default": True,
+     "note": "the station log (every QSO) and its settings (DX cluster node and login, the followed logs)",
+     "files": ["hamlog.sqlite", "hamlog.json"]},
     {"key": "mapkeys", "title": "Map API keys", "default": False, "secret": True,
      "note": "the keys of the map services (e.g. aisstream): the backup file then holds them – keep it safe",
      "files": ["mapkeys.json"]},
     {"key": "browser", "title": "Page settings", "default": True,
-     "note": "this browser: layout, open tabs and pages, filters, map settings (also those of the decoders)", "files": []},
+     "note": "this browser: layout, open tabs and pages, filters, map settings (also COMPOSITE and the decoders)",
+     "files": []},
 ]
 ITEM_KEYS = [i["key"] for i in ITEMS]
+SUBDIR_RX = re.compile(r"(maplayers)/[A-Za-z0-9_-]{1,64}\.json")   # the only paths below data\ a backup may hold
 _lock = threading.Lock()
 _uploads = {}                               # token -> path of an uploaded backup (until restored or 1 h)
+
+AUTO_CFG = data("backup.json")              # {"auto": true, "keep": 14}
+AUTO_BROWSER = data("backup_browser.json")  # the last page settings a browser sent, for the automatic backup
+AUTO_PREFIX = "RADIMCOM_auto"
+AUTO_EVERY_S = 24 * 3600
+AUTO_CHECK_S = 600                          # the thread looks this often whether a backup is due
+AUTO_FIRST_S = 300                          # the first look this long after the start (the VFOs settle first)
+AUTO_KEEPS = (7, 14, 30, 60)
 
 
 def _version():
@@ -73,6 +101,10 @@ def item_files(item):
     if item.get("pattern"):
         rx = re.compile(item["pattern"] + r"$")
         names += sorted(f for f in os.listdir(data()) if rx.match(f) and os.path.isfile(data(f)))
+    for d in item.get("dirs", []):
+        if os.path.isdir(data(d)):
+            names += sorted(f"{d}/{f}" for f in os.listdir(data(d))
+                            if SUBDIR_RX.fullmatch(f"{d}/{f}") and os.path.isfile(data(d, f)))
     return names
 
 
@@ -127,8 +159,8 @@ def read_backup(path):
             for n in z.namelist():
                 if n.startswith("data/") and not n.endswith("/"):
                     name = n[5:]
-                    if "/" in name or "\\" in name or name.startswith("."):
-                        continue                # only plain files of data\ (no paths out of it)
+                    if ("/" in name and not SUBDIR_RX.fullmatch(name)) or "\\" in name or name.startswith("."):
+                        continue                # only plain files of data\ and the map layers (no paths out of it)
                     files[name] = z.read(n)
             browser = json.loads(z.read("browser.json").decode("utf-8")) if "browser.json" in z.namelist() else None
     except (zipfile.BadZipFile, KeyError, UnicodeDecodeError, json.JSONDecodeError) as e:
@@ -140,7 +172,75 @@ def _files_of(key, files):
     """The names of a backup's files that belong to item key."""
     it = _item(key)
     rx = re.compile(it["pattern"] + r"$") if it.get("pattern") else None
-    return [f for f in files if f in it["files"] or (rx and rx.match(f))]
+    return [f for f in files if f in it["files"] or (rx and rx.match(f))
+            or any(f.startswith(d + "/") for d in it.get("dirs", []))]
+
+
+# ----- automatic backup: once a day, the newest "keep" kept -----
+def auto_cfg():
+    cfg = {"auto": True, "keep": 14}
+    try:
+        with open(AUTO_CFG, encoding="utf-8") as f:
+            d = json.load(f)
+        cfg["auto"] = bool(d.get("auto", True))
+        if d.get("keep") in AUTO_KEEPS:
+            cfg["keep"] = d["keep"]
+    except (OSError, ValueError, AttributeError):
+        pass
+    return cfg
+
+
+def auto_stored():
+    return [s for s in stored() if s["name"].startswith(AUTO_PREFIX + "_")]
+
+
+def auto_browser():
+    """The page settings the browser sent last (a dict), or None."""
+    try:
+        with open(AUTO_BROWSER, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def auto_run():
+    """A full backup to RADIMCOM\\backup\\ now, the oldest automatic ones beyond "keep" deleted. -> its name."""
+    with _lock:
+        os.makedirs(BACKUP_DIR, exist_ok=True)
+        name = stamp_name(AUTO_PREFIX)
+        blob = build_zip(ITEM_KEYS, auto_browser())
+        tmp = os.path.join(BACKUP_DIR, name + ".tmp")
+        with open(tmp, "wb") as fh:
+            fh.write(blob)
+        os.replace(tmp, os.path.join(BACKUP_DIR, name))
+        for s in auto_stored()[auto_cfg()["keep"]:]:
+            try:
+                os.remove(os.path.join(BACKUP_DIR, s["name"]))
+            except OSError:
+                pass
+    print(f"BACKUP automatic: {name} ({len(blob) // 1024} kB)")
+    return name
+
+
+def auto_due():
+    """-> time.time() of the next automatic backup (0 = now), None while off."""
+    if not auto_cfg()["auto"]:
+        return None
+    last = auto_stored()
+    return last[0]["mtime"] + AUTO_EVERY_S if last else 0
+
+
+def _auto_loop():
+    time.sleep(AUTO_FIRST_S)
+    while True:
+        try:
+            due = auto_due()
+            if due is not None and time.time() >= due:
+                auto_run()
+        except Exception as e:                  # a full disk, a locked file: try again at the next look
+            print(f"BACKUP automatic failed: {e}")
+        time.sleep(AUTO_CHECK_S)
 
 
 def check_sources(vfos_json, procs, current_vfos):
@@ -194,7 +294,52 @@ def register(app, procs, state, ensure_configs, shutdown):
             fs = item_files(it)
             items.append({k: it.get(k) for k in ("key", "title", "note", "default", "secret")}
                          | {"files": fs, "size": sum(os.path.getsize(data(f)) for f in fs)})
-        return jsonify({"items": items, "stored": stored(), "dir": BACKUP_DIR})
+        return jsonify({"items": items, "stored": stored(), "dir": BACKUP_DIR, "auto": auto_info()})
+
+    def auto_info():
+        last = auto_stored()
+        b = os.path.getmtime(AUTO_BROWSER) if os.path.isfile(AUTO_BROWSER) else None
+        return auto_cfg() | {"keeps": AUTO_KEEPS, "count": len(last), "last": last[0]["mtime"] if last else None,
+                             "next": auto_due(), "browser": b}
+
+    @app.route("/api/backup/auto", methods=["POST"])
+    def api_backup_auto():
+        """{"auto": bool, "keep": n} saves the automatic backup settings; {"now": true} makes one now."""
+        bad = same_origin()
+        if bad:
+            return bad
+        body = request.get_json(force=True, silent=True) or {}
+        if body.get("now"):
+            try:
+                auto_run()
+            except OSError as e:
+                return jsonify({"error": str(e)}), 500
+        if "auto" in body or "keep" in body:
+            cfg = auto_cfg()
+            if "auto" in body:
+                cfg["auto"] = bool(body["auto"])
+            if body.get("keep") in AUTO_KEEPS:
+                cfg["keep"] = body["keep"]
+            with open(AUTO_CFG, "w", encoding="utf-8") as fh:
+                json.dump(cfg, fh)
+        return jsonify(auto_info() | {"stored": stored()})
+
+    @app.route("/api/backup/browser", methods=["POST"])
+    def api_backup_browser():
+        """The page settings (localStorage) of the main page, for the automatic backup."""
+        bad = same_origin()
+        if bad:
+            return bad
+        body = request.get_json(force=True, silent=True)
+        if not isinstance(body, dict) or len(request.data) > 8 * 1024 * 1024:
+            return jsonify({"error": "not page settings"}), 400
+        tmp = AUTO_BROWSER + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(body, fh, ensure_ascii=False)
+        os.replace(tmp, AUTO_BROWSER)
+        return jsonify({"ok": True})
+
+    threading.Thread(target=_auto_loop, name="backup_auto", daemon=True).start()
 
     @app.route("/api/backup/export", methods=["POST"])
     def api_backup_export():
@@ -286,9 +431,12 @@ def register(app, procs, state, ensure_configs, shutdown):
             procs.stop([v["name"] for v in old])
             written = []
             for k in items:
-                if k in ("browser", "sources"):
+                if k == "browser":
                     continue
                 for f in _files_of(k, files):
+                    if f == "vfos.json":
+                        continue                # the VFO sources: checked against the dongles of this PC below
+                    os.makedirs(os.path.dirname(data(f)), exist_ok=True)
                     tmp = data(f) + ".restore"
                     with open(tmp, "wb") as fh:
                         fh.write(files[f])
@@ -340,7 +488,10 @@ def register(app, procs, state, ensure_configs, shutdown):
                     for p in (data(f), data(f) + ".bak"):
                         if os.path.isfile(p):
                             os.remove(p)
-                            gone.append(os.path.basename(p))
+                            gone.append(f if p == data(f) else f + ".bak")
+            if os.path.isfile(AUTO_BROWSER):     # the page clears its localStorage: the copy here goes too
+                os.remove(AUTO_BROWSER)
+                gone.append(os.path.basename(AUTO_BROWSER))
             print(f"FACTORY RESET: backup {name}, deleted {', '.join(gone)}; restarting")
         threading.Timer(1.5, lambda: shutdown(RESTART_CODE)).start()
         return jsonify({"ok": True, "backup": name, "deleted": gone})

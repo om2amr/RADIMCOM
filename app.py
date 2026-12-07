@@ -504,13 +504,43 @@ def audio_muted():
 
 def state():
     capable = tx_capable()
-    return dict(receiver.state(), ft8=ft8.enabled, ft8_error=ft8.error, wspr=wspr_dec.enabled, wspr_error=wspr_dec.error, wspr_info=wspr_dec.info, wspr_prog=wspr_dec.progress(), msk144=msk_dec.enabled, msk144_error=msk_dec.error, msk144_info=msk_dec.info, meteor=meteors.enabled, meteor_error=meteors.error, meteor_info=meteors.info, wefax=wefax.enabled, cw=cw.enabled, rtty=rtty.enabled, packet=packet.enabled, pocsag=pocsag.enabled, sonde=sonde.enabled, sonde_multi=sonde.multi,
+    return rig_tx_state(dict(receiver.state(), ft8=ft8.enabled, ft8_error=ft8.error, wspr=wspr_dec.enabled, wspr_error=wspr_dec.error, wspr_info=wspr_dec.info, wspr_prog=wspr_dec.progress(), msk144=msk_dec.enabled, msk144_error=msk_dec.error, msk144_info=msk_dec.info, meteor=meteors.enabled, meteor_error=meteors.error, meteor_info=meteors.info, wefax=wefax.enabled, cw=cw.enabled, rtty=rtty.enabled, packet=packet.enabled, pocsag=pocsag.enabled, sonde=sonde.enabled, sonde_multi=sonde.multi,
                 sstv=sstv.enabled, acars=acars.enabled, vdl2=vdl2.enabled, vdl2_error=vdl2.error, vdl2_region=vdl2.region, cpdlc=acars.cpdlc_on,
                 dsd=dsd.info(), dab=dab.enabled, dab_error=dab.error, dab_channel=dab.channel, dab_sids=cfg.get("dab_sids") or {}, ism=ism.enabled, ism_error=ism.error, ism_raw=ism.raw, hfdl=hfdl.enabled, hfdl_error=hfdl.error, ais=ais.enabled, ais_error=ais.error, adsb=adsb.enabled, adsb_error=adsb.error, ism_hz=cfg.get("ism_hz", ISM_DEFAULT), audio_muted=audio_muted(), recording=recorder.state(), iq_rec=iq_recorder.state(), retro=retro.state(), **q65_dec.status(), **bpsk_dec.status(), **navtex_dec.status(), **atc_stt.status(), **drm_dec.status(),logs={k: log_on(k) for k in LOG_KEYS},
                 **doppler_trsp(), antenna=cfg.get("antenna", ""),
                 spy=receiver.spy_server.brief() if receiver.spy_server else None,   # SpyServer clients: VFO display icon (spyshare.py)
                 tx_capable=capable, tx_enabled=bool(cfg.get("tx_enabled", False)),
-                can_tx=capable and bool(cfg.get("tx_enabled", False)) and hasattr(receiver.sdr, "tx_start"))
+                can_tx=capable and bool(cfg.get("tx_enabled", False)) and hasattr(receiver.sdr, "tx_start")))
+
+
+def rig_tx_state(d):
+    """The FT-897 held by this VFO (rigfollow.py) transmits through the same PTT key, SPACE and /api/tx as the LimeSDR."""
+    rf = globals().get("rig_follow")      # None while the module is still loading
+    if rf is None or not rf.holds():
+        return d
+    why, on = rf.why_no_tx(), rf.transmitting()
+    d["tx_why"] = why                     # also with PTT OFF: the PTT key says where to switch it on
+    fs = globals().get("ft8_station")
+    if fs is not None:
+        d["ft8tx"] = fs.status()          # DECODERS › FT8 › TX (ft8qso.py)
+    mt = globals().get("mic_tx")
+    if mt is not None:
+        d["mictx"] = mt.status()          # the MIC key (mictx.py)
+    tt = rf.tx_target()
+    d["rig_rpt_hz"] = tt[0] if tt else None     # PTT goes to this repeater input / satellite uplink (rigfollow.tx_target)
+    d["rig_tx_what"] = tt[2] if tt else ""
+    d["rig_swr_fault"] = rf.swr_fault             # HIGH SWR ended TX: the message under the clock (txmeter.js)
+    if rf.ptt_here():
+        d.update(rig_ptt=True, tx=bool(d.get("tx")) or on, can_tx=on or not why)
+    if on:
+        import txaudio
+        d["tx_mod"] = txaudio.level()     # the TX row of the VFO window (txmeter.js): peak of the audio to the radio
+        if d["tx_mod"] is not None:       # + the Windows volume after it, for its tooltip (only while audio is sent)
+            d["tx_vol"] = outvol.cached(ft8_station.cfg["device"])
+        r = rf.radio or {}
+        if r.get("tx"):                   # the PO row of the VFO window (txmeter.js): PO meter 0-15, HIGH SWR flag
+            d["rig_po"], d["rig_high_swr"] = r.get("po"), bool(r.get("high_swr"))
+    return d
 
 
 def doppler_trsp():
@@ -566,6 +596,13 @@ iq_recorder = IqRecorder(lambda: os.path.join(recorder_mod.day_folder(recorder.f
 # PRE-REC (retro.py): the last minute of raw IQ in RAM, replayed by Alt+click on the waterfall (retro.py)
 retro = RetroBuffer((VFO or {}).get("name", ""))
 retro.set(on=bool(cfg.get("retro", False)), seconds=cfg.get("retro_s", 60))
+# REC / REC SQ / REC IQ that were on before the server stopped go on again (saved by /api/set, not by the shutdown)
+for _kind, _key in (("cont", "rec"), ("squelch", "rec_sq")):
+    try:
+        recorder.set(_kind, bool(cfg.get(_key, False)))
+    except ValueError as _e:
+        print(f"{_key} not restored: {_e}", flush=True)
+iq_recorder.set(bool(cfg.get("rec_iq", False)))
 # GRAVES REC (meteor_rec.py): the echoes as MP3 (and their IQ) into the recordings folder, beside the page event
 meteor_rec = meteor_rec_mod.MeteorRec(meteors, lambda: recorder.folder, retro, (VFO or {}).get("name", ""), _tag)
 _meteor_echo = meteors.on_echo
@@ -869,6 +906,12 @@ def api_tx():
     global tx_seen, tx_since
     body = request.get_json(force=True, silent=True) or {}
     sdr = receiver.sdr
+    if not hasattr(sdr, "tx_start") and rig_follow.ptt_here():   # the FT-897 held by this VFO (rigfollow.py)
+        try:
+            rig_follow.ptt(bool(body.get("ptt")))
+        except (ValueError, RuntimeError, OSError) as e:          # refused, or a serial error: PTT is off
+            return jsonify(error=str(e)), 400
+        return jsonify(state())
     if sdr is None or not hasattr(sdr, "tx_start"):
         return jsonify(error="this VFO cannot transmit"), 400
     if body.get("ptt") and cfg["mode"] == DSD_MODE:
@@ -1169,6 +1212,10 @@ def api_spacewx_sun():
 
 import dxcluster  # noqa: E402
 dxcluster.register(app)     # /api/dxcluster for a receiver without the launcher (the launcher has its own)
+import hamlog  # noqa: E402
+hamlog.register(app)        # /api/hamlog: the HAMLOG tab (LOG key), for a receiver without the launcher (the launcher has its own)
+import pskheard  # noqa: E402
+pskheard.register(app)      # /api/pskheard: who heard our signal (PSK Reporter), for a receiver without the launcher
 import sunnoise  # noqa: E402
 sunnoise.register(app)      # /api/sunnoise: SATELLITES › SUN NOISE (Sun / Moon position, flux, G/T)
 meteor.register(app, meteors, own_station)    # /api/meteors: DECODERS › GRAVES (meteor echoes, hourly / daily counts)
@@ -1198,8 +1245,49 @@ receiver.spy_server = spyshare.SpyShare(   # SETTINGS › SPYSERVER: this VFO's 
     receiver, cfg, spyshare.default_port(next((i for i, v in enumerate(ALL_VFOS) if VFO and v["name"] == VFO["name"]), 0)),
     lambda: (save_config_later(), hub.event("status", state())), owner=OWNER["name"] if OWNER else None)
 spyshare.register(app, receiver.spy_server, save_config_later)   # /api/spyshare
+import rigfollow  # noqa: E402
+
+
+def rig_tx_changed(tx):
+    """FT-897 TX on / off or its TX band changed: its RX tap is off while it transmits, so this VFO is silent and AGC+
+    waits (sdr.Receiver.set_tx_blank); the page gets the PTT key's state."""
+    receiver.set_tx_blank(tx, rigfollow.TX_TAIL_S)
+    if not tx and globals().get("mic_tx") is not None:
+        mic_tx.stop()                     # MIC TX: the sound card is let go with the end of the transmission
+    hub.event("status", state())
+
+
+rig_follow = rigfollow.RigFollow(   # SETTINGS › FT-897: the radio follows one VFO over CAT (data\rig.json, whole station)
+    data(rigfollow.RIG_FILE), VFO["name"] if VFO else "A",
+    lambda: (cfg["tune_hz"], cfg["mode"], ft8.enabled or wspr_dec.enabled or msk_dec.enabled or q65_dec.enabled or rtty.enabled),
+    allowed=tx_band, on_change=rig_tx_changed,
+    get_uplink=lambda: globals().get("doppler") and doppler.uplink()).start()   # satellite uplink of the Doppler correction
+rigfollow.register(app, rig_follow, ALL_VFOS, same_host)   # /api/rig
+import ft8qso  # noqa: E402
+ft8_station = ft8qso.Ft8Station(   # DECODERS › FT8 › TX: FT8 contacts through the FT-897 held by this VFO
+    data(ft8qso.SETTINGS_FILE), data(ft8qso.ADIF_FILE), rig_follow, ft8, lambda: hub.event("status", state()))
+_ft8_on_decode = ft8.on_decode
+ft8.on_decode = lambda d: (_ft8_on_decode(d), ft8_station.on_decode(d))
+# the audio waterfall of the TX block, only by the VFO holding the radio: HUNT's rows (6.25 Hz, 2 per second) and the
+# page's finer ones (3.125 Hz, 4 per second)
+ft8.on_row = lambda row, edge, parity: rig_follow.holds() and ft8_station.hunter.on_row(row, edge, parity)
+ft8.on_page_row = lambda row, edge, parity: hub.event("ft8wf", {"row": base64.b64encode(row).decode(), "edge": edge, "p": parity})
+ft8.page_rows_wanted = lambda: rig_follow.holds() and hub.wants("ft8wf")   # not computed for nobody (~0.7 % of a core)
+import ft8hunt  # noqa: E402
+ft8_station.hunter = ft8hunt.Hunter(ft8_station, data("hamlog.sqlite"),   # FT8 TX › HUNT, CQ DX check of a double click
+                                    rarity_path=data("ft8_rarity.json"))   # how rarely we hear each country
+ft8qso.register(app, ft8_station, same_host)   # /api/ft8tx
+import mictx  # noqa: E402
+mic_tx = mictx.MicTx(   # MIC key: the page's microphone through the FT-897's DATA input (SSB as DIG, FM as PKT)
+    data(mictx.SETTINGS_FILE), rig_follow, lambda: ft8_station.cfg["device"], lambda: hub.event("status", state()),
+    vfo_cfg=lambda: receiver.cfg)   # TSQ-C / TSQ-D of this VFO: sent under the FM voice
+mictx.register(app, mic_tx, same_host)   # /api/mictx
+import outvol  # noqa: E402
+outvol.register(app, data(outvol.SETTINGS_FILE), lambda: ft8_station.cfg["device"], same_host)   # /api/outvol
 import dbgstats  # noqa: E402
 dbgstats.register(app)      # /api/debug/threads: SETTINGS › DEBUG (CPU of each thread, where they work)
+import mobile  # noqa: E402
+mobile.register(app, hub, state)   # /api/m/events, /api/m/mp3: the light page /m (phone), only while a phone is on
 
 @app.route("/api/sonde", methods=["GET"])
 def api_sonde():
@@ -2584,14 +2672,17 @@ def api_sat_doppler():
                         return jsonify({"error": "unknown transmitter"}), 404
                     lo, hi = float(t["downlink_low"]), float(t["downlink_high"] or 0) or None
                     f, span, label, mode = (lo + hi) / 2 if hi else lo, (lo, hi), t["description"], t["rx_mode"]
+                    uplink = {"lo": float(t["uplink_low"] or 0), "hi": float(t["uplink_high"] or 0) or None,
+                              "invert": bool(t.get("invert"))}   # the FT-897's PTT goes there (rigfollow.tx_target)
                 else:
                     f = float(start["f_hz"])
-                    span, label, mode = (None, None), f"{f / 1e6:.4f} MHz", None
+                    span, label, mode, uplink = (None, None), f"{f / 1e6:.4f} MHz", None, None
                     if not 1e6 <= f <= 6e9:
                         raise ValueError("frequency 1 MHz to 6 GHz")
             except (KeyError, TypeError, ValueError) as e:
                 return jsonify({"error": f"wrong start: {e}"}), 400
-            err = doppler.start(norad, f, name, label, start.get("uuid", ""), span, mode if body.get("set_mode", True) else None)
+            err = doppler.start(norad, f, name, label, start.get("uuid", ""), span, mode if body.get("set_mode", True) else None,
+                                uplink)
             if err:
                 return jsonify({"error": err}), 409
             hub.event("status", state())
@@ -3509,6 +3600,9 @@ def api_set():
         save_config_later()
         hub.event("status", state())
     if "rec" in body or "rec_sq" in body or "rec_iq" in body:
+        cfg["rec"], cfg["rec_sq"] = recorder.tracks["cont"].on, recorder.tracks["squelch"].on
+        cfg["rec_iq"] = iq_recorder.on
+        save_config_later()
         hub.event("status", state())
     if "tune_hz" in changes and changes["tune_hz"] != cfg.get("tune_hz"):
         with tx_lock:
@@ -3814,6 +3908,8 @@ if __name__ == "__main__":
     try:
         port = int(cfg.get("port", 8434))
         print(f"RADIMCOM: http://localhost:{port}")
+        import tlsserve     # HTTPS on port + 1000: the page from another PC gets the microphone (MIC key)
+        tlsserve.start(app, port, cfg.get("host", "0.0.0.0"), make=not VFO)
         app.run(host=cfg.get("host", "0.0.0.0"), port=port, threaded=True, use_reloader=False)
     finally:
         recorder.stop_all()

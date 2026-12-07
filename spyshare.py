@@ -87,6 +87,7 @@ DIRECTORY_STATUS = "https://airspy.com/directory/status.json"
 PUBLIC_IP_URL = "https://api.ipify.org"
 ANNOUNCE_S = 20              # how often the status goes to the directory (the official servers: lastSeen ~0–20 s)
 NET_CACHE_S = 60             # public IP and the directory state: asked again after this (only while the page asks)
+NET_FAST_S = 15              # ... or after this while a VFO on the page is connecting (on, not online yet)
 # The directory checks a server (connects, PING, PONG) only when its entry is new, i.e. after ~60 s without a post.
 # A server listed but not "registered" (Unavailable on the map) leaves the list for a while, so that it is checked again.
 RELIST_CHECK_S = 300         # how often the announcer reads status.json (shared cache with the page, NET_CACHE_S)
@@ -184,6 +185,28 @@ def lan_ip():
         s.close()
 
 
+def _port_owner(port):
+    """Name and PID of the program listening on a TCP port (Windows netstat + tasklist), or "". Run only once when
+    binding the port failed, never in a loop."""
+    if os.name != "nt":
+        return ""
+    import subprocess
+    try:
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=5,
+                             creationflags=flags).stdout
+        pid = next((ln.split()[-1] for ln in out.splitlines() if "LISTENING" in ln and len(ln.split()) >= 5
+                    and ln.split()[1].rsplit(":", 1)[-1] == str(port)), "")
+        if not pid:
+            return ""
+        out = subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"], capture_output=True,
+                             text=True, timeout=5, creationflags=flags).stdout.strip()
+        name = out.split('","')[0].strip('"') if out.startswith('"') else ""
+        return f"{name} (PID {pid})" if name else f"PID {pid}"
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return ""
+
+
 _net = {"t": 0.0, "public_ip": "", "ip_error": None, "dir": [], "dir_error": None}
 _net_lock = threading.Lock()
 
@@ -194,10 +217,12 @@ def _get(url):
         return r.read()
 
 
-def net_status():
-    """{public_ip, lan_ip, dir: [entries of the directory at our public address]}, refreshed after NET_CACHE_S."""
+def net_status(max_age=NET_CACHE_S):
+    """{public_ip, lan_ip, dir: [entries of the directory at our public address]}, refreshed after max_age s
+    (NET_CACHE_S; the page asks for NET_FAST_S while a VFO it shows is connecting)."""
+    max_age = min(max(float(max_age), NET_FAST_S), NET_CACHE_S)
     with _net_lock:
-        if time.monotonic() - _net["t"] > NET_CACHE_S:
+        if time.monotonic() - _net["t"] > max_age:
             _net["t"] = time.monotonic()
             try:
                 _net["public_ip"], _net["ip_error"] = _get(PUBLIC_IP_URL).decode().strip()[:45], None
@@ -842,7 +867,16 @@ class SpyShare:
             s.bind(("0.0.0.0", port))
             s.listen(4)
         except OSError as e:
-            self.error = f"port {port}: {e.strerror or e}"
+            if e.errno in (98, 10048) or getattr(e, "winerror", None) == 10048:      # EADDRINUSE / WSAEADDRINUSE
+                who = _port_owner(port)
+                self.error = "port in use"
+                self.error_tip = (f"TCP port {port} is already used by {who or 'another program'}: close it, or give "
+                                  f"this VFO another Port and SAVE" +
+                                  (" (the Android emulator takes 5554–5585 for its console / adb: start it with "
+                                   "-port 5590 or above)" if who and "qemu" in who.lower() else ""))
+            else:
+                self.error = f"port {port}: {e.strerror or e}"
+                self.error_tip = self.error
             return
         self.error = None
         self.sock = s
@@ -1075,7 +1109,7 @@ class SpyShare:
         with self.lock:
             cl = list(self.clients)
         fs = self._fs()
-        return dict(s, listening=self.sock is not None, error=self.error, chained=self.owner, fs=fs, ips=_own_ips(),
+        return dict(s, listening=self.sock is not None, error=self.error, error_tip=getattr(self, "error_tip", None), chained=self.owner, fs=fs, ips=_own_ips(),
                     center_hz=float(self.rx.cfg.get("center_hz") or 0), stages=self.decim_stages(),
                     min_decim=self.min_decim(), fft_cpu=round(self.fft_cpu, 1) if any(c.wants(STREAM_FFT) for c in cl) else 0,
                     clients=[c.info(fs) for c in cl], antenna_vfo=self._antenna_name(),
@@ -1106,7 +1140,11 @@ def register(app, share, save):
     def api_spyshare_net():
         """Public and LAN address, the entries of the directory at our public address, the station data.
         The page asks one VFO only (the work is the same for all)."""
-        return jsonify(dict(net_status(), station=station_load(), defaults=station_defaults()))
+        try:
+            max_age = float(request.args.get("max_age", NET_CACHE_S))
+        except ValueError:
+            max_age = NET_CACHE_S
+        return jsonify(dict(net_status(max_age), station=station_load(), defaults=station_defaults()))
 
     @app.route("/api/spyshare/station", methods=["POST"])
     def api_spyshare_station():

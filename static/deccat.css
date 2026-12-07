@@ -1,0 +1,45 @@
+/* DECODERS tab, home page (deccat.js): a panel per category in the STATION look (.sdg-b, its own colour --bc and icon),
+   groups inside it and a tile per decoder; a panel grows with its number of tiles (--n), so the rows fill the width
+   without gaps and without empty space inside the panels */
+.dec-cats { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; align-content: flex-start; }
+.dec-cats[hidden], .dec-head[hidden] { display: none; }
+.dcat.sdg-b { flex: var(--n) 1 calc(var(--n) * 136px + 30px); gap: 8px; padding: 8px 10px 10px;
+  border-color: color-mix(in srgb, var(--bc) 28%, var(--line)); }
+.dcat.sdg-b.lit { border-color: color-mix(in srgb, var(--bc) 70%, transparent); }
+.dcat-head { display: flex; align-items: center; gap: 8px; min-width: 0; cursor: pointer; }
+.dcat-head .sdg-ico { position: static; flex: none; width: 22px; height: 22px; }
+.dcat-head .sdg-ico svg { width: 14px; height: 14px; stroke-width: 1.5; }
+.dcat-head > b { flex: none; font: 800 12px system-ui, sans-serif; letter-spacing: .1em; color: var(--bc); }
+.dcat-head > small { min-width: 0; color: var(--dim); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dcat-head:hover > b { text-decoration: underline; text-underline-offset: 3px; }
+/* the groups: side by side, a thin line between them, wrapped when the panel is narrow */
+.dcat-groups { display: flex; flex-wrap: wrap; gap: 8px 0; }
+.dgrp { flex: var(--n) 1 calc(var(--n) * 128px); display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0 8px;
+  border-left: 1px solid var(--line); }
+.dgrp:first-child { padding-left: 0; border-left: 0; }
+.dgrp:last-child { padding-right: 0; }
+.dgrp > small { font: 700 9.5px system-ui, sans-serif; letter-spacing: .1em; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dgrp-t { display: flex; flex-wrap: wrap; gap: 6px; }
+/* a decoder tile: name + LED, band, what it gives */
+.dtile { position: relative; flex: 1 1 124px; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 2px;
+  padding: 6px 8px 7px; border: 1px solid var(--line); border-radius: 6px; background: rgba(255, 255, 255, .025);
+  color: var(--muted); text-align: left; font: inherit; cursor: pointer; }
+.dtile:hover { border-color: color-mix(in srgb, var(--bc) 70%, transparent); background: color-mix(in srgb, var(--bc) 6%, transparent); }
+.dtile:focus-visible { outline: 2px solid var(--bc); outline-offset: 1px; }
+.dt-h { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.dt-h > b { min-width: 0; font: 700 13px system-ui, sans-serif; letter-spacing: .04em; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt-led { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #20252c; border: 1px solid #39414b; }
+.dt-band { font: 600 10.5px ui-monospace, "Cascadia Mono", Consolas, monospace; color: color-mix(in srgb, var(--bc) 75%, var(--text));
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt-what { font-size: 10.5px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* running: lit in the colour of the category, green LED; a new message not seen yet: green ● over the corner */
+.dtile.run { border-color: color-mix(in srgb, var(--bc) 80%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bc) 16%, transparent), color-mix(in srgb, var(--bc) 4%, transparent)); }
+.dtile.run .dt-led { background: var(--green); border-color: var(--green); box-shadow: 0 0 6px var(--green); }
+.dtile.new::after { content: "●"; position: absolute; top: -7px; right: -3px; font-size: 11px; color: var(--green); }
+/* not on the receiver of this VFO */
+.dtile.na { opacity: .45; border-style: dashed; }
+.dtile.na .dt-h > b { text-decoration: line-through; }
+/* the key row of a decoder page: the name of its category after ◀ DECODERS */
+.dec-pages .dec-cat-name { align-self: center; margin: 0 6px 0 4px; font: 700 10px system-ui, sans-serif; letter-spacing: .08em; color: var(--accent); }
+.dec-pages .dec-cat-name:empty { display: none; }

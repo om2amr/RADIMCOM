@@ -89,13 +89,15 @@ a chained VFO first, then one of the same bank.
   **Ctrl+click** (**⌘+click** on a Mac, where Ctrl+click is the right click) in the spectrum or waterfall adds one on that frequency (snapped to the STEP; up to 32, not on the first
   demodulator), Ctrl+click within half the bandwidth of one removes it, **Alt+click** on one in the spectrum mutes it,
   **dragging** it in the spectrum moves it inside the shown section (heard on the way). A plain click on one tunes the
-  VFO there. They all use the mode and bandwidth of the VFO and follow them; each has its own channel filter, ALC / LIM
+  VFO there. **Ctrl+click on the MW key** switches MULTIWATCH on and adds a demodulator on every memory shown in the
+  spectrum now (not on the first demodulator, not twice, up to 32). They all use the mode and bandwidth of the VFO and follow them; each has its own channel filter, ALC / LIM
   and squelch with the level of the VFO (ASQ included); decoders, scanner, DNR, NF, HUM and NTH EXP stay on the
   first demodulator, the added ones have no LPF / HPF. **ATU** works on them too (AM, LSB, USB, CW, with the ATU key
   on): a demodulator added or dragged listens to its own channel as the first one does (AM < 1 s, CW 1–3 s, SSB 2–6.5 s)
   and moves onto the carrier; its tag shows *ATU* meanwhile, the list *ATU…*, and the tooltip of its frequency in the
-  list the result (e.g. *ATU +130 Hz*, *no signal*). A carrier on the first or another demodulator is not taken. The audio of all, the first one included, is spread from left
-  to right by frequency (the lowest left) and mixed into the stereo audio of the VFO; the first one is mixed mono then
+  list the result (e.g. *ATU +130 Hz*, *no signal*). A carrier on the first or another demodulator is not taken. The audio of all, the first one included, sits in the stereo
+  field where it is in the spectrum shown now (the left edge left, the right edge right, outside the shown section at
+  the edge; zooming or panning moves them smoothly) and is mixed into the stereo audio of the VFO; the first one is mixed mono then
   (no BIN). The marks: the first demodulator amber, the added ones alternately light green / light blue with their
   number, the tag filled while the squelch is open, dimmed when muted. The MW key switches them all on / off (they are
   kept); WFM, wide FM, DSD, DRM and the scanner stop them. SETTINGS › VFO › AUDIO › **MULTIWATCH**: the list with
@@ -296,6 +298,10 @@ a chained VFO first, then one of the same bank.
       **RESET** (clears a fault, orange while there is one) and **MONITOR** (shows AZ / EL in the AD, see below; one switch for all VFOs, remembered in the browser).
       Then the **azimuth calibration**. The settings are in `data\rotor.json`; the serial port is held by the receiver of the first VFO in `vfos.json`,
       the page sends the rotor commands there whichever VFO is active. See [Satellite tracking](satellites.md).
+- **TX** group (the Yaesu FT-897, see [Yaesu FT-897](ft897.md)): **PTT** (as tall as two keys; hold it or SPACE to
+  transmit, grey with the reason where the VFO cannot), **MIC** (arms the page's microphone: the radio goes to DIG for
+  USB / LSB, PKT for FM) and **TUNE** (keys the radio for a tuner, at most 30 s: a 1 kHz tone in USB / LSB, the carrier
+  in FM). While anything transmits the page plays no VFO (MUTE lit) and the VFO window shows the TX frequency in red.
 - **Volume** (top right, MONITOR): vertical MAIN (active VFO) and CUE faders with a dB scale between them (+3 … −∞ dB; 0 = no gain),
   stereo L/R level meter with the dB numbers (0 dB = −6 dBFS), a peak hold of 1 s and a round CLIP LED above each column (0 dBFS reached).
   Below them the speaker key is MUTE (green LED = sound on, red = muted). Under it are three recording keys for the active VFO, which work independently of each other and go on with the page closed:
@@ -512,6 +518,9 @@ a chained VFO first, then one of the same bank.
     HOTWORDS), the transcripts with the callsign, navpoint or *map yes / no*, and the prompt each transcript got. See
     [ATC speech to text](decoders/atc.md#settings--debug--atc-ai).
 
+- **MENU → LOG**: the station log. While the LOG key is lit, the bottom part has a **HAMLOG** tab: a new QSO with the
+  call's earlier QSOs, the log with filters and a map of the grids, DX SPOT, IMP / EXP, QRZ.COM and QSL. See
+  [HAMLOG](hamlog.md).
 - **MENU → MEM**: frequency memories. While the MEM key is lit, the bottom part has a **MEMORIES** tab (beside DECODERS,
   SATELLITES and SETTINGS) that covers the spectrum and waterfall like the other tabs; the MEM key is one switch for all VFOs,
   switching it off hides the tab, and the open page is remembered in the browser. The pages:

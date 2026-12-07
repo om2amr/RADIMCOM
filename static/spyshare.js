@@ -5,6 +5,7 @@
 
 var spy = { timer: null, filled: new Set(), built: "", st: new Map(), net: null, netAt: 0, stFilled: false, router: "mikrotik" };
 var SPY_NET_S = 60;                 // the server caches the public IP and the directory for 60 s too
+var SPY_NET_FAST_S = 15;            // while a VFO connects (on, not online yet): the directory is asked this often
 
 function spyPanelOpen() {
   const p = document.querySelector('[data-set-panel="spy"]');
@@ -60,7 +61,11 @@ function spyBuild() {
         <tbody id="spyCl_${k}"></tbody></table>
     </div>`;
   }).join("");
-  for (const v of list) $(`spySave_${spyId(v)}`).onclick = () => spySave(v, {});
+  for (const v of list) {
+    $(`spySave_${spyId(v)}`).onclick = () => spySave(v, {});
+    // the On switch takes effect at once (amber "connecting…", then green); the other fields wait for SAVE
+    $(`spyOn_${spyId(v)}`).onchange = (e) => { const on = e.target.checked; spySave(v, { on }).then(() => { if (on) spy.netAt = 0; }); };
+  }
 }
 
 async function spyFetch(url, body) {
@@ -92,9 +97,10 @@ async function spyAll(on) {
 function spyTick() {
   spyBuild();
   for (const v of spyVfos()) spyApi(v).then((d) => { spy.st.set(v.name, d); spyRender(v, d); spyNetRender(); }, () => { spy.st.delete(v.name); spyErr(v, "not running"); });
-  if (Date.now() - spy.netAt > SPY_NET_S * 1000) {
+  const every = spyConnecting() ? SPY_NET_FAST_S : SPY_NET_S;
+  if (Date.now() - spy.netAt > every * 1000) {
     spy.netAt = Date.now();
-    spyFetch(`${vbase}/api/spyshare/net`).then((d) => { spy.net = d; spyNetRender(); }, (e) => { $("spyNetInfo").textContent = e.message; });
+    spyFetch(`${vbase}/api/spyshare/net?max_age=${every}`).then((d) => { spy.net = d; spyNetRender(); }, (e) => { $("spyNetInfo").textContent = e.message; });
   }
 }
 
@@ -136,11 +142,9 @@ function spyRender(v, d) {
   $(`spyAnt_${k}`).placeholder = d.antenna_vfo || "antenna";
   $(`spyDesc_${k}`).placeholder = `RADIMCOM${v.name ? " VFO " + v.name : ""}`;
   for (const id of ["spyOn_", "spyPort_", "spyMax_", "spyBw_", "spyCtl_", "spyList_", "spyFollow_", "spyGain_", "spyFmin_", "spyFmax_", "spyAnt_", "spyDesc_", "spySave_"]) $(id + k).disabled = !!d.chained;
-  const n = (d.clients || []).length;
-  const st = d.chained ? `uses the dongle of VFO ${d.chained}` : d.error ? d.error : !d.on ? "off"
-    : d.listening ? (n ? `${n} / ${d.max_clients} client${d.max_clients > 1 ? "s" : ""}` : "listening") : "…";
-  spyText(`spySt_${k}`, st);
-  b.className = "sdg-b spy-b " + (d.chained || !d.on ? "off" : d.error ? "bad" : n ? "lit" : "");
+  const [cls, st, tip] = spyState(d);
+  spyText(`spySt_${k}`, st, tip);
+  b.className = "sdg-b spy-b " + cls;
   const pub = spy.net && spy.net.public_ip;
   const addrs = [...(pub ? [pub] : []), ...(d.ips && d.ips.length ? d.ips : [location.hostname])].map((ip) => `sdr://${ip}:${d.port}`);
   spyText(`spyAddr_${k}`, d.chained ? "" : addrs.join("  ·  "), d.chained ? "" : `Address for SDR# / SDR++ (source SpyServer):\n${addrs.join("\n")}${pub ? "\n(the first one from the internet, the others in the LAN)" : ""}`);
@@ -161,6 +165,27 @@ function spyRender(v, d) {
   });
   while (rows.length < 3) rows.push(`<tr class="empty"><td colspan="6">${rows.length || d.chained ? "" : "no client"}</td></tr>`);
   $(`spyCl_${k}`).innerHTML = rows.join("");
+}
+
+/** [block class, status text, tooltip] of a VFO: off = plain; on = amber "connecting…" until it listens and (with
+ *  Directory ticked) the directory has reached its port; then green "online" (or its clients). Chained = greyed. */
+function spyState(d) {
+  if (d.chained) return ["off", `uses the dongle of VFO ${d.chained}`];
+  if (!d.on) return ["", "off", "SpyServer of this VFO is off"];
+  if (d.error) return ["bad", d.error, d.error_tip || d.error];
+  const n = (d.clients || []).length;
+  const cl = n ? ` · ${n} / ${d.max_clients} client${d.max_clients > 1 ? "s" : ""}` : "";
+  if (!d.listening) return ["warn", "connecting…", "The SpyServer of this VFO is starting"];
+  if (!d.list) return ["lit", "listening" + cl, "Listening on its port (not announced in the directory: LAN or a known address)"];
+  const e = spyDirEntry(d.port);
+  if (e && e.online) return ["lit", "online" + cl, "ONLINE: the Airspy directory reached the port"];
+  if (e) return ["warn", "not reachable" + cl, "Listed in the directory, but it cannot reach the port: forward it on the router (ROUTER SETUP)"];
+  return ["warn", "connecting…" + cl, "Announced to the Airspy directory, waiting until it lists the VFO and reaches its port (1–2 min)"];
+}
+
+/** A VFO is on but not online yet: the page asks the directory more often meanwhile. */
+function spyConnecting() {
+  return spyVfos().some((v) => { const d = spy.st.get(v.name); return d && spyState(d)[0] === "warn"; });
 }
 
 /** The state of this VFO in the Airspy directory: our posts, and what the directory says (online = it reached the port). */
@@ -192,18 +217,30 @@ function spyNetRender() {
   $("spyOwner").placeholder = n.defaults.owner || "anonymous";
   $("spyLoc").placeholder = n.defaults.location || "lat, lon";
   const lan = n.lan_ip || "?";
-  spyText("spyNetInfo", `Public IP ${n.public_ip || "?"} · this PC ${lan}`,
-    `Public IP (as the internet sees this network, api.ipify.org): ${n.public_ip || n.ip_error || "?"}\nThis PC in the LAN: ${lan}`);
-  const on = spyVfos().map((v) => [v, spy.st.get(v.name)]).filter(([, d]) => d && d.on && !d.chained);
-  const fw = on.map(([v, d]) => {
-    const e = spyDirEntry(d.port);
-    const st = !d.list ? "not in the directory" : !e ? "not listed yet" : e.online ? "ONLINE" : "NOT reachable";
-    return `<tr><td>VFO ${escHtml(v.name || "")}</td><td>TCP ${d.port}</td><td>→ ${escHtml(lan)}:${d.port}</td><td class="${e && e.online ? "ok" : e ? "err" : ""}">${st}</td></tr>`;
+  spyText("spyPubIp", n.public_ip || n.ip_error || "?", `As the internet sees this network (api.ipify.org): ${n.public_ip || n.ip_error || "?"}`);
+  spyText("spyLanIp", lan, `This PC in the LAN: ${lan}`);
+  const own = spyVfos().map((v) => [v, spy.st.get(v.name)]).filter(([, d]) => d && !d.chained);   // VFOs with a dongle
+  const on = own.filter(([, d]) => d.on);
+  // one chip per VFO with a dongle: its port and state (the same states as the border of its block below)
+  const chips = own.map(([v, d]) => {
+    const [cls, st, tip] = spyState(d);
+    const c = !d.on ? "" : cls === "lit" ? "ok" : cls;
+    const t = `VFO ${v.name || ""} · TCP ${d.port} → ${lan}:${d.port}\n${tip || st}`;
+    return `<span class="spy-port ${c}" title="${escHtml(t)}"><b>${escHtml(v.name || "VFO")}</b>:${d.port}<i>${escHtml(st.split(" · ")[0].toUpperCase())}</i></span>`;
   });
-  while (fw.length < 2) fw.push(`<tr class="empty"><td colspan="4">${fw.length ? "" : "no VFO shared: switch one on below"}</td></tr>`);
-  $("spyFw").innerHTML = fw.join("");
-  $("spyCmd").textContent = spyRouterText(on, lan);
-  $("spyWin").textContent = spyWinText(on);
+  const html = chips.length ? chips.join("") : `<span class="spy-port empty">no VFO with its own dongle</span>`;
+  if ($("spyFw").dataset.html !== html) { $("spyFw").innerHTML = html; $("spyFw").dataset.html = html; }
+  const online = on.filter(([, d]) => spyState(d)[0] === "lit").length;
+  spyText("spyNetInfo", `${on.length} of ${own.length} shared · ${online} online`);
+  // the router and firewall commands for every VFO with a dongle, on or off: set up once, then only switched on here
+  $("spyCmd").textContent = spyRouterText(own, lan);
+  $("spyWin").textContent = spyWinText(own);
+  const ports = own.map(([, d]) => d.port).join(", ");
+  spyText("spyRtInfo", own.length ? `TCP ${ports} → ${lan}` : "no VFO with a dongle",
+    own.length ? `Forward TCP ${ports} from the internet to this PC (${lan}); all VFOs with their own dongle, also those that are off` : "");
+  spyText("spyPcInfo", own.length ? `${lan} · TCP ${ports} in` : lan, `This PC in the LAN: ${lan}; the firewall must let TCP ${ports || "–"} in`);
+  spyText("spyFwInfo", own.length ? `TCP ${ports} → ${lan}` : "–",
+    own.length ? `Forward TCP ${ports} on the router to this PC (${lan}); the commands: NETWORKING SETUP` : "");
   $("spyCmdNote").textContent = $("spyRouter").value === "other"
     ? "The WAN address of the router must be the public IP (with CGNAT, 100.64.x.x, ask the provider for a public one)."
     : "MikroTik: Terminal (WinBox / WebFig › New Terminal), paste all lines (the hairpin line lets LAN clients use the public address too). Remove old rules: /ip firewall nat remove [find comment~\"RADIMCOM SpyServer\"]";
@@ -214,7 +251,7 @@ function spyNetRender() {
 
 /** Commands for the router only (pasted into its terminal as they are: one full command per line, plain ASCII). */
 function spyRouterText(on, lan) {
-  if (!on.length) return "Switch a VFO on below: the commands for its port appear here.";
+  if (!on.length) return "No VFO with its own dongle is running.";
   if ($("spyRouter").value === "other") {
     return on.map(([v, d]) => `Port forwarding (virtual server, NAT): TCP, external port ${d.port} -> ${lan}, internal port ${d.port}   (VFO ${v.name || ""})`).join("\n") +
       `\nDHCP server: a static lease (reservation) for ${lan}, so this PC keeps its address.`;
@@ -273,6 +310,14 @@ function spyVfoTag(row, s, online) {
 $("spyAllOn").onclick = () => spyAll(true);
 $("spyAllOff").onclick = () => spyAll(false);
 $("spyStSave").onclick = spyStationSave;
+/** NETWORKING SETUP: a sub-view with the router / PC commands in place of the VFO blocks (remembered in this browser). */
+function spyRtShow(show) {
+  $("spyRt").hidden = !show;
+  $("spyMain").hidden = show;
+  $("spyRtKey").classList.toggle("on", show);
+  $("spyRtKey").setAttribute("aria-expanded", String(show));
+}
+$("spyRtKey").onclick = () => spyRtShow($("spyRt").hidden);
 $("spyRouter").onchange = () => { spyNetRender(); spyStationSave(); };
 function spyCopy(src, msg) {
   navigator.clipboard.writeText($(src).textContent).then(() => spyText(msg, "copied"), () => spyText(msg, "select and copy by hand"));

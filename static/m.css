@@ -1,0 +1,233 @@
+/* RADIMCOM mobile (/m, mobile.py): the light page for a phone in the look of the full RADIMCOM front panel
+   (brushed aluminium, recessed LCD window with 7-segment digits, keys with LED windows in milled beds) */
+:root {
+  --text: #eef1f5; --muted: #aab4c0; --dim: #8b95a1; --ink: #b4bdc8;
+  --lcd: #f2fff4; --green: #3cf07c; --yellow: #ffd84a; --amber: #ffb547; --red: #ff4b3e; --cyan: #40d8ff; --violet: #b693ff;
+  --key-h: 50px;
+  --alu-brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.002 .85' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23b)'/%3E%3C/svg%3E");
+  --well: #040507;
+  --well-shadow: inset 0 3px 0 rgba(0, 0, 0, .9), inset 2px 0 0 rgba(0, 0, 0, .7), inset -2px 0 0 rgba(0, 0, 0, .5),
+    inset 0 -2px 0 rgba(150, 158, 168, .28), inset 0 9px 12px rgba(0, 0, 0, .65),
+    0 1px 0 rgba(255, 255, 255, .16), 0 -1px 0 rgba(0, 0, 0, .75);
+  --glass: linear-gradient(165deg, rgba(255, 255, 255, .07) 0%, rgba(255, 255, 255, .02) 30%, rgba(255, 255, 255, 0) 31%);
+  --key-raised: inset 0 1px 0 rgba(255, 255, 255, .2), inset 0 -2px 0 rgba(0, 0, 0, .35), 0 2px 0 #08090a, 0 3px 4px rgba(0, 0, 0, .65);
+  --key-lit: inset 0 2px 3px rgba(0, 0, 0, .55), 0 1px 0 #08090a;
+  --engrave: 0 -1px 0 rgba(0, 0, 0, .9), 0 1px 0 rgba(255, 255, 255, .07);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; color: var(--text); font: 14px system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent; overscroll-behavior: none;
+  background: var(--alu-brush), linear-gradient(100deg, rgba(255, 255, 255, 0) 15%, rgba(255, 255, 255, .045) 42%, rgba(255, 255, 255, 0) 68%),
+    linear-gradient(180deg, #2a2d31, #1d1f22 45%, #141517); }
+
+/* the whole window, no scrolling: the screen (spectrum + waterfall) takes the height the rest leaves (100dvh = without
+   the address bar of a phone browser) */
+#app { height: 100vh; height: 100dvh; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); display: grid; gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto auto;
+  grid-template-areas: "top" "freq" "wf" "tune" "mode" "audio" "err"; }
+.m-vfos { grid-area: top; } .m-lcd { grid-area: freq; } .m-screen { grid-area: wf; } .m-tune { grid-area: tune; }
+.m-mode { grid-area: mode; } .m-audio { grid-area: audio; } #err { grid-area: err; } .m-ameter { grid-area: meter; display: none; }
+
+/* ---------- recessed windows ---------- */
+.well { border: 1px solid #000; border-radius: 3px; background: var(--glass), var(--well); box-shadow: var(--well-shadow); }
+
+/* ---------- LCD: VFO, frequency, annunciators, S bar ---------- */
+.m-lcd { padding: 7px 10px 8px; display: flex; flex-direction: column; gap: 4px; cursor: text; user-select: none; touch-action: pan-y; }
+.m-lcd-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.flag { flex: none; padding: 2px 8px; border-radius: 4px; border: 1.5px solid var(--yellow); color: var(--yellow);
+  font: 700 12px/1.2 system-ui, sans-serif; letter-spacing: .06em; box-shadow: 0 0 8px rgba(255, 216, 74, .25); }
+.m-note { flex: 1; min-width: 0; color: var(--muted); font: 600 12px system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-st { flex: none; color: var(--amber); font: 700 11px system-ui, sans-serif; letter-spacing: .05em; white-space: nowrap; }
+.m-st.bad { color: var(--red); }
+
+.freq { display: flex; align-items: flex-end; justify-content: center; font-size: clamp(34px, 12.5vw, 58px); height: 1.1em; }
+.freq svg { height: 1em; width: .62em; display: block; overflow: visible; }
+.freq polygon, .freq circle { fill: rgba(255, 255, 255, .035); }
+.freq .on { fill: var(--lcd); filter: drop-shadow(0 0 4px rgba(200, 255, 210, .55)); }
+.freq svg:nth-last-of-type(-n+3) { height: .62em; width: .4em; }
+.freq svg:nth-last-of-type(-n+3) .on { fill: var(--green); filter: drop-shadow(0 0 4px rgba(60, 240, 124, .6)); }
+.freq .gap { width: .14em; }
+.freq .unit { margin-left: .22em; margin-bottom: .02em; font: 700 15px system-ui, sans-serif; color: var(--green); }
+.m-freq-in { font: 700 28px ui-monospace, Consolas, monospace; text-align: center; background: #000; color: var(--lcd);
+  border: 1px solid var(--yellow); border-radius: 4px; padding: 6px; width: 100%; }
+
+.m-ann { display: flex; align-items: center; gap: 12px; font: 700 13px system-ui, sans-serif; color: #2b333b;
+  white-space: nowrap; overflow: hidden; }
+.m-ann .on { color: var(--green); text-shadow: 0 0 6px rgba(60, 240, 124, .45); }
+.m-ann .warn { color: var(--amber); text-shadow: 0 0 6px rgba(255, 181, 71, .45); }
+.m-ann .m-rate { margin-left: auto; color: var(--dim); font-weight: 600; text-shadow: none; }
+
+.m-bar { display: grid; grid-template-columns: 16px minmax(0, 1fr) 70px; align-items: center; gap: 8px; }
+.m-bar > b { font: 700 13px system-ui, sans-serif; color: var(--muted); }
+.m-bar > em { font: 700 13px system-ui, sans-serif; font-style: normal; color: var(--green); text-align: right;
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+.m-bar > em.over { color: var(--red); }
+.segs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; height: 14px; }
+.segs i { display: block; border-radius: 1px; background: #12291b; }
+.segs i.r { background: #33110e; }
+.segs i.on { background: var(--green); box-shadow: 0 0 5px rgba(60, 240, 124, .5); }
+.segs i.r.on { background: var(--red); box-shadow: 0 0 5px rgba(255, 75, 62, .55); }
+
+/* amber needle meter (tall landscape windows: tablet, desktop) */
+.m-ameter { padding: 4px; }
+.m-ameter svg { display: block; width: 100%; height: auto; }
+.meter-face text { font: 600 11px Arial, "Helvetica Neue", sans-serif; text-anchor: middle; dominant-baseline: middle; }
+.meter-face text.big { font-size: 14px; font-weight: 700; }
+.meter-face text.hood { font-size: 8px; letter-spacing: .25em; }
+
+/* ---------- the screen: spectrum + waterfall sunk into the panel ---------- */
+.m-screen { position: relative; min-height: 0; display: flex; flex-direction: column; border-radius: 4px; background: #05070a;
+  box-shadow: inset 0 3px 8px rgba(0, 0, 0, .85), inset 0 0 0 1px #000, 0 0 0 1px #000, 0 1px 0 3px rgba(255, 255, 255, .06);
+  overflow: hidden; }
+.m-screen::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: linear-gradient(165deg, rgba(255, 255, 255, .05) 0, rgba(255, 255, 255, .015) 24%, rgba(255, 255, 255, 0) 24.5%),
+    radial-gradient(130% 110% at 50% 45%, rgba(0, 0, 0, 0) 68%, rgba(0, 0, 0, .3)); }
+.m-scr-head { display: flex; align-items: center; gap: 6px; padding: 4px 6px 3px 10px;
+  background: linear-gradient(180deg, #14181d, #0b0e12); border-bottom: 1px solid #000; }
+.m-scr-head > b { font: 700 11px system-ui, sans-serif; letter-spacing: .1em; color: var(--amber); }
+.m-span { flex: 1; min-width: 0; color: var(--dim); font: 600 11px system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-zoom { flex: none; width: 38px; text-align: center; font: 700 13px system-ui, sans-serif; color: var(--amber); font-variant-numeric: tabular-nums; }
+.zk { flex: none; width: 40px; height: 30px; border-radius: 4px; border: 1px solid #0b0c0e; border-top-color: #4d535c; padding: 0;
+  background: linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); box-shadow: var(--key-raised);
+  color: var(--text); font: 700 18px/1 system-ui, sans-serif; touch-action: manipulation; }
+.zk:active { transform: translateY(2px); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .6); }
+.m-axis { position: relative; flex: none; height: 18px; background: #0c1015; border-bottom: 1px solid #1a2028;
+  font: 600 11px ui-monospace, Consolas, monospace; color: #c7cfd8; }
+.m-axis span { position: absolute; top: 2px; transform: translateX(-50%); white-space: nowrap; }
+.m-axis span::after { content: ""; position: absolute; left: 50%; top: 13px; width: 1px; height: 4px; background: #5d6672; }
+.m-wfbox { position: relative; flex: 1 1 0; min-height: 80px; display: flex; flex-direction: column; touch-action: none; user-select: none;
+  overflow: hidden; background: #05070a; }
+/* the spectrum and waterfall move under the fixed tuning mark (m.js placeView): uncovered edges stay dark */
+.m-spec { display: block; flex: 0 0 40%; min-height: 40px; max-height: 96px; width: 100%; }
+.m-wf { display: block; flex: 1 1 0; min-height: 0; width: 100%; background: #020828; }
+.m-ov { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* memories: a panel over the spectrum and waterfall (no room taken from the page) */
+.m-memkey { width: 52px; font-size: 12px; letter-spacing: .06em; }
+.m-memkey.on { color: var(--amber); }
+.m-mem { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: 6px; padding: 6px;
+  background: rgba(6, 9, 13, .93); backdrop-filter: blur(3px); }
+.m-mem[hidden] { display: none; }
+.m-mem-head { display: flex; align-items: center; gap: 6px; padding-left: 4px; }
+.m-mem-head > b { font: 700 11px system-ui, sans-serif; letter-spacing: .1em; color: var(--amber); }
+.m-mem-hint { flex: 1; min-width: 0; color: var(--dim); font: 600 11px system-ui, sans-serif;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-mem-head .zk { font-size: 13px; }
+.m-mem-head #memStore { width: 64px; font-size: 11px; letter-spacing: .08em; }
+.m-mem-head #memStore.on { color: #1a0e00; background: linear-gradient(180deg, #ffcc66, #f0a020); }
+.keys.m-mem-slots { flex: 1; min-height: 0; display: grid; align-items: stretch; grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr)); --kc: var(--amber); }
+.m-mem-slots button { height: auto !important; min-height: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 3px; padding: 8px 2px 2px; }
+.m-mem-slots button b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font: 700 15px ui-monospace, Consolas, monospace;
+  color: var(--green); text-shadow: 0 0 6px rgba(60, 240, 124, .35); }
+.m-mem-slots button small { font: 700 10px system-ui, sans-serif; letter-spacing: .08em; color: var(--dim); }
+.m-mem-slots button.empty b { color: var(--dim); text-shadow: none; }
+.m-mem-slots button.cur { color: var(--kc); }
+.m-mem.store .m-mem-slots button { outline: 1px dashed rgba(255, 176, 32, .55); outline-offset: -4px; }
+
+/* ---------- key groups: engraved label, keys in a bed milled into the panel ---------- */
+.m-grp { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.klabel { text-align: center; font: 700 10px system-ui, sans-serif; letter-spacing: .14em; color: var(--ink); text-shadow: var(--engrave); }
+.keys { display: flex; align-items: center; gap: 6px; border-radius: 6px; padding: 5px 5px 6px; background: rgba(0, 0, 0, .42);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .85), inset 0 0 0 1px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .08); }
+.keys[data-g="VFO"] { --kc: var(--yellow); } .keys[data-g="MODE"] { --kc: var(--yellow); }
+.keys[data-g="STEP"] { --kc: var(--cyan); } .keys[data-g="AUDIO"] { --kc: var(--green); }
+.keys button {
+  --led: var(--kc); --led-at: center top 4px / 16px 3px no-repeat; --led-glow: center top -5px / 34px 16px no-repeat;
+  position: relative; min-width: 0; height: var(--key-h); padding: 6px 4px 0; border-radius: 5px;
+  border: 1px solid #0b0c0e; border-top-color: #4d535c; color: var(--text);
+  font: 700 16px/1 system-ui, sans-serif; letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: linear-gradient(180deg, #050607 1px, #15181b 1px) var(--led-at),
+    linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%);
+  box-shadow: var(--key-raised); touch-action: manipulation; transition: transform .05s, box-shadow .05s; }
+.keys button:active { transform: translateY(2px); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .6), 0 1px 1px rgba(0, 0, 0, .6); }
+.keys button.on { color: var(--kc); transform: translateY(1px); border-color: #0b0c0e;
+  background: linear-gradient(var(--led), var(--led)) var(--led-at),
+    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
+    linear-gradient(180deg, #3a3f47, #2a2e34);
+  box-shadow: var(--key-lit), 0 0 9px color-mix(in srgb, var(--led) 18%, transparent); }
+.keys button.busy { --led: var(--green); background: linear-gradient(var(--led), var(--led)) var(--led-at),
+    linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
+
+.m-vfos button { flex: 1 1 0; max-width: 90px; font-size: 18px; }
+.m-pm { flex: none; width: 58px; font-size: 26px !important; padding-top: 2px !important; }
+.m-steps { flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 5px; }
+.m-steps button { font-size: 14px; }
+.m-modes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.m-audio-keys { align-items: stretch; }
+.m-play { flex: none; width: 96px; height: auto !important; min-height: var(--key-h); font-size: 17px !important; }
+.m-faders { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+
+/* faders: a metal knob in a slot */
+.fader { display: grid; grid-template-columns: 34px minmax(0, 1fr) 52px; align-items: center; gap: 6px;
+  font: 700 10px system-ui, sans-serif; letter-spacing: .1em; color: var(--ink); text-shadow: var(--engrave); }
+.fader em { font: 700 12px system-ui, sans-serif; font-style: normal; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+.fader input { -webkit-appearance: none; appearance: none; width: 100%; height: 30px; margin: 0; background: none; }
+.fader input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: #07080a; border: 1px solid #000;
+  box-shadow: inset 0 1px 3px #000, 0 1px 0 rgba(255, 255, 255, .1); }
+.fader input::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 22px; margin-top: -9px; border-radius: 3px;
+  background: linear-gradient(90deg, transparent 14px, #15171a 14px, #15171a 16px, transparent 16px),
+    linear-gradient(180deg, #eef1f4, #a3abb4 45%, #6e7782 55%, #c3cad1);
+  border: 1px solid #1d2024; box-shadow: 0 3px 4px rgba(0, 0, 0, .75), inset 0 1px 0 #fff; }
+.fader input::-moz-range-track { height: 6px; border-radius: 3px; background: #07080a; border: 1px solid #000; }
+.fader input::-moz-range-thumb { width: 28px; height: 20px; border-radius: 3px; border: 1px solid #1d2024;
+  background: linear-gradient(180deg, #eef1f4, #a3abb4 45%, #6e7782 55%, #c3cad1); box-shadow: 0 3px 4px rgba(0, 0, 0, .75); }
+
+.m-err { margin: 0; padding: 6px 8px; border-radius: 4px; border: 1.5px solid var(--red); color: #ffb0a8;
+  background: rgba(60, 8, 6, .8); font-size: 12px; }
+
+/* ---------- landscape phone, tablet, desktop: the screen on the left over the whole height ---------- */
+@media (min-aspect-ratio: 5/4) {
+  #app { grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+    grid-template-rows: auto auto auto auto auto auto minmax(0, 1fr);
+    grid-template-areas: "wf top" "wf meter" "wf freq" "wf tune" "wf mode" "wf audio" "wf err"; }
+  #err { align-self: start; }
+}
+/* tall enough: the amber needle meter as on the full RADIMCOM */
+@media (min-aspect-ratio: 5/4) and (min-height: 760px) { .m-ameter { display: block; } }
+/* landscape phone (low window): smaller keys, the modes in one row */
+@media (min-aspect-ratio: 5/4) and (max-height: 500px) {
+  :root { --key-h: 36px; }
+  #app { gap: 4px; padding-top: 4px; padding-bottom: 4px; }
+  .m-grp > .klabel { display: none; }
+  .keys { padding: 3px 3px 4px; gap: 4px; }
+  .keys button { font-size: 13px; padding-top: 5px; }
+  .m-vfos button { font-size: 14px; }
+  .freq { font-size: 30px; }
+  .m-lcd { padding: 4px 8px 5px; gap: 2px; }
+  .m-modes { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px; }
+  .m-modes button { font-size: 11px; padding-left: 1px; padding-right: 1px; }
+  .m-pm { width: 44px; font-size: 22px !important; }
+  .m-steps button { font-size: 12px; }
+  .m-play { width: 76px; font-size: 14px !important; }
+  .fader input { height: 24px; }
+}
+/* portrait phone: big keys, the modes in one row to leave the screen its height (a phone in "desktop site" mode is
+   zoomed to its real width by m.js fitPhone) */
+@media (max-aspect-ratio: 5/4) {
+  :root { --key-h: 56px; }
+  .keys { gap: 5px; }
+  .keys button { font-size: 18px; }
+  .m-vfos button { font-size: 20px; max-width: none; }
+  .m-steps button { font-size: 15px; letter-spacing: 0; padding-left: 1px; padding-right: 1px; }   /* "12.5k" fits */
+  .m-pm { width: 56px; font-size: 28px !important; }
+  .m-modes { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
+  .m-modes button { font-size: 14px; letter-spacing: 0; padding-left: 1px; padding-right: 1px; }
+  .m-play { width: 104px; font-size: 19px !important; }
+  .fader { grid-template-columns: 34px minmax(0, 1fr) 50px; font-size: 11px; }
+  .fader em { font-size: 13px; }
+  .fader input { height: 34px; }
+  .fader input::-webkit-slider-thumb { width: 34px; height: 26px; margin-top: -11px; }
+  .zk { width: 44px; height: 34px; font-size: 20px; }
+  .m-memkey { width: 58px; font-size: 13px; }
+  .m-scr-head > b, .m-span { font-size: 12px; }
+  .m-zoom { font-size: 15px; }
+  .m-axis { font-size: 12px; }
+  .klabel { font-size: 11px; }
+  .flag, .m-note { font-size: 13px; }
+  .m-ann, .m-bar > b, .m-bar > em { font-size: 14px; }
+  .freq { font-size: 46px; }
+  .freq .unit { font-size: 16px; }
+}

@@ -1,0 +1,67 @@
+# HAMLOG: the station log
+
+**HAMLOG** (the **LOG** key, MENU group) is one log of the station for every QSO: the FT8 QSOs of RADIMCOM come in by
+themselves, other QSOs (SSB, CW, FM …) are typed in, and the logs of other programs are imported. The log is
+`data\hamlog.sqlite`, its settings `data\hamlog.json`; the launcher serves it, so every VFO and every browser sees
+the same log. Nothing runs in the background: the work is done when the tab asks (and by eQSL AUTO UPLOAD while it
+is on).
+
+## A new QSO
+
+- **CALL:** as you type it, the right side shows its country, the distance and beam heading, what the QSO would be
+  new for (**NEW COUNTRY**, **NEW BAND**, **NEW MODE**, **NEW**; **DUPE** when the band and mode are already worked,
+  **LOGGED** for the QSO just made), the bands worked and the earlier QSOs (a click shows them in the log).
+- **DATE / TIME** run with the clock (UTC) and stop when you start typing the call (**NOW** off: the time as entered,
+  for a QSO logged later). **FREQ / BAND / MODE** come from the FT-897 when RADIMCOM holds it, otherwise from the active
+  VFO (**FROM RIG** key); the reports get the usual form of the mode (59, 599, −10). **NAME / QTH / GRID** are filled
+  from earlier QSOs with the call and from QRZ.com; **QRZ.COM ↗** opens the call there, **SPOT ▸** prepares a DX spot.
+- **LOG QSO** (or Enter), **DELETE**, **CLEAR** (Esc). A row of the list opens the QSO for editing.
+
+**LIST** has filters (search, band, mode, source, QSL) and statistics; **MAP** shows the grid squares worked /
+confirmed (with the same filters, also in its own window).
+
+## FT8
+
+The QSOs of FT8 TX (`data\logs\ft8_qso.adi`) are taken in by themselves. In DECODERS › FT8 the log is used for:
+
+- striking out the calls worked on the band;
+- **NEEDED:** each sending station marked **NEW DXCC**, **NEW BAND**, **NEW GRID** or **NEW CALL**; **ALERT** beeps
+  at a CQ that would be a NEW DXCC or NEW BAND (each station at most once in 15 min); **ONLY** filters the decodes;
+- **HUNT** (see [FT-897](ft897.md#hunt)), which calls the new stations by itself;
+- the **QSO LOGGED** bubble over the FT8 map after a QSO.
+
+## IMP / EXP
+
+- Logs found on this computer: **Swisslog** (.mdb, read through the Microsoft Access driver of Windows), **N1MM
+  Logger+** (.s3db), the ADIF logs of **WSJT-X**, **JTDX**, **JS8Call** and **fldigi**; any ADIF file (also dropped on
+  the tab).
+- **FOLLOW** (beside a found ADIF log): its new QSOs come into HAMLOG by themselves, like RADIMCOM's own FT8 log.
+- A QSO already in the log (the same call, band and mode within 3 min) is not added again, so an import can be repeated.
+- **ADIF export** of the log, with the filters of the list.
+
+## QRZ.COM
+
+With a QRZ.com login the call is looked up as it is typed (name, town, country; the grid only with an XML
+subscription); answers are kept 30 days, a call not found one day. An error shows QRZ.com's own reason (e.g. no
+subscription). The requests go out as `RADIMCOM/<version>`.
+
+## QSL
+
+- **DOWNLOAD** the confirmations of **LoTW**, **eQSL** and the **QRZ.com logbook** (the QRZ.com Logbook API needs a QRZ
+  subscription) since the last download; the QSOs of the log are marked confirmed.
+- **eQSL AUTO UPLOAD:** every QSO logged from the moment it is switched on goes to eQSL by itself (looked for every
+  minute, at most 20 a round, a duplicate counts as sent); the eQSL inbox is downloaded every 6 h, and the QSOs others
+  confirmed on eQSL (E) are uploaded from our side too, which confirms them. The block shows the last round (added,
+  duplicates, refused, queued, an error). One uploader for the whole station, nothing while it is off.
+- LoTW upload is not built yet (it needs TQSL).
+
+## DX SPOT
+
+A spot of the QSO (kHz, call, a comment of at most 30 characters) to a DX cluster node (DX Spider, CC Cluster,
+AR-Cluster) over telnet with your callsign as the login (and a password when the node asks). **TEST LOGIN** logs in and out
+without spotting. A node that does not know us gets our name and QTH (from QRZ.com) and our locator once.
+
+## Backup
+
+SETTINGS › GENERAL › BACKUP has the item **HAMLOG** (the log and its settings, including the passwords of the
+services: keep the backup safe).

@@ -57,7 +57,22 @@ class MultiWatchTest(unittest.TestCase):
         rate = FS / sdr.DECIM
         self.assertAlmostEqual(peak_hz(out[:, 0], rate), 700, delta=15)
         self.assertAlmostEqual(peak_hz(out[:, 1], rate), 1500, delta=15)
-        self.assertEqual(mw.pans["main"], 0.0)
+        self.assertAlmostEqual(mw.pans["main"], multiwatch.PAN * 100_000 / (FS / 2), places=6)   # where it is shown
+
+    def test_pan_follows_the_shown_section(self):
+        rx = FakeRx("USB", 2700)
+        mw = multiwatch.MultiWatch(rx)
+        mw.apply({"mw_click": CENTER - 200_000})
+        mw.apply({"mw_click": CENTER + 110_000})
+        rx.cfg["zoom"] = 8                                   # 192 kHz shown, from CENTER + 4 kHz to CENTER + 196 kHz
+        rx.view_start, rx.view_key = (FS / 2 + 4_000) / (FS / sdr.WF_FFT), (8, CENTER)
+        silent = np.zeros(S // sdr.DECIM, np.float32)
+        rng = np.random.default_rng(3)
+        mw.process(fm_block(0, [], rng), silent, "USB", 2700, 0.0, False)
+        P = multiwatch.PAN
+        self.assertAlmostEqual(mw.pans["main"], 0.0, places=2)          # in the middle of the section
+        self.assertAlmostEqual(mw.pans[CENTER + 110_000], P * 10 / 96, places=2)
+        self.assertEqual(mw.pans[CENTER - 200_000], -P)                 # outside it: at the edge
 
     def test_click_mute_solo_remove_limit(self):
         rx = FakeRx("USB", 2700)
@@ -76,6 +91,20 @@ class MultiWatchTest(unittest.TestCase):
         for k in range(multiwatch.MAX + 3):
             mw.apply({"mw_click": CENTER - 500_000 + k * 20_000})
         self.assertEqual(len(rx.cfg["mw"]["ch"]), multiwatch.MAX)
+
+    def test_add_memories(self):
+        rx = FakeRx("USB", 2700)
+        mw = multiwatch.MultiWatch(rx)
+        mw.apply({"mw_click": CENTER - 100_000})
+        mw.apply({"mw_on": False})
+        mw.apply({"mw_add": [rx.cfg["tune_hz"], CENTER - 100_200, CENTER + 50_000, CENTER + 50_100]})
+        m = rx.cfg["mw"]
+        self.assertTrue(m["on"])                            # first demodulator, an existing one, a twin: skipped
+        self.assertEqual([d["hz"] for d in m["ch"]], [CENTER - 100_000, CENTER + 50_000])
+        self.assertEqual(len({d["id"] for d in m["ch"]}), 2)
+        mw.apply({"mw_add": [CENTER - 600_000 + k * 20_000 for k in range(multiwatch.MAX + 3)]})
+        self.assertEqual(len(m["ch"]), multiwatch.MAX)
+        self.assertEqual(multiwatch.parse({"mw_add": ["145000000"]}), {"mw_add": [145e6]})
 
     def test_move_keeps_the_demodulator(self):
         rx = FakeRx("FM", 12500)

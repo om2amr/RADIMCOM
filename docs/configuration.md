@@ -86,7 +86,11 @@ Console or another RADIMCOM – as an Airspy SpyServer (protocol 2.0.1700). A ch
 share its owner.
 
 - **Port:** one per VFO, `sdr://address:5555` for VFO A, 5556 for B …; the server listens on all network interfaces.
-  Nothing listens while it is off. **ALL ON / ALL OFF** for every VFO.
+  Nothing listens while it is off. **ALL ON / ALL OFF** for every VFO. The **On** switch takes effect at once (the
+  other fields wait for SAVE); the border of the VFO block: plain = off, amber **connecting…** while it starts and
+  (with Directory ticked) until the directory reaches its port (the page then asks the directory every 15 s instead of
+  60 s), amber **not reachable** when the directory lists it but cannot reach the port, green **online** (or
+  **listening** without Directory) with its clients.
 - **What a client gets:** the band of the dongle (centre and sample rate of the VFO). Each client picks its own
   frequency inside it and its own rate (the dongle rate / 2ⁿ); the shift and decimation run in the client's own thread.
   **Max kHz** limits the I/Q bandwidth a client may take (not its spectrum display), **max. clients** default 2.
@@ -95,8 +99,11 @@ share its owner.
   on): the VFO tunes with one client (the controlling one, else the oldest).
 - **Spectrum display** of the clients (FFT stream as the original, 15 frames/s, 32768 bins of the whole band): one FFT
   per VFO while a client wants it.
-- **INTERNET:** the public and LAN address and the port forwards to set on the router, with ready commands for a
-  MikroTik or another router and for the Windows firewall (Command Prompt as administrator), each with COPY.
+- **INTERNET:** the public and LAN address and the state of the shared ports.
+- **NETWORKING SETUP** (key beside ALL ON / ALL OFF, again = back to the VFOs): two blocks, **ROUTER · PORT
+  FORWARDING** (commands for a MikroTik or another router) and **THIS PC · WINDOWS FIREWALL** (Command Prompt as
+  administrator), each with COPY. They cover the ports of all VFOs with their own dongle, also those that are off, so
+  the router and the PC are set up once.
 - **DIRECTORY:** with Directory ticked a VFO announces itself in the Airspy directory (<https://airspy.com/directory/>)
   every 20 s while it is on; owner, e-mail and location are the same for the whole station (`data\spyshare.json`, the
   location is the station QTH rounded to ~1 km unless typed). The directory shows the server once it can reach the port.
@@ -166,6 +173,13 @@ Transmitting works only without the upconverter. Retuning ends the transmission.
 The receiver allows TX only when the whole emission (tuned frequency ±5 kHz) is inside one of these bands:
 ham 160 m, 80 m, 60 m, 40 m, 30 m, 20 m, 17 m, 15 m, 12 m, 10 m, 6 m, 4 m, 2 m, 70 cm, 23 cm (IARU Region 1),
 CB 26.960–27.410 MHz and PMR446 446.0–446.2 MHz. Your national band plan may be narrower.
+
+## Transmitting with the Yaesu FT-897
+
+The same disclaimer applies. SETTINGS › FT-897 (`data\rig.json`, the whole station) chooses the VFO the radio follows
+over CAT, the port and rate, PTT (OFF / CAT / RTS / DTR, off by default), the frequency calibration (Cal ppm) and the
+repeater shifts; FT8 TX AUDIO and MIC TX AUDIO set the sound card output to the DATA jack and the levels. See
+[Yaesu FT-897](ft897.md).
 
 ## Dongle serial numbers: `eeprom_tool.py`
 

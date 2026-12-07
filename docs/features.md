@@ -46,8 +46,9 @@
   in SSB the suppressed carrier goes onto the red line, snapped to a whole kHz or rounded to 100 Hz (from the carrier-side edge of the voice band, ~2 s). See [Function keys → TUNE](controls.md#function-keys).
 - **Audio processing:** automatic notch filter (NF), audio low-pass and high-pass filters (LPF / HPF; the LPF as steep as the channel filter), automatic audio level (ALC) with smooth gain and SLOW / FAST times (FAST by default), **DNR** – digital noise reduction (spectral, Wiener gain from minimum-statistics noise: the noise lowered also under speech, level 1–10), **HUM** – mains hum filter (narrow notches at 50 / 60 Hz and its multiples, only where the hum is, following the mains of the transmitter; no echo), **NB** – noise blanker (pulses blanked in the wideband samples before the channel filter, stations never), and **NTH** – noise threshold: an expander with a voice detector turns the noise between words down while the speech stays at full level (AUTO and FAST by default: it sets itself, opens sooner and does not drop in a word on weak signals), plus a soft limiter. DNR has two algorithms: **WIENER** and **NR4** (spectral bleaching, less music noise). **TNF** – tracking notch filters set by Shift+click on carriers in the spectrum, staying on them when the VFO is retuned; **APF** – CW audio peak filter (50 / 100 / 200 Hz at the 700 Hz pitch); **BIN** – binaural audio for headphones (CW, SSB, AM).
 - **MULTIWATCH (MW key):** up to 32 more demodulators in the band of one VFO, for FM, airband AM or SSB: Ctrl+click in
-  the spectrum or waterfall adds one, Ctrl+click removes it, Alt+click mutes it, dragging moves it. They take the mode and
-  bandwidth of the VFO, each has its own squelch, and the audio of all is spread from left to right by frequency; the
+  the spectrum or waterfall adds one, Ctrl+click removes it, Alt+click mutes it, dragging moves it; Ctrl+click on the
+  MW key adds one on every memory shown in the spectrum. They take the mode and
+  bandwidth of the VFO, each has its own squelch, and the audio of all sits left / right where it is in the shown spectrum; the
   decoders stay on the first one. One shared FFT: ~6 % of a CPU core for one, ~15–17 % for 16.
   See [Function keys → TUNE](controls.md#function-keys).
 - **SpyServer server (SETTINGS › SPYSERVER):** each VFO shares its dongle with SDR#, SDR++ or SDR Console on its own
@@ -75,6 +76,18 @@
 - **RECORDINGS tab (RECS key):** the recorded files in a table (start, memory, frequency, mode, length, size), played in the browser; **RECS / SCAN RECS** choose the MP3 of REC / REC SQ or the MP3 of the scanner; NEXT plays the next older file, filter, delete. See [RECS](controls.md#function-keys).
 - **Daily logs:** the LOG checkbox in each decoder card writes to `data\logs\<decoder>_YYYY-MM-DD.txt` (UTC, one line per message; WEFAX/SSTV log the names of saved images), classic ACARS to `data\acars\acars_YYYY-MM-DD.txt` and VDL2 to `data\acars\vdl2_YYYY-MM-DD.txt`.
 - **TX with LimeSDR** (optional, off by default), see [Transmitting (LimeSDR)](configuration.md#transmitting-limesdr).
+- **Yaesu FT-897** (SETTINGS › FT-897): the radio follows a VFO over CAT; the **TX** keys **PTT** (or SPACE), **MIC**
+  (the page's microphone, processed here, as DIG for USB / LSB and PKT for FM) and **TUNE** (a tone or a carrier for a
+  tuner); **FT8 transmitting** like WSJT-X (auto-sequence, AUTO ANS, nonstandard calls, WSJT-X SNR and waterfall with
+  GAIN / ZERO and a zoom bubble, **HUNT** for the stations new for the log, the CQ DX rule, a QSO LOGGED bubble); PO /
+  SWR and the modulation in the VFO window, a **HIGH SWR guard**; repeater shift on 2 m / 70 cm, CTCSS / DCS and the
+  frequency correction made by RADIMCOM; the satellite uplink at PTT; SETTINGS › DEBUG › CAT; the TRANSMIT row of
+  SETTINGS › STATION. See [Yaesu FT-897](ft897.md).
+- **HAMLOG** (LOG key): one log of the station for every QSO (FT8 by itself, typed-in QSOs, imports of Swisslog,
+  N1MM, WSJT-X / JTDX / JS8Call / fldigi and ADIF), ADIF export, QRZ.com lookup, QSL from LoTW / eQSL / QRZ.com,
+  **eQSL AUTO UPLOAD**, DX cluster spot, a map of the grids; FT8 marks NEEDED stations against it. See [HAMLOG](hamlog.md).
+- **Mobile page** (`/m` on the launcher's port): one VFO at a time with a narrow waterfall and MP3 audio, about 1/10 of
+  the data of the full page, for a phone. See [Mobile page](mobile.md).
 - **HTTP API:** everything the page does can be done from scripts, see [API/API.md](../API/API.md).
 - **Windows setup and app:** `RADIMCOM_Setup_v<version>.exe` installs RADIMCOM with its own Python (no admin rights, no internet), the USB drivers and DSD-FME as options, and upgrades an installation in place (`data\` stays). **RADIMCOM.exe** shows the page in its own window with the RADIMCOM icon (pinnable to the taskbar) and keeps the server in the tray when the window closes; full screen (F11) and MAIN power switch in the green LED of the logo; the SDR setup is SETTINGS › SDR SOURCES (for a first start without a setup still in the same window: dongles → VFO A–H, IDENTIFY by unplugging, any RTL-SDR dongle renamed in its EEPROM). See [Installation](installation.md).
 - **New version notice:** after each start RADIMCOM checks GitHub for a newer version and shows it with a link to its setup; run the setup into the same folder, `data\` and the settings stay. A red RADIMCOM logo shows that a newer version is available; a click on it opens the release page.
@@ -139,6 +152,9 @@ look of the map). See [COMPOSITE map](composite.md).
 ## UI features
 
 - **Transceiver-style screen:** 7-segment frequency displays, function keys and band buttons (the **BAND** key hides the row of band buttons).
+- **KEYS HIDE** (experimental): the small key at the bottom left of the key row folds away the function keys and
+  MONITOR / RECORD, so the tabs below get their height; a thin strip shows them on mouse over and brings them back on a
+  click.
 - **Skins** (SET → SKINS): dark, black or light brushed aluminium, mahogany, or a panel sprayed in a RAL colour (or any colour). See [SET](controls.md).
 - **S-meter in seven layouts** (amber needle by default, needle, bar graph, LED bar, VFD display, 7-segment, peak bar), with the squelch level marked.
   Under it small bars show the CPU load and memory use of the PC.
@@ -162,10 +178,13 @@ look of the map). See [COMPOSITE map](composite.md).
 - **CUE:** keep listening to other VFOs at a separate CUE level while one VFO is selected;
   MAIN and CUE volume faders with a dB scale, stereo level meter with peak hold and CLIP LEDs, MUTE; a MUTE key of each VFO
   (red LED, between its VFO and CUE keys) silences just that VFO in the browser.
-- **DECODERS tab** with a page for each decoder, and the **SATELLITES** tab (also the **SAT** key), which shows the active linear, FM, image and other satellites from AMSAT, with clickable links.
+- **DECODERS tab** in categories: it opens with one panel per category (HAM, AIR, SEA, WEATHER, UTILITY) in the
+  STATION look, each decoder a tile (band, what it gives, a green LED while it runs); a decoder page shows the keys of
+  its category and **◀ DECODERS** back. And the **SATELLITES** tab (also the **SAT** key), which shows the active linear, FM, image and other satellites from AMSAT, with clickable links.
 - **AD (additional display)** under the S-meter: error messages (red, accepted by OK, the frame blinks), the rotor AZ / EL (MONITOR), DAB now on air (station, SNR, running DLS text) or RDS, by this priority.
 - **DEFAULT keys** by each group of adjustable values (AGC+, DC peak, SP, S9, HPF / LPF, AFI, DNR, ASQ margin, wheel speed, waterfall colours, scan options) set them back to their defaults.
-- **SETTINGS tab** (gear key) split into **GENERAL** (the whole station: SKINS, S-METER, TUNING (touchpad speed, automatic LSB / USB on ham bands, AM on shortwave broadcast bands), LOCATION – station locator or latitude / longitude, also chosen on a map, used by the satellites, packet, HFDL and AIS; ANTENNAS – the antennas of the station with their frequency range, each VFO picks its antenna and ANT in the VFO window turns amber outside its range; RECORDINGS – the folder; SPOTS – FT8 to PSK Reporter and WSPR to WSPRnet; BACKUP – the settings of the station to a ZIP and back, factory reset), **SDR SOURCES** (the sources dragged onto VFO A–H), **VFO** (keys VFO-A … VFO-H on the left, the lit one joined to its card: RX CHAIN with a block diagram of the receive chain and the source, ADVANCED with SP, AGC+ (smart clipping and LINEARITY) and the S9 calibration, AUDIO, TX), **RTL_TCP SERVER**, **DATA/LOG** (logs and data files), **DEBUG** (GLOBAL: where RADIMCOM spends its time, as text to copy; ATC-AI: the ATC transcripts and the Whisper settings; see [DEBUG](controls.md#debug)) and **STATION** (a live scheme of the whole receiver: QTH, rotor, Doppler, audio, and one row per VFO from the antenna through the dongle, gain with the AGC+ loop, filter, demodulator and audio blocks to the output and the decoders); **MEMORIES tab** (MEM key) with the pages CHANNELS (also the list to recall from), GROUPS, IMPORT, EXPORT.
+- **SETTINGS tab** (gear key) split into **GENERAL** (the whole station: SKINS, S-METER, TUNING (touchpad speed, automatic LSB / USB on ham bands, AM on shortwave broadcast bands), LOCATION – station locator or latitude / longitude, also chosen on a map, used by the satellites, packet, HFDL and AIS; ANTENNAS – the antennas of the station with their frequency range, each VFO picks its antenna and ANT in the VFO window turns amber outside its range; RECORDINGS – the folder; SPOTS – FT8 to PSK Reporter and WSPR to WSPRnet; BACKUP – the settings of the station to a ZIP and back, factory reset), **SDR SOURCES** (the sources dragged onto VFO A–H), **VFO** (keys VFO-A … VFO-H on the left, the lit one joined to its card: RX CHAIN with a block diagram of the receive chain and the source, ADVANCED with SP, AGC+ (smart clipping and LINEARITY) and the S9 calibration, AUDIO, TX), **RTL_TCP SERVER**, **DATA/LOG** (logs and data files), **DEBUG** (GLOBAL: where RADIMCOM spends its time, as text to copy; ATC-AI: the ATC transcripts and the Whisper settings; see [DEBUG](controls.md#debug)) and **STATION** (a live scheme of the whole receiver: QTH, rotor, Doppler, audio, and one row per VFO from the antenna through the dongle, gain with the AGC+ loop, filter, demodulator and audio blocks to the output and the decoders; with the FT-897 also a TRANSMIT row: FT8 TX /
+MIC → TX AUDIO → FT-897); **MEMORIES tab** (MEM key) with the pages CHANNELS (also the list to recall from), GROUPS, IMPORT, EXPORT.
 - **Clock** in local time or UTC (a click switches), with the date under it.
 - **The page scales with the browser window** (laid out for at least 1920 × 820 px), so the layout does not reflow in small windows.
 

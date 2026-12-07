@@ -117,11 +117,23 @@ EXP_FAST_KEEP = 3.0                     # stays open while over 1/3 of the thres
 EXP_FAST_HOLD_MIN_S = 0.25              # hold at least this
 EXP_FAST_RELEASE_S = 0.15               # closes slower (normally EXP_RELEASE_S)
 # ALC (SETTINGS › AUDIO › ALC): after a peak the gain holds this long, then rises with this time constant (ms);
-# SLOW / FAST (default FAST); FAST also while NTH › EXP › FAST is on (weak speech loud again sooner, the expander turns the lifted noise down)
+# SLOW / FAST (default SLOW); FAST also while NTH › EXP › FAST is on (weak speech loud again sooner, the expander turns the lifted noise down)
 ALC_HANG_MS, ALC_DECAY_MS = 600, 1000
 ALC_FAST_HANG_MS, ALC_FAST_DECAY_MS = 400, 100
 ALC_HANG_MIN_MS, ALC_HANG_MAX_MS = 0, 2000
 ALC_DECAY_MIN_MS, ALC_DECAY_MAX_MS = 100, 5000
+# Clicks and QRN crashes: a peak ALC_IMPULSE_DB over the level that is down again (under ALC_IMPULSE_END_DB, the
+# channel filter rings ~8 ms after it) within ALC_IMPULSE_MS turns the gain down only while it lasts; then the level and
+# the hold go back to where they were (no hold after every crash). A syllable is longer.
+ALC_IMPULSE_MS, ALC_IMPULSE_DB, ALC_IMPULSE_END_DB = 15.0, 6.0, 1.5
+# Gain ceiling: the gain rises at most until the noise floor (minimum block RMS of the last ALC_NF_SEGS ×
+# ALC_NF_SEG_S, its block peaks ~ALC_NF_CREST × the RMS) is ALC_NOISE_DB under the target, so the noise between overs
+# does not come up to the speech level (pumping).
+ALC_NOISE_DB = 6.0                      # 8–10 dB already held weak speech (SNR 6 dB) down in the bench
+ALC_NF_SEG_S, ALC_NF_SEGS = 0.25, 8
+ALC_NF_CREST = 3.0
+ALC_NF_SMOOTH = 0.12                    # block power smoothing of the noise floor (~8 blocks)
+ALC_NF_NOISE_CREST = 1.8                # a quietest part with a lower crest factor is a steady tone, not the noise
 # … and the audio is delayed by one hop (~8 ms), so the opening comes before the syllable (look-ahead)
 EXP_AUTO_FAST_S = 3.0                  # after a retune / new mode: double steps, the depth taken at once, …
 EXP_AUTO_FAST_NF_UP_DB_S = 20.0         # … and the noise floor of each bin rises this fast (a noisier band)
@@ -1291,6 +1303,7 @@ class Channel:
         self.dc = 0.0
         self.level = 1e-4
         self.hang = 0
+        self.alc_reset()
         self.mode = None
         self.bw = None
         self.filt = None         # filter width when narrower than bw (DSD FILTER), None = bw
@@ -1329,7 +1342,7 @@ class Channel:
         self.exp_fast = True     # EXP FAST (default on): opens sooner, holds weak speech (EXP_FAST_*), audio delayed one hop
         self.alc_norm = (ALC_HANG_MS, ALC_DECAY_MS)            # ALC (hold ms, rise time constant ms)
         self.alc_fast = (ALC_FAST_HANG_MS, ALC_FAST_DECAY_MS)  # … while FAST (ALC switch, or NTH EXP FAST)
-        self.alc_fast_on = True                                # ALC switch SLOW / FAST (default FAST)
+        self.alc_fast_on = False                               # ALC switch SLOW / FAST (default SLOW)
         self.exp_la = None       # FAST look-ahead: (the last hop of audio, its gains) not played yet
         self.ea_sens = EXP_SENS_DEFAULT
         self.ea_hold_s = EXP_AUTO_HOLD[2]
@@ -1363,6 +1376,7 @@ class Channel:
             h = lowpass((filt or bw) / 2, self.fs, self.taps)
         self.h = h.astype(np.complex64)
         self.level = 1e-4
+        self.alc_reset()
         self.last_gain = None
         self.exp_gain, self.exp_hold = 1.0, 0
         self.exp_key = None
@@ -1452,32 +1466,78 @@ class Channel:
             g = np.concatenate((g, np.full(len(x) - len(g), gains[-1], np.float32)))
         return x * g
 
+    def alc_reset(self):
+        """ALC click and noise floor state (a new mode or filter)."""
+        self.alc_pre = None              # inside a possible click: (level and hold before it, its blocks so far)
+        self.alc_rise = None             # the last block rose the level: (level and hold before it)
+        self.nf_min, self.nf_n, self.nf_pw, self.nf_cr = (np.inf, 0.0), 0, 0.0, 0.0   # nf_min: (power, crest)
+        self.nf_hist = deque(maxlen=ALC_NF_SEGS)
+        self.nf = 0.0                    # noise floor RMS (0 = not known yet)
+
     def agc(self, x, target=AGC_TARGET):
-        """Block AGC with fast attack, 0.4 s hold and slow decay. The gain rises smoothly (a linear ramp over the
-        block) and falls at once at the block start (the loud onset masks the step)."""
+        """Block AGC with fast attack, hold and slow decay. The gain rises smoothly (a linear ramp over the block) and
+        falls at once at the block start (the loud onset masks the step). A short click does not leave the gain down
+        (ALC_IMPULSE_*), and the gain stops rising at the noise floor (ALC_NOISE_DB)."""
         block = AGC_BLOCK
         nb = len(x) // block
         if nb == 0:
             return x
-        peaks = np.abs(x[:nb * block]).reshape(nb, block).max(axis=1)
+        blocks = x[:nb * block].reshape(nb, block)
+        peaks = np.abs(blocks).max(axis=1)
+        rms = np.sqrt(np.mean(blocks.astype(np.float64) ** 2, axis=1))
         # NTH EXP FAST: the level comes back up faster after a loud part (weak speech is loud again sooner); the noise
         # it lifts between words is turned down by the expander
         fast = self.alc_fast_on or (self.exp_on and self.exp_fast)
         hang_ms, decay_ms = self.alc_fast if fast else self.alc_norm
         decay = np.exp(-block / self.fs / (decay_ms / 1000))
         hang_blocks = int(hang_ms / 1000 * self.fs / block)
+        imp_max = max(1, round(ALC_IMPULSE_MS / 1000 * self.fs / block))
+        imp_k, imp_end = 10 ** (ALC_IMPULSE_DB / 20), 10 ** (ALC_IMPULSE_END_DB / 20)
+        nf_seg = max(1, round(ALC_NF_SEG_S * self.fs / block))
+        floor_k = ALC_NF_CREST * 10 ** (ALC_NOISE_DB / 20)
         gains = np.empty(len(peaks), np.float32)
-        level = self.level
+        level, pre, rise = self.level, self.alc_pre, self.alc_rise
         for i, p in enumerate(peaks):
+            # noise floor: minimum statistics of the power smoothed over ~8 blocks (one block alone dips too deep)
+            # and its crest factor: noise has ~2.2–2.5, a steady tone (carrier, FT8, RTTY) 1.4 and is not a floor
+            r2 = rms[i] * rms[i]
+            cr = p / rms[i] if rms[i] > 0 else 0.0
+            if self.nf_pw:
+                self.nf_pw = pw = self.nf_pw + ALC_NF_SMOOTH * (r2 - self.nf_pw)
+                self.nf_cr = cr = self.nf_cr + ALC_NF_SMOOTH * (cr - self.nf_cr)
+            else:
+                self.nf_pw, self.nf_cr = pw, cr = r2, cr
+            if pw < self.nf_min[0]:
+                self.nf_min = (pw, cr)
+            self.nf_n += 1
+            if self.nf_n >= nf_seg:
+                self.nf_hist.append(self.nf_min)
+                self.nf_min, self.nf_n = (np.inf, 0.0), 0
+                noise = [m for m, c in self.nf_hist if c >= ALC_NF_NOISE_CREST]
+                self.nf = float(np.sqrt(min(noise))) if noise else 0.0
+            if pre is not None:
+                if p < pre[0] * imp_end:                 # down again soon: a click, as if it had not come
+                    level, self.hang = pre[0], max(pre[1] - pre[2], 0)
+                    pre = None
+                elif pre[2] >= imp_max:                  # it lasts: a signal
+                    pre = None
+                else:
+                    pre = (pre[0], pre[1], pre[2] + 1)
             if p > level:
+                if pre is None and p > level * imp_k:
+                    # the filter rings before a click too: a small rise just before it belongs to the click
+                    pre = (*(rise or (level, self.hang)), 1)
+                rise = (level, self.hang)
                 level = p
                 self.hang = hang_blocks
-            elif self.hang > 0:
-                self.hang -= 1
             else:
-                level = max(level * decay, 1e-6)
-            gains[i] = target / level
-        self.level = level
+                rise = None
+                if self.hang > 0:
+                    self.hang -= 1
+                else:
+                    level = max(level * decay, 1e-6)
+            gains[i] = target / max(level, self.nf * floor_k)
+        self.level, self.alc_pre, self.alc_rise = level, pre, rise
         prev = gains[0] if self.last_gain is None else self.last_gain
         self.last_gain = float(gains[-1])
         if not self.smooth_on:                                         # old block steps
@@ -1703,7 +1763,7 @@ def channel_setup(chan, c, mode, bw, dsd=False):
     chan.exp_auto = bool(c.get("dyn_exp_auto", True))
     chan.exp_fast = bool(c.get("dyn_exp_fast", True))
     chan.alc_norm = (float(c.get("alc_hang_ms", ALC_HANG_MS)), float(c.get("alc_decay_ms", ALC_DECAY_MS)))
-    chan.alc_fast_on = bool(c.get("alc_fast", True))
+    chan.alc_fast_on = bool(c.get("alc_fast", False))
     chan.alc_fast = (float(c.get("alc_fast_hang_ms", ALC_FAST_HANG_MS)),
                      float(c.get("alc_fast_decay_ms", ALC_FAST_DECAY_MS)))
     chan.smooth_on = bool(c.get("agc_smooth", True))
@@ -1760,6 +1820,7 @@ class Receiver:
         self.has_rtl_agc = cfg.get("driver", "rtl") in ("rtl", "rtltcp")
         self.smeter = -150.0
         self.sagc = SmartAgc()
+        self.tx_blank, self.tx_blank_until, self._blank_was = False, 0.0, False   # FT-897 transmitting (set_tx_blank)
         self._agc_spec_t = 0.0
         self.gain_glitch = 0                    # blocks left that may carry the transient of a tuner gain step (WFM: mono)
         self.wf_comp = wfcomp.GainComp()        # WF GAIN COMP: the rows corrected for the tuner gain
@@ -2531,7 +2592,13 @@ class Receiver:
             if self.spy_server is not None and not self.chained:
                 self.spy_server.publish(raw, self.fs, self.cfg["center_hz"])   # SETTINGS › SPYSERVER (spyshare.py)
             blk_s = len(raw) / (2 if raw.dtype == np.uint8 else 1) / self.fs
-            self.sagc.measure(raw, blk_s)           # the A/D of every block: AGC+, the meters, the RF bar
+            blank = self.tx_blanked()               # FT-897 transmitting: no measuring, no AGC+, no audio
+            if blank != self._blank_was:
+                self._blank_was = blank
+                if not blank:
+                    self.sagc.reset(SAGC_SETTLE, acquire=False)   # the band is back: nothing learnt from the TX gap
+            if not blank:
+                self.sagc.measure(raw, blk_s)       # the A/D of every block: AGC+, the meters, the RF bar
             if self.cfg.get("gain", "auto") != "auto" and not self.cfg.get("smart_agc"):
                 # manual RF gain: the RF bar turns red on clipping
                 # (worst block over 0.3 s, the state goes out every 0.2 s and must not miss a short clip)
@@ -2555,7 +2622,8 @@ class Receiver:
             iq = self._remove_dc(iq)
 
             self._waterfall(iq)
-            self._agc_block(sdr, blocks.qsize(), blk_s)
+            if not blank:
+                self._agc_block(sdr, blocks.qsize(), blk_s)
             if self.gain_glitch > 0:
                 self.gain_glitch -= 1
             if self.scan.on or self.scan.cmds:
@@ -2566,10 +2634,15 @@ class Receiver:
             offset = c["tune_hz"] - c["center_hz"]
             n = len(iq)
             self.out_of_band = self.follows and abs(offset) > self.fs / 2 * BAND_EDGE
-            if self.out_of_band:
-                # the owner VFO moved the dongle away: this VFO is silent until it is tuned into the band again
+            if self.out_of_band or blank:
+                # the owner VFO moved the dongle away: this VFO is silent until it is tuned into the band again;
+                # the FT-897 transmits: silent, and the demodulator's AGC / squelch keep their state for after TX
                 self.smeter = -150.0
                 self.on_audio(bytes(n // DECIM * 4))
+                if self.on_baseband:
+                    # the decoders get silence: their time keeps running (FT8 would decode the slot before TX again,
+                    # its spectrogram not overwritten, under the time of the next slot)
+                    self.on_baseband(np.zeros(n // DECIM, np.complex64), self.fs / DECIM, c["tune_hz"])
                 now = time.time()
                 if now - last_status > 0.2:
                     last_status = now
@@ -2671,6 +2744,16 @@ class Receiver:
         bw = DSD_BW if mode == DSD_MODE else DRM_BW if mode == DRM_MODE else float(c.get("bandwidth", {}).get(mode, 3000))
         return Target(kind_for(mode, bool(c.get("adsb")), bool(c.get("dab"))), c["tune_hz"], self.fs > 50 * bw,
                       sagc_params(c)["headroom_adj"])
+
+    def set_tx_blank(self, on, tail_s=0.0):
+        """The FT-897 transmits (rigfollow.py): its RX tap is off, so this VFO is silent and AGC+ holds the gain (the
+        audio AGC, noise reduction and squelch keep their state); tail_s more after the end of TX."""
+        if not on and self.tx_blank:
+            self.tx_blank_until = time.monotonic() + tail_s
+        self.tx_blank = bool(on)
+
+    def tx_blanked(self):
+        return self.tx_blank or time.monotonic() < self.tx_blank_until
 
     def _set_gain_now(self, sdr, gain, backlog):
         self.cfg["gain"] = gain
@@ -2988,7 +3071,7 @@ class Receiver:
             "dyn_exp_hold_ms": float(c.get("dyn_exp_hold_ms", 1000 * EXP_HOLD_S)),
             "dyn_exp_auto": bool(c.get("dyn_exp_auto", True)),
             "dyn_exp_fast": bool(c.get("dyn_exp_fast", True)),
-            "alc_fast": bool(c.get("alc_fast", True)),
+            "alc_fast": bool(c.get("alc_fast", False)),
             "alc_hang_ms": c.get("alc_hang_ms", ALC_HANG_MS), "alc_decay_ms": c.get("alc_decay_ms", ALC_DECAY_MS),
             "alc_fast_hang_ms": c.get("alc_fast_hang_ms", ALC_FAST_HANG_MS),
             "alc_fast_decay_ms": c.get("alc_fast_decay_ms", ALC_FAST_DECAY_MS),

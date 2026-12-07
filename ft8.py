@@ -31,13 +31,25 @@ except Exception as e:  # without PyFT8 the receiver keeps running, only the FT8
 
 import re
 
+import location
 from location import locator_to_latlon
+
+
+def km_between(a, b):
+    """Great circle distance in km between (lat, lon) a and b."""
+    import math
+    f1, f2 = math.radians(a[0]), math.radians(b[0])
+    dl = math.radians(b[1] - a[1])
+    c = math.sin(f1) * math.sin(f2) + math.cos(f1) * math.cos(f2) * math.cos(dl)
+    return round(math.acos(max(-1.0, min(1.0, c))) * 6371.0)
 from sdr import lowpass
 
 FT8_RATE = pft8.SAMP_RATE  # 12 000 Hz
 MAX_FREQ = 3100.0
 STATION_KEEP_S = 24 * 3600   # the station map shows up to the last 24 h
 STATION_MAX = 5000
+WF_ROW_S = 0.5               # audio waterfall of DECODERS › FT8 › TX: one row per 0.5 s
+WF_MAX_HZ = 3000.0
 
 _CALL = re.compile(r"^(?=.*\d)(?=.*[A-Z])[A-Z0-9/]{3,11}$")
 _GRID = re.compile(r"^[A-R]{2}\d{2}$")
@@ -81,6 +93,12 @@ class _Grid(pft8.AudioIn):
         self.tfgrid_ptr = 0
         self.check_pointer()
         self.pending = np.zeros(0, np.float32)
+        # Audio of the last ~20 s by hop, for the SNR report (snr_2500): hop number n is in audio[n % AUDIO_HOPS],
+        # row_hop[r] = the hop number that wrote tfgrid row r (the row pointer jumps when re-synced to the clock).
+        self.hop_n = 0
+        self.audio = np.zeros((AUDIO_HOPS, hop), np.float32)
+        self.row_hop = np.zeros(pft8.HPC, np.int64)
+        self.sbase, self.sbase_slot = None, None
 
     def feed(self, x):
         self.pending = np.concatenate((self.pending, x))
@@ -94,12 +112,191 @@ class _Grid(pft8.AudioIn):
         self.audio_buffer[:-ns] = self.audio_buffer[ns:]
         self.audio_buffer[-ns:] = samples
         self.tfgrid_ptr = (self.tfgrid_ptr + 1) % pft8.HPC
+        self.hop_n += 1
+        self.audio[self.hop_n % AUDIO_HOPS] = samples
+        self.row_hop[self.tfgrid_ptr] = self.hop_n
         np.multiply(self.audio_buffer[self.samples_per_half_hop:], self.fft_window, out=self.fft_in)
         z = np.fft.rfft(self.fft_in)[:self.nFreqs]
         self.tfgrid[0, self.tfgrid_ptr, :] = 20 * np.log10(np.abs(z) + 1e-6)
         np.multiply(self.audio_buffer[:-self.samples_per_half_hop], self.fft_window, out=self.fft_in)
         z = np.fft.rfft(self.fft_in)[:self.nFreqs]
         self.tfgrid[1, self.tfgrid_ptr, :] = 20 * np.log10(np.abs(z) + 1e-6)
+
+
+# The 77 message bits of each decode, for the SNR (PyFT8 computes them in crc_unpack91 but returns only the text).
+_bits77 = collections.OrderedDict()
+
+
+def _crc_unpack91_keep(bits91_int, _orig=getattr(pft8, "crc_unpack91", None)):
+    msg, bits77 = _orig(bits91_int)
+    if msg:
+        _bits77[tuple(msg)] = bits77
+        while len(_bits77) > 2000:
+            _bits77.popitem(last=False)
+    return msg, bits77
+
+
+if not IMPORT_ERROR:
+    pft8.crc_unpack91 = _crc_unpack91_keep
+    from PyFT8 import transmitter as _pft8tx
+
+# SNR report: a port of WSJT-X 2.7.0 (lib/ft8/ft8b.f90 lines 438-460, the default branch, with ft8_decode.f90 xbase,
+# get_spectrum_baseline.f90, baseline.f90, pctile.f90, nuttal_window.f90, ft8_downsample.f90, sync8d.f90).
+AUDIO_HOPS = 520        # ~21 s of audio by hop (40 ms) kept for snr_2500 (a decode comes up to ~17 s after its slot)
+_NSPS = 1920            # samples per FT8 symbol at 12 kHz
+_NFFT1 = 2 * _NSPS      # get_spectrum_baseline: 3840-point spectra stepped by 1920 over the 15 s slot
+_NF = 92                # of them fit in the slot (j = 1..93, the 93rd exits)
+_NFA, _NFB = 200, 3000  # baseline fit band (WSJT-X: the decode band F Low..F High; our audio is cut at 3.1 kHz)
+_COSTAS = np.array([3, 1, 4, 0, 6, 5, 2])
+_SYNC_ROWS = np.r_[0:7, 36:43, 72:79]
+_n = np.arange(_NSPS)
+
+
+def _nuttall(n):
+    i = np.arange(n)
+    w = (0.3635819 - 0.4891775 * np.cos(2 * np.pi * i / n) + 0.1365995 * np.cos(4 * np.pi * i / n)
+         - 0.0106411 * np.cos(6 * np.pi * i / n))
+    return w / w.sum() * _NSPS * 2 / 300.0
+
+
+_WIN = _nuttall(_NFFT1)
+
+# the page's waterfall as WSJT-X's (ft8.Ft8Decoder._page_row)
+PG_NFFT = 16384                    # symspec.f90 nfft3: 0.732 Hz bins
+PG_STEP_HOPS = 2                   # jstep = nsps / 2 = 960 samples = 2 hops of 480
+PG_FFT_HOPS = -(-PG_NFFT // 480)   # hops holding the FFT's samples
+PG_AVG = 5                         # WaterfallAvg (default 5): a row per 5 half symbols = 0.4 s
+PG_BPP = 4                         # BinsPerPixel: 4 x 0.732 = 2.93 Hz a pixel
+PG_NBINS = 4096                    # 0..3000 Hz
+_PG_WIN = _nuttall(PG_NFFT)
+
+
+def _flat4(s):
+    """WSJT-X flat4.f90 with nflatten 1: power -> dB, minus a 4th-degree polynomial through the points at or below the
+    10th percentile (pctile.f90: the nint(n * 0.1)-th smallest) of each of 10 segments (at most 1000 points kept)."""
+    s = 10.0 * np.log10(np.maximum(s, 1e-30))
+    n = len(s)
+    nlen, i0 = n // 10, n // 2
+    xs, ys = [], []
+    for k in range(1, 11):
+        ia, ib = (k - 1) * nlen, (n if k == 10 else k * nlen)
+        seg = s[ia:ib]
+        j = min(max(int(np.floor(len(seg) * 0.1 + 0.5)), 1), len(seg))
+        base = np.sort(seg)[j - 1]
+        idx = np.nonzero(seg <= base)[0]
+        xs.extend(ia + idx + 1 - i0)                   # Fortran: x = i - i0, i counted from 1, i0 = n / 2
+        ys.extend(seg[idx])
+    if len(xs) > 1000:                                  # k stops at 1000: the later points overwrite the 1000th
+        xs, ys = xs[:999] + xs[-1:], ys[:999] + ys[-1:]
+    a = np.polyfit(np.array(xs, float), np.array(ys), 4)
+    return s - np.polyval(a, np.arange(1, n + 1) - i0)
+
+
+def _sbase(dd, frames):
+    """WSJT-X sbase (dB, index i = i * 3.125 Hz): average spectrum of the slot (sum of the Nuttall spectra of `frames`
+    frames; a part of the slot not received yet is zero, as in WSJT-X's early pass), then baseline(): in each of 10
+    segments of nfa..nfb the points at or below the 10th percentile, a 4th-degree polynomial through them, + 0.65 dB."""
+    savg = np.zeros(_NFFT1 // 2 + 1)
+    for j in range(frames):
+        seg = dd[j * _NSPS:j * _NSPS + _NFFT1]
+        if seg.any():                                     # an all-zero frame adds nothing
+            savg += np.abs(np.fft.rfft(seg * _WIN)) ** 2
+    df = FT8_RATE / _NFFT1
+    ia, ib = max(1, int(_NFA / df + 0.5)), int(_NFB / df + 0.5)
+    s = 10.0 * np.log10(np.maximum(savg, 1e-30))
+    nlen, i0 = (ib - ia + 1) // 10, (ib - ia + 1) // 2
+    xs, ys = [], []
+    for n in range(10):
+        ja = ia + n * nlen
+        seg = s[ja:ja + nlen]
+        base = np.sort(seg)[min(max(int(nlen * 0.1 + 0.5), 1), nlen) - 1]
+        k = np.nonzero(seg <= base)[0]
+        xs.extend(ja + k - i0)
+        ys.extend(seg[k])
+    a = np.polyfit(np.array(xs, float), np.array(ys), 4)
+    sb = np.full(len(s), np.nan)
+    sb[ia:ib + 1] = np.polyval(a, np.arange(ia, ib + 1) - i0) + 0.65
+    return sb
+
+
+_DF = np.arange(-2.5, 2.51, 0.5)                          # sync8d frequency peak-up: +-2.5 Hz in 0.5 Hz steps
+_TWEAK = np.exp(-2j * np.pi * _n[:, None] * _DF / FT8_RATE)   # 1920 x 11, multiplied in instead of new cos / sin
+_COSTAS3 = np.tile(_COSTAS, 3)
+
+
+def _tones_c(f0_hz):
+    """Complex DFT vectors of the 8 tones f0_hz + 6.25 k over one symbol (1920 x 8)."""
+    return np.exp(-2j * np.pi * _n[:, None] * (f0_hz + 6.25 * np.arange(8)) / FT8_RATE)
+
+
+def _tones_t(ec):
+    """ec as cos and sin side by side (1920 x 16, float32 like the audio), so the product stays a real matrix one."""
+    return np.hstack((ec.real, -ec.imag)).astype(np.float32)
+
+
+def _s8sq(x, starts, et):
+    """WSJT-X s8**2 of the symbols starting at samples `starts` of x for the tones et (_tones_t), each symbol its own
+    0.16 s rectangular window. WSJT-X mixes to 200 S/s first (ft8_downsample, scaled 1/sqrt(192000 * 3200)) and takes
+    a 32-point FFT: for a band-limited signal that is the 1920-point DFT at 12 kHz / sqrt(60), so s8**2 = |DFT|**2 / 60."""
+    y = (x[starts[:, None] + _n] @ et).astype(np.float64)
+    return (y[:, :8] ** 2 + y[:, 8:] ** 2) / 60.0
+
+
+def snr_2500(grid, c):
+    """SNR report in dB of decoded candidate c, as WSJT-X computes it: the message re-encoded to its 79 tones,
+    start (+-40 ms in 2.5 ms steps) and frequency (+-2.5 Hz in 0.5 Hz) peaked up on the Costas tones (sync8d),
+    xsig = sum of s8**2 of the sent tones, xbase = 10**((sbase(f1) - 40) / 10),
+    SNR = 10 log10(xsig / xbase / 3e6 - 1) - 27 (-57 when that is <= 0.1), at least -24.
+    Cost: one baseline per slot (92 FFTs of 3840), then ~20 small matrix products per decode."""
+    bits77 = _bits77.get(tuple(c["decode_result"]))
+    if bits77 is None:
+        return -24
+    tones = np.array(_pft8tx.encode_bits77(bits77))
+    hop, hps = grid.hop, pft8.HPS
+    # The tfgrid[0] cell of row r is the 3840-sample window ending with hop row_hop[r]: its centred symbol is hops -5..-2.
+    # Anchor on symbol 0's row: PyFT8 decodes early (from symbol 31 on), when the rows of the last symbols still hold
+    # the previous slot.
+    sym0 = int(grid.row_hop[int(c["h0_idx"]) % pft8.HPC]) - 5      # hop where symbol 0 begins
+    slot0 = sym0 - int(round((float(c["dt"]) + 0.5) * pft8.SYM_RATE * hps))   # hop where the 15 s slot begins
+    if slot0 <= grid.hop_n - AUDIO_HOPS:
+        return -24
+    # No waiting for the rest of the signal (the decode must reach the QSO before our next slot is chosen): as
+    # WSJT-X's early pass (ft8_decode.f90, nzhsym 41: dd = iwave, the samples not received yet are zero) the report
+    # comes from the audio received so far, the rest of the slot zero, for the baseline and the signal alike.
+    full = pft8.HPC + 2
+    have = min(grid.hop_n + 1 - slot0, full)
+    x = np.zeros(full * hop, np.float32)
+    x[:have * hop] = grid.audio[np.arange(slot0, slot0 + have) % AUDIO_HOPS].ravel()
+    if grid.sbase_slot != (slot0, have // 25):            # again when 1 s more audio came (WSJT-X: every pass)
+        grid.sbase, grid.sbase_slot = _sbase(x, _NF), (slot0, have // 25)
+    s0 = (sym0 - slot0) * hop
+    rows = np.arange(79)
+    f1 = float(c["fHz"])
+
+    def sync(start, et):
+        p = _s8sq(x, start + _NSPS * _SYNC_ROWS, et)
+        return np.sum(p[np.arange(21), _COSTAS3])
+
+    def peak(starts, et):
+        ok = [s for s in starts if 0 <= s and s + 79 * _NSPS <= len(x)]
+        return max(ok, key=lambda s: sync(s, et)) if ok else None
+
+    ec = _tones_c(f1)
+    et = _tones_t(ec)
+    start = peak(range(s0 - hop, s0 + hop + 1, 120), et)                  # 10 ms steps, then 2.5 ms
+    if start is None:
+        return -24
+    start = peak(range(start - 90, start + 91, 30), et)
+    k = max(range(len(_DF)), key=lambda j: sync(start, _tones_t(ec * _TWEAK[:, j:j + 1])))
+    f1 += _DF[k]
+    i = int(f1 / 3.125 + 0.5)
+    if not 0 <= i < len(grid.sbase) or np.isnan(grid.sbase[i]):
+        return -24
+    xbase = 10.0 ** (0.1 * (grid.sbase[i] - 40.0))
+    xsig = np.sum(_s8sq(x, start + _NSPS * rows, _tones_t(ec * _TWEAK[:, k:k + 1]))[rows, tones])
+    arg = xsig / xbase / 3.0e6 - 1.0
+    snr = 10.0 * np.log10(arg if arg > 0.1 else 0.001) - 27.0
+    return int(round(max(snr, -24.0)))
 
 
 class _NoUdp:
@@ -140,6 +337,17 @@ class _Decoder(pft8.Receiver):
     def send_output(self, msg_dict, noprint=False):
         self.on_message(msg_dict)
 
+    def check_and_send(self, c):
+        # PyFT8's own: SNR = (max - min dB of the signal's cells) - 58, clipped to +-24: a dynamic range, not an SNR
+        # (on the air ~40 % of decodes came out +24). Same as the library, only with snr_2500().
+        self.last_attempt_stop = time.time()
+        if c["decode_result"] and c["decode_result"] not in self.duplicate_filter:
+            c["decode_info"] = f" s={c['score']:5.2f} {c['decode_info']}"
+            self.duplicate_filter.append(c["decode_result"])
+            self.send_output({"mtype": "decode", "cyclestart_string": c["cs"], "t_decode": time.time(),
+                              "fHz": f"{c['fHz']:7.2f}", "dt": f"{c['dt']:+04.2f}", "decode_info": c["decode_info"],
+                              "their_snr": f"{snr_2500(self.audio_in, c):+03d}", "msg_tuple": c["decode_result"]})
+
 
 class Ft8Decoder:
     """Turns decoding on/off and prepares 12 kHz audio from the receiver's baseband."""
@@ -155,6 +363,13 @@ class Ft8Decoder:
         self._dec = None
         self._grid = None
         self._fs = None
+        self.on_row = None           # on_row(bytes): audio waterfall rows (ft8qso.py sets it), None = not computed
+        self._qth, self._qth_at = None, -1e9
+        self._wf_at = 0.0
+        self._wf_ptr = 0             # tfgrid_ptr at the last waterfall row (a wrap = a new 15 s slot began)
+        self.on_page_row = None      # on_page_row(bytes, edge, parity): the page's WSJT-X style rows, None = not computed
+        self.page_rows_wanted = None  # () -> bool: computed only while someone takes them (None = always)
+        self._pg_hop, self._pg_ptr, self._pg_n, self._pg_sum = 0, 0, 0, None
         self.lock = threading.Lock()
 
     def set_enabled(self, on):
@@ -203,6 +418,70 @@ class Ft8Decoder:
             grid.feed((np.interp(pos, np.arange(len(y)), y) * 3000).astype(np.float32))
         else:
             self._t -= len(y) - 1
+        if self.on_row is not None:
+            self._wf_row(grid)
+        if self.on_page_row is not None and (self.page_rows_wanted is None or self.page_rows_wanted()):
+            self._page_row(grid)
+        else:
+            self._pg_hop = grid.hop_n                    # not computed: no catching up when it is wanted again
+
+    def _page_row(self, grid):
+        """The page's audio waterfall 0-3 kHz (DECODERS › FT8 › TX and its enlarged bubble) as WSJT-X makes its
+        waterfall: symspec.f90 (a 16384-point FFT with a Nuttall window every half symbol, 960 samples), WideGraph::
+        dataSink2 (WaterfallAvg 5 of them averaged = one row per 0.4 s, BinsPerPixel bins summed per pixel),
+        flat4.f90 (dB, the baseline flattened: a 4th-degree polynomial through the lowest 10 % of 10 segments) and
+        One uint8 per pixel of 2.93 Hz (BinsPerPixel 4: 1024 bytes): dB above the baseline + 10 in 0.25 dB steps; the
+        page colours it as CPlotter::draw (with its Gain / Zero). ~0.7 % of one core while someone shows it.
+        The coarser _wf_row stays for HUNT."""
+        while self._pg_hop + PG_STEP_HOPS <= grid.hop_n:
+            self._pg_hop = max(self._pg_hop + PG_STEP_HOPS, grid.hop_n - PG_STEP_HOPS * PG_AVG)   # no catching up
+            end = self._pg_hop
+            if end < PG_FFT_HOPS:
+                continue
+            x = grid.audio[np.arange(end - PG_FFT_HOPS + 1, end + 1) % AUDIO_HOPS].ravel()[-PG_NFFT:]
+            sx = np.abs(np.fft.rfft(x * _PG_WIN)[1:PG_NBINS + 1]) ** 2
+            self._pg_sum = sx if self._pg_n == 0 else self._pg_sum + sx
+            self._pg_n += 1
+            if self._pg_n < PG_AVG:
+                continue
+            s = self._pg_sum / self._pg_n
+            self._pg_n = 0
+            sw = PG_BPP * s.reshape(-1, PG_BPP).sum(axis=1).astype(np.float64)
+            y = _flat4(sw)
+            # dB above the flattened baseline, -10..+53.75 dB in 0.25 dB steps: the page applies WSJT-X's colour
+            # formula with its own Gain / Zero sliders (static/ft8tx.js)
+            q = np.clip(np.round((y + 10.0) * 4.0), 0, 255).astype(np.uint8)
+            edge = grid.tfgrid_ptr < self._pg_ptr
+            self._pg_ptr = grid.tfgrid_ptr
+            parity = int(round((time.time() - grid.tfgrid_ptr / (pft8.SYM_RATE * pft8.HPS)) / 15)) % 2
+            try:
+                self.on_page_row(q.tobytes(), edge, parity)
+            except Exception:  # noqa: BLE001  (the page's update must not stop the receiver)
+                pass
+
+    def _wf_row(self, grid):
+        """Every WF_ROW_S one row of the audio waterfall 0-3 kHz for on_row (FT8 TX: the TX / RX frequency is picked
+        in it): the mean of the PyFT8 spectra (3.125 Hz bins, 25 per second) since the last row, 6.25 Hz bins, dB
+        above the row's noise floor in 0.25 dB steps (uint8). ~0.1 ms per row."""
+        now = time.monotonic()
+        if now - self._wf_at < WF_ROW_S:
+            return
+        n = min(int((now - self._wf_at) * pft8.SYM_RATE * pft8.HPS) or 1, pft8.HPC)
+        self._wf_at = now
+        idx = (grid.tfgrid_ptr - np.arange(n)) % pft8.HPC
+        db = grid.tfgrid[0, idx, :].mean(axis=0)
+        nb = int(WF_MAX_HZ / 6.25)
+        db = db[:2 * nb].reshape(nb, 2).max(axis=1)
+        q = np.clip((db - np.percentile(db, 30)) * 4, 0, 255).astype(np.uint8)
+        # the grid's pointer is aligned to the clock (0 = slot start): wrapped since the last row = a slot edge in it
+        edge = grid.tfgrid_ptr < self._wf_ptr
+        self._wf_ptr = grid.tfgrid_ptr
+        # the slot of this row: its start = now - the pointer's place in the cycle; 0 = even (:00 / :30), 1 = odd
+        parity = int(round((time.time() - grid.tfgrid_ptr / (pft8.SYM_RATE * pft8.HPS)) / 15)) % 2
+        try:
+            self.on_row(q.tobytes(), edge, parity)
+        except Exception:  # noqa: BLE001  (the page's update must not stop the receiver)
+            pass
 
     def _station(self, d):
         """Station heard in decode d (with "call"): its newest message, SNR, frequency; the locator stays
@@ -224,6 +503,22 @@ class Ft8Decoder:
             del self.stations[k]
         while len(self.stations) > STATION_MAX:   # still too many: the oldest go
             del self.stations[min(self.stations, key=lambda k: self.stations[k]["ts"])]
+
+    def _km(self, call):
+        """Distance (km, great circle) from the station locator to the centre of the call's locator, from this message
+        or one heard before (the station list); None while it is not known."""
+        s = self.stations.get(call)
+        if not s or s.get("lat") is None:
+            return None
+        now = time.monotonic()
+        if now - self._qth_at > 60:                 # the station location, read again at most once a minute
+            self._qth_at = now
+            try:
+                q = location.load()
+                self._qth = (q["lat"], q["lon"])
+            except (OSError, KeyError, ValueError):
+                self._qth = None
+        return km_between(self._qth, (s["lat"], s["lon"])) if self._qth else None
 
     def station_list(self):
         with self.lock:
@@ -255,6 +550,9 @@ class Ft8Decoder:
                     d["grid"] = grid
                     d["lat"], d["lon"] = locator_to_latlon(grid)
                 self._station(d)
+                km = self._km(call)
+                if km is not None:
+                    d["km"] = km
             self.decodes.append(d)
             self.on_decode(d)
         elif kind == "rollover":

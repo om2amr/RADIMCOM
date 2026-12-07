@@ -80,12 +80,20 @@ def main():
     labels = {}                 # pid of a VFO server → its name (the CPU / MEM indicator shows each VFO)
     # the VFO processes (sources.py): SETTINGS › SDR SOURCES restarts single VFOs
     procs = sources.Procs(labels)
+    import tlsserve
+    tlsserve.ensure_cert()                  # HTTPS (the microphone from other PCs): the VFOs only load it
     procs.start_all(vfos)
 
     app = Flask(__name__, static_folder="static")
     src_state = {"setup": setup, "vfos": vfos, "path": VFOS_PATH}   # shared by SDR SOURCES and BACKUP
     sources.register(app, procs, src_state, ensure_configs)
     dxcluster.register(app)                 # /api/dxcluster: DX cluster spots for the DX tab
+    import hamlog
+    hamlog.register(app)                    # /api/hamlog: the HAMLOG tab (LOG key), one log for the station
+    import pskheard
+    pskheard.register(app)                  # /api/pskheard: who heard our signal (PSK Reporter), FT8 TX › HEARD
+    import mobile
+    mobile.register_launcher(app, lambda: src_state["vfos"])   # /m: the light page (phone), one port for all VFOs
 
     @app.route("/")
     def index():
@@ -132,7 +140,8 @@ def main():
     @app.route("/api/vfos")
     def api_vfos():
         # "rotor": the VFO whose process holds the rotor (the first one, as in app.py ROTOR_HERE)
-        return jsonify([dict({k: v.get(k) for k in ("name", "port", "serial", "note", "chain")}, rotor=i == 0)
+        return jsonify([dict({k: v.get(k) for k in ("name", "port", "serial", "note", "chain")}, rotor=i == 0,
+                             https_port=tlsserve.https_port(v["port"]))
                         for i, v in enumerate(vfos)])
 
     def shutdown(code=0):
@@ -176,6 +185,9 @@ def main():
 
     port = int(setup.get("port", 8434))
     print(f"RADIMCOM (VFO {', '.join(v['name'] for v in vfos)}): http://localhost:{port}")
+    hp = tlsserve.start(app, port, setup.get("host", "0.0.0.0"), make=False)
+    if hp:
+        print(f"RADIMCOM over HTTPS (the MIC key from another PC): https://<this PC>:{hp}")
     try:
         app.run(host=setup.get("host", "0.0.0.0"), port=port, threaded=True, use_reloader=False)
     finally:
