@@ -518,6 +518,9 @@ a chained VFO first, then one of the same bank.
     HOTWORDS), the transcripts with the callsign, navpoint or *map yes / no*, and the prompt each transcript got. See
     [ATC speech to text](decoders/atc.md#settings--debug--atc-ai).
 
+- **MENU → LOG**: the station log. While the LOG key is lit, the bottom part has a **HAMLOG** tab: a new QSO with the
+  call's earlier QSOs, the log with filters and a map of the grids, DX SPOT, IMP / EXP, QRZ.COM and QSL. See
+  [HAMLOG](hamlog.md).
 - **MENU → MEM**: frequency memories. While the MEM key is lit, the bottom part has a **MEMORIES** tab (beside DECODERS,
   SATELLITES and SETTINGS) that covers the spectrum and waterfall like the other tabs; the MEM key is one switch for all VFOs,
   switching it off hides the tab, and the open page is remembered in the browser. The pages:

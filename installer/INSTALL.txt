@@ -43,6 +43,10 @@ Features
 - Frequency correction (ppm), bias-tee, sample rate, waterfall colours, S-meter calibration.
 - TX with LimeSDR (optional, off by default, licence required): PTT = hold SPACE, FM test
   message or carrier; only in ham bands, CB 27 MHz and PMR446.
+- Yaesu FT-897 over CAT (optional, PTT off by default): follows a VFO, PTT, voice from the page's microphone (MIC),
+  TUNE, FT8 transmitting like WSJT-X with HUNT, HIGH SWR guard. See docs\ft897.md.
+- HAMLOG: one station log (FT8 QSOs by themselves, typed-in QSOs, imports), ADIF export, QRZ.com lookup, QSL from
+  LoTW / eQSL / QRZ.com, eQSL AUTO UPLOAD, DX cluster spot.
 - Clock (local / UTC), all settings remembered per VFO.
 
 Installation on a new PC (setup, recommended)
@@ -69,8 +73,8 @@ Old settings are moved to data\config_backup\.
 
 All settings, memories, logs and saved images of this PC are kept in the data\ folder.
 
-Transmitting (LimeSDR only): SET -> "Enable TX" (off by default). PTT = hold SPACE.
-TX works only in ham 160-10 m, 6 m, 4 m, 2 m, 70 cm, 23 cm, CB 27 MHz and PMR446.
+Transmitting: LimeSDR: SET -> "Enable TX"; Yaesu FT-897: SETTINGS -> FT-897 -> PTT (both off by default).
+PTT = hold SPACE or the PTT key. TX works only in ham 160-10 m, 6 m, 4 m, 2 m, 70 cm, 23 cm, CB 27 MHz and PMR446.
 
 !!! IMPORTANT - TRANSMITTING DISCLAIMER !!!
 Transmitting is legal ONLY with a valid amateur radio licence (or another authorisation required
@@ -86,56 +90,73 @@ Change log
 ----------
 (also in CHANGELOG.md)
 
-Ver. 1.3beta2
-(test beta, GitHub branch 1.3beta2; continues the beta 1.3beta1)
-
-Ver. 1.3beta1
-(test beta, GitHub branch 1.3beta1; continues the release 1.2)
-Settings
-- Automatic backup (SETTINGS > GENERAL > BACKUP): once a day a full backup (also the map API keys) to
-  RADIMCOM\backup\RADIMCOM_auto_<time>.zip, the newest 7 / 14 / 30 / 60 kept (default 14), BACKUP NOW; the page
-  settings are those the main page sent last (at load, then hourly when changed). ~35 ms and ~2 MB once a day.
-- The backup holds more: Services (spotting, FR24, SpyServer sharing, ATC, GRAVES REC, own sonde sites), Map layers
-  (own layers of the maps and COMPOSITE, vector map notes) and the ppm / upconverter of each dongle with VFO sources.
+Ver. 1.3
+(what is new against 1.2; tested in the betas 1.3beta1 and 1.3beta2)
+Main
+- Yaesu FT-897 as the station's transceiver: follows a VFO over CAT; PTT (key or SPACE), voice from the page's
+  microphone (MIC, also from another PC over HTTPS), TUNE, satellite uplink, repeater shift and CTCSS / DCS made by
+  RADIMCOM; PO / SWR and the modulation in the VFO window; HIGH SWR guard (PTT off within 0.25 s).
+- FT8 transmitting like WSJT-X: CQ, double click calls, auto-sequence, AUTO ANS, nonstandard calls, WSJT-X SNR,
+  WSJT-X style waterfall with GAIN / ZERO and a zoom bubble, HUNT (calls the new stations by itself), CQ DX rule.
+- HAMLOG (LOG key): one log for every QSO (FT8 by itself, SSB / CW / FM typed in, imports), ADIF export, QRZ.com
+  lookup, QSL from LoTW / eQSL / QRZ.com, eQSL AUTO UPLOAD, DX spot, grid map; NEEDED / ALERT in FT8.
+- SETTINGS > STATION shows the transmit side: FT8 TX / MIC -> TX AUDIO -> FT-897.
+- DECODERS in categories, mobile page /m, automatic daily backup.
 Yaesu FT-897
-- The FT-897 follows a VFO over CAT (SETTINGS > FT-897, whole station): frequency and mode one way, USB as DIG with
-  a digital decoder, never keyed by opening the port; CAT through the MIC jack (059 = CAT, 019 = 38400). 0.03 % CPU.
-- SETTINGS > DEBUG > CAT: every CAT command and the radio's reply, in hex and in words, with PTT and port events;
-  the last 500 kept, decoded only while the page is open.
-- PTT key for the Yaesu FT-897 (TX key group, or hold SPACE) on the VFO it follows; SETTINGS > FT-897 > PTT
-  OFF / CAT / RTS / DTR (off by default). Only inside the TX bands; release, a lost page (1.5 s) or 120 s ends TX.
-  While it transmits its VFO is silent and AGC+ holds the gain; PO and HIGH SWR shown; the VFO key gets a red LED and legend (not a red key). No CPU of its own.
-- Satellite uplink with the FT-897: while the Doppler correction tracks a satellite with an uplink, PTT tunes the
-  radio to the uplink (with its own Doppler; on a linear transponder following the downlink, inverting ones with USB /
-  LSB swapped) just before keying and back to the downlink after. Set before each transmission, not during it.
-- FT8 transmitting with the FT-897 (DECODERS > FT8): CQ in the even / odd slot, double click a decode to call it,
-  WSJT-X style auto-sequence (TX off after 3 unanswered sends), SEND, TUNE, HALT; TX1 GRID / REPORT, starts at once in a running slot, waits while the
-  called station works someone else; stations worked on the band struck out in the decodes; km column (also in the
-  QSO window and the log); double click on a map station or on a message to us in the QSO window answers it (TX switches
-  on by itself); several answers to our CQ: the first decoded is worked; AUTO ANS answers a station calling us after a QSO; audio Hz of each line in the QSO window; audio waterfall (click = TX frequency, dashed red line between slots, yellow strip at our TX slots), TX / RX SYNC or SPLIT, the
-  called station on the map with its great circle path; QSOs logged to data\logs\ft8_qso.adi (ADIF). Sound card and level in
-  SETTINGS > FT-897 > FT8 TX AUDIO. TX off after 6 min without an action. First QSO on 20 m. 0.5 % CPU while sending.
-- MIC key (TX group): the page's microphone, processed in RADIMCOM (band, Treble, compressor, limiter), to the DATA
-  jack; USB as DIG, LSB as DIG with the spectrum turned over, FM as PKT; voice spectrum while transmitting.
-  SETTINGS > FT-897 > MIC TX AUDIO with TEST (+ Listen) and TONE. ~1 % CPU while transmitting.
-- TUNE key (TX group): keys the radio for a tuner (at most 30 s), 1 kHz tone in USB / LSB, carrier in FM. PTT is now
-  as tall as two keys, MIC over TUNE beside it.
-- Made in RADIMCOM, the radio only transmits: CTCSS / DCS on TX from TSQ-C / TSQ-D (DCS on the air not working yet),
-  repeater shift 2 m (-600 kHz) / 70 cm (-7.6 MHz) switchable in SETTINGS > FT-897 (back to the output after TX,
-  checked), Cal ppm frequency correction.
-- While transmitting the page plays no VFO (MUTE lit) and the VFO window shows the TX frequency in red; the radio's
-  own mode change (band memory) is corrected.
-MULTIWATCH
-- The audio of each demodulator sits left / right where it is in the shown spectrum (moves with zoom / pan).
-- Ctrl+click on the MW key: a demodulator on every memory shown in the spectrum.
-SpyServer server
-- On takes effect at once; block border connecting... / not reachable / online; NETWORKING SETUP with the router and
-  firewall commands for all VFO ports; a port in use names the program holding it.
-Rotor
-- "On target" shown; a small lag no longer counts as a stuck rotor; a fault logs the last K3NG replies.
-Mobile page
-- /m on the launcher's port: one VFO for a phone (keys or swipe), narrow waterfall, MP3 audio (plays with the screen
-  off), memories, volume and squelch; ~1/10 of the data; nothing used without a mobile client.
+- CAT follow (SETTINGS > FT-897, whole station, data\rig.json): frequency and mode one way, USB as DIG with a digital
+  decoder, never keyed by opening the port; CAT through the MIC jack (059 = CAT, 019 = 38400). 0.03 % CPU.
+- PTT key (TX group, or hold SPACE), PTT OFF / CAT / RTS / DTR (off by default), only inside the TX bands; release, a
+  lost page (1.5 s) or 120 s ends TX. While transmitting the page plays no VFO (MUTE lit), the VFO is silent 0.15 s
+  more, its decoders get silence; the VFO window shows the TX frequency in red, PWR (PO) and SWR OK / HIGH SWR, and a
+  TX row with the peak of the audio sent.
+- HIGH SWR guard: TX status read every 0.2 s while keyed; HIGH SWR drops PTT at once and blocks TX until OK under the
+  clock (TUNE exempt).
+- Garbled CAT replies while transmitting are asked again (they used to end TX by the band check).
+- CTCSS / DCS on TX, repeater shift 2 m (-600 kHz) / 70 cm (-7.6 MHz), Cal ppm,
+  satellite uplink at PTT; TUNE key (1 kHz tone / carrier, at most 30 s); SETTINGS > DEBUG > CAT.
+MIC (voice from the page)
+- MIC key: the browser's microphone processed in RADIMCOM to the DATA jack; USB / LSB as DIG, FM as PKT.
+  SETTINGS > FT-897 > MIC TX AUDIO: Input, Mic, Comp, Clip, Treble, Band, levels, TEST (+ Listen), TONE.
+- Clip: envelope clipping (controlled-envelope SSB), more average power at the same peak, no splatter from the
+  processing (average/peak -9.3 dB before, -5.6 dB at Clip 6). ~2.5-2.8 % CPU while transmitting.
+- HTTPS on every port + 1000 (https://<IP of the PC>:9434) for the microphone from another PC; self-signed
+  certificate in data\tls (the browser warns once).
+- Output volume (Windows volume of the output with an Optimal value); the output must be a real card;
+  data\mictx_last.wav keeps the last transmission.
+FT8 transmitting
+- CQ EVEN / ODD, double click on a decode / map station / label / popup / QSO window line calls it, WSJT-X
+  auto-sequence, SEND, TUNE, HALT, ENABLE TX; TX1 GRID / REPORT, AUTO ANS, starts at once up to 5.5 s into our slot,
+  skips / stops while the called station works someone else; after GAVE UP a double click in the QSO window calls
+  again; a late RR73 after giving up completes the QSO. 0.5 % CPU while sending.
+- Nonstandard calls (EG1SANTA) sent as a hash like WSJT-X.
+- HUNT: calls the CQs new for the log on the band (NEW DXCC > BAND > GRID > CALL, the country
+  heard least in the last 7 days first), split from a clean TX frequency,
+  comment "A" in the log, off after 60 min. CQ DX rule: only from another continent and 1500 km away.
+- Audio waterfall ported from WSJT-X (16384-point FFT, flattening, Gain / Zero), GAIN / ZERO sliders, zoom bubble on
+  mouse over (click = TX, right click = RX). ~0.7 % CPU only while shown.
+- QSO LOGGED bubble over the map for 10 s (country, reports, QRZ.com name, earlier QSOs, bands); HEARD US map from PSK
+  Reporter; the red dashed map line is gone.
+- QSOs logged to data\logs\ft8_qso.adi and HAMLOG; worked calls struck out. TX off after 6 min without an action.
+FT8 decoding
+- SNR computed as WSJT-X (reports and PSK Reporter spots match WSJT-X / JTDX); early decodes not delayed.
+- NEEDED (NEW DXCC / BAND / GRID / CALL against HAMLOG), ALERT beep, ONLY filter; km column.
+HAMLOG
+- data\hamlog.sqlite: FT8 QSOs by themselves, typed-in QSOs (time, frequency and mode from the radio), call info
+  (country, distance, NEW / DUPE, earlier QSOs), filters, statistics, grid map.
+- IMP / EXP: Swisslog, N1MM Logger+, WSJT-X / JTDX / JS8Call / fldigi, any ADIF, FOLLOW, ADIF export.
+- QRZ.com lookup (shows QRZ's reason on an error); QSL download from LoTW, eQSL, QRZ.com logbook; eQSL AUTO UPLOAD
+  (every minute, inbox every 6 h, confirms the E QSOs); DX cluster spot. Backup item HAMLOG. No CPU in the background.
+Other
+- ALC: clicks do not hold the gain down, the gain stops at the noise floor, SLOW by default (+0.07 % CPU per VFO).
+- DECODERS tab: panels per category (HAM, AIR, SEA, WEATHER, UTILITY), decoder tiles with a LED.
+- KEYS HIDE (experimental): fold away the function keys and MONITOR / RECORD.
+- Mobile page /m on the launcher's port: one VFO for a phone, MP3 audio, ~1/10 of the data.
+- Automatic daily backup (newest 7 / 14 / 30 / 60 kept), more backup items (Services, Map layers, HAMLOG).
+- MULTIWATCH: stereo place follows the spectrum shown; Ctrl+click on MW: a demodulator on every memory shown.
+- SpyServer server: On at once, state in the border, NETWORKING SETUP; Rotor: On target, no false stall.
+Fixes
+- LimeSDR opens again after a USB drop; SDR SOURCES no longer blocks a LimeSDR held by a VFO.
+- FT8 no longer decodes the slot before our TX twice; QSO window times are slot starts.
 
 Ver. 1.2
 (what is new against 1.1; tested in the betas 1.2beta1 ... 1.2beta6 and the release candidate 1.2rc1)

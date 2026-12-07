@@ -48,11 +48,11 @@ def label(x,y,s,kind=None,anchor="middle",size=13,rot=None):
 
 # Title
 text(40,50,"RADIMCOM: block diagram of all components",32,weight=700)
-text(40,78,"Signal flows from the hardware at the bottom up to the browser at the top. Ver. 1.3beta2",16,MUTE)
+text(40,78,"Signal flows from the hardware at the bottom up to the browser at the top. Ver. 1.3",16,MUTE)
 
 # ---------- top row ----------
 group(40,115,300,215,"VFO launcher",FILL["srv"])
-box(60,155,260,70,"launcher.py",["serves the page and /api/vfos on :8434,","starts the VFO processes"])
+box(60,155,260,70,"launcher.py",["page, /api/vfos, HAMLOG on :8434","(HTTPS :9434); starts the VFOs"])
 text(60,250,"Starts one receiver per VFO.",13.5,MUTE)
 text(60,270,"Without vfos.json: one receiver on",13.5,MUTE)
 text(60,288,":8434, settings from config.json.",13.5,MUTE)
@@ -79,8 +79,8 @@ box(2200,180,165,132,"Satellite data",["CelesTrak: orbits","SatNOGS: transmitter
 for d in (16,8):
     rect(40+d,440+d,1740,810,fill="#e4dcf2",stroke="#9aa6b2",r=12)
 rect(40,440,1740,810,fill=FILL["srv"],stroke="#7f6aa8",sw=2,r=12)
-text(640,468,"VFO receiver process: app.py --vfo A | B | C | D",19,weight=700)
-text(640,488,"one process per VFO, :8441–:8444, config_X.json. Flask, NumPy, SciPy, pyserial, lameenc",13.5,MUTE)
+text(640,468,"VFO receiver process: app.py --vfo A | B | … | H",19,weight=700)
+text(640,488,"one process per VFO, :8441–:8448, config_X.json. Flask, NumPy, SciPy, pyserial, lameenc",13.5,MUTE)
 
 # API row
 Y=500;HA=58
@@ -176,10 +176,19 @@ box(2440,775,300,70,"Antenna rotor",["azimuth and elevation"],mono=False)
 
 # ---------- data ----------
 group(1860,905,520,330,"data\\ folder: your settings and logs, never packaged",FILL["data"])
-rows=[("vfos.json","dongle to VFO assignment"),("config.json","single-receiver settings, VFO template"),("config_A…D.json","settings of each VFO"),("memories.json","frequency memories"),("logs\\  server_logs\\","decoder logs (UTC), server log"),("wefax\\  sstv\\","saved images (PNG)"),("recordings\\","audio recordings (MP3)"),("tx_audio\\","optional FM test message"),("sat_*.json  sat_tle.txt","satellites: station, orbits, transmitters"),("satellites.json","AMSAT lists (SATELLITES tab)"),("rotor.json  location.json","station rotor and location"),("sonde_sites.json","SONDE launch sites (a week)"),("config_backup\\","previous vfos.json and configs"),("eeprom_backup\\","dongle EEPROM backups")]
+rows=[("vfos.json","dongle to VFO assignment"),("config.json","single-receiver settings, VFO template"),("config_A…H.json","settings of each VFO"),("memories.json","frequency memories"),("logs\\  server_logs\\","decoder logs, FT8 QSOs (ADIF), server log"),("wefax\\  sstv\\","saved images (PNG)"),("recordings\\","audio recordings (MP3)"),("tx_audio\\","optional FM test message"),("sat_*.json  sat_tle.txt","satellites: station, orbits, transmitters"),("satellites.json","AMSAT lists (SATELLITES tab)"),("rotor.json  location.json","station rotor and location"),("sonde_sites.json","SONDE launch sites (a week)"),("config_backup\\","previous vfos.json and configs"),("eeprom_backup\\","dongle EEPROM backups"),("hamlog.sqlite","station log (HAMLOG)"),("rig.json  ft8tx.json","FT-897, FT8 TX, MIC TX settings")]
 for i,(a,b) in enumerate(rows):
-    y=954+i*20.5
+    y=950+i*18.6
     text(1880,y,a,14,weight=700,mono=True); text(2085,y,b,13.5,MUTE)
+
+# ---------- Yaesu FT-897: transmitting (in the VFO process that holds the radio; HAMLOG in the launcher) ----------
+group(2420,905,340,805,"Yaesu FT-897 (transmit)",FILL["srv"],"in the VFO process that holds the radio")
+box(2440,960,300,100,"hamlog.py, pskheard.py",["in launcher.py: the station log, imports,","QRZ.com, LoTW / eQSL / QRZ QSL, eQSL","upload, DX spot; PSK Reporter HEARD US"],size=14)
+box(2440,1075,300,100,"rigfollow.py, rig897.py",["the radio follows one VFO over CAT;","PTT CAT / RTS / DTR, PO meter, HIGH SWR","guard: PTT off within 0.25 s"],size=14)
+box(2440,1190,300,100,"ft8qso.py, ft8tx.py, ft8hunt.py",["FT8 auto-sequence like WSJT-X, the","messages and their audio, HUNT and","the CQ DX rule; decodes from ft8.py"],size=14)
+box(2440,1305,300,100,"mictx.py, ssbproc.py",["the page's microphone (MIC), TUNE,","envelope clipper; txaudio.py, outvol.py:","the sound card and its Windows volume"],size=14)
+box(2440,1440,300,70,"Sound card output",["→ the radio's DATA jack"],mono=False,size=14)
+box(2440,1560,300,110,"Yaesu FT-897",["CAT through the MIC jack (pyserial);","DATA jack in DIG / PKT: it only transmits"],mono=False,size=15)
 
 # ---------- native + drivers + hw ----------
 group(70,1285,530,135,"",FILL["dev"])
@@ -197,7 +206,7 @@ box(270,1578,160,52,"LimeSDR Mini",["optional TX on PTT"],mono=False,size=14)
 box(445,1578,145,52,"Airspy R2",["receive only"],mono=False,size=14)
 box(90,1648,165,52,"HF upconverter,",["VHF/UHF antenna"],mono=False,size=14)
 box(270,1648,160,52,"Antenna / dummy",["load, filter for TX"],mono=False,size=14)
-text(517,1668,"Up to 4 SDRs,",12.5,MUTE,anchor="middle")
+text(517,1668,"Up to 8 SDRs,",12.5,MUTE,anchor="middle")
 text(517,1686,"one per VFO",12.5,MUTE,anchor="middle")
 
 # Tools
@@ -322,6 +331,12 @@ text(86,1312,"Native libraries (lib\\), loaded through ctypes",17,weight=700,hal
 text(86,1457,"Windows USB drivers",17,weight=700,halo=True)
 # storage to data
 path([(1760,1080),(1860,1080)],"file",start=True,dash="7 5"); label(1810,1070,"read/write","file")
+# FT-897: decodes and the VFO's frequency / mode in, CAT and the audio out to the radio
+path([(1780,890),(2400,890),(2400,1240),(2440,1240)],"ev"); label(2398,1068,"FT8 decodes, VFO freq. and mode, PTT","ev",rot=-90,size=12.5)
+path([(2590,1290),(2590,1305)],"audio",sw=2)
+path([(2590,1405),(2590,1440)],"audio"); label(2598,1428,"TX audio","audio",anchor="start",size=12.5)
+path([(2590,1510),(2590,1560)],"audio"); label(2598,1540,"DATA jack","audio",anchor="start",size=12.5)
+path([(2740,1125),(2752,1125),(2752,1615),(2740,1615)],"ctl",start=True); label(2748,1380,"CAT: freq., mode, PTT, meters","ctl",rot=-90,size=12.5)
 # tools to data
 path([(1780,1488),(1820,1488),(1820,1200),(1860,1200)],"file",dash="7 5")
 label(1840,1400,"vfos.json, EEPROM backups","file",rot=-90,size=12.5)
