@@ -529,8 +529,17 @@ def rig_tx_state(d):
     tt = rf.tx_target()
     d["rig_rpt_hz"] = tt[0] if tt else None     # PTT goes to this repeater input / satellite uplink (rigfollow.tx_target)
     d["rig_tx_what"] = tt[2] if tt else ""
+    d["rig_swr_fault"] = rf.swr_fault             # HIGH SWR ended TX: the message under the clock (txmeter.js)
     if rf.ptt_here():
         d.update(rig_ptt=True, tx=bool(d.get("tx")) or on, can_tx=on or not why)
+    if on:
+        import txaudio
+        d["tx_mod"] = txaudio.level()     # the TX row of the VFO window (txmeter.js): peak of the audio to the radio
+        if d["tx_mod"] is not None:       # + the Windows volume after it, for its tooltip (only while audio is sent)
+            d["tx_vol"] = outvol.cached(ft8_station.cfg["device"])
+        r = rf.radio or {}
+        if r.get("tx"):                   # the PO row of the VFO window (txmeter.js): PO meter 0-15, HIGH SWR flag
+            d["rig_po"], d["rig_high_swr"] = r.get("po"), bool(r.get("high_swr"))
     return d
 
 
@@ -1203,6 +1212,10 @@ def api_spacewx_sun():
 
 import dxcluster  # noqa: E402
 dxcluster.register(app)     # /api/dxcluster for a receiver without the launcher (the launcher has its own)
+import hamlog  # noqa: E402
+hamlog.register(app)        # /api/hamlog: the HAMLOG tab (LOG key), for a receiver without the launcher (the launcher has its own)
+import pskheard  # noqa: E402
+pskheard.register(app)      # /api/pskheard: who heard our signal (PSK Reporter), for a receiver without the launcher
 import sunnoise  # noqa: E402
 sunnoise.register(app)      # /api/sunnoise: SATELLITES › SUN NOISE (Sun / Moon position, flux, G/T)
 meteor.register(app, meteors, own_station)    # /api/meteors: DECODERS › GRAVES (meteor echoes, hourly / daily counts)
@@ -1255,14 +1268,22 @@ ft8_station = ft8qso.Ft8Station(   # DECODERS › FT8 › TX: FT8 contacts throu
     data(ft8qso.SETTINGS_FILE), data(ft8qso.ADIF_FILE), rig_follow, ft8, lambda: hub.event("status", state()))
 _ft8_on_decode = ft8.on_decode
 ft8.on_decode = lambda d: (_ft8_on_decode(d), ft8_station.on_decode(d))
-# the audio waterfall of the TX block (rows of 0-3 kHz, 2 per second), sent only by the VFO holding the radio
-ft8.on_row = lambda row, edge, parity: rig_follow.holds() and hub.event("ft8wf", {"row": base64.b64encode(row).decode(), "edge": edge, "p": parity})
+# the audio waterfall of the TX block, only by the VFO holding the radio: HUNT's rows (6.25 Hz, 2 per second) and the
+# page's finer ones (3.125 Hz, 4 per second)
+ft8.on_row = lambda row, edge, parity: rig_follow.holds() and ft8_station.hunter.on_row(row, edge, parity)
+ft8.on_page_row = lambda row, edge, parity: hub.event("ft8wf", {"row": base64.b64encode(row).decode(), "edge": edge, "p": parity})
+ft8.page_rows_wanted = lambda: rig_follow.holds() and hub.wants("ft8wf")   # not computed for nobody (~0.7 % of a core)
+import ft8hunt  # noqa: E402
+ft8_station.hunter = ft8hunt.Hunter(ft8_station, data("hamlog.sqlite"),   # FT8 TX › HUNT, CQ DX check of a double click
+                                    rarity_path=data("ft8_rarity.json"))   # how rarely we hear each country
 ft8qso.register(app, ft8_station, same_host)   # /api/ft8tx
 import mictx  # noqa: E402
 mic_tx = mictx.MicTx(   # MIC key: the page's microphone through the FT-897's DATA input (SSB as DIG, FM as PKT)
     data(mictx.SETTINGS_FILE), rig_follow, lambda: ft8_station.cfg["device"], lambda: hub.event("status", state()),
     vfo_cfg=lambda: receiver.cfg)   # TSQ-C / TSQ-D of this VFO: sent under the FM voice
 mictx.register(app, mic_tx, same_host)   # /api/mictx
+import outvol  # noqa: E402
+outvol.register(app, data(outvol.SETTINGS_FILE), lambda: ft8_station.cfg["device"], same_host)   # /api/outvol
 import dbgstats  # noqa: E402
 dbgstats.register(app)      # /api/debug/threads: SETTINGS › DEBUG (CPU of each thread, where they work)
 import mobile  # noqa: E402
@@ -3887,6 +3908,8 @@ if __name__ == "__main__":
     try:
         port = int(cfg.get("port", 8434))
         print(f"RADIMCOM: http://localhost:{port}")
+        import tlsserve     # HTTPS on port + 1000: the page from another PC gets the microphone (MIC key)
+        tlsserve.start(app, port, cfg.get("host", "0.0.0.0"), make=not VFO)
         app.run(host=cfg.get("host", "0.0.0.0"), port=port, threaded=True, use_reloader=False)
     finally:
         recorder.stop_all()

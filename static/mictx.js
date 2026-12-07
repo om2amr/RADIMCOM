@@ -6,7 +6,8 @@
 // cancelling, noise suppression and auto gain off) at the server's in_rate. While PTT is held the samples go to the VFO
 // holding the radio in ~50 ms blocks, one request at a time; each answer carries the spectrum of the processed voice,
 // drawn in a bubble under the passband label (like the audio spectrum bubble of the mouse over the label).
-// The microphone works only on localhost or HTTPS (a browser rule).
+// The microphone works only on localhost or HTTPS (a browser rule): from another PC the page is opened on the HTTPS
+// port (port + 1000, tlsserve.py).
 
 let micTx = null;          // "mictx" of the last status (null: the active VFO does not hold the radio)
 let micCap = null;         // {ctx, stream, node, rate}: the open microphone while armed
@@ -60,9 +61,22 @@ async function micOpen(rate) {
   if (micCap || micOpening || !rate) return;
   micOpening = true;
   try {
-    if (!window.isSecureContext || !navigator.mediaDevices) throw new Error("the browser gives the microphone only on localhost or HTTPS");
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false,
-      noiseSuppression: false, autoGainControl: false } });
+    if (!window.isSecureContext || !navigator.mediaDevices) {
+      // the same page over HTTPS: port + 1000 (tlsserve.HTTPS_PORT_OFFSET)
+      const hp = Number(location.port || 80) + 1000;
+      throw new Error(`the browser gives the microphone only on localhost or HTTPS: open https://${location.hostname}:${hp}${location.pathname}`);
+    }
+    const dev = recall(MIC_DEV_KEY) || "";
+    const audio = { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: dev ? { ...audio, deviceId: { exact: dev } } : audio });
+    } catch (e) {
+      if (!dev || e.name !== "OverconstrainedError" && e.name !== "NotFoundError") throw e;
+      adError("MIC: the chosen microphone is not connected, the browser's default is used");
+      stream = await navigator.mediaDevices.getUserMedia({ audio });
+    }
+    micDevList();                              // now with the names (allowed)
     const ctx = new AudioContext({ sampleRate: rate });
     await ctx.audioWorklet.addModule(MIC_WORKLET_URL);
     const node = new AudioWorkletNode(ctx, "mic-tap");
@@ -358,7 +372,7 @@ if (micKeyEl) micKeyEl.addEventListener("click", () => {
 });
 
 // ---------- SETTINGS › FT-897 › MIC TX AUDIO ----------
-const MIC_FIELDS = { micTxMic: "mic_db", micTxComp: "comp_db", micTxTreble: "treble_db", micTxSsb: "ssb_db", micTxFm: "fm_db", micTxLow: "low_hz", micTxHigh: "high_hz" };
+const MIC_FIELDS = { micTxMic: "mic_db", micTxComp: "comp_db", micTxClip: "clip_db", micTxTreble: "treble_db", micTxSsb: "ssb_db", micTxFm: "fm_db", micTxLow: "low_hz", micTxHigh: "high_hz" };
 
 async function micTxSetLoad() {
   try {
@@ -370,6 +384,7 @@ async function micTxSetLoad() {
     }
     micSlOut();
     $("micTxPre").checked = !!d.cfg.preemph;
+    micDevList();
     $("micTxSetMsg").textContent = "";
     requestAnimationFrame(micBandRepaint);
   } catch (e) { $("micTxSetMsg").textContent = e.message; }
@@ -389,7 +404,7 @@ async function micTxSave() {
 $("micTxSave").addEventListener("click", micTxSave);
 /** The value beside each slider (dB, signed). */
 function micSlOut() {
-  for (const id of ["micTxMic", "micTxComp", "micTxTreble", "micTxSsb", "micTxFm"]) {
+  for (const id of ["micTxMic", "micTxComp", "micTxClip", "micTxTreble", "micTxSsb", "micTxFm"]) {
     const v = Number($(id).value);
     $(id + "V").textContent = `${v > 0 ? "+" : ""}${v} dB`;
   }
@@ -397,6 +412,35 @@ function micSlOut() {
 $("micTxSetB").addEventListener("input", (e) => { if (e.target.type === "range") micSlOut(); });
 // while TEST runs, every change is saved at once, so it is heard (seen) in the meter right away
 $("micTxSetB").addEventListener("change", (e) => { if (micSend && micSend.test && e.target.matches("input")) micTxSave(); });
+
+// ---------- Input: which microphone of this PC (kept by this browser, not by the station) ----------
+const MIC_DEV_KEY = "mic_tx_dev";
+async function micDevList() {
+  const sel = $("micTxDev");
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) {
+    sel.disabled = true;
+    sel.title = "No microphone here: the page is not on localhost or HTTPS";
+    return;
+  }
+  const want = recall(MIC_DEV_KEY) || "";
+  const devs = (await navigator.mediaDevices.enumerateDevices().catch(() => []))
+    .filter((d) => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
+  sel.innerHTML = `<option value="">Browser default</option>` + devs.map((d, i) =>
+    `<option value="${escHtml(d.deviceId)}">${escHtml(d.label || `Microphone ${i + 1}`)}</option>`).join("");
+  if (want && !devs.some((d) => d.deviceId === want)) {
+    // not connected now, or no names yet (not allowed): kept, shown as such
+    sel.insertAdjacentHTML("beforeend", `<option value="${escHtml(want)}">${devs.some((d) => d.label) ? "Chosen microphone (not connected)" : "Chosen microphone"}</option>`);
+  }
+  sel.value = want;
+  sel.title = sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : "";
+}
+$("micTxDev").addEventListener("change", () => {
+  const sel = $("micTxDev");
+  store(MIC_DEV_KEY, sel.value);
+  sel.title = sel.selectedOptions[0] ? sel.selectedOptions[0].textContent : "";
+  if (micCap) { const rate = micCap.rate; micClose(); micOpen(rate); }    // the open microphone changes at once
+});
+if (navigator.mediaDevices) navigator.mediaDevices.addEventListener("devicechange", () => { if (typeof rigPanelOpen === "function" && rigPanelOpen()) micDevList(); });
 
 // ---------- TEST: the microphone through the same processing, measured only (no PTT, no sound card, the radio untouched) ----------
 async function micTestStart() {

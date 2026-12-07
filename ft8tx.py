@@ -6,7 +6,8 @@ side txaudio.py.
 
 Messages: the 77-bit "standard" type (i3 = 1, /P: i3 = 2) with two standard callsigns or CQ/QRZ/DE, and a grid,
 report, R+report, RRR, RR73, 73 or nothing: "CQ OM0ABC JN88", "OK1ABC OM0ABC -12", "OM0ABC OK1ABC R-09",
-"OK1ABC OM0ABC RR73", "OK1ABC OM0ABC 73". Compound calls (OK/OM0ABC), free text, "CQ DX" and contest messages are
+"OK1ABC OM0ABC RR73", "OK1ABC OM0ABC 73". A nonstandard partner call (EG1SANTA, PC40EUDXF) goes as its 22-bit hash
+in the same message type, "<EG1SANTA> OM0ABC JN88" (its station knows its own hash); ours must be standard. Compound calls (OK/OM0ABC), free text, "CQ DX" and contest messages are
 not supported and are refused. Packing and the LDPC/CRC come from PyFT8 (already used by the FT8 decoder); the
 channel symbols are checked against WSJT-X's ft8code in tests/test_ft8tx.py.
 
@@ -40,6 +41,10 @@ F_MIN, F_MAX = 200.0, 3000.0   # audio offset of the lowest tone; the whole sign
 COSTAS = [3, 1, 4, 0, 6, 5, 2]
 
 CALL_RE = re.compile(r"^[A-Z0-9]{1,3}[0-9][A-Z]{1,3}(/P|/R)?$")
+# a nonstandard call (EG1SANTA, PC40EUDXF, a compound RD9M/3 or OK/DL1ABC): sent as a 22-bit hash <EG1SANTA> in place
+# of a standard call; WSJT-X allows A-Z 0-9 / in up to 11 characters
+NONSTD_RE = re.compile(r"^(?=.*\d)(?=.*[A-Z])[A-Z0-9][A-Z0-9/]{1,9}[A-Z0-9]$")
+NTOKENS = 2063592
 GRID_RE = re.compile(r"^[A-R]{2}[0-9]{2}$")
 REPORT_RE = re.compile(r"^R?[+-][0-9]{2}$")
 SPECIAL = ("CQ", "QRZ", "DE")
@@ -59,17 +64,60 @@ def normalize(text):
     return " ".join(text.upper().split())
 
 
+def bare(call):
+    """A callsign without the <> of a hashed one."""
+    return call[1:-1] if call.startswith("<") and call.endswith(">") else call
+
+
+def is_call(call):
+    """A standard or a nonstandard callsign (bare, or <hashed>; the unresolved <...> is not one)."""
+    c = bare(call)
+    return bool(CALL_RE.match(c) or NONSTD_RE.match(c))
+
+
+def call_token(call):
+    """How a callsign goes in a message: a standard one as it is, a nonstandard one as its hash <EG1SANTA>."""
+    c = bare(call)
+    return c if CALL_RE.match(c) else f"<{c}>"
+
+
+def hash22(call):
+    """WSJT-X ihashcall(call, 22): the 22-bit hash of a callsign (11 characters, space padded)."""
+    chars = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ/"
+    n = 0
+    for ch in (call + " " * 11)[:11]:
+        n = 38 * n + chars.index(ch)
+    return ((47055833459 * n) & ((1 << 64) - 1)) >> (64 - 22)
+
+
+def _learn_hash(call):
+    """The decoder's hash table gets a call, so a message with it hashed (<OM0ABC> EG1SANTA RR73) is shown in full."""
+    try:
+        ft8.pft8.add_call_hash(call)
+    except Exception:  # noqa: BLE001  (no PyFT8: nothing to teach)
+        pass
+
+
 def check_message(text):
-    """Normalized message, or MessageError saying why it cannot be sent."""
+    """Normalized message, or MessageError saying why it cannot be sent. A nonstandard callsign is put in as its hash
+    (<EG1SANTA>): "EG1SANTA OM0ABC 73" -> "<EG1SANTA> OM0ABC 73"."""
     msg = normalize(text)
     t = msg.split(" ")
     if len(t) not in (2, 3):
         raise MessageError("two callsigns (or CQ/QRZ/DE + callsign) and a grid, report, RRR, RR73 or 73")
+    for i in (0, 1):
+        if t[i] not in SPECIAL and NONSTD_RE.match(bare(t[i])) and not CALL_RE.match(bare(t[i])):
+            t[i] = f"<{bare(t[i])}>"
+    msg = " ".join(t)
     c1, c2 = t[0], t[1]
-    if c1 not in SPECIAL and not CALL_RE.match(c1):
-        raise MessageError(f"'{c1}' is not a standard callsign")
-    if not CALL_RE.match(c2):
-        raise MessageError(f"'{c2}' is not a standard callsign")
+    if c1 not in SPECIAL and not CALL_RE.match(c1) and not c1.startswith("<"):
+        raise MessageError(f"'{c1}' is not a callsign")
+    if not CALL_RE.match(c2) and not c2.startswith("<"):
+        raise MessageError(f"'{c2}' is not a callsign")
+    if c1.startswith("<") and c2.startswith("<"):
+        raise MessageError("only one of the two callsigns can be nonstandard")
+    if c1 in SPECIAL and c2.startswith("<"):
+        raise MessageError(f"{c1} with a nonstandard callsign is not supported")
     if len(t) == 3:
         x = t[2]
         if not (is_grid(x) or REPORT_RE.match(x) or x in ENDINGS):
@@ -89,7 +137,8 @@ def pack77(text):
     t = msg.split(" ")
     c1, c2 = t[0], t[1]
     third = t[2] if len(t) == 3 else ""
-    a, b = _pft8.pack_ft8_c29(c1), _pft8.pack_ft8_c29(c2)
+    c29 = lambda c: (NTOKENS + hash22(bare(c)), 0) if c.startswith("<") else _pft8.pack_ft8_c29(c)  # noqa: E731
+    a, b = c29(c1), c29(c2)
     if a is None or b is None:
         raise MessageError("callsign cannot be packed")
     if third == "":
@@ -178,13 +227,14 @@ def next_start(now, parity, late_s=LATE_S, dt_max=0.0):
 
 
 def parse(text):
-    """A decoded message -> {"to", "from", "x"} (x = grid, report, R+report, RRR, RR73, 73 or ""), or None."""
+    """A decoded message -> {"to", "from", "x"} (x = grid, report, R+report, RRR, RR73, 73 or ""), or None. Calls come
+    bare: "<OM0ABC> EG1SANTA RR73" -> to OM0ABC, from EG1SANTA; an unresolved hash <...> is no call."""
     t = normalize(text).split(" ")
-    if t[0] == "CQ" and len(t) in (3, 4) and not CALL_RE.match(t[1]) and CALL_RE.match(t[2]):
+    if t[0] == "CQ" and len(t) in (3, 4) and not is_call(t[1]) and is_call(t[2]):
         t = ["CQ"] + t[2:]                    # "CQ DX OK1ABC JN79", "CQ EU OK1ABC": directed CQ
-    if len(t) not in (2, 3) or not CALL_RE.match(t[1]) or not (t[0] in SPECIAL or CALL_RE.match(t[0])):
+    if len(t) not in (2, 3) or not is_call(t[1]) or not (t[0] in SPECIAL or is_call(t[0])):
         return None
-    return {"to": t[0], "from": t[1], "x": t[2] if len(t) == 3 else ""}
+    return {"to": bare(t[0]), "from": bare(t[1]), "x": t[2] if len(t) == 3 else ""}
 
 
 def report_text(db):
@@ -203,6 +253,7 @@ class Qso:
         self.my = normalize(my_call)
         self.grid = normalize(my_grid)[:4]
         check_message(f"CQ {self.my} {self.grid}")
+        _learn_hash(self.my)
         self.retries = retries
         self.state = "idle"
         self.dx = None
@@ -212,14 +263,17 @@ class Qso:
         self.parity = None          # our slot parity
         self.started = None         # UTC datetime of the first exchange
         self.log = None             # ADIF fields when the QSO is complete
+        self.gave_up_in = None      # the state we gave up in (no answer after `retries` sends)
 
     # --- starting ---
     def call_cq(self, parity):
         self._go("cq", parity)
 
-    def answer(self, decode_text, snr_db, decode_parity, skip_grid=False):
+    def answer(self, decode_text, snr_db, decode_parity, skip_grid=False, prev=None):
         """Answer a decoded CQ (or a station calling us): we transmit in the other slot parity. skip_grid: the first
-        message is the report "DX MYCALL -07" instead of the grid (WSJT-X "Skip Tx1")."""
+        message is the report "DX MYCALL -07" instead of the grid (WSJT-X "Skip Tx1"). prev: the QSO before this one;
+        with the same station (we gave up, it answered later) its reports, grid, start and log are kept, so the QSO goes
+        on where it stopped (R-10 -> RR73 with the report we sent) and is not logged twice."""
         m = parse(decode_text)
         if not m:
             raise MessageError("not a message to answer")
@@ -227,6 +281,13 @@ class Qso:
         self.dx_grid = m["x"] if is_grid(m["x"]) else ""
         self.rst_sent = report_text(snr_db)
         self.started = datetime.datetime.now(datetime.timezone.utc)
+        if m["to"] == self.my and prev is not None and prev.dx == self.dx and prev.rst_sent:
+            self.rst_sent, self.rst_rcvd = prev.rst_sent, prev.rst_rcvd
+            self.dx_grid = self.dx_grid or prev.dx_grid
+            self.started = prev.started or self.started
+            self.log = prev.log
+            if prev.log is not None:
+                self._written = getattr(prev, "_written", False)
         if m["to"] == self.my:                     # they already called us
             self._advance(m, snr_db)
             self.parity = 1 - decode_parity
@@ -235,6 +296,16 @@ class Qso:
 
     def stop(self):
         self.state = "idle"
+
+    def call_again(self):
+        """After giving up (no answer after `retries` sends): the message we gave up on goes again, `retries` more
+        times. False when there is nothing to go on with."""
+        st = getattr(self, "gave_up_in", None)
+        if self.state != "idle" or not self.dx or st is None:
+            return False
+        self.gave_up_in = None
+        self._go(st)
+        return True
 
     def _go(self, state, parity=None):
         self.state = state
@@ -276,10 +347,14 @@ class Qso:
             if self.rst_sent is None:
                 self.rst_sent = report_text(snr_db)
             self._go("rreport")
-        elif REPORT_RE.match(x) and x.startswith("R") and self.state in ("report", "rreport", "call", "cq"):
+        # "idle": answer() on a message in the middle of a QSO (a double click on the station's R+report / RR73 after we
+        # gave up, or a station that comes straight with it), as WSJT-X: R+report -> RR73, RRR / RR73 -> 73
+        elif REPORT_RE.match(x) and x.startswith("R") and self.state in ("report", "rreport", "call", "cq", "idle"):
             self.rst_rcvd = x[1:]
+            if self.rst_sent is None:
+                self.rst_sent = report_text(snr_db)
             self._go("rr73")
-        elif x in ("RRR", "RR73") and self.state in ("rreport", "rr73"):
+        elif x in ("RRR", "RR73") and self.state in ("rreport", "rr73", "idle"):
             self._finish()
             self._go("73")
         elif x == "73" and self.state in ("rr73", "73"):
@@ -289,10 +364,21 @@ class Qso:
             return False
         return True
 
+    def late_end(self, text):
+        """The partner's RRR / RR73 / 73 after we gave up (idle) with both reports known: it did get our R+report,
+        only a cycle late (busy with another station). The QSO is complete: logged, nothing more is sent."""
+        m = parse(text)
+        if (self.state != "idle" or self.log is not None or not m or m["to"] != self.my or m["from"] != self.dx
+                or m["x"] not in ENDINGS or self.rst_sent is None or self.rst_rcvd is None):
+            return False
+        self._finish()
+        self._go("done")
+        return True
+
     # --- transmitting ---
     def message(self):
         """The message for the current state (without counting it)."""
-        dx, my = self.dx, self.my
+        dx, my = call_token(self.dx) if self.dx else self.dx, self.my
         return {"cq": f"CQ {my} {self.grid}", "call": f"{dx} {my} {self.grid}",
                 "report": f"{dx} {my} {self.rst_sent}", "rreport": f"{dx} {my} R{self.rst_sent}",
                 "rr73": f"{dx} {my} RR73", "73": f"{dx} {my} 73"}.get(self.state)
@@ -311,6 +397,7 @@ class Qso:
         if self.state == "rr73" and self.sent == 0:
             self._finish()                          # both reports known: logged when RR73 goes out (WSJT-X)
         if self.state != "cq" and self.sent >= self.retries:
+            self.gave_up_in = self.state            # call_again() goes on from here
             self.state = "idle"
             return None
         self.sent += 1

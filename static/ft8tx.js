@@ -15,11 +15,16 @@ async function ft8TxApi(body, path = "/api/ft8tx") {
   return d;
 }
 
-/** A command; a refusal is shown in the status chip of the TX bar (with the reason in the tooltip). */
+/** A command; a refusal is shown in the status chip of the TX bar (with the reason in the tooltip) for FT8TX_ERR_MS,
+ *  so the next status (several a second while transmitting) does not hide it at once. */
+const FT8TX_ERR_MS = 10000;
+let ft8TxErr = null;         // {text, until}: the last refused command
 async function ft8TxCmd(body) {
   try {
+    ft8TxErr = null;
     ft8TxRender(await ft8TxApi(body));
   } catch (e) {
+    ft8TxErr = { text: e.message, until: Date.now() + FT8TX_ERR_MS };
     ft8TxText("ft8TxSt", e.message, true);
   }
 }
@@ -52,17 +57,23 @@ const ft8Utc = (ts) => new Date(ts * 1000).toISOString().slice(11, 19);
 function ft8TxRender(t) {
   ft8tx = t;
   if (ft8WorkedN != null && t.n_logged !== ft8WorkedN) { ft8WorkedN = t.n_logged; ft8WorkedLoad(); }   // a new QSO
+  if (typeof ft8LoggedCheck === "function") ft8LoggedCheck(t);   // the QSO LOGGED bubble over the map (ft8logged.js)
   const tx = !!t.tx, armed = !!t.armed;
   const bar = $("ft8TxB");
   bar.classList.toggle("bad", tx);
   bar.classList.toggle("warn", armed && !tx);
-  // status chip: TX now / armed / why it cannot / why it went off
+  // status chip: TX now / armed / why it cannot / why it went off (HUNT: what it does)
+  const hunt = t.hunt || {};
   let chip = "OFF", err = false;
   if (tx) chip = "TRANSMITTING";
   else if (t.busy) chip = "KEYING…";
   else if (armed) chip = `ON${t.watchdog_left != null ? ` · watchdog ${Math.floor(t.watchdog_left / 60)}:${String(t.watchdog_left % 60).padStart(2, "0")}` : ""}`;
   else if (t.why) { chip = t.why; err = true; }
+  else if (hunt.on) chip = `HUNT ${hunt.n} · ${Math.ceil((hunt.left || 0) / 60)} min · ${hunt.note}`;
   else if (t.why_off) { chip = t.why_off; err = t.why_off.startsWith("error"); }
+  else if (hunt.note) chip = hunt.note;
+  if (hunt.on && (tx || t.busy || armed)) chip = `HUNT ${hunt.n} · ${chip}`;
+  if (ft8TxErr && Date.now() < ft8TxErr.until) { chip = ft8TxErr.text; err = true; }
   ft8TxText("ft8TxSt", chip, err);
   $("ft8TxEnable").classList.toggle("on", armed);
   $("ft8TxTune").classList.toggle("on", t.kind === "tune" && (armed || t.busy));
@@ -78,6 +89,8 @@ function ft8TxRender(t) {
   sk.textContent = t.skip_grid ? "TX1 REPORT" : "TX1 GRID";
   sk.classList.toggle("on", !!t.skip_grid);
   $("ft8TxAuto").classList.toggle("on", !!t.auto_answer);
+  const hb = $("ft8TxHunt");
+  hb.classList.toggle("on", !!hunt.on);
   const next = t.busy && t.tx_msg ? t.tx_msg : t.next_msg;
   ft8TxText("ft8TxNext", next ? `${t.busy ? "▶ " : "NEXT "}${next}` : "");
   $("ft8TxNext").classList.toggle("tx", !!t.busy);
@@ -87,7 +100,10 @@ function ft8TxRender(t) {
   ft8TxText("ft8QsoDx", t.dx ? `${t.dx}${t.dx_grid ? ` · ${t.dx_grid}` : ""}${km ? ` · ${km}` : ""} · ${t.rst_sent || "—"} / ${t.rst_rcvd || "—"}` : "");
   $("ft8QsoDx").title = t.dx ? `${t.dx} ${t.dx_grid || ""}${km ? ` ${km}` : ""} · report sent ${t.rst_sent || "—"} / received ${t.rst_rcvd || "—"}` : "";
   ft8TxText("ft8QsoSt", t.state ? `${FT8TX_STEP[t.state] || t.state}${t.tries && !["cq", "done", "idle"].includes(t.state) ? ` · ${t.tries}/${t.retries}` : ""}` : "");
-  $("ft8QsoHist").innerHTML = (t.history || []).slice().reverse().map((h) => {
+  // rewritten only when it changed: a rewrite between the two clicks of a double click (the state comes several times
+  // a second while transmitting) would lose the double click on a station calling us
+  // newest on top by the slot time (a decode of a slot comes after our TX of the next slot was put in)
+  const histHtml = (t.history || []).slice().sort((a, b) => a.t - b.t).reverse().map((h) => {
     const snr = h.snr != null ? `${h.snr > 0 ? "+" : ""}${h.snr}` : "";
     const me = h.dir === "rx" && t.my_call && h.msg.split(/\s+/)[0] === t.my_call;   // calling us: red, ours (TX): yellow
     const data = me && h.slot ? ` data-msg="${escHtml(h.msg)}" data-snr="${h.snr ?? 0}" data-time="${escHtml(h.slot)}" data-df="${h.df ?? ""}"` : "";
@@ -95,17 +111,8 @@ function ft8TxRender(t) {
       `<span>${ft8Utc(h.t)}</span><span>${h.dir === "tx" ? "TX" : h.dir === "note" ? "··" : snr || "RX"}</span>` +
       `<span class="hz">${h.df ?? ""}</span><span>${escHtml(h.msg)}</span></div>`;
   }).join("") || `<div class="muted">CQ, or double click a decode to call that station</div>`;
-  // QSO LOG (folded by default)
-  $("ft8LogKey").textContent = `QSO LOG${t.n_logged ? ` ${t.n_logged}` : ""}`;
-  ft8TxText("ft8LogN", t.n_logged > (t.logged || []).length ? `newest ${(t.logged || []).length} of ${t.n_logged}` : `${t.n_logged || 0} QSO`);
-  $("ft8Log").innerHTML = (t.logged || []).map((l) => {
-    const d = `${l.date.slice(0, 4)}-${l.date.slice(4, 6)}-${l.date.slice(6, 8)}`, tm = `${l.time.slice(0, 2)}:${l.time.slice(2, 4)}`;
-    const f = l.freq_hz ? `${(l.freq_hz / 1e6).toFixed(3)}` : "";
-    const km = l.km != null ? `${l.km.toLocaleString("en")} km` : "";
-    const full = `${d} ${tm} UTC ${l.call} ${l.grid}${km ? ` ${km}` : ""} sent ${l.sent} rcvd ${l.rcvd}${f ? ` ${f} MHz` : ""}`;
-    return `<div class="log" title="${escHtml(full)}"><span>${d.slice(5)} ${tm}</span><span>${escHtml(l.call)}</span>` +
-      `<span>${escHtml(`${l.sent}/${l.rcvd} ${l.grid}${km ? ` ${km}` : ""}`)}</span><span>${f}</span></div>`;
-  }).join("") || `<div class="muted">No QSO yet</div>`;
+  const hist = $("ft8QsoHist");
+  if (hist._html !== histHtml) { hist._html = histHtml; hist.innerHTML = histHtml; }
   for (const tr of document.querySelectorAll("#ft8Rows tr[data-msg]")) ft8TxMark(tr);
   ft8WfMarks();
   if (t.busy && t.tx_start) ft8TxProgStart(); else ft8TxProgStop();
@@ -158,7 +165,7 @@ function ft8TxRow(tr, d) {
   ft8TxMark(tr);
 }
 function ft8TxMark(tr) {
-  const w = tr.dataset.msg.split(/\s+/), t = ft8tx;
+  const w = tr.dataset.msg.replace(/[<>]/g, "").split(/\s+/), t = ft8tx;   // <OM0ABC> EG1SANTA: hashed calls bare
   tr.classList.toggle("to-me", !!(t && t.my_call && w[0] === t.my_call));
   tr.classList.toggle("from-dx", !!(t && t.dx && w[1] === t.dx && w[0] !== t.my_call));
   tr.classList.toggle("at-rx", !!(t && Math.abs(Number(tr.dataset.df) - t.rx_hz) <= 25));
@@ -194,12 +201,17 @@ function ft8TxAnswerCall(call) {
   ft8TxCmd({ cmd: "answer", msg: s.msg, snr: s.snr, time: new Date(t0 * 1000).toISOString().slice(11, 19), df: df > 0 && df < 3000 ? df : null });
 }
 
-// a double click on a message to us in the QSO window answers it (the same as on its decode)
+// a double click on a message to us in the QSO window answers it (the same as on its decode); after GAVE UP a double
+// click on any other line of the QSO (our call, the station's other messages, the note) calls the station again
 $("ft8QsoHist").addEventListener("dblclick", (e) => {
-  const r = e.target.closest("[data-msg]");
-  if (!r || !ft8tx) return;
+  if (!ft8tx) return;
   window.getSelection()?.removeAllRanges();
-  ft8TxCmd({ cmd: "answer", msg: r.dataset.msg, snr: Number(r.dataset.snr), time: r.dataset.time, df: r.dataset.df === "" ? null : Number(r.dataset.df) });
+  const r = e.target.closest("[data-msg]");
+  if (r) {
+    ft8TxCmd({ cmd: "answer", msg: r.dataset.msg, snr: Number(r.dataset.snr), time: r.dataset.time, df: r.dataset.df === "" ? null : Number(r.dataset.df) });
+    return;
+  }
+  if (ft8tx.state === "idle" && ft8tx.dx && e.target.closest("#ft8QsoHist > div:not(.muted)")) ft8TxCmd({ cmd: "again" });
 });
 
 $("ft8Rows").addEventListener("click", (e) => {
@@ -216,6 +228,7 @@ $("ft8TxSend").addEventListener("click", () => ft8TxCmd({ cmd: "send", msg: $("f
 $("ft8TxSync").addEventListener("click", () => ft8TxCmd({ cmd: "sync", on: !(ft8tx && ft8tx.sync) }));
 $("ft8TxSkip").addEventListener("click", () => ft8TxCmd({ cmd: "skip_grid", on: !(ft8tx && ft8tx.skip_grid) }));
 $("ft8TxAuto").addEventListener("click", () => ft8TxCmd({ cmd: "auto_answer", on: !(ft8tx && ft8tx.auto_answer) }));
+$("ft8TxHunt").addEventListener("click", () => ft8TxCmd({ cmd: "hunt", on: !(ft8tx && ft8tx.hunt && ft8tx.hunt.on) }));
 $("ft8TxMsg").addEventListener("keydown", (e) => { if (e.key === "Enter") $("ft8TxSend").click(); e.stopPropagation(); });
 document.querySelector("#ft8Tx .ft8tx-par").addEventListener("click", (e) => {
   const b = e.target.closest("[data-par]");
@@ -225,21 +238,20 @@ for (const [id, which] of [["ft8TxHz", "tx"], ["ft8RxHz", "rx"]]) {
   $(id).addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") e.target.blur(); });
   $(id).addEventListener("change", () => ft8TxCmd({ cmd: "audio_hz", hz: Number($(id).value), which }));
 }
-$("ft8LogKey").addEventListener("click", () => {
-  const show = $("ft8LogB").hidden;
-  $("ft8LogB").hidden = !show;
-  $("ft8LogKey").classList.toggle("on", show);
-  store("ft8QsoLog", show ? "1" : "0");
-});
-if (recall("ft8QsoLog") === "1") $("ft8LogKey").click();
 
-// ---------- the audio waterfall 0-3 kHz (rows from ft8.py every 0.5 s: 480 bins of 6.25 Hz, 0.25 dB steps) ----------
+// ---------- the audio waterfall 0-3 kHz, as WSJT-X's (rows from ft8.py every 0.4 s: 1024 pixels of 2.93 Hz, each the
+// dB above the flattened baseline + 10 in 0.25 dB steps) ----------
 const FT8WF_HZ = 3000;
-const FT8WF_LUT = (() => {     // 0..30 dB above the noise: black -> blue -> cyan -> yellow -> red
+// WSJT-X CPlotter::draw: colour index = 10 * gain * dB + Zero (0..254), gain = sqrt(BinsPerPixel 4 * Avg 5 / 15) *
+// 10^(0.015 * Gain); its sliders Gain and Zero go -50..+50, both 0 by default
+const FT8WF_FAC = Math.sqrt(4 * 5 / 15);
+let ft8WfGain = Number(recall("ft8WfGain") || 0), ft8WfZero = Number(recall("ft8WfZero") || 0);
+let ft8WfMap = null;                  // RGBA of each byte value for the Gain / Zero set
+const FT8WF_LUT = (() => {     // the colour index: black -> blue -> cyan -> yellow -> red
   const stops = [[0, 0, 0, 0], [0.25, 10, 30, 110], [0.5, 0, 170, 210], [0.75, 240, 230, 60], [1, 255, 60, 40]];
   const lut = new Uint8ClampedArray(256 * 3);
   for (let i = 0; i < 256; i++) {
-    const x = Math.min(1, i / 120);   // 120 steps = 30 dB
+    const x = Math.min(1, i / 254);
     let k = 1;
     while (k < stops.length - 1 && stops[k][0] < x) k++;
     const [x0, r0, g0, b0] = stops[k - 1], [x1, r1, g1, b1] = stops[k], f = (x - x0) / (x1 - x0 || 1);
@@ -248,74 +260,119 @@ const FT8WF_LUT = (() => {     // 0..30 dB above the noise: black -> blue -> cya
   return lut;
 })();
 
-// Two 15 s cycles: 60 rows of 0.5 s (+1 sliding in) in a small canvas of their own, one pixel per bin and row. Like the
-// GRAVES waterfall it moves smoothly: every animation frame draws it shifted by the part of a row that has passed since
-// the newest row came, so it does not jump by whole rows. The row times are smoothed (the events come with a jitter).
-const FT8WF_ROWS = 60, FT8WF_ROW_S = 0.5;
-let ft8WfOff = null, ft8WfAt = 0, ft8WfRaf = 0;
-let ft8WfN = 0, ft8WfEdges = [];      // rows received, the row numbers with a slot edge (red line)
-let ft8WfPar = [];                    // slot parity of each row, newest first (the TX slot strip on the left edge)
+// As WSJT-X (CPlotter::draw): each new row scrolls the picture down by one pixel, no animation, one screen pixel per
+// row; the first row of a slot is a line across, green, red after a slot we transmitted in. The rows are kept in a
+// canvas of their own (FT8WF_KEEP rows, enough for the enlarged bubble); the waterfalls show as many as they are high.
+const FT8WF_KEEP = 600;               // 600 x 0.4 s = 4 min
+let ft8WfOff = null, ft8WfRaf = 0;
+let ft8WfRows = [];                   // the rows as they came, newest first: {bin, edge: 0 / "tx" / "rx", p: parity}
+
+function ft8WfMapMake() {
+  const g = 10 * FT8WF_FAC * Math.pow(10, 0.015 * ft8WfGain);
+  ft8WfMap = new Uint8ClampedArray(256 * 4);
+  for (let b = 0; b < 256; b++) {
+    const i = Math.max(0, Math.min(254, Math.round(g * (b / 4 - 10) + ft8WfZero))) * 3;
+    ft8WfMap.set([FT8WF_LUT[i], FT8WF_LUT[i + 1], FT8WF_LUT[i + 2], 255], b * 4);
+  }
+}
+/** One row into image data at line y: the colours of its dB, or the slot boundary line (WSJT-X: green, red after a
+ *  slot we transmitted in). */
+function ft8WfPaint(data, y, w, r) {
+  const o = y * w * 4;
+  if (r.edge) {
+    const c = r.edge === "tx" ? [255, 48, 48, 255] : [0, 192, 0, 255];
+    for (let x = 0; x < w; x++) data.set(c, o + x * 4);
+    return;
+  }
+  for (let x = 0; x < w; x++) {
+    const m = r.bin[x] * 4;
+    data[o + x * 4] = ft8WfMap[m]; data[o + x * 4 + 1] = ft8WfMap[m + 1]; data[o + x * 4 + 2] = ft8WfMap[m + 2]; data[o + x * 4 + 3] = 255;
+  }
+}
+/** All kept rows coloured again (Gain / Zero changed), as WSJT-X replots. */
+function ft8WfRepaint() {
+  ft8WfMapMake();
+  if (!ft8WfOff) return;
+  const w = ft8WfOff.width, oc = ft8WfOff.getContext("2d"), img = oc.createImageData(w, FT8WF_KEEP);
+  ft8WfRows.forEach((r, y) => ft8WfPaint(img.data, y, w, r));
+  oc.putImageData(img, 0, 0);
+  ft8WfRedraw();
+}
+
+for (const [id, key] of [["ft8WfGain", "ft8WfGain"], ["ft8WfZero", "ft8WfZero"]]) {
+  const el = $(id);
+  el.value = key === "ft8WfGain" ? ft8WfGain : ft8WfZero;
+  const set = (v) => {
+    el.value = v;
+    if (key === "ft8WfGain") ft8WfGain = Number(v); else ft8WfZero = Number(v);
+    store(key, String(v));
+    el.title = `${el.parentElement.title.split(";")[0]}: ${v}`;
+    ft8WfRepaint();
+  };
+  el.addEventListener("input", () => set(el.value));
+  el.addEventListener("dblclick", () => set(0));
+}
 
 function ft8WfRow(b64, edge, parity) {
   const box = $("ft8WfBox");
   if (!ft8tx || box.offsetParent === null) return;      // hidden: nothing drawn
   const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  if (!ft8WfMap) ft8WfMapMake();
   if (!ft8WfOff || ft8WfOff.width !== bin.length) {
     ft8WfOff = document.createElement("canvas");
     ft8WfOff.width = bin.length;
-    ft8WfOff.height = FT8WF_ROWS + 1;
+    ft8WfOff.height = FT8WF_KEEP;
+    const c0 = ft8WfOff.getContext("2d");
+    c0.fillStyle = "#000";
+    c0.fillRect(0, 0, bin.length, FT8WF_KEEP);
+    ft8WfRows = [];
   }
+  let e = 0;
+  if (edge) {
+    const now = Date.now() / 1000;
+    e = (ft8tx.history || []).some((h) => h.dir === "tx" && now - h.t < 16) ? "tx" : "rx";
+  }
+  const r = { bin, edge: e, p: parity };
+  ft8WfRows.unshift(r);
+  ft8WfRows.length = Math.min(ft8WfRows.length, FT8WF_KEEP);
   const oc = ft8WfOff.getContext("2d");
-  oc.drawImage(ft8WfOff, 0, 1);                         // older rows move down, the oldest falls out
+  oc.drawImage(ft8WfOff, 0, 1);                         // older rows move down one pixel, the oldest falls out
   const img = oc.createImageData(bin.length, 1);
-  for (let x = 0; x < bin.length; x++) {
-    const v = bin[x] * 3;
-    img.data.set([FT8WF_LUT[v], FT8WF_LUT[v + 1], FT8WF_LUT[v + 2], 255], x * 4);
-  }
+  ft8WfPaint(img.data, 0, bin.length, r);
   oc.putImageData(img, 0, 0);
-  ft8WfN++;
-  if (edge) ft8WfEdges.push(ft8WfN);
-  ft8WfEdges = ft8WfEdges.filter((n) => ft8WfN - n <= FT8WF_ROWS);
-  ft8WfPar.unshift(parity);
-  ft8WfPar.length = Math.min(ft8WfPar.length, FT8WF_ROWS + 1);
-  // the time of this row: the last one + 0.5 s, pulled gently towards the arrival (hard only after a pause)
-  const now = performance.now() / 1000, want = ft8WfAt + FT8WF_ROW_S;
-  ft8WfAt = Math.abs(now - want) > 0.3 ? now : want + 0.1 * (now - want);
-  if (!ft8WfRaf) ft8WfRaf = requestAnimationFrame(ft8WfFrame);
+  ft8WfRedraw();
 }
 
+/** [width, height] of a canvas in screen pixels (its size on the page x the device pixel ratio). */
+function ft8WfDevSize(cv) {
+  const r = cv.getBoundingClientRect(), k = window.devicePixelRatio || 1;
+  return [Math.max(1, Math.round(r.width * k)), Math.max(1, Math.round(r.height * k))];
+}
+/** Draws the waterfall (and the bubble) again, once per animation frame at most: on a new row, a resize, a mouse move. */
+function ft8WfRedraw() {
+  if (!ft8WfRaf) ft8WfRaf = requestAnimationFrame(ft8WfFrame);
+}
 function ft8WfFrame() {
   ft8WfRaf = 0;
   const box = $("ft8WfBox");
   if (!ft8tx || !ft8WfOff || box.offsetParent === null || document.hidden) return;   // again with the next row
-  ft8WfRaf = requestAnimationFrame(ft8WfFrame);
-  const cv = $("ft8Wf"), w = box.clientWidth, h = box.clientHeight;
+  // the canvas in real screen pixels (page zoom, display scaling): one row = one pixel on the screen, as in WSJT-X
+  const cv = $("ft8Wf"), [w, h] = ft8WfDevSize(cv);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  const rowH = h / FT8WF_ROWS;
-  const f = Math.max(0, Math.min(1, (performance.now() / 1000 - ft8WfAt) / FT8WF_ROW_S));
-  const ctx = cv.getContext("2d");
+  ft8WfDraw(cv.getContext("2d"), w, h);
+  if (ft8WfZoomOn) ft8WfZoomDraw();
+}
+
+/** The newest h rows, one pixel each (stretched only across), and our TX slots as a yellow strip on the left edge. */
+function ft8WfDraw(ctx, w, h) {
   ctx.imageSmoothingEnabled = false;
-  // the newest row slides in from the top during its 0.5 s, the oldest slides out at the bottom
-  ctx.drawImage(ft8WfOff, 0, 0, ft8WfOff.width, FT8WF_ROWS + 1, 0, -(1 - f) * rowH, w, (FT8WF_ROWS + 1) * rowH);
-  // our TX slots (EVEN / ODD): a yellow strip on the very left edge beside their rows
+  const n = Math.min(h, FT8WF_KEEP);
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(ft8WfOff, 0, 0, ft8WfOff.width, n, 0, 0, w, n);
   ctx.fillStyle = "#ffd84a";
-  for (let i = 0; i < ft8WfPar.length; i++) {
-    if (ft8WfPar[i] !== ft8tx.parity) continue;
-    const y0 = -(1 - f) * rowH + i * rowH;
-    ctx.fillRect(0, Math.floor(y0), 3, Math.ceil(y0 + rowH) - Math.floor(y0));
-  }
-  // slot edges: a red line under the first row of the new slot, moving with the rows
-  if (ft8WfEdges.length) {
-    ctx.strokeStyle = "rgba(255, 48, 48, .8)";
-    ctx.lineWidth = 0.6;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    for (const n of ft8WfEdges) {
-      const y = Math.round(-(1 - f) * rowH + (ft8WfN - n + 1) * rowH) + 0.5;
-      if (y >= 0 && y < h) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
-    }
-    ctx.stroke();
-    ctx.setLineDash([]);
+  for (let i = 0; i < Math.min(n, ft8WfRows.length); i++) {
+    if (ft8WfRows[i].p === ft8tx.parity) ctx.fillRect(0, i, 3, 1);
   }
 }
 
@@ -352,6 +409,96 @@ $("ft8WfBox").addEventListener("mousemove", (e) => {
   c.classList.toggle("flip", e.clientX - r.left > r.width - 60);
 });
 $("ft8WfBox").addEventListener("mouseleave", () => { $("ft8WfCur").hidden = true; });
+
+// ---------- the small waterfall enlarged: a bubble beside it after the mouse rests on it a moment ----------
+// The same rows drawn again bigger (no extra data), with the TX / RX bands, the 500 Hz scale and the mouse's 50 Hz band;
+// drawn only while it is shown. It works like the small one: click = TX frequency, right click = RX. It stays while the
+// mouse is on the small waterfall or on the bubble (a short way between them allowed).
+const FT8WF_ZOOM_MS = 400, FT8WF_ZOOM_W = 1.6, FT8WF_ZOOM_H = 4;   // the bubble: 1.6 x wider, 4 x taller
+const FT8WF_ZOOM_LEAVE_MS = 350;
+let ft8WfZoomOn = false, ft8WfZoomT = 0, ft8WfZoomHz = null;
+const ft8WfZoomBox = document.createElement("div");
+ft8WfZoomBox.className = "ft8wf-zoom";
+ft8WfZoomBox.hidden = true;
+ft8WfZoomBox.title = "Click: TX frequency (SYNC: RX too) · right click: RX frequency";
+ft8WfZoomBox.innerHTML = "<canvas></canvas>";
+document.body.append(ft8WfZoomBox);
+function ft8WfZoomHzAt(e) {
+  const r = ft8WfZoomBox.getBoundingClientRect();
+  return Math.round(Math.max(200, Math.min(2950, (e.clientX - r.left) / r.width * FT8WF_HZ - 25)));
+}
+ft8WfZoomBox.addEventListener("mouseenter", () => clearTimeout(ft8WfZoomT));
+ft8WfZoomBox.addEventListener("mousemove", (e) => { ft8WfZoomHz = ft8WfZoomHzAt(e); ft8WfRedraw(); });
+ft8WfZoomBox.addEventListener("mouseleave", () => { ft8WfZoomHz = null; ft8WfZoomT = setTimeout(ft8WfZoomHide, FT8WF_ZOOM_LEAVE_MS); });
+ft8WfZoomBox.addEventListener("click", (e) => ft8TxCmd({ cmd: "audio_hz", hz: ft8WfZoomHzAt(e), which: "tx" }));
+ft8WfZoomBox.addEventListener("contextmenu", (e) => { e.preventDefault(); ft8TxCmd({ cmd: "audio_hz", hz: ft8WfZoomHzAt(e), which: "rx" }); });
+
+function ft8WfZoomShow() {
+  const r = $("ft8WfBox").getBoundingClientRect(), vw = innerWidth, vh = innerHeight;
+  const w = Math.round(Math.min(r.width * FT8WF_ZOOM_W, 1000, vw - 16));
+  const h = Math.round(Math.min(Math.max(r.height * FT8WF_ZOOM_H, 200), vh * 0.45));
+  // above the waterfall when it fits, else below; centred on it, kept inside the window
+  const top = r.top - h - 8 >= 8 ? r.top - h - 8 : Math.min(r.bottom + 8, vh - h - 8);
+  const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, vw - w - 8));
+  Object.assign(ft8WfZoomBox.style, { left: `${left}px`, top: `${Math.max(8, top)}px`, width: `${w}px`, height: `${h}px` });
+  const cv = ft8WfZoomBox.firstChild;
+  ft8WfZoomBox.hidden = false;
+  [cv.width, cv.height] = ft8WfDevSize(cv);         // screen pixels: one row = one pixel
+  ft8WfZoomOn = true;
+  if (!ft8WfRaf) ft8WfRaf = requestAnimationFrame(ft8WfFrame);
+}
+function ft8WfZoomHide() {
+  clearTimeout(ft8WfZoomT);
+  ft8WfZoomOn = false;
+  ft8WfZoomBox.hidden = true;
+}
+function ft8WfZoomDraw() {
+  const cv = ft8WfZoomBox.firstChild, ctx = cv.getContext("2d");
+  ft8WfDraw(ctx, cv.width, cv.height);
+  // the marks in page pixels (the canvas has screen pixels)
+  const k = cv.width / (cv.getBoundingClientRect().width || cv.width), w = cv.width / k, h = cv.height / k;
+  ctx.save();
+  ctx.scale(k, k);
+  const x = (hz) => hz / FT8WF_HZ * w, bw = 50 / FT8WF_HZ * w;
+  const band = (hz, stroke, fill, dash) => {
+    ctx.setLineDash(dash || []);
+    ctx.strokeStyle = stroke; ctx.lineWidth = 2;
+    if (fill) { ctx.fillStyle = fill; ctx.fillRect(x(hz), 0, bw, h); }
+    ctx.strokeRect(x(hz) + 1, -2, bw - 2, h + 4);
+    ctx.setLineDash([]);
+  };
+  const t = ft8tx;
+  if (t) {
+    if (!t.sync) band(t.rx_hz, "#3ddc84", null, [6, 4]);
+    band(t.audio_hz, "#ff4b3c", "rgba(255, 75, 60, .14)");
+  }
+  ctx.font = "11px ui-monospace, Consolas, monospace";
+  ctx.textBaseline = "bottom";
+  for (const hz of [500, 1000, 1500, 2000, 2500]) {
+    ctx.fillStyle = "rgba(255, 255, 255, .3)"; ctx.fillRect(Math.round(x(hz)), h - 14, 1, 14);
+    ctx.fillStyle = "rgba(255, 255, 255, .65)"; ctx.fillText(String(hz), x(hz) + 3, h - 1);
+  }
+  if (ft8WfZoomHz != null) {
+    band(ft8WfZoomHz, "rgba(255, 255, 255, .85)", "rgba(255, 255, 255, .1)");
+    const s = `${ft8WfZoomHz} Hz`, tw = ctx.measureText(s).width + 6;
+    const lx = x(ft8WfZoomHz) + bw + 4 + tw > w ? x(ft8WfZoomHz) - tw - 4 : x(ft8WfZoomHz) + bw + 4;
+    ctx.textBaseline = "top";
+    ctx.fillStyle = "rgba(0, 0, 0, .7)"; ctx.fillRect(lx, 2, tw, 15);
+    ctx.fillStyle = "#fff"; ctx.font = "700 11px ui-monospace, Consolas, monospace"; ctx.fillText(s, lx + 3, 3);
+  }
+  ctx.restore();
+}
+$("ft8WfBox").addEventListener("mouseenter", () => {
+  clearTimeout(ft8WfZoomT);
+  if (!ft8WfZoomOn) ft8WfZoomT = setTimeout(ft8WfZoomShow, FT8WF_ZOOM_MS);
+});
+$("ft8WfBox").addEventListener("mousemove", (e) => { ft8WfZoomHz = ft8WfHz(e); if (ft8WfZoomOn) ft8WfRedraw(); });
+$("ft8WfBox").addEventListener("mouseleave", () => {
+  clearTimeout(ft8WfZoomT);
+  ft8WfZoomHz = null;
+  if (ft8WfZoomOn) ft8WfZoomT = setTimeout(ft8WfZoomHide, FT8WF_ZOOM_LEAVE_MS);   // time to move onto the bubble
+});
+document.addEventListener("visibilitychange", () => { if (document.hidden) ft8WfZoomHide(); });
 
 // ---------- the FT8 map: the station we call, with the great circle path to it (dashed) ----------
 /** Centre of a 4 (or 6) character locator. */
@@ -439,4 +586,20 @@ $("ft8TxSave").addEventListener("click", async () => {
     ft8TxSetLoad();
   } catch (e) { msg.textContent = `Not saved: ${e.message}`; }
   setTimeout(() => { msg.textContent = ""; }, 3000);
+});
+
+// TEMP diagnostic (2026-12-07, FT8 map marks invisible over RDP): a click on the map's info line writes the Leaflet
+// state into the note under the map, for a screenshot. Remove once the cause is found.
+$("ft8MapInfo").addEventListener("click", () => {
+  if (typeof ft8Map === "undefined" || !ft8Map) return;
+  const box = ft8Map.getContainer().getBoundingClientRect();
+  const tri = [...document.querySelectorAll("#ft8Map .ft8-tri")];
+  const inBox = tri.filter((e) => { const r = e.getBoundingClientRect(); return r.width && r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom; });
+  const pane = (n) => { const p = ft8Map.getPane(n); const cs = getComputedStyle(p); return `${n}:${p.childElementCount}/${cs.display}/${cs.visibility}/${p.style.transform || "-"}`; };
+  const one = tri[0] ? `${tri[0].style.transform} ${getComputedStyle(tri[0]).visibility} ${getComputedStyle(tri[0]).display} ${Math.round(tri[0].getBoundingClientRect().left - box.left)},${Math.round(tri[0].getBoundingClientRect().top - box.top)}` : "-";
+  $("ft8MapNote").textContent = `DIAG z${ft8Map.getZoom()} c${ft8Map.getCenter().lat.toFixed(1)},${ft8Map.getCenter().lng.toFixed(1)} ` +
+    `anim${ft8Map._animatingZoom ? 1 : 0} cls[${ft8Map.getContainer().className.replace(/leaflet-/g, "")}] size${ft8Map.getSize().x}x${ft8Map.getSize().y} ` +
+    `box${Math.round(box.width)}x${Math.round(box.height)} po${ft8Map.getPixelOrigin().x},${ft8Map.getPixelOrigin().y} ${pane("mapPane")} ${pane("markerPane")} ` +
+    `${pane("overlayPane")} ${pane("tooltipPane")} tri${tri.length} inbox${inBox.length} st${ft8Map.hasLayer(ft8MapLay.st) ? 1 : 0} ` +
+    `mode${typeof pskhMode !== "undefined" ? pskhMode : "?"} first[${one}] dpr${devicePixelRatio} hid${document.hidden ? 1 : 0}`;
 });

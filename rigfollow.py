@@ -50,10 +50,14 @@ RPT_BANDS = (("2m", 145_593_750, 145_793_750), ("70", 438_643_750, 439_431_250))
 PPM_MAX = 50.0        # the radio's frequency calibration, ± ppm
 DIG_CHOICES = ("auto", "on", "off")
 PTT_CHOICES = ("off", "cat", "rts", "dtr")
-TX_TAIL_S = 0.3       # the holder VFO stays silent this much after TX (T/R relay, the RX tap powered again)
+# the holder VFO stays silent this much after PTT OFF. Measured 2026-12-06 (IQ of the RX tap, 5 TX ends on 20 m): the
+# radio is back in ~4 ms (3 ms relay gap, no overshoot), but the samples reach the VFO ~72 ms after the CAT command
+# (the dongle's and the processing's buffers); 0.15 s = that and a spare for a busier CPU.
+TX_TAIL_S = 0.15
 STEP_S = 0.1          # holder: how often the VFO is compared with what was sent
 RELOAD_S = 1.0        # every VFO: how often the settings file is looked at
 POLL_S = 1.0          # holder: the radio's frequency, mode and S-meter
+SWR_POLL_S = 0.2      # holder, while transmitting: the TX status (HIGH SWR ends TX within ~0.25 s; ~3 ms CAT each)
 RETRY_S = 3.0         # after an error the port is opened again this much later
 # Receive ranges of the FT-897 (Operating Manual, specifications); the WFM broadcast band 76-108 MHz is receive-only.
 RX_RANGES = ((100_000, 56_000_000), (76_000_000, 108_000_000), (118_000_000, 164_000_000), (420_000_000, 470_000_000))
@@ -165,6 +169,9 @@ class RigFollow:
         self.skipped = ""                 # why the last VFO change was not sent
         self.radio = {}                   # last read: hz, mode, s_meter, squelch_open
         self.next_poll = self.retry_at = self.next_reload = 0.0
+        self.next_swr = 0.0
+        self.swr_fault = None             # {"t", "msg"}: HIGH SWR ended a transmission; no TX until the page's OK
+        self.tune_hold = False            # a TUNE carrier runs (an antenna tuner needs the high SWR for a while)
         self.lock = threading.RLock()
         self._stop = threading.Event()
         self.thread = None
@@ -243,6 +250,9 @@ class RigFollow:
                         return
                     self.open()
                 self.follow()
+                if self.rig.tx_on and now >= self.next_swr:
+                    self.next_swr = now + SWR_POLL_S
+                    self._swr_check()
                 if now >= self.next_poll:
                     self.next_poll = now + POLL_S
                     hz, mode = self.rig.read_freq_mode()
@@ -275,6 +285,30 @@ class RigFollow:
                         pass
                     self.rig = None
                 self.retry_at = now + RETRY_S
+        self.changed()
+
+    def _swr_check(self):
+        """While transmitting, every SWR_POLL_S: the radio's HIGH SWR flag ends the transmission at once (not during
+        TUNE) and blocks TX until the page's OK (swr_ok)."""
+        tx = self.rig.tx_status()
+        if not tx or not tx["ptt"]:       # the radio not (yet) on the air / no reply: the flag means nothing
+            return
+        self.radio.update(tx=True, po=tx["po"], high_swr=tx["high_swr"])
+        if not tx["high_swr"] or self.tune_hold:
+            return
+        self.rig.stop_tx("HIGH SWR")
+        hz = self.radio.get("hz")
+        msg = f"HIGH SWR{f' on {hz / 1e6:.3f} MHz' if hz else ''} at {time.strftime('%H:%M:%S', time.gmtime())} UTC: " \
+              "PTT off, check the antenna / tuner"
+        self.swr_fault = {"t": time.time(), "msg": msg}
+        self.cat.note(msg, False)
+        print(f"FT-897: {msg}")
+
+    def swr_ok(self):
+        """The page accepted the HIGH SWR message: TX allowed again."""
+        if self.swr_fault:
+            self.cat.note("HIGH SWR message accepted: TX allowed again")
+        self.swr_fault = None
         self.changed()
 
     def radio_target(self, hz, mode, digital):
@@ -351,6 +385,8 @@ class RigFollow:
             return f"the FT-897 follows VFO {self.cfg['vfo']}" if self.cfg["vfo"] else "the FT-897 is OFF (SETTINGS › FT-897)"
         if self.rig is None or self.status != "connected":
             return f"the FT-897 is not connected ({self.error or self.status})"
+        if self.swr_fault:
+            return "HIGH SWR: TX blocked until OK under the clock"
         if self.voice:
             mode = self.get_vfo()[1]
             if mode not in VOICE_MAP:
@@ -453,7 +489,8 @@ class RigFollow:
         return {"cfg": dict(self.cfg), "here": self.holds(), "status": self.status, "error": self.error,
                 "baud": self.baud, "sent_hz": self.sent[0], "sent_mode": self.sent[1], "skipped": self.skipped,
                 "radio": dict(self.radio), "vfo_name": self.name, "tx": self.transmitting(),
-                "tx_reason": rig.tx_reason if rig is not None else "", "tx_why": self.why_no_tx()}
+                "tx_reason": rig.tx_reason if rig is not None else "", "tx_why": self.why_no_tx(),
+                "swr_fault": self.swr_fault}
 
 
 def register(app, follow, vfos, same_host):
@@ -488,6 +525,14 @@ def register(app, follow, vfos, same_host):
             except ImportError:
                 d["ports"] = []
         return jsonify(d)
+
+    @app.route("/api/rig/swr_ok", methods=["POST"])
+    def api_rig_swr_ok():
+        """OK of the HIGH SWR message under the clock: TX allowed again."""
+        if not same_host(request):
+            return jsonify({"error": "accepted only from this RADIMCOM page"}), 403
+        follow.swr_ok()
+        return jsonify({"ok": True})
 
     @app.route("/api/rig/cat", methods=["GET", "POST"])
     def api_rig_cat():

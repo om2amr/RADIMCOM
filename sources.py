@@ -179,9 +179,10 @@ def _vfo_dev_info(vfos):
 
 def list_devices(vfos, procs, servers):
     """Local devices (USB) + the busy ones of running VFOs + the network ones. -> (devices, server errors, no_serials)"""
-    with usb_lock:
-        local = setup_sdr.devices([])
     busy = [v for v in vfos if not v.get("chain") and v.get("driver", "rtl") in LOCAL and procs.alive(v["name"])]
+    with usb_lock:
+        # a LimeSDR open in a running VFO is not searched for (it would stay busy); it is listed from vfos.json below
+        local = setup_sdr.devices([], lime=not any(v.get("driver") == "lime" for v in busy))
     keys = {(d["driver"], d["serial"]) for d in local}
     info = _vfo_dev_info(busy)
     # a dongle open in a running VFO is listed without a serial number (or not at all): it comes from vfos.json,

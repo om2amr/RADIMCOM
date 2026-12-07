@@ -1,0 +1,14 @@
+/* QSO LOGGED bubble over the FT8 station map (ft8logged.js): the HAMLOG call card look, top centre, 10 s */
+.ft8-map { position: relative; }
+.ft8log { position: absolute; z-index: 1100; top: 34px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column;
+  gap: 5px; width: min(380px, calc(100% - 24px)); box-sizing: border-box; padding: 8px 10px; border: 1px solid color-mix(in srgb, var(--green) 65%, transparent);
+  border-radius: 8px; background: rgba(12, 20, 16, .94); box-shadow: 0 6px 22px rgba(0, 0, 0, .55), 0 0 12px color-mix(in srgb, var(--green) 25%, transparent);
+  opacity: 1; transition: opacity .4s; pointer-events: auto; }
+.ft8log.out { opacity: 0; }
+.ft8log[hidden] { display: none; }
+.ft8log .hl-ci-head { overflow: hidden; }
+.ft8log-ok { flex: none; font: 800 11px system-ui, sans-serif; letter-spacing: .08em; color: var(--green); }
+.ft8log-t { flex: none; font: 600 11px ui-monospace, Consolas, monospace; color: var(--muted); }
+.ft8log-x { flex: none; margin-left: auto; padding: 0 6px; border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
+.ft8log-x:hover { color: var(--text); }
+.ft8log .hl-ci-sum > span, .ft8log .hl-ci-facts > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -187,6 +187,85 @@ class TestFlow(Base):
         self.assertTrue(self.streams[0].closed)                       # closed with MIC off
         self.assertEqual(len(self.streams), 1)                        # one stream for the whole armed time
 
+    def test_card_changed_while_armed(self):
+        """A new output chosen while MIC is armed: the next block asks the page for the new rate, the voice then goes
+        to the new card and the old one is closed (seen 2026-12-06: the voice kept going to Remote Audio)."""
+        f, mic = self.make("USB")
+        dev = {"name": "Realtek"}
+        mic.device_fn = lambda: dev["name"]
+        mic.card_rate = lambda d: 48000 if d == "Realtek" else 44100
+        mic.arm(True)
+        self.run_steps(f)
+        f.ptt(True)
+        mic.audio(self.pcm(), 16000)
+        dev["name"] = "USB Audio CODEC"
+        with self.assertRaises(ValueError):                           # the page still sends at the old rate
+            mic.audio(self.pcm(), 16000)
+        self.assertEqual(mic.status()["in_rate"], 14700)
+        mic.audio(self.pcm(n=735), 14700)
+        self.assertEqual([s.device for s in self.streams], ["Realtek", "USB Audio CODEC"])
+        self.assertTrue(self.streams[0].closed)
+        self.assertTrue(self.streams[1].out)
+        f.ptt(False)
+
+    def test_peak_limiter(self):
+        """Peaks over the ceiling (the LSB inverter, seen +1.8 dB) are held under it; a signal under it passes as is."""
+        lim = mictx.PeakLimiter(16000, ceiling=0.9)
+        quiet = tone(1000, 800, amp=0.5)
+        self.assertTrue(np.array_equal(lim.process(quiet), quiet))
+        rng = np.random.default_rng(1)
+        loud = np.concatenate([tone(700, 800, amp=1.3), rng.normal(0, 0.5, 800), tone(1500, 4000, amp=0.6)])
+        out = np.concatenate([lim.process(loud[i:i + 800]) for i in range(0, len(loud), 800)])
+        self.assertLessEqual(np.max(np.abs(out)), 0.9 + 1e-9)
+        self.assertGreater(np.max(np.abs(out[:800])), 0.85)                # limited, not cut down further
+        self.assertAlmostEqual(np.max(np.abs(out[-400:])), 0.6, delta=0.01)   # the gain is back (release 50 ms, 4x)
+
+    def test_ssb_envelope(self):
+        """SSB (ssbproc): the envelope of what goes to the radio never passes TONE_PEAK (= the PEP set with TONE), in
+        USB and LSB; LSB turns 1 kHz into 2 kHz (shift 3 kHz); more Clip = more average power at the same PEP."""
+        import ssbproc
+        from scipy.signal import hilbert
+        rng = np.random.default_rng(2)
+        t = np.arange(FS * 2) / FS
+        voice = (rng.normal(0, 0.3, len(t)) * (0.2 + np.abs(np.sin(2 * np.pi * 3 * t)))      # syllables
+                 + 0.4 * np.sin(2 * np.pi * 400 * t) * (np.sin(2 * np.pi * 2 * t) > 0))
+        avg = {}
+        for clip in (0.0, 6.0):
+            for lsb in (None, 3000):
+                p = ssbproc.SsbProc(FS, 300, 2700, comp_db=10, clip_db=clip, ceiling=mictx.TONE_PEAK, lsb_shift_hz=lsb)
+                y = np.concatenate([p.out(p.analytic(voice[i:i + 800])) for i in range(0, len(voice), 800)])
+                env = np.abs(hilbert(y[FS // 4:]))[200:-200]
+                self.assertLessEqual(np.max(env), mictx.TONE_PEAK * 1.02, (clip, lsb))
+                avg[clip] = np.mean(y[FS // 4:] ** 2)
+        self.assertGreater(10 * np.log10(avg[6.0] / avg[0.0]), 1.5)            # Clip adds talk power
+        p = ssbproc.SsbProc(FS, 300, 2700, lsb_shift_hz=3000)
+        y = p.out(0.5 * np.exp(2j * np.pi * 1000 * np.arange(4000) / FS))
+        f = np.fft.rfftfreq(4000, 1 / FS)[np.argmax(np.abs(np.fft.rfft(y * np.hanning(4000))))]
+        self.assertAlmostEqual(f, 2000, delta=5)
+
+    def test_tone_ssb(self):
+        """TONE in USB: a 1 kHz sine of TONE_PEAK goes to the card (the envelope the PEP is set with)."""
+        f, mic = self.make("USB")
+        mic.arm(True)
+        self.run_steps(f)
+        mic.tone = True
+        f.ptt(True)
+        for _ in range(10):
+            mic.audio(self.pcm(), 16000)
+        out = np.concatenate(self.streams[0].out)[3000:]
+        self.assertAlmostEqual(np.max(np.abs(out)), mictx.TONE_PEAK, delta=0.02)
+        f.ptt(False)
+
+    def test_not_a_card(self):
+        import ft8qso
+        import txaudio
+        for n in ("Remote Audio", "Primary Sound Driver", "Microsoft Sound Mapper - Output"):
+            self.assertFalse(txaudio.is_card(n))
+            with self.assertRaises(ValueError):
+                ft8qso.clean({"device": n}, ft8qso.DEFAULTS)
+        self.assertTrue(txaudio.is_card("Realtek HD Audio 2nd output (Realtek(R) Audio)"))
+        self.assertEqual(ft8qso.clean({"device": ""}, ft8qso.DEFAULTS)["device"], "")
+
     def test_tune(self):
         """TUNE arms MIC itself (the radio to DIG / PKT), sends a steady 1 kHz in USB, only the carrier in FM, and
         disarms again; the microphone is not sent meanwhile."""

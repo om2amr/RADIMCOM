@@ -377,6 +377,48 @@ class TestPtt(Base):
         self.assertFalse(self.radio.ptt)
 
 
+class TestHighSwr(Base):
+    """HIGH SWR while keyed: PTT off within one SWR_POLL_S, TX blocked until swr_ok(); not during TUNE."""
+
+    def keyed(self):
+        f = self.follower(ptt="cat")
+        self.run_steps(f)
+        f.ptt(True)
+        self.assertTrue(self.radio.ptt)
+        return f
+
+    def test_ptt_off_and_blocked(self):
+        f = self.keyed()
+        self.run_steps(f, 3)
+        self.assertTrue(self.radio.ptt)                      # SWR fine: stays keyed
+        f.ptt(True)
+        self.radio.meter = 0x40 | 0x05                       # HIGH SWR flag
+        self.run_steps(f, 3, dt=0.1)
+        self.assertFalse(self.radio.ptt)
+        self.assertFalse(f.transmitting())
+        self.assertEqual(f.rig.tx_reason, "HIGH SWR")
+        self.assertIn("HIGH SWR", f.swr_fault["msg"])
+        self.assertIn("HIGH SWR", f.why_no_tx())
+        self.assertEqual(f.info()["swr_fault"], f.swr_fault)
+        f.ptt(False)
+        with self.assertRaisesRegex(ValueError, "HIGH SWR"):
+            f.ptt(True)                                      # blocked, not keyed again
+        self.assertFalse(self.radio.ptt)
+        f.swr_ok()
+        self.assertEqual(f.why_no_tx(), "")
+        self.radio.meter = 0x05
+        f.ptt(True)
+        self.assertTrue(self.radio.ptt)
+
+    def test_not_during_tune(self):
+        f = self.keyed()
+        f.tune_hold = True
+        self.radio.meter = 0x40 | 0x05
+        self.run_steps(f, 3)
+        self.assertTrue(self.radio.ptt)
+        self.assertIsNone(f.swr_fault)
+
+
 class TestClean(unittest.TestCase):
     def test_clean(self):
         c = rigfollow.clean({"vfo": "A", "port": "COM5", "baud": 38400, "dig": "on"}, ["A", "B"])

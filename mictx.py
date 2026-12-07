@@ -11,7 +11,9 @@ it here as 16-bit blocks of ~50 ms (the next block only after the answer, so blo
 
 Here, per block: FM only: pre-emphasis (optional, +6 dB/octave 300-3000 Hz, 0 dB at 1 kHz; before the limiter, so the
 limiter limits the deviation) -> MicChain (txdsp.py: high-pass low_hz, low-pass high_hz, gate, compressor, soft
-limiter, low-pass again) -> LSB only: Inverter -> x3 to the card's rate -> txaudio.Stream (jitter buffer 120 ms) ->
+limiter, low-pass again); USB / LSB: Treble -> ssbproc.SsbProc (band, gate, compressor, envelope clipper clip_db and
+limiter on the analytic signal: the envelope's peak = TONE_PEAK, the most talk power for the PEP; LSB turned over on
+the analytic signal) -> PeakLimiter -> x3 to the card's rate -> txaudio.Stream (jitter buffer 120 ms) ->
 the radio's DATA input, at the level ssb_db / fm_db (menus 037 DIG GAIN / 071 PKT 1200 set the radio's side).
 The answer of each block carries a small spectrum of the processed voice (before the turn-over: as spoken, 0-3.5 kHz),
 its peak and the compressor's gain reduction, for the bubble under the passband label while transmitting.
@@ -31,14 +33,15 @@ from flask import jsonify, request
 from scipy.signal import bilinear_zpk, butter, ellip, freqz_zpk, sosfilt, sosfilt_zi, zpk2sos
 
 import rigfollow
+import ssbproc
 import tonesq
 import txdsp
 
 SETTINGS_FILE = "mictx.json"
 DEFAULTS = {"mic_db": 0.0, "comp_db": 10.0, "ssb_db": -10.0, "fm_db": -10.0, "low_hz": 300, "high_hz": 2700,
-            "preemph": False, "treble_db": 6.0}
+            "preemph": False, "treble_db": 6.0, "clip_db": 3.0}
 LIMITS = {"mic_db": (-20.0, 40.0), "comp_db": (0.0, 20.0), "ssb_db": (-40.0, 0.0), "fm_db": (-40.0, 0.0),
-          "low_hz": (100, 500), "high_hz": (2000, 3000), "treble_db": (0.0, 15.0)}
+          "low_hz": (100, 500), "high_hz": (2000, 3000), "treble_db": (0.0, 15.0), "clip_db": (0.0, 12.0)}
 HEADROOM = 4.0          # the page sends the microphone ×1/HEADROOM (12 dB), so no peak is cut in its 16-bit samples
 TREBLE_F1 = 800.0       # Treble: the shelf rises from here (a bassy microphone loses the 1-3 kHz of the words)
 TONE_HZ = 1000.0        # TONE: this steady tone goes out instead of the voice
@@ -51,6 +54,7 @@ UP = 3                  # the page sends at the card's rate / UP
 SPEC_N = 512            # FFT of the meter (31 Hz bins at 16 kHz)
 SPEC_TOP_HZ = 3500      # the meter's spectrum goes up to here
 STALE_S = 1.0           # a session whose radio does not transmit this long after its start is ended
+KEEP_MIN_S = 1.0        # a transmission shorter than this does not replace mictx_last.wav of a longer one
 
 
 def load(path):
@@ -92,6 +96,39 @@ class Inverter:
         self.phi = float((self.phi + self.dphi * len(x)) % (2 * np.pi))
         y, self.zi = sosfilt(self.sos, 2 * x * np.cos(ph), zi=self.zi)
         return y
+
+
+class PeakLimiter:
+    """The last stage before the card: keeps the peaks under `ceiling` without the hard clip of the card. The LSB
+    inverter turns the phases of the voice around and its peaks then rise ~2 dB over the limiter of MicChain (seen
+    2026-12-06: +1.8 dB, cut by the card). The block is split into 1 ms pieces; each gets the gain its own and the next
+    piece's peak need (a look-ahead of 1 ms), the gain ramps between pieces and comes back with `release_ms`. A signal
+    under the ceiling passes untouched. Cost: ~50 small steps per 50 ms block."""
+    PIECE_S = 0.001
+
+    def __init__(self, fs, ceiling=0.9, release_ms=50.0):
+        self.ceiling = ceiling
+        self.n = max(1, int(fs * self.PIECE_S))
+        self.rel = 1.0 - np.exp(-self.PIECE_S / (release_ms * 1e-3))   # share of the way back to 1 per piece
+        self.g = 1.0
+
+    def process(self, x):
+        x = np.asarray(x, np.float64)
+        if not len(x):
+            return x
+        edges = list(range(0, len(x), self.n)) + [len(x)]
+        need = np.array([min(1.0, self.ceiling / max(float(np.max(np.abs(x[a:b]))), 1e-12))
+                         for a, b in zip(edges[:-1], edges[1:])])
+        if self.g >= 1.0 and need.min() >= 1.0:
+            return x                    # nothing over the ceiling and no gain to bring back
+        ahead = np.minimum(need, np.append(need[1:], need[-1])).tolist()
+        g = [self.g]                    # the gain at each piece's start, then at the block's end (plain floats)
+        for t in ahead:
+            g.append(min(t, g[-1] + (1.0 - g[-1]) * self.rel))
+        self.g = g[-1]
+        ramp = np.interp(np.arange(len(x)), edges, g)                     # linear between the pieces' starts
+        gain = np.minimum(ramp, np.repeat(need, np.diff(edges)))
+        return np.clip(x * gain, -self.ceiling, self.ceiling)   # what the look-ahead missed at a block's edge
 
 
 class PreEmphasis:
@@ -226,11 +263,10 @@ class MicTx:
             self.error = ""
             if on:
                 self.capture_rate()
-                if self.stream is None:
-                    try:
-                        self.stream = self.stream_factory(self.device_fn(), self.cfg["ssb_db"])
-                    except Exception as e:  # noqa: BLE001  the card is missing or busy
-                        raise ValueError(f"sound card: {e}") from e
+                try:
+                    self._open_stream()
+                except Exception as e:  # noqa: BLE001  the card is missing or busy
+                    raise ValueError(f"sound card: {e}") from e
             else:
                 self.stop()
                 self.tone = False
@@ -249,21 +285,37 @@ class MicTx:
         chain = txdsp.MicChain(fs=fs, low_hz=c["low_hz"], high_hz=c["high_hz"], threshold_db=-6.0 - comp, ratio=4.0,
                                makeup_db=0.75 * comp, gain_db=c["mic_db"])
         fm = mode == "FM"
-        return {"mode": mode, "t0": self.clock(), "chain": chain, "stream": None,
+        # USB / LSB: the envelope processor (ssbproc.py: most talk power for the PEP, envelope = TONE's); FM: MicChain
+        # Clip 0 = the plain MicChain (+ Inverter in LSB), as before ssbproc
+        ssb = None if fm or c["clip_db"] <= 0 else ssbproc.SsbProc(fs, c["low_hz"], c["high_hz"], mic_db=c["mic_db"], comp_db=comp,
+                                               clip_db=c["clip_db"], ceiling=TONE_PEAK,
+                                               lsb_shift_hz=rigfollow.LSB_SHIFT_HZ if mode == "LSB" else None)
+        return {"mode": mode, "t0": self.clock(), "chain": chain, "stream": None, "ssb": ssb, "z": None,
                 "pre": PreEmphasis(fs) if fm and c["preemph"] else None,
                 "eq": PreEmphasis(fs, TREBLE_F1, TREBLE_F1 * 10 ** (c["treble_db"] / 20), norm_hz=100.0)
                 if c["treble_db"] > 0 else None,
-                "inv": Inverter(fs, low_hz=c["low_hz"]) if mode == "LSB" else None,
-                "up": Up(fs * UP, max(c["high_hz"], 3000.0)), "hist": np.zeros(SPEC_N)}
+                # LSB: turned over by SsbProc.out (on the analytic signal), with Clip 0 by the Inverter
+                "inv": Inverter(fs, low_hz=c["low_hz"]) if mode == "LSB" and ssb is None else None,
+                "up": Up(fs * UP, max(c["high_hz"], 3000.0)), "hist": np.zeros(SPEC_N),
+                "lim": PeakLimiter(fs, ceiling=chain.ceiling)}
 
     def _start(self, mode):
         s = self._build(mode)
-        if self.stream is None:         # armed before a restart of the card (e.g. closed after an error)
-            self.stream = self.stream_factory(self.device_fn(), self.cfg["ssb_db"])
+        self._open_stream()             # armed before a restart of the card (e.g. closed after an error) or a new card
         self.stream.gain = np.float32(10 ** ((self.cfg["fm_db"] if mode == "FM" else self.cfg["ssb_db"]) / 20))
         s["stream"], s["u0"] = self.stream, getattr(self.stream, "underruns", 0)
         s["sub"] = sub_tone(self.rate_in, self.vfo_cfg()) if mode == "FM" else None
         self.session = s
+
+    def _open_stream(self):
+        """The card's stream on the chosen card: opened when there is none, opened again when the card changed (the
+        output chosen in SETTINGS › FT-897 while MIC is armed: the old card would get the voice)."""
+        dev = self.device_fn()
+        if self.stream is not None and getattr(self, "_stream_dev", dev) != dev:
+            self._close_stream()
+        if self.stream is None:
+            self.stream = self.stream_factory(dev, self.cfg["ssb_db"])
+            self._stream_dev = dev
 
     def _close_stream(self):
         st, self.stream = self.stream, None
@@ -282,6 +334,9 @@ class MicTx:
             x = s["eq"].process(x)
         if s["pre"] is not None:
             x = s["pre"].process(x)
+        if s.get("ssb") is not None:    # SSB: the analytic signal is kept for the output (s["z"]), its real part metered
+            s["z"] = s["ssb"].analytic(x)
+            return x_in, np.real(s["z"])
         return x_in, s["chain"].process(x).astype(np.float64)
 
     def _test_block(self, pcm, rate, mode=None, listen=False):
@@ -295,13 +350,11 @@ class MicTx:
             mode = mode if mode in rigfollow.VOICE_MAP else "USB"
         if self.test is None or self.test["mode"] != mode:
             self.test = self._build(mode)
-            if mode == "LSB":
-                self.test["inv_rx"] = Inverter(self.rate_in, low_hz=self.cfg["low_hz"])
         s = self.test
         x_in, y = self._process(s, pcm)
         d = dict(self._meter(s, y, x_in), on_air=False, test=True)
         if listen:
-            mon = s["inv_rx"].process(s["inv"].process(y)) if s["inv"] is not None else y
+            mon = y                     # LSB is turned over on the analytic signal and back by the receiver: as spoken
             d["mon"] = base64.b64encode((np.clip(mon, -1, 1) * 32767).astype("<i2").tobytes()).decode()
         return d
 
@@ -317,6 +370,8 @@ class MicTx:
         rec_in, rec_out = s.get("rec_in"), s.get("rec_out")
         if not rec_in:
             return
+        if sum(len(b) for b in rec_in) < self.rate_in * KEEP_MIN_S and self.last.get("seconds", 0) >= KEEP_MIN_S:
+            return                      # a short tap of PTT does not replace the last real transmission
         a, b = np.concatenate(rec_in), np.concatenate(rec_out)
         arr = s.get("arrivals") or [0.0]
         gaps = np.diff(arr) * 1000 if len(arr) > 1 else np.zeros(1)
@@ -345,6 +400,7 @@ class MicTx:
                 raise ValueError("MIC TX is not armed")
             if self.tuning:             # TUNE owns the card: the microphone goes nowhere
                 return {"on_air": False}
+            self.capture_rate()         # the card may have changed while armed: the page then reopens at the new rate
             if rate != self.rate_in:
                 raise ValueError(f"the microphone must be sent at {self.rate_in} Hz, not {rate}")
             f = self.follow
@@ -353,6 +409,8 @@ class MicTx:
                 self.ended = False
                 self.stop()
                 return {"on_air": False}
+            if self.session is not None and getattr(self, "_stream_dev", None) != self.device_fn():
+                self.stop()             # a new card during the transmission: _start opens it
             s = self.session
             if s is not None and not f.transmitting() and self.clock() - s["t0"] > STALE_S:
                 self.ended = True       # the radio stopped (watchdog, time limit, out of the band)
@@ -374,13 +432,18 @@ class MicTx:
                 ph = self._tone_phi + 2 * np.pi * TONE_HZ / self.rate_in * np.arange(len(y))
                 self._tone_phi = float((ph[-1] + 2 * np.pi * TONE_HZ / self.rate_in) % (2 * np.pi)) if len(y) else 0.0
                 y = TONE_PEAK * np.sin(ph)
+                if s.get("ssb") is not None:
+                    s["z"] = TONE_PEAK * np.exp(1j * (ph - np.pi / 2))   # real part = the sine; envelope TONE_PEAK
             if s.get("sub") is not None:
                 y = y + s["sub"].make(len(y))
             m = self._meter(s, y, x_in)
             if s.get("sub") is not None:
                 m["sub"] = s["sub"].label
-            if s["inv"] is not None:
+            if s.get("ssb") is not None:
+                y = s["ssb"].out(s["z"])                # USB as it is, LSB turned over with the same envelope
+            elif s["inv"] is not None:
                 y = s["inv"].process(y)
+            y = s["lim"].process(y)     # the peaks of the FM sub-tone under the ceiling (SSB: already under it)
             if len(s.setdefault("rec_in", [])) < 120 * 20:        # up to ~2 minutes for mictx_last.wav
                 s["rec_in"].append(x_in)
                 s.setdefault("rec_out", []).append(y)
@@ -401,7 +464,7 @@ class MicTx:
         pk = float(np.max(np.abs(y))) if len(y) else 0.0
         pin = float(np.max(np.abs(x_in))) if len(x_in) else 0.0
         return {"spec": np.round(db).astype(int).tolist(), "bin_hz": bin_hz, "mode": s["mode"],
-                "peak_db": round(20 * np.log10(pk + 1e-7), 1), "in_db": round(20 * np.log10(pin + 1e-7), 1), "gr_db": round(float(s["chain"].last_gr_db), 1),
+                "peak_db": round(20 * np.log10(pk + 1e-7), 1), "in_db": round(20 * np.log10(pin + 1e-7), 1), "gr_db": round(float((s.get("ssb") or s["chain"]).last_gr_db), 1),
                 "low_hz": self.cfg["low_hz"], "high_hz": self.cfg["high_hz"]}
 
     # ---------- TUNE (an antenna tuner, PO / SWR): keyed by the page like PTT, the audio made here ----------
@@ -414,12 +477,16 @@ class MicTx:
                 if not self.armed:
                     self.arm(True)
                     self._tune_armed = True
+                self.capture_rate()     # a card changed while armed: TUNE plays on the new one
+                self._open_stream()
                 self.stop()
                 self.tuning = True
+                self.follow.tune_hold = True    # HIGH SWR does not end a TUNE (rigfollow: the tuner needs it)
                 self._tune_thread = threading.Thread(target=self._tune_run, name="mictx-tune", daemon=True)
                 self._tune_thread.start()
             elif not on and self.tuning:
                 self.tuning = False
+                self.follow.tune_hold = False
                 if self._tune_armed:
                     self._tune_armed = False
                     self.arm(False)
@@ -497,6 +564,7 @@ def register(app, mic, same_host):
                 else:
                     mic.arm(bool(body.get("arm")))
             except (ValueError, LookupError, OSError, RuntimeError) as e:
+                print(f"MIC TX: {body} from {request.remote_addr} refused: {e}")   # the log: why a page could not arm
                 return jsonify({"error": str(e)}), 400
         return jsonify(mic.status())
 

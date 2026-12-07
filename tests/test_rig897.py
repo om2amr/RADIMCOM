@@ -20,6 +20,7 @@ class FakeRadio:
     def __init__(self, hz=14_074_000, mode=0x01, baud=4800):
         self.hz, self.mode, self.baud = hz, mode, baud
         self.ptt = False
+        self.meter = 0x0A                 # the F7 reply while keyed: PO 10
         self.frames = []
 
     def handle(self, f, baud):
@@ -40,7 +41,7 @@ class FakeRadio:
         elif cmd == rig897.CMD_READ_RX:
             return bytes([0x09])             # squelch open, S9
         elif cmd == rig897.CMD_READ_TX:
-            return bytes([0x0A if self.ptt else 0x80])
+            return bytes([self.meter if self.ptt else 0x80])
         return b"\x00"                       # the radio acknowledges a command without data with one byte
 
 
@@ -270,6 +271,29 @@ class TestPtt(unittest.TestCase):
             self.assertFalse(rig.tx_on)
             self.assertFalse(ports[0].rts)
             self.assertEqual(radio.hz, 145_995_000)   # the out-of-band frequency was never sent
+
+    def test_garbled_frequency_keeps_tx(self):
+        """2026-12-07 on 30 m: a READ FREQUENCY while keyed gave 25 11 37 54 2E (251.1375 MHz, mode 0x2E): asked again,
+        or the last good frequency kept; TX is not ended by it. A real move out of the band still ends it."""
+        radio = FakeRadio()
+        garbage = [b"\x25\x11\x37\x54\x2E"]
+        handle = radio.handle
+        radio.handle = lambda f, b: garbage.pop() if f[4] == rig897.CMD_READ_FREQ_MODE and garbage else handle(f, b)
+        rig, radio, ports, _ = make(radio)
+        with rig:
+            rig.ptt(True)
+            garbage.append(b"\x25\x11\x37\x54\x2E")             # once: read again
+            self.assertEqual(rig.ptt(True), "20 m")
+            garbage.extend([b"\x25\x11\x37\x54\x2E", b"\xFF\xFF\xFF\xFF\xFF", b"\x01\x01\x36\x00\x2E"])  # 3x: kept
+            self.assertEqual(rig.ptt(True), "20 m")
+            self.assertEqual(rig.freq_hz, 14_074_000)
+            self.assertTrue(rig.tx_on)
+            garbage.extend([b"\xC0\x06\xEE", b"\xC0\xF8\x06\xA6"])  # bytes lost while keyed: asked again
+            self.assertEqual(rig.ptt(True), "20 m")
+            radio.hz = 15_000_000                                # really out of the band
+            with self.assertRaises(ValueError):
+                rig.ptt(True)
+            self.assertFalse(rig.tx_on)
 
     def test_close_drops_ptt(self):
         rig, radio, ports, _ = make()

@@ -46,10 +46,17 @@ class TestSymbols(unittest.TestCase):
         self.assertEqual(ft8tx.symbols("  cq   om2amr jn88 "), ft8tx.symbols("CQ OM2AMR JN88"))
 
     def test_refused(self):
-        for bad in ("CQ DX OM2AMR JN88", "HELLO WORLD", "OK/OM2AMR OK1ABC -10", "OK1ABC OM2AMR -31",
+        for bad in ("CQ DX OM2AMR JN88", "HELLO WORLD", "/OM2AMR OK1ABC -10", "OK1ABC OM2AMR -31",
                     "OK1ABC OM2AMR +45", "CQ OM2AMR -10", "OM2AMR", "OK1ABC OM2AMR JN8", "TNX FOR QSO 73 GL"):
             with self.subTest(msg=bad), self.assertRaises(ft8tx.MessageError):
                 ft8tx.symbols(bad)
+
+    def test_compound_call(self):
+        """A compound call (RD9M/3, OK/DL1ABC) is nonstandard: answered as its hash."""
+        self.assertEqual(ft8tx.parse("CQ RD9M/3"), {"to": "CQ", "from": "RD9M/3", "x": ""})
+        self.assertEqual(ft8tx.check_message("RD9M/3 OM2AMR JN88"), "<RD9M/3> OM2AMR JN88")
+        self.assertEqual(ft8tx.check_message("OK/DL1ABC OM2AMR -10"), "<OK/DL1ABC> OM2AMR -10")
+        self.assertEqual(len(ft8tx.symbols("<RD9M/3> OM2AMR JN88")), 79)
 
     def test_rr73_is_not_a_grid(self):
         self.assertFalse(ft8tx.is_grid("RR73"))
@@ -94,8 +101,10 @@ class TestWaveform(unittest.TestCase):
         rng = np.random.default_rng(3)
         n = 15 * 12000
         x = np.zeros(n)
-        msgs = {800.0: "CQ OM2AMR JN88", 1600.0: "OK1ABC OM2AMR R-09", 2300.0: "OK1ABC OM2AMR RR73"}
-        for f0, m in msgs.items():
+        msgs = {800.0: "CQ OM2AMR JN88", 1600.0: "OK1ABC OM2AMR R-09", 2300.0: "OK1ABC OM2AMR RR73",
+                1200.0: "<...> OM2AMR JN88"}     # "<EG1SANTA> OM2AMR JN88": jt9 has not heard EG1SANTA yet
+        tx = {f: ("<EG1SANTA> OM2AMR JN88" if m.startswith("<") else m) for f, m in msgs.items()}
+        for f0, m in tx.items():
             w = resample_poly(ft8tx.waveform(ft8tx.symbols(m), f0, fs=48000, amplitude=1).astype(float), 1, 4)
             x[6000:6000 + len(w)] += w / np.sqrt(np.mean(w ** 2))
         x += rng.normal(0, np.sqrt(6000 / 2500 * 10 ** 1.8), n)
@@ -161,6 +170,37 @@ class TestQso(unittest.TestCase):
         for m in ("OK1ABC OM2AMR JN88", "OK1ABC OM2AMR R-07", "OK1ABC OM2AMR 73"):
             ft8tx.symbols(m)                                            # every message is sendable
 
+    def test_parse_nonstandard(self):
+        self.assertEqual(ft8tx.parse("CQ EG1SANTA"), {"to": "CQ", "from": "EG1SANTA", "x": ""})
+        self.assertEqual(ft8tx.parse("<OM2AMR> EG1SANTA RR73"), {"to": "OM2AMR", "from": "EG1SANTA", "x": "RR73"})
+        self.assertEqual(ft8tx.parse("OM2AMR <EG1SANTA> -10"), {"to": "OM2AMR", "from": "EG1SANTA", "x": "-10"})
+        self.assertIsNone(ft8tx.parse("OM2AMR <...> -10"))
+
+    def test_hash22(self):
+        # the same hash as the decoder's table (PyFT8 receiver, which resolves real WSJT-X hashed calls)
+        if not ft8tx.IMPORT_ERROR:
+            ft8tx.ft8.pft8.add_call_hash("EG1SANTA")
+            self.assertEqual(ft8tx.ft8.pft8.call_hashes[(ft8tx.hash22("EG1SANTA"), 22)], "EG1SANTA")
+
+    @unittest.skipIf(ft8tx.IMPORT_ERROR, ft8tx.IMPORT_ERROR or "")
+    def test_answer_nonstandard_cq(self):
+        q = ft8tx.Qso("OM2AMR", "JN88")
+        q.answer("CQ EG1SANTA", -5, decode_parity=0)
+        self.assertEqual(q.next_message(), "<EG1SANTA> OM2AMR JN88")
+        self.assertTrue(q.on_decode("OM2AMR <EG1SANTA> -12", -6))
+        self.assertEqual(q.next_message(), "<EG1SANTA> OM2AMR R-05")
+        self.assertTrue(q.on_decode("<OM2AMR> EG1SANTA RR73", -6))
+        self.assertEqual(q.next_message(), "<EG1SANTA> OM2AMR 73")
+        self.assertEqual(q.log["call"], "EG1SANTA")
+        rx = ft8tx.ft8.pft8
+        rx.add_call_hash("EG1SANTA")
+        for m in ("<EG1SANTA> OM2AMR JN88", "<EG1SANTA> OM2AMR R-05", "<EG1SANTA> OM2AMR 73"):
+            self.assertEqual(" ".join(rx.unpack(ft8tx.pack77(m))), m)     # decodes back to the same text
+        self.assertEqual(ft8tx.check_message("eg1santa om2amr 73"), "<EG1SANTA> OM2AMR 73")
+        for bad in ("CQ EG1SANTA", "<EG1SANTA> <PC40EUDXF> 73"):
+            with self.subTest(msg=bad), self.assertRaises(ft8tx.MessageError):
+                ft8tx.check_message(bad)
+
     def test_call_cq(self):
         q = ft8tx.Qso("OM2AMR", "JN88")
         q.call_cq(parity=0)
@@ -179,6 +219,35 @@ class TestQso(unittest.TestCase):
         q.answer("CQ OK1ABC JO70", -7, decode_parity=0)
         self.assertEqual([q.next_message() for _ in range(4)], ["OK1ABC OM2AMR JN88"] * 3 + [None])
         self.assertEqual(q.state, "idle")
+
+    def test_double_click_r_report_after_giving_up(self):
+        """F5OYA/P 2026-12-07: we gave up sending our report, its R-10 came later; a double click on it sends RR73
+        with the report we sent (was: "nothing to answer in that message")."""
+        old = ft8tx.Qso("OM2AMR", "JN88", retries=3)
+        old.answer("OM2AMR F5OYA/P JN13", -18, decode_parity=1)
+        self.assertEqual([old.next_message() for _ in range(4)], ["F5OYA/P OM2AMR -18"] * 3 + [None])
+        q = ft8tx.Qso("OM2AMR", "JN88")
+        q.answer("OM2AMR F5OYA/P R-10", -8, decode_parity=1, prev=old)
+        self.assertEqual(q.next_message(), "F5OYA/P OM2AMR RR73")
+        self.assertEqual((q.log["rst_sent"], q.log["rst_rcvd"], q.log["gridsquare"]), ("-18", "-10", "JN13"))
+        self.assertEqual(q.parity, 0)
+
+    def test_double_click_r_report_fresh(self):
+        q = ft8tx.Qso("OM2AMR", "JN88")
+        q.answer("OM2AMR OK1ABC R-10", -4, decode_parity=1)
+        self.assertEqual(q.next_message(), "OK1ABC OM2AMR RR73")
+        self.assertEqual((q.log["rst_sent"], q.log["rst_rcvd"]), ("-04", "-10"))
+
+    def test_double_click_rr73_keeps_the_log(self):
+        old = ft8tx.Qso("OM2AMR", "JN88")
+        old.answer("OM2AMR OK1ABC -10", -4, decode_parity=1)
+        old.next_message()
+        self.assertTrue(old.on_decode("OM2AMR OK1ABC RR73", -4))
+        logged = old.log
+        q = ft8tx.Qso("OM2AMR", "JN88")
+        q.answer("OM2AMR OK1ABC RR73", -4, decode_parity=1, prev=old)
+        self.assertEqual(q.next_message(), "OK1ABC OM2AMR 73")
+        self.assertIs(q.log, logged)                                     # the same record: not logged twice
 
     def test_they_called_us_with_report(self):
         q = ft8tx.Qso("OM2AMR", "JN88")

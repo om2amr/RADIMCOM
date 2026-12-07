@@ -18,6 +18,37 @@ import numpy as np
 
 API_ORDER = ("Windows WASAPI", "Windows DirectSound", "MME")
 BLOCK = 2048
+# Outputs that are no card of their own: the Windows default output (whatever it is now) and Remote Desktop's
+# "Remote Audio" (the PC connected over RDP, while the session brings the sound there the real cards are hidden).
+# Chosen as the radio's output they send the transmit audio somewhere else than the radio.
+NOT_A_CARD = ("remote audio", "primary sound driver", "microsoft sound mapper")
+
+
+def is_card(name):
+    """False for the outputs of NOT_A_CARD."""
+    n = str(name or "").lower()
+    return not any(n.startswith(x) for x in NOT_A_CARD)
+
+# The modulation meter of the VFO window (TX row): the peak of the audio going to the radio, from whichever player or
+# stream plays it. One max(abs) per block, only while something plays.
+METER_HOLD_S = 0.3              # a peak is held this long, then the next block's peak replaces it
+METER_IDLE_S = 0.5              # no block for this long: no level (nothing is being sent)
+_meter = {"peak": 0.0, "held": 0.0, "at": 0.0}
+
+
+def _measure(x):
+    p, now, m = float(np.max(np.abs(x))) if len(x) else 0.0, time.monotonic(), _meter
+    if p >= m["peak"] or now - m["held"] > METER_HOLD_S:
+        m["peak"], m["held"] = p, now
+    m["at"] = now
+
+
+def level():
+    """dBFS peak of the audio sent to the radio in the last moment, None while nothing is being sent."""
+    m = _meter
+    if time.monotonic() - m["at"] > METER_IDLE_S:
+        return None
+    return round(max(-60.0, 20 * np.log10(max(m["peak"], 1e-6))), 1)
 
 
 def _pyaudio():
@@ -108,6 +139,7 @@ class Player:
                 if self._stop.is_set():
                     reason = "stopped"
                     break
+                _measure(audio[i:i + BLOCK])
                 stream.write(np.ascontiguousarray(frames[i:i + BLOCK]).tobytes())
         except Exception as e:  # noqa: BLE001
             reason = f"error: {e}"
@@ -183,6 +215,7 @@ class Stream:
 
     def _cb(self, in_data, frame_count, time_info, status):
         x = self.take(frame_count)
+        _measure(x)
         if self.channels > 1:
             x = np.repeat(x[:, None], self.channels, axis=1)
         return x.tobytes(), self._continue

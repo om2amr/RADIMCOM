@@ -22,6 +22,10 @@ HOLD_S = 1.5        # no keepalive for this long: PTT off (like the LimeSDR TX i
 MAX_S = 120.0       # one transmission at most this long
 FREQ_MIN_HZ = 100_000
 FREQ_MAX_HZ = 470_000_000
+# what the FT-897 can receive (Operating Manual specs): a read outside it is a garbled reply, not a frequency
+COVERAGE_HZ = ((100_000, 56_000_000), (76_000_000, 108_000_000), (118_000_000, 164_000_000),
+               (420_000_000, 470_000_000))
+READ_TRIES = 3        # a garbled READ FREQUENCY (RF on the CAT line while transmitting) is asked again this often
 
 # Set-mode codes (CMD 07) and the mode byte of the read command (CMD 03).
 MODES = {"LSB": 0x00, "USB": 0x01, "CW": 0x02, "CWR": 0x03, "AM": 0x04, "WFM": 0x06, "FM": 0x08, "DIG": 0x0A,
@@ -189,11 +193,33 @@ class Ft897:
                 pass
 
     def read_freq_mode(self):
-        """(Hz, mode name) of the current VFO."""
-        data = self._cmd(CMD_READ_FREQ_MODE, reply=5)
-        self.freq_hz = bcd_to_freq(data[:4])
-        self.mode = MODE_NAMES.get(data[4], f"0x{data[4]:02X}")
-        return self.freq_hz, self.mode
+        """(Hz, mode name) of the current VFO. A garbled reply (no mode code, not BCD, outside the radio's coverage) is
+        asked again; still garbled: the last good reading stands (or ValueError without one). Seen 2026-12-07 on 30 m:
+        the first read after PTT ON gave 25 11 37 54 2E (251.1375 MHz, mode 0x2E) and the band check ended TX."""
+        with self.lock:
+            bad = None
+            for _ in range(READ_TRIES):
+                try:
+                    data = self._cmd(CMD_READ_FREQ_MODE, reply=5)
+                except TimeoutError as e:   # keyed: bytes lost to RF (3 or 4 of 5 seen); not keyed: the radio is off
+                    if not self.tx_on:
+                        raise
+                    bad = e
+                    continue
+                try:
+                    hz = bcd_to_freq(data[:4])
+                    if data[4] not in MODE_NAMES or not any(a <= hz <= b for a, b in COVERAGE_HZ):
+                        raise ValueError(f"no frequency + mode: {bytes(data).hex(' ')}")
+                except ValueError as e:
+                    bad = e
+                    continue
+                self.freq_hz, self.mode = hz, MODE_NAMES[data[4]]
+                return self.freq_hz, self.mode
+            if self.freq_hz is None:
+                raise ValueError(f"CAT: garbled frequency reply ({bad})")
+            self._trace_note(f"garbled frequency reply {READ_TRIES}x ({bad}): the last one kept, "
+                             f"{self.freq_hz / 1e6:.5f} MHz", False)
+            return self.freq_hz, self.mode
 
     def set_freq(self, hz):
         """Tunes the current VFO (10 Hz steps). Also allowed while transmitting: the satellite Doppler on the uplink
@@ -216,7 +242,17 @@ class Ft897:
         return parse_rx_status(self._cmd(CMD_READ_RX, reply=1)[0])
 
     def tx_status(self):
-        return parse_tx_status(self._cmd(CMD_READ_TX, reply=1)[0])
+        """The F7 PO / HIGH SWR meter. While keyed a lost reply byte (RF on the CAT line) is asked again; still lost:
+        the last reading stands (the port is not let go, which would end the transmission)."""
+        with self.lock:
+            for _ in range(READ_TRIES):
+                try:
+                    self._last_tx = parse_tx_status(self._cmd(CMD_READ_TX, reply=1)[0])
+                    return self._last_tx
+                except TimeoutError:
+                    if not self.tx_on:
+                        raise
+            return getattr(self, "_last_tx", None) or parse_tx_status(0x80)
 
     def split(self, on):
         self._cmd(CMD_SPLIT_ON if on else CMD_SPLIT_OFF)
@@ -253,6 +289,12 @@ class Ft897:
         with self.lock:
             if self.tx_on:
                 self.tx_seen = self.clock()
+
+    def stop_tx(self, reason):
+        """PTT off now with the reason (e.g. HIGH SWR): the keepalives of the page / FT8 then see TX ended."""
+        with self.lock:
+            if self.tx_on:
+                self._ptt_line(False, reason)
 
     def _ptt_line(self, on, reason):
         if self.port is None:

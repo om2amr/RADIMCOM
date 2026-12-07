@@ -54,6 +54,7 @@ class FakePlayer:
     def __init__(self):
         self.last_end = ""
         self.played = []
+        self.dur = 0.15                     # seconds one message "plays"
         self._stop = threading.Event()
 
     def play(self, audio, start_at=None, on_done=None):
@@ -61,7 +62,7 @@ class FakePlayer:
         self._stop.clear()
 
         def run():
-            end = "stopped" if self._stop.wait(0.15) else "done"
+            end = "stopped" if self._stop.wait(self.dur) else "done"
             self.last_end = end
             on_done(end)
         threading.Thread(target=run, daemon=True).start()
@@ -164,6 +165,60 @@ class TestStation(unittest.TestCase):
         self.assertEqual(self.st.why_off, "QSO complete")
         self.assertEqual(self.st.logged[0]["sent"], "-07")
 
+    def test_late_rrr_after_last_try_logged(self):
+        """R+report sent `retries` times, we gave up; the partner's RRR comes a cycle late: still logged, nothing sent."""
+        self.st.set_settings({"device": "CABLE Input", "audio_hz": 1200, "retries": 2})
+        self.st.command({"cmd": "answer", "msg": "CQ EM35UARL", "snr": -20, "time": "12:00:00"})
+        self.wait_sent(1)
+        self.decode("OM2AMR <EM35UARL> -13", t="12:00:30")
+        self.wait_sent(3)
+        self.assertEqual(self.sent[-1], "<EM35UARL> OM2AMR R-20")
+        self.go.set()                                   # our next slot: no answer after 2 tries, TX off
+        time.sleep(0.4)
+        self.assertFalse(self.st.armed)
+        self.assertEqual(self.st.logged, [])
+        self.decode("OM2AMR EM35UARL RRR", t="12:01:45")
+        self.assertEqual(self.st.logged[0]["call"], "EM35UARL")
+        self.assertEqual((self.st.logged[0]["sent"], self.st.logged[0]["rcvd"]), ("-20", "-13"))
+        self.assertFalse(self.st.armed)
+        self.assertEqual(len(self.sent), 3)
+        self.decode("OM2AMR EM35UARL RRR", t="12:02:15")  # repeated: logged once
+        with open(self.st.adif_path, encoding="utf-8") as f:
+            self.assertEqual(f.read().count("<eor>"), 1)
+
+    def test_call_again_after_give_up(self):
+        """No answer after `retries` calls: given up; a double click on the station (its CQ, or our call to it in the
+        QSO window) calls it again from the start."""
+        self.st.set_settings({"device": "CABLE Input", "audio_hz": 1200, "retries": 2})
+        self.st.command({"cmd": "answer", "msg": "CQ OK1ABC JO70", "snr": -7, "time": "12:00:00"})
+        self.wait_sent(2)
+        self.go.set()
+        time.sleep(0.4)
+        self.assertFalse(self.st.armed)
+        self.assertEqual(self.st.qso.state, "idle")
+        self.st.command({"cmd": "answer", "msg": "CQ OK1ABC JO70", "snr": -9, "time": "12:01:00"})
+        self.assertTrue(self.st.armed)
+        self.wait_sent(3)
+        self.assertEqual(self.sent[-1], "OK1ABC OM2AMR JN88")
+        self.decode("OM2AMR OK1ABC -15", t="12:01:30")
+        self.wait_sent(4)
+        self.assertEqual(self.sent[-1], "OK1ABC OM2AMR R-09")
+        self.wait_sent(5)
+        self.go.set()                                          # 2 x R-09 without RR73: given up again
+        time.sleep(0.4)
+        self.assertEqual(self.st.qso.state, "idle")
+        notes = [h["msg"] for h in self.st.history if h["dir"] == "note"]
+        self.assertIn("gave up", notes[-1])
+        # a double click on a line of the QSO window: goes on with R-09, not from the start
+        self.st.command({"cmd": "again"})
+        self.assertTrue(self.st.armed)
+        self.wait_sent(6)
+        self.assertEqual(self.sent[-1], "OK1ABC OM2AMR R-09")
+        self.assertEqual(self.st.parity, 1)                    # our own slot kept
+        self.st.command({"cmd": "halt"})
+        with self.assertRaisesRegex(ValueError, "no given up QSO"):
+            self.st.command({"cmd": "again"})                  # halted while running: nothing given up
+
     def test_send_once_and_halt(self):
         self.st.command({"cmd": "send", "msg": "ok1abc om2amr 73", "parity": 1})
         self.wait_sent(1)
@@ -232,7 +287,7 @@ class TestStation(unittest.TestCase):
     def test_dx_busy_with_another_station(self):
         self.st.command({"cmd": "answer", "msg": "CQ OK1ABC JO70", "snr": -7, "time": "12:00:00"})
         self.wait_sent(1)
-        self.decode("DL1XX OK1ABC -05")                 # the DX answers someone else: we wait
+        self.decode("DL1XX OK1ABC -05")                 # the DX sends someone else a report: we wait
         self.go.set()
         time.sleep(0.5)
         self.assertEqual(len(self.sent), 1)
@@ -241,6 +296,42 @@ class TestStation(unittest.TestCase):
         self.decode("DL1XX OK1ABC RR73")                # it ends that QSO: we call again (tail-ending)
         self.wait_sent(2)
         self.assertEqual(self.sent[-1], "OK1ABC OM2AMR JN88")
+
+    def test_dx_busy_decoded_during_our_tx_stops_it(self):
+        """The DX's report to another station decoded only after our next call started (decodes come 13-17 s after
+        their slot): that call is stopped (WSJT-X auto stop) and does not count as a try."""
+        self.st.command({"cmd": "answer", "msg": "CQ OK1ABC JO70", "snr": -7, "time": "12:00:00"})
+        self.wait_sent(1)
+        self.player.dur = 3.0
+        self.go.set()
+        t = time.time() + 3
+        while not (len(self.sent) == 2 and self.player.played[1:]) and time.time() < t:
+            time.sleep(0.02)
+        self.assertEqual(self.st.qso.sent, 2)
+        t0 = time.time()
+        self.decode("DL1XX OK1ABC -05")
+        self.assertLess(time.time() - t0, 1.0)
+        self.assertFalse(self.st.sender.busy)
+        self.assertEqual(self.st.sender.result, "stopped")
+        self.assertEqual(self.st.qso.sent, 1)
+        self.assertTrue(self.st.armed)
+        self.assertTrue(any(h["dir"] == "note" and "TX stopped" in h["msg"] for h in self.st.history))
+        self.player.dur = 0.15
+        self.go.set()
+        time.sleep(0.5)
+        self.assertEqual(len(self.sent), 2)              # the next slot is skipped too (_dx_busy)
+
+    def test_dx_calls_another_with_grid_we_call_on(self):
+        """The DX only calls another station with its grid (no QSO yet, it may not answer): we do not give up."""
+        self.st.command({"cmd": "answer", "msg": "CQ OK1ABC JO70", "snr": -7, "time": "12:00:00"})
+        self.wait_sent(1)
+        self.decode("DL1XX OK1ABC JO70")
+        self.wait_sent(2)
+        self.assertEqual(self.sent[-1], "OK1ABC OM2AMR JN88")
+        self.decode("DL1XX OK1ABC R-11")                # now that QSO runs: we wait
+        n = len(self.sent)
+        time.sleep(0.5)
+        self.assertLessEqual(len(self.sent), n + 1)     # at most the slot already on its way
 
     def test_answer_busy_dx_waits(self):
         self.st.command({"cmd": "answer", "msg": "DL1XX OK1ABC -05", "snr": -7, "time": "12:00:00"})

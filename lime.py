@@ -235,9 +235,14 @@ class LimeSdr:
                 if got == self.block:
                     on_block(buf)
         finally:
-            lib.LMS_StopStream(ctypes.byref(st))
-            lib.LMS_DestroyStream(self.dev, ctypes.byref(st))
+            # after a USB drop LimeSuite throws from these (OSError 0xe06d7363); each step is still tried, so the
+            # stream and then the device are released and the VFO can open the LimeSDR again
             self.stream = None
+            for f in (lambda: lib.LMS_StopStream(ctypes.byref(st)), lambda: lib.LMS_DestroyStream(self.dev, ctypes.byref(st))):
+                try:
+                    f()
+                except OSError as e:
+                    print(f"LimeSDR: stream release after an error: {e}")
 
     def cancel_async(self):
         self._stop.set()
@@ -247,7 +252,10 @@ class LimeSdr:
         if st is None:
             return None
         s = _StreamStatus()
-        self.lib.LMS_GetStreamStatus(ctypes.byref(st), ctypes.byref(s))
+        try:
+            self.lib.LMS_GetStreamStatus(ctypes.byref(st), ctypes.byref(s))
+        except OSError:                 # the stream died with the USB link
+            return None
         return {"overrun": s.overrun, "dropped": s.droppedPackets, "fifo": round(s.fifoFilledCount / max(s.fifoSize, 1), 3),
                 "gaps": self.gaps, "lost": self.lost, "retunes": self.retunes,
                 "rate": s.sampleRate, "link_mbs": round(s.linkRate / 1e6, 2)}
@@ -327,11 +335,17 @@ class LimeSdr:
             lib.LMS_EnableChannel(self.dev, TX, 0, False)   # TX off = no LO leakage into the antenna
 
     def close(self):
-        if self.tx_on or self._tx_stream is not None:
-            self.tx_stop()
+        try:
+            if self.tx_on or self._tx_stream is not None:
+                self.tx_stop()
+        except OSError as e:
+            print(f"LimeSDR: TX release after an error: {e}")
         if self.dev:
-            self.lib.LMS_Close(self.dev)
-            self.dev = None
+            dev, self.dev = self.dev, None
+            try:
+                self.lib.LMS_Close(dev)
+            except OSError as e:
+                print(f"LimeSDR: close after an error: {e}")
 
     def _err(self):
         return (self.lib.LMS_GetLastErrorMessage() or b"").decode(errors="replace")

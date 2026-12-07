@@ -7,6 +7,9 @@
 <title>RADIMCOM</title>
 <link rel="icon" type="image/png" href="/static/favicon.png">
 <link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/deccat.css"><!-- DECODERS: the category blocks (deccat.js) -->
+<link rel="stylesheet" href="/static/ft8logged.css"><!-- FT8: the QSO LOGGED bubble over the map (ft8logged.js) -->
+<link rel="stylesheet" href="/static/keyshide.css"><!-- experimental: fold the function keys away (keyshide.js) -->
 <!-- SET → SKINS: the chosen finish is applied before the first paint (app.js keeps it up to date) -->
 <script>try { const d = document.documentElement, k = localStorage.getItem("skin"), c = localStorage.getItem("skinPaint");
   if (k) d.dataset.skin = k; if (c) d.style.setProperty("--paint", c);
@@ -180,7 +183,7 @@
         </a>
         <span class="r-tag">SDR COMMUNICATIONS SYSTEM</span>
         <!-- version under the logo (installer and update_check read it from .r-ver); a newer one blinks beside it, DONATE under it -->
-        <span class="r-vers"><span class="r-ver">Ver. 1.3beta2</span><a class="r-upd" id="updLink" href="https://github.com/om2amr/RADIMCOM/releases" target="_blank" rel="noopener noreferrer" hidden></a></span>
+        <span class="r-vers"><span class="r-ver">Ver. 1.3</span><a class="r-upd" id="updLink" href="https://github.com/om2amr/RADIMCOM/releases" target="_blank" rel="noopener noreferrer" hidden></a></span>
         <button class="r-don" id="donBtn" type="button" title="Support RADIMCOM – buy us a coffee">☕ DONATE</button>
         </div>
         <!-- only in RADIMCOM.exe (app window): FULL SCREEN key in the POWER line, over the faders (amber LED while on) -->
@@ -277,6 +280,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       <button id="setKey" class="key set-key" aria-label="Settings" aria-controls="settingsCard" title="Settings: the SETTINGS tab (SDR dongle, audio, UI, location, antennas)"><svg class="gear-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.4-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3.3h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.4L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.4 2.5-1a7.4 7.4 0 0 0 1.7 1l.4 2.7h4l.4-2.7a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg></button>
       <button id="memKey" class="key mem-key" aria-controls="memPane" title="Memories: the MEMORIES tab (channels to recall and edit, groups, import, export)">MEM</button>
       <button id="scanKey" class="key" aria-controls="scanPane" title="SCAN: the SCAN tab – scanning the memories on this VFO (source, START / PAUSE / SKIP / LOCKOUT, squelch and ASQ of each channel)">SCAN</button>
+      <button id="hlKey" class="key" aria-controls="hlPane" title="LOG: the HAMLOG tab – one log of the station for every QSO: FT8 of RADIMCOM by itself, SSB / CW / FM … typed in, the logs of WSJT-X, JTDX, Swisslog, N1MM, GridTracker imported; earlier QSOs with a call as you type it, QRZ.com, a spot to the DX cluster, ADIF export">LOG</button>
       <button id="bandKey" class="key" aria-controls="bandGroups" title="BAND: show / hide the row of band keys (HF HAM, HF BROADCAST, VHF / UHF HAM, OTHER)">BAND</button>
     </div></div>
   </div>
@@ -313,6 +317,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
     <button data-tab="rot" id="rotTab" hidden>ROTOR CONTROL</button>
     <button data-tab="prop" id="propTab" hidden>PROPAGATION</button>
     <button data-tab="dx" id="dxTab" hidden>DX CLUSTER</button>
+    <button data-tab="hl" id="hlTab" hidden>HAMLOG</button>
     <button data-tab="com" id="comTab" hidden>COMPOSITE</button>
     <button data-tab="mem" id="memTab" hidden>MEMORIES</button>
     <button data-tab="recs" id="recsTab" hidden>RECORDINGS</button>
@@ -681,7 +686,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <span class="clk-chip" data-clk title="How far the PC clock is off (NTP); FT8 and WSPR need it within ±1 s">PC CLOCK …</span><button class="key small" data-clk-sync title="Set the PC clock by NTP (Windows asks for the administrator consent)">SYNC</button>
         <label class="wf-opt log-opt" title="Write to the daily log data\logs\ft8\YYYY\MM\DD\ft8_YYYY-MM-DD.txt (UTC, shared by all VFOs)"><input type="checkbox" data-log="ft8">LOG</label>
         <label class="wf-opt spot-opt" title="Report the FT8 decodes to pskreporter.info with the callsign of SETTINGS › GENERAL › SPOTS (all VFOs)"><input type="checkbox" data-spot="pskreporter">PSK REPORTER</label><span class="spot-cnt" data-spot-cnt="pskreporter" title="Spots sent by this VFO since its start (failed ones in red, listed in the daily log logs\spots)"></span>
-        <button id="ft8Clear" class="key small">CLR</button>
+        <label class="wf-opt" title="NEEDED: each sending station compared with HAMLOG – NEW DXCC (country never worked), NEW BAND (country not on this band), NEW GRID (locator not on this band), NEW CALL (never worked); worked on this band = struck out"><input type="checkbox" id="ft8Need">NEEDED</label>
+        <label class="wf-opt" title="ALERT: a short beep when a station calls CQ that would be a NEW DXCC or a NEW BAND (each station at most once in 15 min)"><input type="checkbox" id="ft8NeedAlert">ALERT</label>        <button id="ft8Clear" class="key small">CLR</button>
       </div>
       <p class="note">Decodes the USB passband 0–3 kHz above the tuned frequency in 15 s cycles timed by the PC clock (must be accurate to ±1 s).</p>
       <!-- FT8 TX through the FT-897 (ft8qso.py, static/ft8tx.js): shown on the VFO that holds the radio -->
@@ -698,17 +704,16 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <button class="key small" id="ft8TxSync" title="SYNC: TX and RX on one frequency, answering a station moves both to it (WSJT-X without Hold Tx Freq). SPLIT: set apart, answering moves only RX">SYNC</button>
           <button class="key small" id="ft8TxSkip" title="The first answer to a CQ: TX1 GRID = &quot;DX OM0ABC JN88&quot; (standard), TX1 REPORT = &quot;DX OM0ABC -07&quot; at once, one exchange shorter (WSJT-X Skip Tx1)">TX1 GRID</button>
           <button class="key small" id="ft8TxAuto" title="AUTO ANSWER: a station calling us while no QSO runs (after a QSO, or after it gave up) is answered by itself like a double click; not after HALT or ENABLE TX off, not later than 6 min after your last action">AUTO ANS</button>
+          <button class="key small" id="ft8TxHunt" title="HUNT: call the stations calling CQ that are new for the log on this band one after the other (NEW DXCC, NEW BAND, NEW GRID, NEW CALL), from a clean TX frequency (split). Not a CQ DX of a station on our continent or nearer than 1500 km (remembered 30 min, also its RR73). Logged with the comment A. Off after 60 min, on HALT, ENABLE TX off or CQ">HUNT</button>
           <input id="ft8TxMsg" class="ft8tx-msg" maxlength="37" spellcheck="false" placeholder="OK1ABC OM0ABC 73" title="A standard message of our own, sent once in the chosen slot (two callsigns + grid, report, RRR, RR73 or 73)">
           <button class="key small" id="ft8TxSend" title="Send this message once in the next chosen slot">SEND</button>
-          <span class="ft8tx-st" id="ft8TxSt">OFF</span>
-          <button class="key small" id="ft8LogKey" title="The newest QSOs of data\logs\ft8_qso.adi (ADIF, for import into a logbook): show / hide">QSO LOG</button>
-        </div>
+          <span class="ft8tx-st" id="ft8TxSt">OFF</span>        </div>
       </div>
       <div class="ft8-split">
         <!-- FT8 TX waterfall + QSO above the decode table, the map beside both (shown with #ft8Tx) -->
         <div class="ft8tx-main" id="ft8TxMain">
           <div class="sdg-b ft8tx-wfb">
-            <b><span>AUDIO 0–3 kHz</span><span class="ft8tx-next" id="ft8TxNext" title="The message of our next slot"></span></b>
+            <b><span class="ft8wf-gz"><label title="Waterfall gain (as WSJT-X): the colour steps per dB, −50..+50; double click: 0">GAIN<input type="range" id="ft8WfGain" min="-50" max="50" step="1" value="0"></label><label title="Waterfall zero (as WSJT-X): the colour of the noise floor, lower = darker, −50..+50; double click: 0">ZERO<input type="range" id="ft8WfZero" min="-50" max="50" step="1" value="0"></label></span><span class="ft8tx-next" id="ft8TxNext" title="The message of our next slot"></span></b>
             <div class="ft8tx-wf" id="ft8WfBox" title="Click: TX frequency (SYNC: RX too) · right click: RX frequency"><canvas id="ft8Wf"></canvas><i class="ft8tx-cur" id="ft8WfCur" hidden></i></div>
             <div class="ft8tx-prog" title="The transmission (12.64 s)"><i id="ft8TxProg"></i></div>
           </div>
@@ -717,15 +722,11 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             <div class="ft8tx-hist" id="ft8QsoHist" title="Messages sent (TX) and received to our call, newest on top"></div>
           </div>
         </div>
-        <div class="sdg-b ft8tx-log" id="ft8LogB" hidden>
-          <b><span>QSO LOG</span><span class="ft8tx-st" id="ft8LogN"></span></b>
-          <div class="ft8tx-hist" id="ft8Log"></div>
-        </div>
       <div class="ft8-table">
         <table class="ft8-tbl">
           <colgroup><col class="c-utc"><col class="c-snr"><col class="c-dt"><col class="c-hz"><col class="c-km"><col class="c-f"><col><col class="c-cty"><col class="c-cty"></colgroup>
           <thead><tr><th>UTC</th><th title="Signal-to-noise ratio in 2.5 kHz">SNR dB</th><th class="num" title="Time offset from the PC clock">DT s</th>
-            <th class="num" title="Audio offset in the 0–3 kHz passband">Audio Hz</th><th class="num" title="Distance from our locator to the centre of the sending station's locator (from this message or one heard before), great circle">km</th><th class="num">kHz</th><th>Message</th><th class="cty" title="Country of the sending station, from its callsign prefix">From</th><th class="cty" title="Country of the called station, from its callsign prefix">To</th></tr></thead>
+            <th class="num" title="Audio offset in the 0–3 kHz passband">Audio Hz</th><th class="num" title="Distance from our locator to the centre of the sending station's locator (from this message or one heard before), great circle">km</th><th class="num">kHz</th><th class="ft8-msg-th">Message<span class="ft8-only" id="ft8Only" title="Show only some decodes (messages to me always stay). The NEW kinds add up; CQ/73 narrows them to the stations free to call (CQ, or a QSO ending with RR73 / RRR / RR / 73), which a double click answers at once"><span class="lbl">ONLY</span><label title="NEW DXCC or NEW BAND (needs NEEDED)"><input type="checkbox" data-fo="dx">DXCC/BAND</label><label title="NEW GRID: the locator not yet on this band (needs NEEDED)"><input type="checkbox" data-fo="grid">GRID</label><label title="NEW CALL: never worked (needs NEEDED)"><input type="checkbox" data-fo="call">CALL</label><label title="Only stations that can be called at once (a double click): calling CQ, or just ending a QSO with RR73 / RRR / RR / 73"><input type="checkbox" data-fo="cq">CQ/73</label></span></th><th class="cty" title="Country of the sending station, from its callsign prefix">From</th><th class="cty" title="Country of the called station, from its callsign prefix">To</th></tr></thead>
           <tbody id="ft8Rows"></tbody>
         </table>
         <div id="ft8Empty" class="ft8-empty">No messages yet.</div>
@@ -744,7 +745,10 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             <button class="key small" id="ft8GridKey" title="WW locator grid on the map (on / off)">GRID</button>
             <button class="key small" id="ft8RxKey" title="Our report (the SNR we hear a station with) next to the calls on the map (on / off)">RX</button>
           </div>
-          <span id="ft8MapInfo" class="muted"></span>
+          <div class="bands" id="ft8MapMode" title="The map shows the stations WE HEARD (our decodes), or where our signal was HEARD (US): the reports of PSK Reporter about our callsign, read at most every 5 min while shown">
+            <button class="key small" data-mm="rx">WE HEARD</button><button class="key small" data-mm="tx">HEARD US</button>
+          </div>
+          <span id="ft8MapInfo" class="muted"></span><span id="ft8HeardInfo" class="muted"></span>
           <button id="ft8ListKey" class="key small" title="The list of the stations heard beside the map (on / off)">LIST</button>
           <button id="ft8MapClr" class="key small" title="Clear the stations of the map (also in the other tabs of this VFO)">CLR</button>
         </div>
@@ -1603,6 +1607,119 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       </div>
       <div class="dx-list" id="dxList"></div>
       <p class="note" id="dxNote"></p>
+    </div>
+    <!-- HAMLOG tab (LOG key, hamlog.py, static/hamlog.js): one log of the station; a new QSO, the call's earlier QSOs,
+         statistics, a spot to the DX cluster, imports / ADIF export, and the log itself -->
+    <div class="set-pane hl-pane" id="hlPane" hidden aria-label="HAMLOG">
+      <div class="sdg hl-top">
+        <div class="sdg-b lit hl-b-new" id="hlNewB"><b id="hlNewTitle">NEW QSO</b><i class="sdg-ico"><svg viewBox="0 0 16 16"><path d="M3 2.5h7l3 3v8H3z"/><path d="M5.5 8h5M8 5.5v5"/></svg></i>
+          <div class="hl-form">
+            <label class="hl-f hl-call">CALL<input id="hlCall" autocomplete="off" spellcheck="false" maxlength="15" placeholder="OM0ABC" title="The callsign: as you type it, its earlier QSOs, country, distance and what is new appear on the right"></label>
+            <label class="hl-f hl-date">DATE UTC<input id="hlDate" type="date" title="Date of the QSO (UTC); runs with the clock until you change it"></label>
+            <label class="hl-f hl-time">TIME UTC<input id="hlTime" type="time" step="1" title="Start of the QSO (UTC): taken when you start typing the call; runs with the clock until then"></label>
+            <button id="hlNow" class="key small on hl-now" title="NOW: date and time run with the clock (UTC) and stop when you start typing the call; off = the time as you entered it (a QSO logged later)">NOW</button>
+            <label class="hl-f hl-freq">FREQ MHz<input id="hlFreq" inputmode="decimal" autocomplete="off" title="Frequency in MHz (the band is set from it)"></label>
+            <label class="hl-f hl-band">BAND<input id="hlBand" autocomplete="off" title="The band (from the frequency, or type it: 20m, 2m, 70cm)"></label>
+            <label class="hl-f hl-mode">MODE<select id="hlMode" title="Mode of the QSO; the reports get their usual form (59, 599, −10)">
+              <option>SSB</option><option>CW</option><option>FM</option><option>AM</option><option>FT8</option><option>FT4</option><option>RTTY</option><option>PSK31</option><option>JT65</option><option>Q65</option><option>MSK144</option><option>JS8</option><option>SSTV</option><option>PKT</option></select></label>
+            <label class="hl-f hl-rst">RST S<input id="hlRstS" autocomplete="off" maxlength="6" title="Report sent"></label>
+            <label class="hl-f hl-rst">RST R<input id="hlRstR" autocomplete="off" maxlength="6" title="Report received"></label>
+            <label class="hl-f hl-pwr">PWR W<input id="hlPwr" inputmode="decimal" autocomplete="off" maxlength="6" title="Transmit power in watts (remembered)"></label>
+            <label class="hl-f hl-name">NAME<input id="hlName" autocomplete="off" maxlength="40" title="Operator's name (filled from earlier QSOs with the call)"></label>
+            <label class="hl-f hl-qth">QTH<input id="hlQth" autocomplete="off" maxlength="60" title="Town / place (filled from earlier QSOs with the call)"></label>
+            <label class="hl-f hl-grid">GRID<input id="hlGrid" autocomplete="off" maxlength="8" spellcheck="false" title="Maidenhead locator: distance and beam heading from it"></label>
+            <label class="hl-f hl-cmt">COMMENT<input id="hlCmt" autocomplete="off" maxlength="120" title="Comment of the QSO (rig, antenna, anything)"></label>
+          </div>
+          <div class="chips hl-acts">
+            <button id="hlLog" class="key accent" title="Write the QSO into the log (Enter in any field)">LOG QSO</button>
+            <button id="hlDel" class="key small hl-del" hidden title="Delete this QSO from the log">DELETE</button>
+            <button id="hlClear" class="key small" title="Empty the form (Esc); while editing: leave the QSO as it was">CLEAR</button>
+            <button id="hlRig" class="key small" title="Frequency and mode from the FT-897 (when RADIMCOM holds it) or from the active VFO">FROM RIG</button>
+            <a id="hlQrz" class="key small hl-qrz" target="_blank" rel="noopener" title="The call on QRZ.com (a new browser tab)">QRZ.COM ↗</a>
+            <button id="hlSpotGo" class="key small" title="Prepare a DX cluster spot of this QSO (DX SPOT on the right)">SPOT ▸</button>
+            <span id="hlMsg" class="hl-msg"></span>
+          </div>
+        </div>
+        <div class="sdg-b lit hl-b-call" id="hlCallB"><b>CALLSIGN</b><i class="sdg-ico"><svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 14c.6-3 2.6-4.4 5-4.4s4.4 1.4 5 4.4"/></svg></i>
+          <div id="hlCallInfo" class="hl-callinfo"></div>
+        </div>
+        <div class="sdg-b lit hl-b-stats"><b>STATISTICS</b><i class="sdg-ico"><svg viewBox="0 0 16 16"><path d="M2.5 13.5h11M4 13V8M7 13V4M10 13V9.5M13 13V6"/></svg></i>
+          <div id="hlStats" class="hl-stats"></div>
+        </div>
+        <div class="sdg-b lit hl-b-side"><b class="hl-side-tabs"><button class="key small on" data-hl-side="spot" title="A spot of a station to the DX cluster (telnet, your callsign as login)">DX SPOT</button><button class="key small" data-hl-side="imp" title="Import / export: logs found on this computer to import, an ADIF file to import, ADIF export of the log">IMP / EXP</button><button class="key small" data-hl-side="qrz" title="QRZ.com callsign lookup: name, town, country (and the grid with an XML subscription) filled in as you type a call">QRZ</button><button class="key small" data-hl-side="qsl" title="QSL confirmations: download them from LoTW, eQSL and the QRZ.com logbook and mark the QSOs of the log as confirmed">QSL</button></b>
+          <div class="hl-side" data-hl-side-page="spot">
+            <div class="hl-spotrow">
+              <label class="hl-f">kHz<input id="hlSpKhz" inputmode="decimal" autocomplete="off" title="Frequency of the spot in kHz"></label>
+              <label class="hl-f">DX<input id="hlSpCall" autocomplete="off" spellcheck="false" maxlength="15" title="The station spotted"></label></div>
+            <label class="hl-f">COMMENT<input id="hlSpCmt" autocomplete="off" maxlength="30" title="Comment of the spot (at most 30 characters: mode, report, QSL info)"></label>
+            <div class="chips"><button id="hlSpSend" class="key small accent" title="Send the spot to the DX cluster node below (it goes out to everyone on the cluster network)">SEND SPOT</button>
+              <button id="hlSpCfgKey" class="key small" title="DX cluster node, login callsign and password">NODE…</button>
+              <span id="hlSpNode" class="hl-spnode"></span></div>
+            <div class="hl-spcfg" id="hlSpCfg" hidden>
+              <div class="hl-spotrow">
+                <label class="hl-f">NODE<input id="hlSpHost" autocomplete="off" spellcheck="false" placeholder="dxc.ve7cc.net" title="DX cluster node (DX Spider, CC Cluster, AR-Cluster) for telnet"></label>
+                <label class="hl-f hl-port">PORT<input id="hlSpPort" inputmode="numeric" autocomplete="off" title="Telnet port of the node (often 23, 7300, 7373, 8000)"></label></div>
+              <div class="hl-spotrow">
+                <label class="hl-f">LOGIN<input id="hlSpLogin" autocomplete="off" spellcheck="false" title="Login callsign (empty = the callsign of SETTINGS › GENERAL › SPOTS)"></label>
+                <label class="hl-f">PASSWORD<input id="hlSpPass" type="password" autocomplete="new-password" title="Only when the node asks for one (kept in data\hamlog.json)"></label></div>
+              <div class="chips"><button id="hlSpTest" class="key small" title="Log in to the node and out again, nothing is spotted">TEST LOGIN</button></div>
+            </div>
+            <pre id="hlSpOut" class="hl-spout" hidden></pre>
+          </div>
+          <div class="hl-side" data-hl-side-page="qrz" hidden>
+            <div class="hl-spotrow">
+              <label class="hl-f">QRZ.COM LOGIN<input id="hlQrzUser" autocomplete="off" spellcheck="false" title="Your QRZ.com username (your callsign)"></label>
+              <label class="hl-f">PASSWORD<input id="hlQrzPass" type="password" autocomplete="new-password" title="Your QRZ.com password (kept in data\hamlog.json on this computer)"></label></div>
+            <div class="chips">
+              <label class="key small toggle" title="Look the callsign up on QRZ.com as you type it (once per callsign, the answers are kept for 30 days); off = only with the QRZ ⟳ key of the CALLSIGN block"><input id="hlQrzAuto" type="checkbox">AUTO LOOKUP</label>
+              <button id="hlQrzTest" class="key small" title="Log in to QRZ.com and show the subscription">TEST LOGIN</button></div>
+            <small id="hlQrzSt" class="hl-qrzst">Without the QRZ.com XML subscription: name, town and country; with it also the grid, zones, QSL manager and photo.</small>
+          </div>
+          <div class="hl-side" data-hl-side-page="qsl" hidden>
+            <div class="hl-qsl" data-qsl="lotw"><span class="nm" title="ARRL Logbook of the World">LoTW</span>
+              <input data-k="lotw_user" autocomplete="off" spellcheck="false" placeholder="login" title="LoTW username (your callsign)">
+              <input data-k="lotw_password" type="password" autocomplete="new-password" title="LoTW password (kept in data\hamlog.json)">
+              <button class="key small" data-qsl-get="lotw" title="Download the LoTW confirmations (since the last download) and mark the QSOs">DOWNLOAD</button>
+              <small class="st"></small></div>
+            <div class="hl-qsl" data-qsl="eqsl"><span class="nm">eQSL</span>
+              <input data-k="eqsl_user" autocomplete="off" spellcheck="false" placeholder="login" title="eQSL.cc username">
+              <input data-k="eqsl_password" type="password" autocomplete="new-password" title="eQSL.cc password (kept in data\hamlog.json)">
+              <button class="key small" data-qsl-get="eqsl" title="Download the eQSL inbox (since the last download) and mark the QSOs">DOWNLOAD</button>
+              <small class="st"></small>
+              <div class="hl-qsl-up"><label class="key small toggle" title="Send every QSO logged from now on to eQSL.cc (each minute, one QSO at a time; older QSOs are not sent), download the eQSL inbox every 6 hours and send the QSOs with an eQSL received (E), which confirms them. Sent QSOs get eQSL sent = Y, refused ones I"><input type="checkbox" data-qsl-auto="eqsl">AUTO UPLOAD</label><small class="up"></small></div></div>
+            <div class="hl-qsl" data-qsl="qrzlog"><span class="nm" title="QRZ.com logbook">QRZ LOG</span>
+              <input data-k="qrzlog_key" class="wide" type="password" autocomplete="new-password" title="API key of your QRZ.com logbook (QRZ.com › My Logbook › Settings › API); kept in data\hamlog.json">
+              <button class="key small" data-qsl-get="qrzlog" title="Download the confirmed QSOs of the QRZ.com logbook and mark the QSOs">DOWNLOAD</button>
+              <small class="st"></small></div>
+            <small class="hl-qrzst" id="hlQslSum"></small>
+          </div>
+          <div class="hl-side" data-hl-side-page="imp" hidden>
+            <div id="hlSrcs" class="hl-srcs"></div>
+            <div class="chips">
+              <label class="key small hl-file" title="Import an ADIF file (.adi / .adif) of any logging program; QSOs already in the log are not added again, their empty fields are filled">ADIF FILE…<input id="hlFile" type="file" accept=".adi,.adif,.txt" hidden></label>
+              <a id="hlExport" class="key small" href="/api/hamlog/export.adi" title="Download the QSOs shown in the list (search and filters apply) as an ADIF file (LoTW, eQSL, QRZ.com, Club Log)">EXPORT ADIF</a>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="sdg-b lit hl-b-list"><b>LOG <span id="hlFound" class="hl-found"></span></b><i class="sdg-ico"><svg viewBox="0 0 16 16"><path d="M2.5 3.5h11M2.5 6.5h11M2.5 9.5h11M2.5 12.5h7"/></svg></i>
+        <div class="chips hl-filters">
+          <input id="hlQ" class="recs-filter" type="search" placeholder="search: call, name, QTH, grid, comment, date (2026…)" title="Shows only the QSOs whose call, name, QTH, grid, country, comment or date (YYYYMMDD) contain every word">
+          <select id="hlFBand" title="Only one band"><option value="">ALL BANDS</option></select>
+          <select id="hlFMode" title="Only one mode"><option value="">ALL MODES</option></select>
+          <select id="hlFSrc" title="Only the QSOs of one source (typed in, RADIMCOM FT8, an imported log)"><option value="">ALL SOURCES</option></select>
+          <select id="hlFQsl" title="Only the confirmed QSOs (LoTW, eQSL, QRZ.com logbook or a paper QSL), or only those not confirmed yet"><option value="">ALL QSOs</option><option value="y">CONFIRMED</option><option value="n">NOT CONFIRMED</option></select>
+          <span class="hl-views"><button class="key small on" data-hl-view="list" title="The QSOs as a list">LIST</button><button class="key small" data-hl-view="map" title="The grid squares worked on a map: amber = worked, green = confirmed; the search and the filters apply (one band = the squares of that band)">MAP</button></span>
+        </div>
+        <div class="hl-mapbox" id="hlMapBox" hidden><div id="hlMap"></div><div class="hl-maplegend" id="hlMapLegend"></div></div>
+        <div class="hl-body" id="hlBody">
+          <table class="hl-table">
+            <thead><tr><th>DATE</th><th>UTC</th><th>CALL</th><th>COUNTRY</th><th>BAND</th><th>MODE</th><th class="r">MHz</th><th>S</th><th>R</th><th>NAME</th><th>QTH</th><th>GRID</th><th class="r">km</th><th>COMMENT</th><th title="Confirmations: L = LoTW, E = eQSL, Q = QRZ.com logbook, P = paper QSL">QSL</th><th>SOURCE</th><th></th></tr></thead>
+            <tbody id="hlRows"></tbody>
+          </table>
+          <p class="note" id="hlEmpty" hidden></p>
+        </div>
+      </div>
     </div>
     <div class="set-pane com-pane" id="comPane" hidden aria-label="Composite map">
       <div class="com-srcs" id="comSrcs" hidden></div><!-- the sources: switched in the map settings (Sources) -->
@@ -2975,13 +3092,19 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   <label title="Level of the FT8 tones: set it with TUNE so that the radio's ALC meter stays low (no ALC action, clean signal)">Level <input id="ft8TxGain" type="number" min="-40" max="0" step="0.5"> dB</label>
                   <label title="How many times one message of a QSO goes out without an answer before the QSO is given up (WSJT-X: 5)">Retries <input id="ft8TxRetries" type="number" min="1" max="20" step="1"></label>
                 </div>
-                <div class="rig-ctl"><button class="key small accent" id="ft8TxSave">SAVE</button><span class="note" id="ft8TxSetMsg"></span></div>
+                <div class="mic-sl ov-sl"><span title="Windows volume of the Output (static/outvol.js): it scales FT8, MIC and TUNE after the levels of RADIMCOM, so the TX meter of the VFO window does not see it. Green at the optimal value, amber over it (the radio's input overdriven, no more power), blue under it (less power)">Volume</span><input id="outVol" type="range" min="-65" max="0" step="0.5" disabled><output id="outVolV">—</output></div>
+                <div class="rig-form">
+                  <label title="Optimal Windows volume of this output: the lowest that still gives full PO with TONE (measured 2026-12-06: PO stops rising at −34 dB). Kept per output in data\outvol.json">Optimal <input id="outVolOpt" type="number" min="-96" max="0" step="0.5"> dB</label>
+                </div>
+                <div class="rig-ctl"><button class="key small accent" id="ft8TxSave">SAVE</button><button class="key small" id="outVolUse" title="Set the Windows volume of the output to the optimal value">SET OPTIMAL</button><span class="note" id="ft8TxSetMsg"></span><span class="note" id="outVolMsg"></span></div>
               </div>
               <div class="sdg-b rig-b" id="micTxSetB" title="MIC key (TX group): the microphone of this page through the radio's DATA input, on the output of FT8 TX AUDIO">
                 <b><span>MIC TX AUDIO · WHOLE STATION</span></b>
+                <div class="rig-form"><label title="The microphone of this page — kept by this browser (each PC its own); the levels below are for the whole station. The names show once the browser has allowed the microphone (TEST)">Input <select id="micTxDev"><option value="">Browser default</option></select></label></div>
                 <div class="mic-sl">
                   <span title="Gain of the microphone before the processing">Mic</span><input id="micTxMic" type="range" step="1"><output id="micTxMicV"></output>
                   <span title="Compression: 0 = only the limiter; more = louder average, more background noise">Comp</span><input id="micTxComp" type="range" step="1"><output id="micTxCompV"></output>
+                  <span title="Clip (USB / LSB): how far the voice drives the envelope clipper. The envelope's peak (the PEP) stays at TONE's, the average power rises: 3 dB = +2.6 dB talk power with less distortion than before; 5 dB = +3.5 dB; over ~6 dB the voice gets rough. 0 = only the limiter">Clip</span><input id="micTxClip" type="range" step="0.5"><output id="micTxClipV"></output>
                   <span title="Treble: the voice's highs rise from 800 Hz by this much (a bassy microphone loses the 1–3 kHz that carry the words; SSB needs them)">Treble</span><input id="micTxTreble" type="range" step="1"><output id="micTxTrebleV"></output>
                   <span title="Level to the DATA input in USB / LSB (radio: DIG, menu 037 DIG GAIN): the ALC meter should stay low">SSB</span><input id="micTxSsb" type="range" step="0.5"><output id="micTxSsbV"></output>
                   <span title="Level to the DATA input in FM (radio: PKT, menu 073 PKT RATE = 1200, 071 PKT 1200): set for ±2.5 kHz deviation">FM</span><input id="micTxFm" type="range" step="0.5"><output id="micTxFmV"></output>
@@ -3147,6 +3270,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <div class="setting sdg">
             <div class="row"><span>The whole station, live</span><span class="muted" id="sdgInfo"></span></div>
             <div class="sdg-top"><span class="sdg-sec">STATION</span><div class="sdg-shared" id="sdgShared"></div></div>
+            <div class="sdg-top" id="sdgTxWrap" hidden><span class="sdg-sec">TRANSMIT · FT-897</span><div class="sdg-tx" id="sdgTx"></div></div>
             <span class="sdg-sec">RECEIVE CHAIN · ONE ROW PER VFO</span>
             <div class="sdg-scroll"><div class="sdg-lanes" id="sdgLanes"></div></div>
             <p class="note">Each row is one VFO, from the antenna to the speaker and the decoders. Lit = on, faint = off, red = an error
@@ -3204,6 +3328,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/mapmemo.js"></script><!-- COMPOSITE map: Map memory, the Maps bar (before app.js) -->
 <script src="/static/stca.js"></script><!-- COMPOSITE map: multiselect (Alt / Ctrl + click), STCA, the STCA bar (before app.js) -->
 <script src="/static/app.js"></script>
+<script src="/static/keyshide.js"></script><!-- experimental: fold the function keys away (keyshide.css) -->
+<script src="/static/deccat.js"></script><!-- DECODERS: the category blocks, the keys of one category -->
 <script src="/static/q65.js"></script><!-- DECODERS › Q65 / JT65 (q65.py) -->
 <script src="/static/bpsk.js"></script><!-- DECODERS › BPSK (bpsk.py, funcube.py) -->
 <script src="/static/navtex.js"></script><!-- DECODERS › NAVTEX (navtex.py) -->
@@ -3214,8 +3340,12 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/rig.js"></script><!-- SETTINGS › FT-897 (rigfollow.py) -->
 <script src="/static/ft8tx.js"></script><!-- DECODERS › FT8 › TX, SETTINGS › FT-897 › FT8 TX (ft8qso.py) -->
 <script src="/static/mictx.js"></script><!-- the MIC key, SETTINGS › FT-897 › MIC TX (mictx.py) -->
+<script src="/static/outvol.js"></script><!-- SETTINGS › FT-897 › FT8 TX AUDIO › Volume: Windows volume of the radio's output (outvol.py) -->
 <script src="/static/catdbg.js"></script><!-- SETTINGS › DEBUG › CAT: the FT-897 CAT exchanges (catlog.py) -->
 <script src="/static/multiwatch.js"></script><!-- MULTIWATCH (multiwatch.py) -->
+<script src="/static/hamlog.js"></script><!-- HAMLOG tab, LOG key (hamlog.py) -->
+<script src="/static/ft8logged.js"></script><!-- FT8: the QSO LOGGED bubble over the map (HAMLOG card look) -->
+<script src="/static/pskheard.js"></script><!-- DECODERS › FT8 › FT8 TX › HEARD: who heard us, PSK Reporter (pskheard.py) -->
 <script src="/static/colorsedit.js"></script><!-- colour editor of the spectrum / waterfall schemes (double click on a scheme) -->
 <script src="/static/fr24.js"></script><!-- SETTINGS › FR24 RECEIVER, COMPOSITE source FR24, ADS-B FR24 (fr24.py) -->
 <script src="/static/acphoto.js"></script><!-- COMPOSITE map: a small photo of the selected aircraft (Planespotters.net) -->
@@ -3225,5 +3355,6 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/satad.js"></script><!-- AD: satellite tracking of the VFO (polar plot, name, frequency) -->
 <script src="/static/rotdial.js"></script><!-- the rotor dial of RCTRL › SETTINGS, SUN NOISE and GRAVES -->
 <script src="/static/snfast.js"></script><!-- SUN NOISE › SUN SCAN · FAST: continuous sweeps there and back -->
+<script src="/static/txmeter.js"></script><!-- VFO window: the RF GAIN row turns into TX with the modulation while transmitting -->
 </body>
 </html>

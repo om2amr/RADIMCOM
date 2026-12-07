@@ -1,0 +1,35 @@
+/* =====================================================================================================
+ * KEYS HIDE (keyshide.js, experimental): the row of function keys and the MONITOR / RECORD part of the master
+ * section fold away, the lower part with the tabs gets their height. A thin strip stays in their place: the mouse
+ * over it shows them over the lower part for a moment (nothing in the layout moves), a click on it pins them back.
+ * ===================================================================================================== */
+
+/* the hide key at the bottom left of the key row, under VIEW (free space there: VIEW is two rows high) */
+.r-keys { position: relative; }
+.kh-hide { position: absolute; left: 12px; bottom: 6px; z-index: 1; height: 16px; padding: 0 6px; border-radius: 3px;
+  border: 1px solid var(--line2); background: rgba(0, 0, 0, .3); color: var(--dim); cursor: pointer;
+  font: 700 8.5px system-ui, sans-serif; letter-spacing: .1em; white-space: nowrap; }
+.kh-hide:hover { color: var(--text); border-color: var(--muted); }
+html.compact .kh-hide { left: 4px; }
+
+/* the strip in place of the keys (only while they are hidden) */
+.kh-strip { display: none; grid-column: 1; grid-row: 2; height: 14px; margin: 2px 0 4px; cursor: pointer;
+  align-items: center; gap: 10px; color: var(--dim); font: 700 8.5px system-ui, sans-serif; letter-spacing: .14em; }
+.kh-strip { padding-left: 12px; }   /* the label at the left, where VIEW starts */
+.kh-strip::after { content: ""; flex: 1 1 auto; height: 1px; background: var(--line2); }
+html.compact .kh-strip { padding-left: 4px; }
+.kh-strip:hover { color: var(--text); }
+html.keys-off .kh-strip { display: flex; }
+
+/* hidden: out of the layout, but still laid out at full width (the fitting of the stage measures the key row) */
+html.keys-off .r-keys { position: absolute; grid-column: 1; grid-row: 2; top: 0;   /* keyshide.js moves it under the strip (it stays clickable) */ left: 0; right: 0; z-index: 30;
+  visibility: hidden; opacity: 0; transition: opacity .12s ease, visibility 0s .12s; }
+html.keys-off .r-master .vol { position: absolute; top: 100%;   /* level with the key row, under the strip */ left: -10px; right: -10px; z-index: 30; padding: 8px 10px 10px;
+  visibility: hidden; opacity: 0; transition: opacity .12s ease, visibility 0s .12s; }
+html.keys-off .r-master { justify-content: flex-start; }
+
+/* peek: shown over the lower part, panel background and a shadow so they read as lifted */
+html.keys-off.keys-peek .radio-head { overflow: visible; }
+html.keys-off.keys-peek .r-keys, html.keys-off.keys-peek .r-master .vol { visibility: visible; opacity: 1; transition: opacity .12s ease;
+  background: var(--alu-brush), linear-gradient(180deg, var(--alu-mid), var(--alu-bot));
+  border: 1px solid rgba(0, 0, 0, .8); border-radius: 0 0 8px 8px; box-shadow: 0 10px 22px rgba(0, 0, 0, .65); }

@@ -136,7 +136,7 @@ let active = null; // active VFO
 // no spectrum, and it saves nothing to the browser, so the settings of the main window stay as they are
 const MAP_ONLY = (() => {
   const m = new URLSearchParams(location.search).get("map");
-  return ["packet", "hfdl", "ais", "adsb", "acars", "ft8", "wspr", "sonde", "com"].includes(m) ? m : null;
+  return ["packet", "hfdl", "ais", "adsb", "acars", "ft8", "wspr", "sonde", "com", "hl"].includes(m) ? m : null;
 })();
 
 function store(key, value) { if (MAP_ONLY) return; try { localStorage.setItem(key, value); } catch (e) { /* no storage */ } }
@@ -2817,7 +2817,7 @@ function renderRds() {
   for (const [id, key] of [["alcHang", "alc_hang_ms"], ["alcDecay", "alc_decay_ms"], ["alcFastHang", "alc_fast_hang_ms"], ["alcFastDecay", "alc_fast_decay_ms"]]) {
     if (st[key] != null && document.activeElement !== $(id)) $(id).value = Math.round(st[key]);
   }
-  const alcSel = st.alc_fast !== false;   // the switch, FAST by default
+  const alcSel = st.alc_fast === true;    // the switch, SLOW by default
   const alcByNth = !!st.dyn && expOn && !!st.dyn_exp_fast, alcFast = alcSel || alcByNth;
   $("alcInfo").textContent = !alcMode ? "not in " + st.mode : st.audio_agc === false ? "ALC off"
     : alcSel ? "FAST" : alcByNth ? "FAST (NTH EXP FAST)" : "SLOW";
@@ -3724,6 +3724,7 @@ function addFt8(d, fresh) {
     `<td class="num hz">${d.df}</td><td class="num km">${d.km != null ? d.km.toLocaleString("en") : ""}</td>` +
     `<td class="num fq">${fmtKHz(d.freq_hz, 1)}</td><td class="msg" title="${escHtml(d.msg)}">${ft8MsgHtml(d.msg)}</td>${ft8CtyCells(d.msg)}`;
   if (typeof ft8TxRow === "function") ft8TxRow(tr, d);   // FT8 TX: double click answers, our QSO marked (static/ft8tx.js)
+  if (typeof hlFt8Row === "function") hlFt8Row(tr, d, fresh);   // HAMLOG call roster: NEW DXCC / BAND / GRID / CALL (hamlog.js)
   // New messages go to the top, right under the separator of their cycle.
   tb.insertBefore(tr, sep.nextSibling);
   const n = sep.querySelector(".cy-n");
@@ -3945,6 +3946,7 @@ function ft8Popup(s) {
     (da ? `${da.km.toLocaleString("en")} km · az ${da.az}°<br>` : "") +
     `<span class="ft8-pop-msg">${ft8MsgHtml(s.msg)}</span><br>` +
     `${ft8RxChip(s.snr, true)} · ${fmtKHz(s.freq_hz, 1)} kHz${band ? ` (${band} m)` : ""}<br>` +
+    (typeof hlFt8PopHtml === "function" ? hlFt8PopHtml(s.call, s.freq_hz, s.grid) : "") +   // earlier QSOs (hamlog.js)
     `${ft8Ago(s.ts)} ago · ${s.n} decode${s.n === 1 ? "" : "s"} · <a href="https://www.qrz.com/db/${encodeURIComponent(s.call)}" target="_blank" rel="noopener">QRZ</a>` +
     ` · <a href="https://pskreporter.info/pskmap.html?callsign=${encodeURIComponent(s.call)}" target="_blank" rel="noopener">PSK Reporter</a>`;
 }
@@ -3953,7 +3955,9 @@ async function drawFt8Map() {
   if (!ft8Shown() || !(await ft8MapOpen())) return;
   ft8Map.invalidateSize();
   const now = Date.now() / 1000;
-  const all = [...ft8St.values()].filter((s) => now - s.ts <= ft8Win).sort((a, b) => b.ts - a.ts);
+  const band = typeof ft8BandNow === "function" ? ft8BandNow() : "";   // only the band of the dial (pskheard.js)
+  const all = [...ft8St.values()].filter((s) => now - s.ts <= ft8Win && (!band || ft8TxBand(s.freq_hz || 0) === band))
+    .sort((a, b) => b.ts - a.ts);
   const list = all.filter((s) => s.lat != null);
   const lay = ft8MapLay, keep = new Set();
   lay.path.clearLayers();
@@ -3966,10 +3970,24 @@ async function drawFt8Map() {
       // the popup text is made only when it opens (from the newest data of the station)
       mk = L.marker(ft8Spread(s), { icon: ft8IconOf(cls) })
         .bindPopup(() => ft8Popup(ft8St.get(call) || s), { className: "ft8-popup" })
-        .bindTooltip(ft8LabelHtml(s), { permanent: true, direction: "bottom", offset: [0, -1], className: "ft8-label" }).addTo(lay.st);
+        // interactive: a click / double click on the call label acts like one on the triangle
+        .bindTooltip(ft8LabelHtml(s), { permanent: true, interactive: true, direction: "bottom", offset: [0, -1], className: "ft8-label" }).addTo(lay.st);
       mk.on("click", () => ft8Select(call, false));
-      // FT8 TX: a double click calls the station like a double click on its decode (static/ft8tx.js), no zoom
+      // FT8 TX: a double click (triangle, label or its open popup) calls the station like a double click on its decode
+      // (static/ft8tx.js), no zoom
       mk.on("dblclick", (e) => { L.DomEvent.stop(e); if (typeof ft8TxAnswerCall === "function") ft8TxAnswerCall(call); });
+      mk.on("popupopen", (e) => {
+        const el = e.popup.getElement();
+        if (el && !el._ft8Dbl) {
+          el._ft8Dbl = true;
+          el.addEventListener("dblclick", (ev) => {
+            if (ev.target.closest("a")) return;              // the QRZ / PSK Reporter links stay links
+            ev.stopPropagation();
+            window.getSelection()?.removeAllRanges();
+            if (typeof ft8TxAnswerCall === "function") ft8TxAnswerCall(call);
+          });
+        }
+      });
       mk._ft8 = { cls, grid: s.grid, snr: s.snr };
       lay.marks.set(call, mk);
     }
@@ -3981,7 +3999,6 @@ async function drawFt8Map() {
     const tt = mk.getTooltip() && mk.getTooltip().getElement();
     if (tt && mk._ft8.lbl !== cls) { tt.classList.toggle("cq", !sel && s.cq); tt.classList.toggle("sel", sel); mk._ft8.lbl = cls; }
     if (mk.isPopupOpen()) mk.getPopup().update();
-    if (sel && ft8Qth) L.polyline([[ft8Qth.lat, ft8Qth.lon], ft8Spread(s)], { color: "#ff4b3c", weight: 1.5, dashArray: "4 4", opacity: 0.8, interactive: false }).addTo(lay.path);
   }
   for (const [k, mk] of lay.marks) if (!keep.has(k)) { mk.remove(); lay.marks.delete(k); }
   if (typeof ft8TxMapPath === "function") ft8TxMapPath(lay.path, ft8Qth);   // FT8 TX: the station we call (ft8tx.js)
@@ -3996,7 +4013,7 @@ async function drawFt8Map() {
     } else ft8Map.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 6 });
   }
   const far = list.reduce((m, s) => { const da = ft8DistAz(s.lat, s.lon); return da && da.km > m.km ? { km: da.km, call: s.call } : m; }, { km: 0 });
-  $("ft8MapInfo").textContent = `${all.length} station${all.length === 1 ? "" : "s"} · ${list.length} on the map` +
+  $("ft8MapInfo").textContent = `${band ? `${band} · ` : ""}${all.length} station${all.length === 1 ? "" : "s"} · ${list.length} on the map` +
     (far.km ? ` · farthest ${far.call} ${far.km.toLocaleString("en")} km` : "");
   $("ft8MapInfo").title = $("ft8MapInfo").textContent;   // cut with … in the narrower map of FT8 TX
   $("ft8MapList").innerHTML = `<div class="ais-ml-head">${all.length} heard · ${all.length - list.length} without a locator yet${all.length > FT8_LIST_MAX ? ` · newest ${FT8_LIST_MAX} listed` : ""}</div>` +
@@ -4089,14 +4106,14 @@ function restoreBodyTab(keepTab, auto = false) {
   $("decNew").hidden = true;
   decNewPages.clear();
   const page = recall(decPageKey());
-  decPageSaved = DEC_PAGES.some((p) => p.key === page);
-  decPage = decPageSaved ? page : "ft8";
+  decPageSaved = decPageOk(page);
+  decPage = decPageSaved ? page : "home";
   renderAmsatTab();
   if (auto) { bodyTabGuess = false; setBodyTab("scope", false); return; }   // VFO switch: vfoAutoTab() after its decoders load
   const saved = MAP_ONLY ? "scope" : keepTab || recall(tabKey());
   // DAB / DSD (tabs of a mode): the first state decides, like for a VFO without a saved tab
-  bodyTabGuess = !["dec", "scope", "sat", "set", "mem", "recs", "rot", "scan"].includes(saved);
-  setBodyTab((saved === "dec" && decTabShown()) || (saved === "sat" && amsatTabShown()) || (saved === "set" && setTabShown()) || (saved === "mem" && memTabShown()) || (saved === "recs" && recsTabShown()) || (saved === "rot" && rotTabShown()) || (saved === "prop" && propTabShown()) || (saved === "dx" && dxTabShown()) || (saved === "scan" && scanTabShown()) ? saved : "scope", !bodyTabGuess);
+  bodyTabGuess = !["dec", "scope", "sat", "set", "mem", "recs", "rot", "scan", "hl"].includes(saved);
+  setBodyTab((saved === "dec" && decTabShown()) || (saved === "sat" && amsatTabShown()) || (saved === "set" && setTabShown()) || (saved === "mem" && memTabShown()) || (saved === "recs" && recsTabShown()) || (saved === "rot" && rotTabShown()) || (saved === "prop" && propTabShown()) || (saved === "dx" && dxTabShown()) || (saved === "hl" && typeof hlTabShown === "function" && hlTabShown()) || (saved === "scan" && scanTabShown()) ? saved : "scope", !bodyTabGuess);
 }
 
 /** First state of a VFO without a saved tab: if a decoder runs on it, opens DECODERS. */
@@ -4116,7 +4133,7 @@ function setBodyTab(tab, save = true) {
   if (tab === "dec" && bodyTab !== "dec") {
     // DECODERS opened: the page of the running decoder, with none the page last chosen on this VFO
     const run = DEC_PAGES.find((p) => decRunning(p.key)), saved = recall(decPageKey());
-    decPage = run ? run.key : DEC_PAGES.some((p) => p.key === saved) ? saved : decPage;
+    decPage = run ? run.key : decPageOk(saved) ? saved : decPage;
   }
   bodyTab = tab;
   if (save) store(tabKey(), tab);
@@ -4130,6 +4147,7 @@ function setBodyTab(tab, save = true) {
   if (tab === "com" && save) store("comOn", "1");       // the COMPOSITE tab open → the COM key on
   if (tab === "prop" && save) store("propOn", "1");     // the PROPAGATION tab open → the PROP key on
   if (tab === "dx" && save) store("dxOn", "1");         // the DX CLUSTER tab open → the DX key on
+  if (tab === "hl" && save) store("hlOn", "1");         // the HAMLOG tab open → the LOG key on (hamlog.js)
   for (const b of $("bodyTabs").querySelectorAll("button")) b.classList.toggle("on", b.dataset.tab === tab);
   $("decPane").hidden = tab !== "dec";
   $("dabPane").hidden = tab !== "dab";
@@ -4146,6 +4164,7 @@ function setBodyTab(tab, save = true) {
   $("comPane").hidden = tab !== "com";
   $("propPane").hidden = tab !== "prop";
   $("dxPane").hidden = tab !== "dx";
+  $("hlPane").hidden = tab !== "hl";
   if (tab === "dec") { $("decNew").hidden = true; decNewPages.delete(decPage); }
   renderDecKey();
   renderDecTab();
@@ -4168,6 +4187,8 @@ function setBodyTab(tab, save = true) {
   if (tab === "rot") setTimeout(rctrlOpened);  // the map of ROTOR CONTROL (declared further down)
   if (tab === "prop") setTimeout(propOpened);   // PROPAGATION: drawn at once from the last data, then asked again
   if (tab === "dx") setTimeout(dxOpened);       // DX CLUSTER (declared further down)
+  if (typeof renderHlKey === "function") renderHlKey();   // HAMLOG (hamlog.js)
+  if (tab === "hl") setTimeout(hlOpened);
   hoverHide();
 }
 
@@ -4185,7 +4206,7 @@ const DEC_LAYOUT = [
 const DEC_PAGES = DEC_LAYOUT.filter((p) => p !== "|");
 // the open page is remembered for each VFO separately (decPage_A, decPage_B…)
 const decPageKey = () => (active ? `decPage_${active.name}` : "decPage");
-let decPage = "ft8";
+let decPage = "home";            // "home" = the category blocks (deccat.js)
 let decPageSaved = false;        // false: the first running decoder of the VFO decides (guessBodyTab)
 const decNewPages = new Set();   // pages with a message not seen yet
 
@@ -4201,8 +4222,11 @@ $("decPages").replaceChildren(...DEC_LAYOUT.map((p) => {
 /** Is the decoder of the page on? By the checkboxes – valid right after the click, before the server confirms the state. */
 function decRunning(key) {
   if (key === "ism") return !!(st && st.ism);
-  return $(key + "On").checked;
+  const box = $(key + "On");   // none for "home" (the category blocks, deccat.js)
+  return !!(box && box.checked);
 }
+/** A page that can be opened: a decoder, or "home" = the category blocks (deccat.js). */
+const decPageOk = (k) => k === "home" || DEC_PAGES.some((p) => p.key === k);
 
 function setDecPage(key, save = true) {
   decPage = key;
@@ -4247,6 +4271,7 @@ function renderDecTab() {
   $("decEmpty").hidden = !na;
   $("decEmpty").classList.toggle("dec-na", !!na);
   $("decEmpty").textContent = na;
+  if (typeof renderDecCats === "function") renderDecCats();   // deccat.js: the category blocks, the keys of one category
 }
 
 /** Tabs of the modes DAB and DSD: there only while the mode is selected; an open one closes with its mode. */
@@ -15037,7 +15062,7 @@ function renderSpareVfos() {
  *  −40 dBFS to full scale, on a scale in the colours of the AGC+ meter: blue too quiet, green around the headroom target
  *  of AGC+ (its signal kind and band), amber too hot, red the last dB and clipping. */
 function renderVfoAdc(row, s) {
-  const a = s.agc || {}, bar = row.querySelector(".vfo-adc"), val = row.querySelector(".vfo-adcv");
+  const a = s.agc || {}, bar = row.querySelector(".vfo-adcrow .vfo-adc"), val = row.querySelector(".vfo-adcv");
   const lvl = a.head != null ? -a.head : s.adc_peak != null ? Number(s.adc_peak) : null;
   const t = a.target ?? 17, w = a.window ?? 3;
   // positions snapped into the gap between segments (period 7 px: 5 px segment, 2 px gap, as in style.css), so a
@@ -15245,6 +15270,9 @@ rtl_tcp SERVER: ${netWarn.join(", ").toUpperCase()} (SETTINGS › RTL_TCP SERVER
       gain.closest(".vfo-foot").classList.toggle("clip", rfClip);
       if (manual && !hovered(gain)) gain.title = `RF gain, A/D peak ${s.adc_peak} dBFS${rfClip ? ", CLIPPING – lower the RF gain" : ""}`;
       renderVfoAdc(row, s);
+      if (typeof txmRow === "function") txmRow(row, s, !!(s.tx || (ptt && ptt.v === v)));   // TX row with the modulation (txmeter.js)
+      if (typeof txpRow === "function") txpRow(row, s, !!(s.tx && s.rig_ptt));              // ADC row → PO / SWR (txmeter.js)
+      if (typeof swrFault === "function") swrFault(v, s);                                   // HIGH SWR message (txmeter.js)
       // squelch only in AM/FM/WFM; in other modes it stays in place but dimmed and inactive
       const levels = s.squelch_levels || {};
       const sqOk = s.mode in levels, set = sqOk ? levels[s.mode] : SQUELCH_OFF;
@@ -17505,8 +17533,8 @@ function mapOnlySetup() {
   document.body.append(box);
   box.classList.add("map-only-box");
   document.body.classList.add("map-only");
-  document.title = `${({ packet: "APRS", acars: "ACARS / VDL2", adsb: "ADS-B", ft8: "FT8 stations", wspr: "WSPR stations", sonde: "Radiosonde" })[MAP_ONLY] || MAP_ONLY.toUpperCase()} map${active && active.name ? ` · VFO ${active.name}` : ""} · RADIMCOM`;
-  ({ packet: setPktView, hfdl: setHfdlView, ais: setAisView, adsb: setAdsbView, acars: setAcarsView, ft8: () => renderFt8Map(), wspr: () => renderWsprMap(), sonde: setSondeView })[MAP_ONLY]("map");
+  document.title = `${({ packet: "APRS", acars: "ACARS / VDL2", adsb: "ADS-B", ft8: "FT8 stations", wspr: "WSPR stations", sonde: "Radiosonde", hl: "HAMLOG grid squares" })[MAP_ONLY] || MAP_ONLY.toUpperCase()} map${active && active.name ? ` · VFO ${active.name}` : ""} · RADIMCOM`;
+  ({ packet: setPktView, hfdl: setHfdlView, ais: setAisView, adsb: setAdsbView, acars: setAcarsView, ft8: () => renderFt8Map(), wspr: () => renderWsprMap(), sonde: setSondeView, hl: () => hlMapOnly() })[MAP_ONLY]("map");
 }
 
 /** Decoder maps remember their view (centre and zoom, per map, in the browser): it comes back after a switch of the
@@ -20117,6 +20145,12 @@ function mapPopout(map, kind) {
   new Ctl({ position: "topright" }).addTo(map);
 }
 
+/** A VFO receiver's address: over HTTPS its HTTPS port (tlsserve.py), a https page may not call http. */
+function vfoBase(x) {
+  const https = location.protocol === "https:" && x.https_port;
+  return `${location.protocol}//${location.hostname}:${https ? x.https_port : x.port}`;
+}
+
 async function init() {
   if (!MAP_ONLY) { checkUpdate(); whatsNew(); }
   // With the VFO launcher the page gets the VFO list; a standalone receiver has no list (one VFO without the bar).
@@ -20126,7 +20160,7 @@ async function init() {
     if (r.ok) list = await r.json();
   } catch (e) { /* no VFOs */ }
   vfos = list && list.length
-    ? list.map((x) => ({ ...x, base: `${location.protocol}//${location.hostname}:${x.port}`, st: null, rows: [], online: false,
+    ? list.map((x) => ({ ...x, base: vfoBase(x), st: null, rows: [], online: false,
         cue: recall("cue_" + x.name) === "1", mute: recall("mute_" + x.name) === "1", cueAudio: null }))
     : [{ name: null, base: "", st: null, rows: [], online: false }];
   const want = MAP_ONLY ? new URLSearchParams(location.search).get("vfo") : recall("vfo");
@@ -20386,6 +20420,8 @@ const SDG_ICO = {
   rec: '<circle cx="8" cy="8" r="5.6"/><circle cx="8" cy="8" r="2.4" style="fill:var(--bc)"/>',
   ai: '<path d="M2.5 4.5h11v6h-6l-3 2.5v-2.5h-2z"/><path d="M5 7.5h1M7.5 7.5h1M10 7.5h1"/>',   // AI · ATC: speech bubble with text
   reciq: '<circle cx="8" cy="8" r="5.6"/><path d="M4.4 8.6h1.4l.9-3 1.3 5 1.1-3.4.6 1.4h1.9"/>',
+  rig: '<rect x="1.5" y="5.5" width="13" height="7.5" rx="1.2"/><circle cx="10.8" cy="9.2" r="1.9"/><path d="M3.8 8h3.4M3.8 10.4h3.4M4 5.5L12 2"/>',   // the transceiver
+  ftx: '<path d="M1.5 12.5h3l1.5-6 1.5 6h7"/><path d="M10.5 2.5l3 3-3 3M13.5 5.5H8"/>',   // a signal and TX out
 };
 const sdgBlk = (title, body, cls = "", tip = "") => {
   const k = (/\bk-(\w+)/.exec(cls) || [])[1], ico = k && SDG_ICO[k];
@@ -20400,7 +20436,66 @@ async function sdgPoll() {
     jobs.push(fetch(v.base + "/api/sat/doppler").then((r) => r.json()).then((d) => { sdg.dop[v.name] = d; }).catch(() => { delete sdg.dop[v.name]; }));
   }
   if (!sdg.qth) jobs.push(fetch(vbase + "/api/location").then((r) => r.json()).then((q) => { sdg.qth = q; }).catch(() => {}));
+  // the FT-897 (rigfollow.py): asked of the VFO holding it through any VFO, every 2.5 s while STATION is open
+  jobs.push(fetch(vbase + "/api/rig").then((r) => r.json()).then((d) => { sdg.rig = d; }).catch(() => { sdg.rig = null; }));
   await Promise.all(jobs);
+}
+
+/** SETTINGS › STATION: the FT-897 the station controls (CAT follow, PTT, PO / SWR) and FT8 TX on the VFO holding it. */
+function sdgRig() {
+  const d = sdg.rig, c = (d && d.cfg) || {};
+  if (!d || !c.vfo || d.status === "off") return sdgBlk("FT-897", "<span>off</span>", "off k-rig", "SETTINGS › FT-897: the radio follows a VFO over CAT");
+  const r = d.radio || {}, on = d.status === "connected" && r.hz != null, tx = !!d.tx, fault = d.swr_fault;
+  const mhz = typeof rigMHz === "function" ? rigMHz : (hz) => `${(hz / 1e6).toFixed(5)} MHz`;
+  const meter = !on ? "" : r.tx ? `PO ${r.po ?? "–"}` : r.s_meter == null ? "" : r.s_meter <= 9 ? `S${r.s_meter}` : `S9+${(r.s_meter - 9) * 10} dB`;
+  const ptt = String(c.ptt || "off").toUpperCase();
+  const swr = r.high_swr || fault;
+  const chips = sdgChip(tx ? "TX" : "RX", tx ? "bad" : on ? "on" : "", tx ? "transmitting" : "receiving") +
+    sdgChip(ptt === "OFF" ? "PTT OFF" : `PTT ${ptt}`, ptt === "OFF" ? "" : "on", ptt === "OFF" ? "no transmitting (SETTINGS › FT-897 › PTT)" : "PTT key, SPACE, FT8 TX, MIC, TUNE") +
+    (swr ? sdgChip("HIGH SWR", "bad", fault ? `${fault.msg}; TX blocked until OK under the clock` : "the radio reports a high SWR") : "");
+  const stTxt = { connecting: "connecting…", error: "error" }[d.status] || d.status || "–";
+  return sdgBlk("FT-897", `<span class="v">${on ? `${escHtml(mhz(r.hz))} ${escHtml(r.mode || "")}` : escHtml(stTxt)}</span>` +
+    `<span>VFO-${escHtml(c.vfo)} · CAT${meter ? ` · ${escHtml(meter)}` : ""}</span><span class="chips">${chips}</span>` +
+    (d.status === "error" && d.error ? `<span class="err" title="${escHtml(d.error)}">${escHtml(d.error)}</span>` : ""),
+  (swr || d.status === "error" || tx ? "lit bad" : on ? "lit" : "lit warn") + " k-rig",
+  "SETTINGS › FT-897: the radio follows the frequency and mode of this VFO over CAT; it transmits what RADIMCOM sends to its DATA jack");
+}
+
+function sdgFt8Tx() {
+  const h = vfos.find((v) => ((v === active ? st || v.st : v.st) || {}).ft8tx);
+  const t = h && ((h === active ? st || h.st : h.st) || {}).ft8tx;
+  if (!t) return sdgBlk("FT8 TX", "<span>off</span>", "off k-ftx", "DECODERS › FT8 on the VFO the FT-897 follows");
+  const hunt = t.hunt || {}, step = typeof FT8TX_STEP === "object" ? FT8TX_STEP : {};
+  const what = t.kind === "tune" && (t.armed || t.busy) ? "TUNE" : t.dx && t.state ? `${t.dx} · ${step[t.state] || t.state}`
+    : t.state === "cq" ? "CQ" : t.armed ? "ON" : "idle";
+  const next = t.busy && t.tx_msg ? `▶ ${t.tx_msg}` : t.next_msg ? `NEXT ${t.next_msg}` : t.why || t.why_off || "";
+  const chips = sdgChip(t.armed ? "ENABLE TX" : "TX OFF", t.armed ? "warn" : "", "ENABLE TX: the next transmissions on / off") +
+    (hunt.on ? sdgChip(`HUNT ${hunt.n || 0}`, "on", hunt.note || "HUNT: calling the new stations") : "") +
+    (t.auto_answer ? sdgChip("AUTO ANS", "on", "a station calling us is answered by itself") : "") +
+    sdgChip(t.sync ? `${t.audio_hz} Hz` : `TX ${t.audio_hz} · RX ${t.rx_hz}`, "", t.sync ? "TX = RX audio frequency (SYNC)" : "SPLIT: TX apart from RX") +
+    sdgChip(t.parity ? "ODD" : "EVEN", "", "our TX slot");
+  return sdgBlk("FT8 TX", `<span class="v">${escHtml(what)}</span>` +
+    (next ? `<span title="${escHtml(next)}">${escHtml(next)}</span>` : "") + `<span class="chips">${chips}</span>`,
+  (t.tx ? "lit bad" : t.armed || hunt.on ? "lit warn" : "lit") + " k-ftx",
+  `DECODERS › FT8 › TX on VFO-${h.name}: the decoder's QSO automation keys the FT-897 (CAT PTT) and sends the FT8 audio to its DATA jack (FT8 TX AUDIO)`);
+}
+
+/** TRANSMIT row of STATION: what sends (FT8 TX, MIC voice) → the sound card to the DATA jack → the FT-897. Empty while
+ *  the FT-897 is off. */
+function sdgTx() {
+  const d = sdg.rig, c = (d && d.cfg) || {};
+  if (!d || !c.vfo || d.status === "off") return "";
+  const h = vfos.find((v) => v.name === c.vfo), s = (h && (h === active ? st || h.st : h.st)) || {};
+  const t = s.ft8tx || {}, m = s.mictx || {};
+  const micOn = !!(m.armed || m.on_air || m.tune);
+  const mic = sdgBlk("MIC", `<span class="v">${m.tune ? "TUNE" : m.on_air ? "on the air" : m.armed ? "armed" : "off"}</span>` +
+    `<span>${m.error ? `<span class="err">${escHtml(m.error)}</span>` : "voice of the page · USB / LSB / FM"}</span>`,
+  `${m.error ? "lit bad" : m.on_air ? "lit bad" : micOn ? "lit warn" : "off"} k-mon sdg-txsrc`, "MIC key (TX group): the browser's microphone, processed in RADIMCOM (MIC TX AUDIO)");
+  const lv = s.tx_mod, vol = s.tx_vol;
+  const card = sdgBlk("TX AUDIO", `<span class="v" title="${escHtml(t.device || "")}">${escHtml(t.device || "no card chosen")}</span>` +
+    `<span>${lv != null ? `peak ${minusSign(lv)} dBFS${vol && vol.db != null ? ` · Windows ${minusSign(vol.db)} dB` : ""}` : "→ DATA jack"}</span>`,
+  `${!t.device ? "lit warn" : lv != null ? "lit bad" : "lit"} k-out`, "SETTINGS › FT-897 › FT8 TX AUDIO: the sound card to the radio's DATA jack (FT8, MIC, TUNE)");
+  return `<div class="sdg-txsrc-col">${sdgFt8Tx()}${mic}</div>${card}${sdgRig()}`;
 }
 
 function sdgShared() {
@@ -20467,6 +20562,7 @@ function sdgLane(v) {
   const head = `<div class="sdg-h${v === active ? " main" : ""}${off ? " off" : ""}"><b>VFO-${escHtml(v.name)}</b>` +
     `<span class="f">${off ? "offline" : sdgHz(s.tune_hz || 0)}</span><span class="n">${escHtml(v.note || "")}</span>` +
     `<span>${v === active ? sdgChip("MAIN", "on") : ""}${v.cue && v !== active ? sdgChip("CUE", "cue") : ""}${v.mute ? sdgChip("MUTE", "bad", "silenced in this browser (MUTE key)") : ""}${s.tx ? sdgChip("TX", "bad") : ""}` +
+    `${s.tx_why !== undefined ? sdgChip("FT-897", "rig", "the FT-897 follows this VFO over CAT (SETTINGS › FT-897); FT8 TX of this VFO keys it") : ""}` +
     `${!off && recOn ? sdgChip(recSq ? "REC SQ" : "REC", recAct ? "bad blink" : "warn", recAct ? "recording" : "waiting for the squelch") : ""}` +
     `${!off && s.iq_rec && s.iq_rec.on ? sdgChip("REC IQ", "iq blink", "recording the whole IQ of the dongle (WAV)") : ""}` +
     `${!off && s.iq_play ? sdgChip("IQ PLAY", "iq blink", "IQ PLAYER: an IQ file plays instead of the dongle") : ""}` +
@@ -20710,10 +20806,13 @@ function renderSdg() {
     `<i class="sdg-bus ${k}${on && !muted ? " on" : ""}"></i>`;
   const buses = named.length ? bus("main", "MAIN", anyMain, pct("volume"), "MAIN bus: the VFO you listen to, MAIN fader of the MONITOR") +
     bus("cue", "CUE", anyCue, pct("cueVolume"), "CUE bus: the VFOs with CUE on, CUE fader of the MONITOR") : "";
-  const html = top + "|" + lanes + buses;
+  const tx = sdgTx();
+  const html = top + "|" + tx + "|" + lanes + buses;
   if (html === sdg.html) return;
   sdg.html = html;
   $("sdgShared").innerHTML = top;
+  $("sdgTxWrap").hidden = !tx;
+  $("sdgTx").innerHTML = tx;
   $("sdgLanes").innerHTML = lanes ? lanes + buses : `<div class="muted">No VFO running.</div>`;
   sdgPlace();
   $("sdgInfo").textContent = `${named.filter((v) => v.online).length} of ${named.length} VFO running`;
@@ -22295,7 +22394,7 @@ async function srcsStarting(names) {
       const v = (list || []).find((x) => x.name === n);
       if (!v) { up[n] = true; continue; }
       try {
-        const s = await fetch(`${location.protocol}//${location.hostname}:${v.port}/api/state`).then((r) => r.json());
+        const s = await fetch(`${vfoBase(v)}/api/state`).then((r) => r.json());
         if (s && (s.status === "running" || s.error)) up[n] = true;
       } catch (e) { /* not up yet */ }
     }
@@ -22740,7 +22839,7 @@ $("bkResetGo").addEventListener("click", async () => {
 // var: setBodyTab / drawOverlays can run before these lines
 var dxSpots = [], dxAt = 0, dxErr = "", dxBusy = false;
 var dxRange = recall("dxRange") || "hf", dxText = "", dxMarkBoxes = [];
-const DX_POLL_MS = 60000, DX_MARK = "#ff7ad9";
+const DX_POLL_MS = 60000, DX_MARK = "#ffb84d";   // the yellow of the lit DX key (PROP key group)
 
 function dxTabShown() { return recall("dxOn") === "1"; }
 function setDxOn(on) {
