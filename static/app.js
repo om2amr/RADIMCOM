@@ -4183,7 +4183,7 @@ function setBodyTab(tab, save = true) {
   if (tab === "mem") setTimeout(memPaneOpened);    // declared further down
   if (tab === "recs") setTimeout(loadRecordings);  // declared further down
   // the open settings page fills at once (ROTOR, LOCATION, the dongle list; declared further down)
-  if (tab === "set") setTimeout(() => setSubOpened(openSetSub($("settingsCard").querySelector("[data-set-panel]:not([hidden])").dataset.setPanel)));
+  if (tab === "set") setTimeout(() => { const p = $("settingsCard").querySelector("[data-set-panel]:not([hidden])"); if (p) setSubOpened(openSetSub(p.dataset.setPanel)); });
   if (tab === "rot") setTimeout(rctrlOpened);  // the map of ROTOR CONTROL (declared further down)
   if (tab === "prop") setTimeout(propOpened);   // PROPAGATION: drawn at once from the last data, then asked again
   if (tab === "dx") setTimeout(dxOpened);       // DX CLUSTER (declared further down)
@@ -12284,6 +12284,7 @@ function showSetTab(name) {
     b.setAttribute("aria-selected", on);
   }
   for (const p of document.querySelectorAll("[data-set-panel]")) p.hidden = p.dataset.setPanel !== name;
+  if (typeof renderSetCats === "function") renderSetCats();   // "home" = the category panels (setcat.js)
   setSubOpened(openSetSub(name));
 }
 /** The open sub-page of a page ("gen" -> "gen:rotor"). */
@@ -12393,6 +12394,7 @@ function showSetSub(name) {
     b.setAttribute("aria-selected", on);
   }
   for (const p of document.querySelectorAll(`[data-set-subpanel^="${page}:"]`)) p.hidden = p.dataset.setSubpanel !== name;
+  if (typeof renderSetCats === "function") renderSetCats();   // "<page>:home" = the tiles of its sub-pages (setcat.js)
   setSubOpened(name);
 }
 for (const b of document.querySelectorAll("[data-set-tab]")) {
@@ -12419,7 +12421,8 @@ for (const b of document.querySelectorAll("[data-set-sub]")) {
   if (logsSub && document.querySelector(`[data-set-sub="${logsSub}"]`)) showSetSub(logsSub);
   const dbgSub = recall("setSub_dbg");
   if (dbgSub && document.querySelector(`[data-set-sub="${dbgSub}"]`)) showSetSub(dbgSub);
-  showSetTab(t === "vfo" || (oldTab && oldTab.startsWith("vfo:")) ? "vfo" : t === "sta" || t === "rtl" || t === "logs" || t === "src" || t === "dbg" ? t : "gen");
+  showSetTab(t === "vfo" || (oldTab && oldTab.startsWith("vfo:")) ? "vfo" : t === "sta" || t === "rtl" || t === "logs" || t === "src" || t === "dbg" ? t
+    : !t || t === "home" ? "home" : "gen");   // "home" = the category panels (setcat.js)
 }
 
 // ---------- RCTRL › SETTINGS (SETTINGS › GENERAL › ROTOR until 1.0beta2): K3NG rotor (rotor.py) ----------

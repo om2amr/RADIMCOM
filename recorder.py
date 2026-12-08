@@ -37,7 +37,7 @@ BITRATE = 128         # kbps
 QUALITY = 2           # LAME: 2 = high quality (about 2 % of one CPU core per recording)
 MAX_FILE_S = 15 * 60  # cont: longer recordings continue in the next file
 SESSION_HOLD_S = 1.0  # squelch: a closed squelch ends the session after this long, so a short dip does not split it
-SESSION_MIN_S = 0.3   # squelch: a shorter session is a noise burst, its file is deleted
+SESSION_MIN_S = 1.5   # squelch: a shorter session is a noise burst, its file is deleted
 MW_MIN_S = 1.5        # MULTIWATCH REC SQ: a shorter file is deleted (it would be listed as 0 s)
 SILENCE_PEAK = 1      # 16-bit samples: a block up to this level is silence (a closed squelch gives exactly 0)
 QUEUE_BLOCKS = 256    # about 16 s of audio

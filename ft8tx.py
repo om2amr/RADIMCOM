@@ -7,7 +7,8 @@ side txaudio.py.
 Messages: the 77-bit "standard" type (i3 = 1, /P: i3 = 2) with two standard callsigns or CQ/QRZ/DE, and a grid,
 report, R+report, RRR, RR73, 73 or nothing: "CQ OM0ABC JN88", "OK1ABC OM0ABC -12", "OM0ABC OK1ABC R-09",
 "OK1ABC OM0ABC RR73", "OK1ABC OM0ABC 73". A nonstandard partner call (EG1SANTA, PC40EUDXF) goes as its 22-bit hash
-in the same message type, "<EG1SANTA> OM0ABC JN88" (its station knows its own hash); ours must be standard. Compound calls (OK/OM0ABC), free text, "CQ DX" and contest messages are
+in the same message type, "<EG1SANTA> OM0ABC JN88" (its station knows its own hash); ours must be standard. A directed CQ "CQ DX OM0ABC JN88" (CQ + 1..4 letters or 3 digits, WSJT-X CQ_aaaa / CQ_nnn)
+is sent too. Compound calls (OK/OM0ABC), free text and contest messages are
 not supported and are refused. Packing and the LDPC/CRC come from PyFT8 (already used by the FT8 decoder); the
 channel symbols are checked against WSJT-X's ft8code in tests/test_ft8tx.py.
 
@@ -38,6 +39,10 @@ LATE_S = 2.0            # a later start in the current slot is allowed, the elap
 TX_S = NSYM * SYM_S     # 12.64 s
 BT = 2.0
 F_MIN, F_MAX = 200.0, 3000.0   # audio offset of the lowest tone; the whole signal (+50 Hz) stays in the SSB passband
+# TX: the lowest tone 300..2400 Hz (the signal up to 2450 Hz) stays inside the radio's SSB TX filter (FT-897 ~300-2700 Hz)
+# with room to spare; RX keeps the whole F_MIN..F_MAX - 50
+TX_MIN, TX_MAX = 300.0, 2400.0
+SWAP_MAX_BAD = 3        # Sender.swap: at most this many symbols already sent may differ from the new message
 COSTAS = [3, 1, 4, 0, 6, 5, 2]
 
 CALL_RE = re.compile(r"^[A-Z0-9]{1,3}[0-9][A-Z]{1,3}(/P|/R)?$")
@@ -48,6 +53,8 @@ NTOKENS = 2063592
 GRID_RE = re.compile(r"^[A-R]{2}[0-9]{2}$")
 REPORT_RE = re.compile(r"^R?[+-][0-9]{2}$")
 SPECIAL = ("CQ", "QRZ", "DE")
+CQ_MOD_RE = re.compile(r"^[A-Z]{1,4}$")     # directed CQ: CQ DX, CQ EU, CQ POTA (WSJT-X CQ_aaaa)
+CQ_NUM_RE = re.compile(r"^[0-9]{3}$")       # CQ 290 (a QSY frequency, WSJT-X CQ_nnn)
 ENDINGS = ("RRR", "RR73", "73")
 
 
@@ -98,11 +105,27 @@ def _learn_hash(call):
         pass
 
 
+def cq_token(mod):
+    """WSJT-X pack28 of a directed CQ "CQ_<mod>": 3 digits (CQ 290) -> 3 + nnn, 1..4 letters (CQ DX, CQ EU) -> 1003 +
+    the letters in base 27 (space 0, A..Z 1..26, right adjusted). None when mod is neither."""
+    if CQ_NUM_RE.match(mod):
+        return 3 + int(mod)
+    if CQ_MOD_RE.match(mod):
+        m = 0
+        for ch in mod.rjust(4):
+            m = 27 * m + (0 if ch == " " else ord(ch) - ord("A") + 1)
+        return 3 + 1000 + m
+    return None
+
+
 def check_message(text):
     """Normalized message, or MessageError saying why it cannot be sent. A nonstandard callsign is put in as its hash
-    (<EG1SANTA>): "EG1SANTA OM0ABC 73" -> "<EG1SANTA> OM0ABC 73"."""
+    (<EG1SANTA>): "EG1SANTA OM0ABC 73" -> "<EG1SANTA> OM0ABC 73". A directed CQ "CQ DX OM0ABC JN88" is allowed."""
     msg = normalize(text)
     t = msg.split(" ")
+    if len(t) in (3, 4) and t[0] == "CQ" and cq_token(t[1]) is not None and not is_call(t[1]):
+        rest = check_message(" ".join(["CQ"] + t[2:]))       # the call and grid checked as in a plain CQ
+        return f"CQ {t[1]} {rest[3:]}"
     if len(t) not in (2, 3):
         raise MessageError("two callsigns (or CQ/QRZ/DE + callsign) and a grid, report, RRR, RR73 or 73")
     for i in (0, 1):
@@ -135,10 +158,11 @@ def pack77(text):
         raise MessageError(IMPORT_ERROR)
     msg = check_message(text)
     t = msg.split(" ")
+    mod = t.pop(1) if t[0] == "CQ" and len(t) >= 3 and not is_call(t[1]) else None   # "CQ DX OM0ABC JN88"
     c1, c2 = t[0], t[1]
     third = t[2] if len(t) == 3 else ""
     c29 = lambda c: (NTOKENS + hash22(bare(c)), 0) if c.startswith("<") else _pft8.pack_ft8_c29(c)  # noqa: E731
-    a, b = c29(c1), c29(c2)
+    a, b = (cq_token(mod), 0) if mod else c29(c1), c29(c2)
     if a is None or b is None:
         raise MessageError("callsign cannot be packed")
     if third == "":
@@ -178,8 +202,8 @@ def _pulse(nsps):
 def waveform(syms, f0, fs=48000, amplitude=0.5):
     """GFSK audio (float32, peak = amplitude) of the 79 tones, lowest tone at f0 Hz, 6.25 Hz spacing, at sample rate
     fs (fs * 0.16 must be a whole number: 12000, 44100, 48000, 96000 are)."""
-    if not F_MIN <= f0 <= F_MAX:
-        raise ValueError(f"audio frequency {F_MIN:.0f}-{F_MAX:.0f} Hz")
+    if not TX_MIN <= f0 <= TX_MAX:
+        raise ValueError(f"TX audio frequency {TX_MIN:.0f}-{TX_MAX:.0f} Hz")
     nsps = fs * SYM_S
     if abs(nsps - round(nsps)) > 1e-9:
         raise ValueError("fs * 0.16 s must be a whole number of samples")
@@ -264,9 +288,15 @@ class Qso:
         self.started = None         # UTC datetime of the first exchange
         self.log = None             # ADIF fields when the QSO is complete
         self.gave_up_in = None      # the state we gave up in (no answer after `retries` sends)
+        self.cq_mod = ""            # directed CQ: "DX" -> "CQ DX OM0ABC JN88"
 
     # --- starting ---
-    def call_cq(self, parity):
+    def call_cq(self, parity, mod=""):
+        """mod: a directed CQ ("DX" -> "CQ DX OM0ABC JN88"), "" a plain one."""
+        mod = normalize(mod or "")
+        if mod:
+            check_message(f"CQ {mod} {self.my} {self.grid}")
+        self.cq_mod = mod
         self._go("cq", parity)
 
     def answer(self, decode_text, snr_db, decode_parity, skip_grid=False, prev=None):
@@ -379,7 +409,8 @@ class Qso:
     def message(self):
         """The message for the current state (without counting it)."""
         dx, my = call_token(self.dx) if self.dx else self.dx, self.my
-        return {"cq": f"CQ {my} {self.grid}", "call": f"{dx} {my} {self.grid}",
+        cq = f"CQ {self.cq_mod} " if self.cq_mod else "CQ "
+        return {"cq": f"{cq}{my} {self.grid}", "call": f"{dx} {my} {self.grid}",
                 "report": f"{dx} {my} {self.rst_sent}", "rreport": f"{dx} {my} R{self.rst_sent}",
                 "rr73": f"{dx} {my} RR73", "73": f"{dx} {my} 73"}.get(self.state)
 
@@ -438,6 +469,7 @@ class Sender:
         self.result = ""                  # "sent", "stopped", "error: ..."
         self.message = None
         self.start_at = None
+        self._syms, self._skip_n = None, 0     # the symbols going out, samples cut from the start (late start)
 
     @property
     def busy(self):
@@ -448,13 +480,40 @@ class Sender:
         built here, so a message that cannot be sent fails at once."""
         if self.busy:
             raise RuntimeError("a transmission is running")
-        audio = waveform(symbols(message), self.audio_hz, fs=self.player.rate)
+        syms = symbols(message)
+        audio = waveform(syms, self.audio_hz, fs=self.player.rate)
         start, skip = next_start(self.clock(), parity, late_s, dt_max)
-        if skip:
-            audio = audio[int(skip * self.player.rate):]
+        self._skip_n = int(skip * self.player.rate) if skip else 0
+        audio = audio[self._skip_n:]
         self.message = normalize(message)
+        self._syms = syms
         self.play(audio, start, on_done, tx_hz)
         return start, skip
+
+    def swap(self, message, max_bad=None):
+        """A late decode changed the message while this one goes out: as WSJT-X (m_restart, PTT stays), the symbols
+        not sent yet become those of `message`. The audio is the GFSK of old symbols up to a point a little ahead of
+        what the card has got (so the switch is seamless, the phase continuous) and the new ones from there. Refused
+        (False, the old message plays on) when more than max_bad of the symbols already sent differ from the new
+        message: then it would not decode. A step of a QSO with the same station differs only after ~4 s (the two
+        calls come first)."""
+        player, syms = self.player, getattr(self, "_syms", None)
+        if not self.busy or syms is None or not hasattr(player, "replace") or self._stop.is_set():
+            return False
+        new = symbols(message)
+        nsps = int(round(player.rate * SYM_S))
+        sent = self._skip_n + int(getattr(player, "pos", 0))   # samples of the whole message handed to the card
+        # the first new symbol: its pulse (3 symbols) starts 1 symbol before it, still 2 symbols past what the card has
+        # (the player may write a block or two of 2048 samples while this is computed)
+        k = -(-(sent + 2 * nsps) // nsps) + 1
+        if k >= NSYM:
+            return False
+        if sum(a != b for a, b in zip(syms[:k], new[:k])) > (SWAP_MAX_BAD if max_bad is None else max_bad):
+            return False
+        mixed = list(syms[:k]) + list(new[k:])
+        player.replace(waveform(mixed, self.audio_hz, fs=player.rate)[self._skip_n:])
+        self._syms, self.message = mixed, normalize(message)
+        return True
 
     def play(self, audio, start, on_done=None, tx_hz=None):
         """Any audio (e.g. the TUNE tone) at UNIX time start, with the same PTT handling as a message."""

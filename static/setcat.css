@@ -1,0 +1,22 @@
+/* SETTINGS tab, home page (setcat.js): the category panels and page tiles reuse the DECODERS styles (deccat.css) */
+.set-pane > .amsat-head[hidden] { display: none; }
+.set-cats { flex: 0 1 auto; min-height: 0; overflow: auto; }
+/* the key row of a settings page: the name of its category after ◀ SETTINGS */
+.set-tabs .set-cat-name { align-self: center; margin: 0 6px 0 4px; font: 700 10px system-ui, sans-serif; letter-spacing: .08em; color: var(--accent); }
+.set-tabs .set-cat-name:empty { display: none; }
+/* wider tiles than the decoders (longer names), the two text lines wrap instead of being cut */
+.set-cats .dcat.sdg-b { flex-basis: calc(var(--n) * 196px + 30px); }
+.set-cats .dgrp { flex-basis: calc(var(--n) * 188px); }
+.set-cats .dtile { flex-basis: 184px; }
+.set-cats .dt-band { font: 600 11px system-ui, sans-serif; white-space: normal; }
+.set-cats .dt-what { white-space: normal; letter-spacing: .03em; }
+.set-cats .dcat-head > small { white-space: normal; }
+/* the sub-pages of a page (GENERAL, VFO, DATA/LOG, DEBUG): their key row hidden on the tiles, ◀ <PAGE> first on a sub-page */
+#settingsCard .set-subtabs[hidden] { display: none; }
+.set-sub-cats .dcat-head { cursor: default; }
+.set-sub-cats .dcat-head:hover > b { text-decoration: none; }
+.set-sub-cats .dtile[hidden] { display: none; }
+/* the sub-page panel is as wide as its tiles: same-width tiles, groups side by side, wrapped only on a narrow screen */
+.set-sub-cats .dcat.sdg-b { flex: 0 1 auto; max-width: 100%; }
+.set-sub-cats .dgrp { flex: none; max-width: 100%; }
+.set-sub-cats .dtile { flex: 0 0 196px; }

@@ -56,9 +56,15 @@ class FakePlayer:
         self.played = []
         self.dur = 0.15                     # seconds one message "plays"
         self._stop = threading.Event()
+        self.pos = 0                        # samples handed to the card (txaudio.Player.pos)
+        self.replaced = []
+
+    def replace(self, audio):
+        self.replaced.append(len(audio))
 
     def play(self, audio, start_at=None, on_done=None):
         self.played.append(len(audio))
+        self.pos = 0
         self._stop.clear()
 
         def run():
@@ -126,12 +132,13 @@ class TestStation(unittest.TestCase):
         self.decode("OM2AMR OK1ABC JO70", -12)
         self.wait_sent(2)
         self.assertEqual(self.sent[-1], "OK1ABC OM2AMR -12")
-        self.decode("OM2AMR DL1XX -03")                       # someone else: ignored, but shown
+        self.decode("OM2AMR DL1XX -03")                       # someone else: not taken over the QSO, it waits
         self.decode("OM2AMR OK1ABC R-05")
         self.wait_sent(4)
         self.assertIn("OK1ABC OM2AMR RR73", self.sent)
         self.assertEqual(self.st.logged[0]["call"], "OK1ABC")
         self.assertEqual(self.st.logged[0]["rcvd"], "-05")
+        self.st.pending[0]["t"] -= ft8qso.PENDING_S + 1       # ... long ago: not answered any more
         self.decode("OM2AMR OK1ABC 73")
         time.sleep(0.4)
         self.assertFalse(self.st.armed)
@@ -185,6 +192,24 @@ class TestStation(unittest.TestCase):
         self.decode("OM2AMR EM35UARL RRR", t="12:02:15")  # repeated: logged once
         with open(self.st.adif_path, encoding="utf-8") as f:
             self.assertEqual(f.read().count("<eor>"), 1)
+
+    def test_caller_during_a_qso_answered_when_it_gives_up(self):
+        """Another station calls us while we call one that does not answer: when we give up, it is answered by AUTO
+        ANSWER at once (2026-12-08: F1HSY lost after 5B4AMX)."""
+        self.st.set_settings({"device": "CABLE Input", "audio_hz": 1200, "retries": 2})
+        self.st.command({"cmd": "answer", "msg": "CQ OK1ABC JO70", "snr": -7, "time": "12:00:00"})
+        self.wait_sent(1)
+        self.decode("OM2AMR LY5J KO24", t="12:00:30")
+        self.assertEqual(self.st.qso.dx, "OK1ABC")                # not taken over the running QSO ...
+        self.assertTrue(any("LY5J waits" in h["msg"] for h in self.st.history if h["dir"] == "note"))
+        self.wait_sent(2)
+        self.go.set()                                            # ... OK1ABC given up: LY5J answered
+        t = time.time() + 3
+        while self.st.qso.dx != "LY5J" and time.time() < t:
+            time.sleep(0.02)
+        self.assertEqual(self.st.qso.dx, "LY5J")
+        self.assertTrue(self.st.armed)
+        self.st.command({"cmd": "halt"})
 
     def test_call_again_after_give_up(self):
         """No answer after `retries` calls: given up; a double click on the station (its CQ, or our call to it in the
@@ -321,6 +346,50 @@ class TestStation(unittest.TestCase):
         time.sleep(0.5)
         self.assertEqual(len(self.sent), 2)              # the next slot is skipped too (_dx_busy)
 
+    def _report_going_again(self):
+        """CQ, F1POK answers, our report goes, then goes again (3 s long) before its R-15 is decoded."""
+        self.st.command({"cmd": "cq", "parity": 0})
+        self.wait_sent(1)
+        self.decode("OM2AMR F1POK JN27", -10, t="12:00:15")
+        self.wait_sent(2)
+        self.assertEqual(self.sent[-1], "F1POK OM2AMR -10")
+        self.player.dur = 3.0
+        self.go.set()
+        t = time.time() + 3
+        while not (len(self.sent) == 3 and self.player.played[2:]) and time.time() < t:
+            time.sleep(0.02)
+        self.assertEqual(self.sent[-1], "F1POK OM2AMR -10")    # the report again: R-15 not decoded yet
+
+    def test_late_report_switches_our_tx(self):
+        """The partner's R-15 decoded only after our report went out again (seen 2026-12-08 with F1POK, -24 dB): the
+        rest of the transmission becomes RR73, PTT stays on (WSJT-X m_restart)."""
+        self._report_going_again()
+        keys = list(self.follow.keys)
+        self.player.pos = int(1.5 * 12000)                    # 1.5 s of the report handed to the card
+        self.decode("OM2AMR F1POK R-15", -24, t="12:00:45")   # ... now, during our slot
+        self.assertTrue(self.st.sender.busy)                   # not stopped ...
+        self.assertEqual(self.follow.keys, keys)               # ... PTT not touched
+        self.assertEqual(self.player.replaced, [int(79 * 0.16 * 12000)])
+        self.assertEqual(self.st.sender.message, "F1POK OM2AMR RR73")
+        self.assertEqual(self.st.qso.sent, 1)                  # RR73 counted as sent, logged
+        self.assertIsNotNone(self.st.qso.log)
+        self.assertTrue(any(h["dir"] == "note" and "TX switched" in h["msg"] for h in self.st.history))
+        self.player.dur = 0.15
+        self.wait_sent(4, timeout=8.0)
+        self.assertEqual(self.sent[-1], "F1POK OM2AMR RR73")   # its repeat in the next slot
+
+    def test_too_late_to_switch(self):
+        """Most of the report went out already (RR73 differs from it from ~4 s on): it plays on, RR73 next slot."""
+        self._report_going_again()
+        self.player.pos = int(8.0 * 12000)
+        self.decode("OM2AMR F1POK R-15", -24, t="12:00:45")
+        self.assertTrue(self.st.sender.busy)
+        self.assertEqual(self.player.replaced, [])
+        self.assertEqual(self.st.sender.message, "F1POK OM2AMR -10")
+        self.player.dur = 0.15
+        self.wait_sent(4)
+        self.assertEqual(self.sent[3], "F1POK OM2AMR RR73")
+
     def test_dx_calls_another_with_grid_we_call_on(self):
         """The DX only calls another station with its grid (no QSO yet, it may not answer): we do not give up."""
         self.st.command({"cmd": "answer", "msg": "CQ OK1ABC JO70", "snr": -7, "time": "12:00:00"})
@@ -375,6 +444,97 @@ class TestStation(unittest.TestCase):
         self.assertEqual(self.st.qso.message(), "LY5J OM2AMR R-07")
         self.assertEqual(self.st.parity, 0)
         self.assertEqual(sum(1 for h in self.st.history if h["msg"] == "OM2AMR LY5J -11"), 1)   # one line, not two
+        self.st.command({"cmd": "halt"})
+
+    def test_auto_cq_again_after_a_qso(self):
+        """AUTO CQ: CQ at once, a QSO, its 73: CQ again (CQ DX kept); 5 min by default instead of the watchdog."""
+        self.assertEqual(self.st.cfg["auto_cq_min"], 5)
+        self.st.command({"cmd": "cq", "dx": True, "parity": 0})
+        self.st.command({"cmd": "auto_cq", "on": True})
+        self.assertTrue(self.st.status()["auto_cq"]["on"])
+        self.assertAlmostEqual(self.st.status()["auto_cq"]["left"], 300, delta=2)
+        self.wait_sent(1)
+        self.assertEqual(self.sent[0], "CQ DX OM2AMR JN88")
+        self.decode("OM2AMR W1ABC FN42", -12)
+        self.wait_sent(2)
+        self.decode("OM2AMR W1ABC R-05")
+        self.wait_sent(3)
+        self.assertEqual(self.sent[-1], "W1ABC OM2AMR RR73")
+        self.decode("OM2AMR W1ABC 73")
+        self.assertTrue(self.st.armed)                  # CQ again
+        self.wait_sent(4)
+        self.assertEqual(self.sent[-1], "CQ DX OM2AMR JN88")
+        self.st.last_action -= 3600                     # no watchdog while AUTO CQ runs
+        self.wait_sent(5)
+        self.assertTrue(self.st.armed)
+        self.st.command({"cmd": "halt"})
+        self.assertFalse(self.st.status()["auto_cq"]["on"])
+
+    def test_callers_at_once_worked_one_by_one(self):
+        """Three stations answer one CQ: the first is worked, the other two are queued and answered one after the other
+        as QSOs end, also 4 min later; one heard more than 5 min ago is left out."""
+        self.st.command({"cmd": "cq", "parity": 0})
+        self.wait_sent(1)
+        for c, g in (("OK1ABC", "JO70"), ("LY5J", "KO24"), ("SP9X", "KN09"), ("DL1XX", "JO31")):
+            self.decode(f"OM2AMR {c} {g}", -12)
+        self.assertEqual(self.st.qso.dx, "OK1ABC")
+        self.assertEqual([p["call"] for p in self.st.pending], ["LY5J", "SP9X", "DL1XX"])
+        self.decode("OM2AMR LY5J KO24", -9)                   # it calls again: keeps its place, no second entry
+        self.assertEqual([p["call"] for p in self.st.pending], ["LY5J", "SP9X", "DL1XX"])
+        self.st.pending[1]["t"] -= 240                        # SP9X: 4 min ago, still answered
+        self.st.pending[2]["t"] -= ft8qso.PENDING_S + 1       # DL1XX: over 5 min, moved on
+        self.wait_sent(2)
+        self.decode("OM2AMR OK1ABC R-05")
+        self.wait_sent(3)
+        self.decode("OM2AMR OK1ABC 73")
+        self.assertEqual(self.st.qso.dx, "LY5J")              # the next caller at once
+        self.assertEqual(self.st.qso.message(), "LY5J OM2AMR -09")
+        self.wait_sent(4)
+        self.decode("OM2AMR LY5J R-11", t="12:00:15")
+        self.wait_sent(5)
+        self.decode("OM2AMR LY5J 73", t="12:00:15")
+        self.assertEqual(self.st.qso.dx, "SP9X")
+        self.assertEqual(self.st.pending, [])                 # DL1XX timed out
+        self.st.command({"cmd": "halt"})
+
+    def test_auto_cq_after_giving_up_and_time_out(self):
+        self.st.set_settings({"retries": 1})
+        self.st.command({"cmd": "auto_cq", "on": True, "parity": 0})
+        self.wait_sent(1)
+        self.assertEqual(self.sent[0], "CQ OM2AMR JN88")
+        self.decode("OM2AMR OK1ABC JO70", -12)
+        self.wait_sent(2)                               # the report once, no answer: given up ...
+        self.wait_sent(3)
+        self.assertEqual(self.sent[2], "CQ OM2AMR JN88")   # ... CQ again in the same slot
+        self.st.auto_cq_until = time.time() - 1        # time out: the CQ ends, AUTO CQ off
+        self.go.set()
+        time.sleep(0.5)
+        self.assertFalse(self.st.armed)
+        st = self.st.status()
+        self.assertFalse(st["auto_cq"]["on"])
+        self.assertIn("AUTO CQ off after 5 min", st["why_off"])
+
+    def test_auto_cq_and_hunt_exclusive(self):
+        self.st.hunter = mock.Mock(on=False)
+        self.st.command({"cmd": "auto_cq", "on": True, "parity": 0})
+        self.st.hunter.on = True
+        self.st.command({"cmd": "hunt", "on": True})
+        self.assertFalse(self.st.auto_cq_on())
+
+    def test_auto_answer_during_the_courtesy_rr73(self):
+        """The QSO is logged at the first RR73, which then goes once more: a new caller in that time is answered, not
+        dropped as a stray message of the QSO (2026-12-07: UT8SQ after IU5HIU)."""
+        self.st.command({"cmd": "cq", "parity": 0})
+        self.wait_sent(1)
+        self.decode("OM2AMR OK1ABC JO70", -12)
+        self.wait_sent(2)
+        self.decode("OM2AMR OK1ABC R-05")
+        self.wait_sent(3)                               # RR73 out: logged, no 73 from it yet
+        self.assertEqual(self.st.qso.state, "rr73")
+        self.assertIsNotNone(self.st.qso.log)
+        self.st.on_decode({"msg": "OM2AMR LY5J KO24", "snr": -7, "time": "12:01:15", "df": 1500})
+        self.assertEqual(self.st.qso.dx, "LY5J")
+        self.assertTrue(self.st.armed)
         self.st.command({"cmd": "halt"})
 
     def test_no_auto_answer_after_halt_or_switched_off(self):

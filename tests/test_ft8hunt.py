@@ -1,6 +1,6 @@
 """ft8hunt.py: country / continent of a call, the CQ DX rule (and its memory: the RR73 of a CQ DX station later), the
 log's NEW DXCC / BAND / GRID / CALL, the clean TX frequency, and HUNT picking a CQ, answering it split and logging the
-QSO with the comment "A" (fake radio and sound card of tests.test_ft8qso, nothing transmitted).
+QSO logged (fake radio and sound card of tests.test_ft8qso, nothing transmitted).
 
 Run: python -m unittest tests.test_ft8hunt
 """
@@ -14,6 +14,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import ft8hunt  # noqa: E402
+import ft8qso  # noqa: E402
 import ft8tx  # noqa: E402
 from tests import test_ft8qso as base  # noqa: E402
 
@@ -80,7 +81,8 @@ class TestOccupancy(unittest.TestCase):
     def test_choose(self):
         now = [0.0]
         o = ft8hunt.Occupancy(lambda: now[0])
-        busy = [b for f0 in range(300, 2700, 100) for b in range(int(f0 / 6.25), int(f0 / 6.25) + 8)]
+        busy = [b for f0 in range(int(ft8hunt.TX_LO_HZ), int(ft8hunt.TX_HI_HZ), 100)
+                for b in range(int(f0 / 6.25), int(f0 / 6.25) + 8)]
         busy = [b for b in busy if not 1580 <= b * 6.25 <= 1700]        # 1500..1700 Hz: only one slot ago ...
         for k in range(8):                                                # 4 slots of each parity
             row = bytearray(ft8hunt.NBINS)
@@ -98,6 +100,21 @@ class TestOccupancy(unittest.TestCase):
         self.assertEqual(o.choose(0, 1612)[0], 1612)                      # clean long enough: stays
         o.on_decode(1612, 0)
         self.assertNotEqual(o.choose(0, 1612)[0], 1612)                   # someone decoded there: moves
+        self.assertEqual(o.choose(0, 1612, auto=False)[0], 1612)          # AUTO Hz off: stays anyway
+        self.assertEqual(o.choose(0, 1612, retry=True, auto=False)[0], 1612)
+
+    def test_retry_looks_at_the_other_parity(self):
+        now = [10000.0]
+        o = ft8hunt.Occupancy(lambda: now[0])
+        o.since = 0.0
+        o.last[:] = 0.0                                                   # all quiet for long in both parities
+        self.assertEqual(o.choose(0, 1500, retry=True)[0], 1500)
+        o.on_decode(1490, 1)                                              # a station in the OTHER parity on us
+        self.assertEqual(o.choose(0, 1500)[0], 1500)                      # a new call: our parity quiet, stays
+        hz = o.choose(0, 1500, retry=True)[0]                             # no answer: its partner is over us
+        self.assertTrue(hz >= 1490 + 50 + 6.25 or hz + 50 + 6.25 <= 1490, hz)   # beside its 50 Hz + guard
+        now[0] += ft8hunt.RETRY_OTHER_S + 1
+        self.assertEqual(o.choose(0, 1500, retry=True)[0], 1500)          # quiet there again: stays
 
 
 class TestHunt(base.TestStation):
@@ -143,6 +160,73 @@ class TestHunt(base.TestStation):
         self.assertEqual(self.st.qso.dx, "JT1CO")                # both NEW DXCC: the rarer before the stronger
         self.assertIn("1 heard / 7 d", self.h.note)
 
+    def test_hunt_priority_from_settings(self):
+        self.h.on = True
+        self.h.until = time.time() + 600
+        self.h.worked.load()
+        self.h._logged = self.st.n_logged
+        k = int(time.time() // 15)
+
+        def pick(order, by, slot):
+            self.st.cfg = ft8qso.clean({"hunt_order": order, "hunt_by": by}, self.st.cfg)
+            self.st.qso, self.st.armed, self.h.tried = None, False, {}   # the last call given up
+            t = self.slot_text(slot)
+            for msg, snr in (("CQ DL5XY JO31", 9), ("CQ JA1ABC PM95", 5), ("CQ JT1CO ON48", -19)):
+                self.st.on_decode({"msg": msg, "snr": snr, "time": t, "df": 1500,
+                                   "km": self.decoder._km(msg.split()[-1])})
+            self.h.tick(slot)
+            return self.st.qso.dx if self.st.qso else None
+
+        self.assertEqual(pick("dxcc,call", "snr", k), "JA1ABC")       # NEW DXCC, the stronger first
+        self.assertEqual(pick("dxcc,call", "km", k + 1), "JA1ABC")    # ... the farther first (Japan > Mongolia)
+        self.assertEqual(pick("call,dxcc", "rare", k + 2), "DL5XY")   # NEW CALL set before NEW DXCC
+        self.assertIsNone(pick("band", "rare", k + 3))                # only NEW BAND: none of them
+        with self.assertRaises(ValueError):
+            ft8qso.clean({"hunt_order": ""}, self.st.cfg)
+        with self.assertRaises(ValueError):
+            ft8qso.clean({"hunt_order": "dxcc,dxcc"}, self.st.cfg)
+        with self.assertRaises(ValueError):
+            ft8qso.clean({"hunt_by": "loud"}, self.st.cfg)
+
+    def test_hunt_skips_calls_of_the_list(self):
+        path = os.path.join(self.dir, "ft8_hunt_skip.json")
+        self.h.skip_path = path
+        self.h.on = True
+        self.h.until = time.time() + 600
+        self.h.worked.load()
+        self.h._logged = self.st.n_logged
+        self.st.command({"cmd": "hunt_skip", "call": "<JA1ABC>", "on": True})
+        self.assertEqual(ft8hunt.Hunter(self.st, os.path.join(self.dir, "x.sqlite"), skip_path=path).skip, {"JA1ABC"})
+        self.assertEqual(self.st.status()["hunt"]["skip"], ["JA1ABC"])
+        k = int(time.time() // 15)
+        t = self.slot_text(k)
+        self.st.on_decode({"msg": "CQ JA1ABC PM95", "snr": 5, "time": t, "df": 1900})
+        self.st.on_decode({"msg": "CQ JT1CO ON48", "snr": -19, "time": t, "df": 1500})
+        self.h.tick(k)
+        self.assertEqual(self.st.qso.dx, "JT1CO")                # JA1ABC is on the list
+        with self.assertRaises(ValueError):
+            self.st.command({"cmd": "hunt_skip", "call": "CQ", "on": True})
+        self.st.command({"cmd": "hunt_skip", "call": "*", "on": False})
+        self.assertEqual(self.h.skip, set())
+
+    def test_hunt_hears_our_slot_before_a_new_call(self):
+        """Our last TX was in the slot before (the parity the answer would go in): that slot was not heard, HUNT waits;
+        one heard slot of it later the call goes."""
+        self.h.on = True
+        self.h.until = time.time() + 600
+        self.h.worked.load()
+        self.h._logged = self.st.n_logged
+        k = int(time.time() // 15)
+        self.st.last_tx_slot = k - 1
+        self.st.on_decode({"msg": "CQ JA1ABC PM95", "snr": 5, "time": self.slot_text(k), "df": 1900})
+        self.h.tick(k)
+        self.assertIsNone(self.st.qso)
+        self.assertIn("listening to our slot", self.h.note)
+        self.st.last_tx_slot = k - 2
+        self.st.on_decode({"msg": "CQ JA1ABC PM95", "snr": 5, "time": self.slot_text(k), "df": 1900})
+        self.h.tick(k)
+        self.assertEqual(self.st.qso.dx, "JA1ABC")
+
     def test_rarity_merges_processes(self):
         path = os.path.join(self.dir, "ft8_rarity.json")
         a, b = ft8hunt.Rarity(path), ft8hunt.Rarity(path)
@@ -181,7 +265,7 @@ class TestHunt(base.TestStation):
         with open(self.st.adif_path, encoding="utf-8") as f:
             text = f.read()
         self.assertIn("<call:6>JA1ABC", text)
-        self.assertIn("<comment:1>A", text)
+        self.assertNotIn("<comment:", text)                    # HUNT QSOs carry no comment
         self.assertTrue(self.st.hunt_free())
         self.h.tick(k + 4)                                       # the QSO is counted, the log read again
         self.assertEqual(self.h.n_qso, 1)

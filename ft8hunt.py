@@ -2,12 +2,14 @@
 (NEW DXCC, NEW BAND, NEW GRID, NEW CALL, like the HAMLOG call roster), from a clean TX audio frequency.
 
 How it picks: 1 s before the end of every slot (PyFT8 has decoded almost the whole slot by then) the CQs of that slot
-are looked at; the best one is answered in the next slot like a double click (ft8qso.Ft8Station.hunt_answer): NEW
-DXCC first, then NEW BAND, NEW GRID, NEW CALL; in each the RARER country first (Rarity: the fewest distinct calls of it
-this station decoded in the last RARE_KEEP_S), then the stronger one. A station worked on this band before is
-left out, so is one that did not answer us twice or within the last TRY_AGAIN_S. While a QSO runs nothing is picked;
-when it ends (logged or given up) the next CQ is taken. QSOs made while HUNT is on (also AUTO ANSWERs) are logged with
-the comment "A".
+are looked at; the best one is answered in the next slot like a double click (ft8qso.Ft8Station.hunt_answer). The
+priority is set in SETTINGS › FT-897 › HUNT (hunt_prefs, data\\ft8tx.json): the kinds called and their order (default
+NEW DXCC, NEW BAND, NEW GRID, NEW CALL), and within a kind the RARER country first (Rarity: the fewest distinct calls of
+it this station decoded in the last RARE_KEEP_S, then the stronger), the STRONGER first or the FARTHER first. Read once
+per slot, no cost. A station worked on this band before is
+left out, so is one that did not answer us twice or within the last TRY_AGAIN_S, and one the user right clicked ›
+STOP CALLING IN HUNT (data\\ft8_hunt_skip.json, the whole station, until CALL IN HUNT AGAIN or CLEAR). While a QSO runs nothing is picked;
+when it ends (logged or given up) the next CQ is taken.
 
 CQ DX rule (also for a manual double click, see dx_refusal): a station calling "CQ DX" wants stations of another
 continent. We call it only when it is on another continent than ours and at least DX_MIN_KM away (Tunisia from
@@ -22,7 +24,9 @@ heard there (in our slot parity) for CLEAN_S, else it moves to the place quiet f
 parity counts a little too). The station we call is listened to on its own frequency (RX), we transmit apart (split),
 as WSJT-X users are asked to.
 
-Limits: HUNT goes off after HUNT_MAX_S (press it again to go on), on HALT, ENABLE TX off, CQ or a band without FT8 TX.
+Limits: HUNT goes off after 1, 2 or 4 h (SETTINGS › FT-897 › HUNT, default 2 h; press it again to go on), on HALT,
+ENABLE TX off, CQ or a band without FT8 TX. It is no unattended operation: the operator stays at the station while it
+runs (the HUNT block and the key's tooltip say so).
 The country of a call comes from static/callcty.js (the same table as the page).
 
 Cost: one thread waking once per 15 s slot (plus 0.5 s steps while waiting) only while HUNT is on; the frequency
@@ -42,7 +46,6 @@ import numpy as np
 
 import ft8tx
 
-HUNT_MAX_S = 3600.0     # HUNT goes off after an hour (pressed again: one more hour)
 PICK_AT_S = 14.0        # into a slot: its CQs are judged, the answer goes in the next slot
 TRY_AGAIN_S = 600.0     # a station that did not answer is called again at the earliest after this ...
 TRIES_MAX = 2           # ... and at most this many times per HUNT
@@ -54,6 +57,8 @@ RARE_SAVE_S = 600.0         # ... merged into data\ft8_rarity.json this often
 RARE_UNKNOWN = 10 ** 6      # a call without a known country counts as common
 LISTEN_S = 60.0         # HUNT waits this long after start for the frequency occupancy (2 slots of each parity)
 CLEAN_S = 180.0         # TX frequency kept when nothing was heard there for this long
+RETRY_OTHER_S = 45.0    # a message sent again without an answer: moved when the other parity was busy there of late
+                        # (its last slot or the one before: the other parity's slots start every 30 s)
 BIN_HZ = 6.25
 NBINS = 480             # 0..3000 Hz, as ft8.Ft8Decoder._wf_row
 # a waterfall bin >= 6 dB above the row's floor (0.25 dB steps) ... Measured 2026-12-07 on a full 20 m (15-18 decodes
@@ -63,7 +68,7 @@ RATE_A = 0.2            # how often a place is busy: per slot of its parity, ~5 
 ROW_MIN = 3             # ... in at least 3 rows (1.5 s) of a slot: something was sent there
 SIG_BINS = 8            # an FT8 signal: 8 tones = 50 Hz
 GUARD_BINS = 2          # kept free on both sides of our signal
-TX_LO_HZ, TX_HI_HZ = 300, 2700
+TX_LO_HZ, TX_HI_HZ = ft8tx.TX_MIN, ft8tx.TX_MAX
 OK_MODIFIERS = ("POTA", "SOTA", "WWFF", "IOTA", "BOTA", "LOTA", "QRP")
 CONTINENTS = ("EU", "AF", "AS", "NA", "SA", "OC", "AN")
 NEED_RANK = {"dxcc": 0, "band": 1, "grid": 2, "call": 3}
@@ -425,13 +430,18 @@ class Occupancy:
         """Seconds since something was sent in our window starting at each bin (signal + guards), for one parity."""
         return self.clock() - self._win(self.last[parity], "max")
 
-    def choose(self, parity, cur_hz):
+    def choose(self, parity, cur_hz, retry=False, auto=True):
         """(TX audio Hz, quiet seconds there): the current one when it is quiet for CLEAN_S, else the quietest. On a
-        full band (nothing quiet for long) the place used least often of late wins."""
+        full band (nothing quiet for long) the place used least often of late wins. retry: our message goes again without
+        an answer; our own slots were not heard while we sent, so the current place is kept only when the other parity
+        was quiet there for RETRY_OTHER_S too (a station sending there is answered in our parity, often on its own
+        frequency: over us). auto False (AUTO Hz key off): always the current one."""
         mine, other = self.quiet(parity), self.quiet(1 - parity)
         lo, hi = int(TX_LO_HZ / BIN_HZ), int(TX_HI_HZ / BIN_HZ)
         cur = int(round(cur_hz / BIN_HZ))
-        if lo <= cur <= hi and mine[cur] >= CLEAN_S:
+        if not auto:
+            return int(cur_hz), float(mine[min(max(cur, 0), NBINS - 1)])
+        if lo <= cur <= hi and mine[cur] >= CLEAN_S and (not retry or other[cur] >= RETRY_OTHER_S):
             return int(cur_hz), float(mine[cur])
         cap = 900.0
         score = (np.minimum(mine, cap) + 0.25 * np.minimum(other, cap)
@@ -445,14 +455,17 @@ class Occupancy:
 
 # ---------- HUNT ----------
 class Hunter:
-    def __init__(self, station, db_path, clock=time.time, rarity_path=None):
+    def __init__(self, station, db_path, clock=time.time, rarity_path=None, skip_path=None):
         self.station, self.clock = station, clock
+        self.skip_path, self.skip, self._skip_mt = skip_path, set(), None   # calls not to call (data\ft8_hunt_skip.json)
+        self._skip_read()
         self.worked = Worked(db_path, station.adif_path)
         self.rarity = Rarity(rarity_path, clock)
         self.occ = Occupancy(clock)
         self.dx = DxList(clock)
         self.on = False
         self.until = 0.0
+        self.hours = 2
         self.pool = []              # this slot's CQs: decode dicts + "slot"
         self.tried = {}             # call -> [times called, last time]
         self.calling = None         # the call answered last (to count a failure when the QSO gives up)
@@ -479,11 +492,55 @@ class Hunter:
     def on_row(self, row, edge, parity):
         self.occ.on_row(row, edge, parity)
 
+    # --- the calls HUNT leaves out (right click on a station › STOP CALLING IN HUNT), one file for the station ---
+    def _skip_read(self):
+        """The list again when the file changed (another VFO process may have saved it): one stat per call."""
+        if not self.skip_path:
+            return
+        try:
+            mt = os.path.getmtime(self.skip_path)
+        except OSError:
+            return
+        if mt == self._skip_mt:
+            return
+        self._skip_mt = mt
+        try:
+            with open(self.skip_path, encoding="utf-8") as f:
+                d = json.load(f)
+            self.skip = {str(c).upper() for c in d if c} if isinstance(d, list) else set()
+        except (OSError, ValueError):
+            pass
+
+    def set_skip(self, call, on):
+        """on: HUNT never calls `call`; off: it may again. call "*" with on=False empties the list."""
+        self._skip_read()
+        call = ft8tx.bare(str(call or "").strip().upper())
+        if call == "*" and not on:
+            self.skip = set()
+        elif re.fullmatch(r"[A-Z0-9/]{3,13}", call) and re.search(r"\d", call):
+            (self.skip.add if on else self.skip.discard)(call)
+        else:
+            raise ValueError(f"'{call}' is not a callsign")
+        if self.skip_path:
+            tmp = self.skip_path + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(sorted(self.skip), f, indent=0)
+            os.replace(tmp, self.skip_path)
+            self._skip_mt = os.path.getmtime(self.skip_path)
+
+    def retry_hz(self, parity, cur_hz):
+        """Our message goes again without an answer (ft8qso, a QSO step or CQ repeated): the TX audio Hz for it, moved
+        when the place looks busy now (Occupancy.choose retry), else cur_hz. Nothing known yet: cur_hz."""
+        if self.occ.heard_s() < LISTEN_S:
+            return int(cur_hz)
+        return self.occ.choose(parity, cur_hz, retry=True)[0]
+
     # --- on / off ---
     def start(self):
         self.worked.load()
         self.on = True
-        self.until = self.clock() + HUNT_MAX_S
+        self.hours = self.station.cfg.get("hunt_h") or 2   # SETTINGS › FT-897 › HUNT: 1 | 2 | 4 h
+        self.until = self.clock() + 3600.0 * self.hours
         self.tried, self.calling, self.n_qso = {}, None, 0
         self._logged = self.station.n_logged
         self.note = "listening"
@@ -499,7 +556,8 @@ class Hunter:
             self._wake.set()
 
     def status(self):
-        return {"on": self.on, "note": self.note, "n": self.n_qso,
+        self._skip_read()
+        return {"on": self.on, "note": self.note, "n": self.n_qso, "skip": sorted(self.skip),
                 "left": max(0, round(self.until - self.clock())) if self.on else None}
 
     # --- the loop ---
@@ -507,7 +565,7 @@ class Hunter:
         while self.on:
             now = self.clock()
             if now > self.until:
-                self.stop(f"HUNT off after {HUNT_MAX_S / 60:.0f} min")
+                self.stop(f"HUNT off after {self.hours} h")
                 self.station.changed()
                 break
             t = now % ft8tx.CYCLE_S
@@ -550,30 +608,44 @@ class Hunter:
         if self.occ.heard_s() < LISTEN_S:
             self.note = f"listening for a clean TX frequency ({LISTEN_S - self.occ.heard_s():.0f} s)"
             return
+        # the answer goes in slot+1; the slot of that parity before it (slot-1) must have been heard, not sent in: the
+        # TX frequency is then chosen on a fresh look at our slots (after a QSO in that parity one slot is left out)
+        last = getattr(st, "last_tx_slot", None)
+        if last is not None and last >= slot - 1:
+            self.note = "listening to our slot for a clean TX frequency"
+            return
         my_call = st.my_call()
+        order, by = hunt_prefs(st.cfg)
+        self._skip_read()
         best = None
         for d in pool:
             p = cq_parts(d.get("msg") or "")
             if not p or p[1] == my_call:
                 continue
             mod, call, grid = p
+            if ft8tx.bare(call).upper() in self.skip:          # right click › STOP CALLING IN HUNT
+                continue
             if cq_refusal(mod, call, d.get("km"), my_call, strict=True) or self.dx.why(call):
                 continue
             n, last = self.tried.get(call, (0, -1e12))
             if n >= TRIES_MAX or self.clock() - last < TRY_AGAIN_S:
                 continue
             need = self.worked.need(call, grid or (d.get("grid") or ""), band)
-            if need not in NEED_RANK:
+            if need not in order:
                 continue
-            key = (NEED_RANK[need], self.rarity.count(call), -(d.get("snr") or -99))   # kind, rarer, stronger
+            rare = self.rarity.count(call)
+            snr = d.get("snr") if d.get("snr") is not None else -99
+            km = d.get("km") or 0
+            tie = (rare, -snr) if by == "rare" else (-snr, rare) if by == "snr" else (-km, -snr)
+            key = (order[need],) + tie
             if best is None or key < best[0]:
-                best = (key, d, call, need)
+                best = (key, d, call, need, rare)
         if best is None:
             self.note = f"no new station on {band} in the last slot" if pool else f"no CQ on {band} in the last slot"
             return
-        (_, rare, _), d, call, need = best
+        _, d, call, need, rare = best
         parity = 1 - (ft8tx_slot_parity(d.get("time")) or 0)
-        tx_hz, quiet = self.occ.choose(parity, st.cfg["audio_hz"])
+        tx_hz, quiet = self.occ.choose(parity, st.cfg["audio_hz"], auto=st.cfg.get("auto_hz", True))
         quiet = min(quiet, self.occ.heard_s())            # never busy: quiet as long as we listen
         st.hunt_answer(d, tx_hz)
         e = self.tried.setdefault(call, [0, 0.0])
@@ -582,6 +654,15 @@ class Hunter:
         self.calling = call
         heard = f", {rare} heard / 7 d" if rare < RARE_UNKNOWN else ""
         self.note = f"{NEED_TEXT[need]} {call}{heard}, TX {tx_hz} Hz (quiet {min(quiet, 999):.0f} s)"
+
+
+def hunt_prefs(cfg):
+    """SETTINGS › FT-897 › HUNT (data\\ft8tx.json): ({kind: rank} of the kinds to call, in the order set; "rare" | "snr" |
+    "km": what comes first within a kind). Nothing valid set: every kind, the rarer first."""
+    kinds = [k for k in str(cfg.get("hunt_order") or "").split(",") if k in NEED_RANK]
+    order = {k: i for i, k in enumerate(dict.fromkeys(kinds))} or dict(NEED_RANK)
+    by = cfg.get("hunt_by")
+    return order, by if by in ("rare", "snr", "km") else "rare"
 
 
 def ft8tx_slot_parity(time_text):

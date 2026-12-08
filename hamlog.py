@@ -1358,3 +1358,6 @@ def register(app):
             return jsonify(post_spot(b.get("khz") or 0, b.get("call", ""), b.get("comment", ""), bool(b.get("test"))))
         except (ValueError, OSError) as e:
             return err(e)
+
+    import hamlogstats
+    hamlogstats.register(app)           # /api/hamlog/detail: the STATS view of the LOG block

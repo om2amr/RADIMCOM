@@ -8,6 +8,8 @@
 <link rel="icon" type="image/png" href="/static/favicon.png">
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/deccat.css"><!-- DECODERS: the category blocks (deccat.js) -->
+<link rel="stylesheet" href="/static/setcat.css"><!-- SETTINGS: the category blocks (setcat.js) -->
+<link rel="stylesheet" href="/static/hlstats.css"><!-- HAMLOG › LOG › STATS (hlstats.js) -->
 <link rel="stylesheet" href="/static/ft8logged.css"><!-- FT8: the QSO LOGGED bubble over the map (ft8logged.js) -->
 <link rel="stylesheet" href="/static/keyshide.css"><!-- experimental: fold the function keys away (keyshide.js) -->
 <!-- SET → SKINS: the chosen finish is applied before the first paint (app.js keeps it up to date) -->
@@ -697,14 +699,17 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <button class="key small" id="ft8TxEnable" title="Transmit the next message of the sequence in our slots (off: the running transmission ends normally, then nothing more)">ENABLE TX</button>
           <button class="key small" id="ft8TxHalt" title="Stop transmitting now (PTT released at once) and switch TX off">HALT</button>
           <button class="key small" id="ft8TxCq" title="Call CQ in the chosen slot (repeats until someone answers, HALT or the 6 min TX watchdog)">CQ</button>
+          <button class="key small" id="ft8TxCqDx" title="Call CQ DX in the chosen slot: &quot;CQ DX OM0ABC JN88&quot;, only stations from other continents should answer (repeats until someone answers, HALT or the 6 min TX watchdog)">CQ DX</button>
+          <button class="key small" id="ft8TxAutoCq" title="AUTO CQ: CQ now and again after every QSO (complete or given up), for the time of SETTINGS › FT-897 › FT8 TX AUDIO › Auto CQ (5 min by default) instead of the TX watchdog; a station calling us is answered first. Keeps CQ or CQ DX as it runs (CQ / CQ DX key switches it). Off on HALT, ENABLE TX off or HUNT">AUTO CQ</button>
           <button class="key small" id="ft8TxTune" title="A steady tone at the TX audio frequency (at most 30 s): for the tuner and the DATA level (the ALC meter stays low)">TUNE</button>
           <span class="bands ft8tx-par" title="Our slot: EVEN = :00 / :30 (1st), ODD = :15 / :45 (2nd); answering a decode takes the other slot than the station's"><button class="key small" data-par="0">EVEN</button><button class="key small" data-par="1">ODD</button></span>
-          <label class="ft8tx-hz tx" title="TX: audio frequency of our signal in the 0–3 kHz passband (the radio transmits dial + this). Click in the audio waterfall, or SHIFT + click a decode">TX <input id="ft8TxHz" type="number" min="200" max="2950" step="1"></label>
+          <label class="ft8tx-hz tx" title="TX: audio frequency of our signal, 300–2400 Hz (inside the radio's SSB TX filter; the radio transmits dial + this). Click in the audio waterfall, or SHIFT + click a decode">TX <input id="ft8TxHz" type="number" min="300" max="2400" step="1"></label>
           <label class="ft8tx-hz rx" title="RX: where we listen (the station we answer; its decodes are marked in the table). Right click in the audio waterfall">RX <input id="ft8RxHz" type="number" min="200" max="2950" step="1"></label>
           <button class="key small" id="ft8TxSync" title="SYNC: TX and RX on one frequency, answering a station moves both to it (WSJT-X without Hold Tx Freq). SPLIT: set apart, answering moves only RX">SYNC</button>
-          <button class="key small" id="ft8TxSkip" title="The first answer to a CQ: TX1 GRID = &quot;DX OM0ABC JN88&quot; (standard), TX1 REPORT = &quot;DX OM0ABC -07&quot; at once, one exchange shorter (WSJT-X Skip Tx1)">TX1 GRID</button>
+          <button class="key small" id="ft8TxAutoHz" title="AUTO Hz (lit): HUNT calls from a clean TX frequency and a CQ or a call repeated without an answer moves TX to a quieter place when ours looks busy. Off: TX stays where you put it">AUTO Hz</button>
+          <button class="key small" id="ft8TxSkip"title="The first answer to a CQ: TX1 GRID = &quot;DX OM0ABC JN88&quot; (standard), TX1 REPORT = &quot;DX OM0ABC -07&quot; at once, one exchange shorter (WSJT-X Skip Tx1)">TX1 GRID</button>
           <button class="key small" id="ft8TxAuto" title="AUTO ANSWER: a station calling us while no QSO runs (after a QSO, or after it gave up) is answered by itself like a double click; not after HALT or ENABLE TX off, not later than 6 min after your last action">AUTO ANS</button>
-          <button class="key small" id="ft8TxHunt" title="HUNT: call the stations calling CQ that are new for the log on this band one after the other (NEW DXCC, NEW BAND, NEW GRID, NEW CALL), from a clean TX frequency (split). Not a CQ DX of a station on our continent or nearer than 1500 km (remembered 30 min, also its RR73). Logged with the comment A. Off after 60 min, on HALT, ENABLE TX off or CQ">HUNT</button>
+          <button class="key small" id="ft8TxHunt" title="HUNT: call the stations calling CQ that are new for the log on this band one after the other (NEW DXCC, NEW BAND, NEW GRID, NEW CALL; the kinds and their order in SETTINGS › FT-897 › HUNT), from a clean TX frequency (split). Not a CQ DX of a station on our continent or nearer than 1500 km (remembered 30 min, also its RR73). The operator must stay at the station while it runs. Off after 1, 2 or 4 h (SETTINGS › FT-897 › HUNT), on HALT, ENABLE TX off or CQ">HUNT</button>
           <input id="ft8TxMsg" class="ft8tx-msg" maxlength="37" spellcheck="false" placeholder="OK1ABC OM0ABC 73" title="A standard message of our own, sent once in the chosen slot (two callsigns + grid, report, RRR, RR73 or 73)">
           <button class="key small" id="ft8TxSend" title="Send this message once in the next chosen slot">SEND</button>
           <span class="ft8tx-st" id="ft8TxSt">OFF</span>        </div>
@@ -1709,9 +1714,10 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <select id="hlFMode" title="Only one mode"><option value="">ALL MODES</option></select>
           <select id="hlFSrc" title="Only the QSOs of one source (typed in, RADIMCOM FT8, an imported log)"><option value="">ALL SOURCES</option></select>
           <select id="hlFQsl" title="Only the confirmed QSOs (LoTW, eQSL, QRZ.com logbook or a paper QSL), or only those not confirmed yet"><option value="">ALL QSOs</option><option value="y">CONFIRMED</option><option value="n">NOT CONFIRMED</option></select>
-          <span class="hl-views"><button class="key small on" data-hl-view="list" title="The QSOs as a list">LIST</button><button class="key small" data-hl-view="map" title="The grid squares worked on a map: amber = worked, green = confirmed; the search and the filters apply (one band = the squares of that band)">MAP</button></span>
+          <span class="hl-views"><button class="key small on" data-hl-view="list" title="The QSOs as a list">LIST</button><button class="key small" data-hl-view="map" title="The grid squares worked on a map: amber = worked, green = confirmed; the search and the filters apply (one band = the squares of that band)">MAP</button><button class="key small" data-hl-view="stats" title="Detailed statistics of the log: countries / grids / continents per band, modes, QSL, activity by hour and weekday, beam headings, distances, progress over time, top and new countries, countries to confirm; the search and the filters apply">STATS</button></span>
         </div>
         <div class="hl-mapbox" id="hlMapBox" hidden><div id="hlMap"></div><div class="hl-maplegend" id="hlMapLegend"></div></div>
+        <div class="hl-stbox" id="hlStBox" hidden></div><!-- STATS view (hlstats.js, hamlogstats.py) -->
         <div class="hl-body" id="hlBody">
           <table class="hl-table">
             <thead><tr><th>DATE</th><th>UTC</th><th>CALL</th><th>COUNTRY</th><th>BAND</th><th>MODE</th><th class="r">MHz</th><th>S</th><th>R</th><th>NAME</th><th>QTH</th><th>GRID</th><th class="r">km</th><th>COMMENT</th><th title="Confirmations: L = LoTW, E = eQSL, Q = QRZ.com logbook, P = paper QSL">QSL</th><th>SOURCE</th><th></th></tr></thead>
@@ -3091,12 +3097,27 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   <label title="The sound card output wired to the radio's DATA jack (this station: the hamblaster's transformers)">Output <select id="ft8TxDev"></select></label>
                   <label title="Level of the FT8 tones: set it with TUNE so that the radio's ALC meter stays low (no ALC action, clean signal)">Level <input id="ft8TxGain" type="number" min="-40" max="0" step="0.5"> dB</label>
                   <label title="How many times one message of a QSO goes out without an answer before the QSO is given up (WSJT-X: 5)">Retries <input id="ft8TxRetries" type="number" min="1" max="20" step="1"></label>
+                  <label title="TX watchdog: a CQ or any FT8 transmission ends when nothing was done for this long (no click of the operator, no step of the QSO; WSJT-X Tx watchdog). HUNT starts it again with every station it calls">Watchdog <input id="ft8TxWatchdog" type="number" min="1" max="30" step="1"> min</label>
+                  <label title="AUTO CQ (DECODERS › FT8): how long it calls CQ again after every QSO, in place of the TX watchdog">Auto CQ <input id="ft8TxAutoCqMin" type="number" min="1" max="60" step="1"> min</label>
                 </div>
                 <div class="mic-sl ov-sl"><span title="Windows volume of the Output (static/outvol.js): it scales FT8, MIC and TUNE after the levels of RADIMCOM, so the TX meter of the VFO window does not see it. Green at the optimal value, amber over it (the radio's input overdriven, no more power), blue under it (less power)">Volume</span><input id="outVol" type="range" min="-65" max="0" step="0.5" disabled><output id="outVolV">—</output></div>
                 <div class="rig-form">
                   <label title="Optimal Windows volume of this output: the lowest that still gives full PO with TONE (measured 2026-12-06: PO stops rising at −34 dB). Kept per output in data\outvol.json">Optimal <input id="outVolOpt" type="number" min="-96" max="0" step="0.5"> dB</label>
                 </div>
                 <div class="rig-ctl"><button class="key small accent" id="ft8TxSave">SAVE</button><button class="key small" id="outVolUse" title="Set the Windows volume of the output to the optimal value">SET OPTIMAL</button><span class="note" id="ft8TxSetMsg"></span><span class="note" id="outVolMsg"></span></div>
+              </div>
+              <div class="sdg-b rig-b" id="huntSetB">
+                <b><span>HUNT · WHOLE STATION</span><span class="rig-st" id="huntSetSt"></span></b>
+                <div class="hunt-ord" id="huntOrd"></div>
+                <div class="rig-form">
+                  <label title="Which of the stations of one kind HUNT calls first. RARER: the country whose stations this station decoded least in the last 7 days (then the stronger). STRONGER: the best SNR (answers most likely). FARTHER: the longest distance (then the stronger)">Within a kind <select id="huntBy">
+                    <option value="rare">RARER FIRST</option><option value="snr">STRONGER FIRST</option><option value="km">FARTHER FIRST</option></select></label>
+                  <label title="HUNT goes off by itself after this time; press HUNT again to go on">Runs for <select id="huntH">
+                    <option value="1">1 h</option><option value="2">2 h</option><option value="4">4 h</option></select></label>
+                </div>
+                <div class="rig-ctl"><span class="note" id="huntSkipN" title="Stations HUNT does not call: right click a station in the FT8 decode table or the QSO window › STOP CALLING IN HUNT (the same again: CALL IN HUNT AGAIN). Kept in data\ft8_hunt_skip.json">Not called: —</span><button class="key small" id="huntSkipClr" title="HUNT may call all of them again">CLEAR</button></div>
+                <div class="hunt-warn" title="HUNT transmits by itself, but it is not an unattended (automatic) station: the licensed operator must be at the station the whole time it runs, watching it and able to stop it at once (HALT, PTT off, the radio's power). The operator is responsible for every transmission">⚠ The operator must stay at the station while HUNT runs.</div>
+                <div class="rig-ctl"><button class="key small accent" id="huntSave">SAVE</button><span class="note" id="huntSetMsg"></span></div>
               </div>
               <div class="sdg-b rig-b" id="micTxSetB" title="MIC key (TX group): the microphone of this page through the radio's DATA input, on the output of FT8 TX AUDIO">
                 <b><span>MIC TX AUDIO · WHOLE STATION</span></b>
@@ -3330,6 +3351,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/app.js"></script>
 <script src="/static/keyshide.js"></script><!-- experimental: fold the function keys away (keyshide.css) -->
 <script src="/static/deccat.js"></script><!-- DECODERS: the category blocks, the keys of one category -->
+<script src="/static/setcat.js"></script><!-- SETTINGS: the category blocks, the keys of one category -->
 <script src="/static/q65.js"></script><!-- DECODERS › Q65 / JT65 (q65.py) -->
 <script src="/static/bpsk.js"></script><!-- DECODERS › BPSK (bpsk.py, funcube.py) -->
 <script src="/static/navtex.js"></script><!-- DECODERS › NAVTEX (navtex.py) -->
@@ -3344,6 +3366,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/catdbg.js"></script><!-- SETTINGS › DEBUG › CAT: the FT-897 CAT exchanges (catlog.py) -->
 <script src="/static/multiwatch.js"></script><!-- MULTIWATCH (multiwatch.py) -->
 <script src="/static/hamlog.js"></script><!-- HAMLOG tab, LOG key (hamlog.py) -->
+<script src="/static/hlstats.js"></script><!-- HAMLOG › LOG › STATS: detailed statistics (hamlogstats.py) -->
+<script src="/static/ft8huntset.js"></script><!-- SETTINGS › FT-897 › HUNT: the calling priority (ft8hunt.py) -->
 <script src="/static/ft8logged.js"></script><!-- FT8: the QSO LOGGED bubble over the map (HAMLOG card look) -->
 <script src="/static/pskheard.js"></script><!-- DECODERS › FT8 › FT8 TX › HEARD: who heard us, PSK Reporter (pskheard.py) -->
 <script src="/static/colorsedit.js"></script><!-- colour editor of the spectrum / waterfall schemes (double click on a scheme) -->

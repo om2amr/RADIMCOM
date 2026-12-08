@@ -1270,12 +1270,14 @@ _ft8_on_decode = ft8.on_decode
 ft8.on_decode = lambda d: (_ft8_on_decode(d), ft8_station.on_decode(d))
 # the audio waterfall of the TX block, only by the VFO holding the radio: HUNT's rows (6.25 Hz, 2 per second) and the
 # page's finer ones (3.125 Hz, 4 per second)
-ft8.on_row = lambda row, edge, parity: rig_follow.holds() and ft8_station.hunter.on_row(row, edge, parity)
+ft8.on_row = lambda row, edge, parity: (rig_follow.holds() and not rig_follow.transmitting()   # TX: RX muted, not quiet
+                                        and ft8_station.hunter.on_row(row, edge, parity))
 ft8.on_page_row = lambda row, edge, parity: hub.event("ft8wf", {"row": base64.b64encode(row).decode(), "edge": edge, "p": parity})
 ft8.page_rows_wanted = lambda: rig_follow.holds() and hub.wants("ft8wf")   # not computed for nobody (~0.7 % of a core)
 import ft8hunt  # noqa: E402
 ft8_station.hunter = ft8hunt.Hunter(ft8_station, data("hamlog.sqlite"),   # FT8 TX › HUNT, CQ DX check of a double click
-                                    rarity_path=data("ft8_rarity.json"))   # how rarely we hear each country
+                                    rarity_path=data("ft8_rarity.json"),   # how rarely we hear each country
+                                    skip_path=data("ft8_hunt_skip.json"))  # calls HUNT must not call (right click)
 ft8qso.register(app, ft8_station, same_host)   # /api/ft8tx
 import mictx  # noqa: E402
 mic_tx = mictx.MicTx(   # MIC key: the page's microphone through the FT-897's DATA input (SSB as DIG, FM as PKT)

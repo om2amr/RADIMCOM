@@ -73,11 +73,16 @@ function ft8TxRender(t) {
   else if (t.why_off) { chip = t.why_off; err = t.why_off.startsWith("error"); }
   else if (hunt.note) chip = hunt.note;
   if (hunt.on && (tx || t.busy || armed)) chip = `HUNT ${hunt.n} · ${chip}`;
+  const acq = t.auto_cq || {};
+  const acqLeft = acq.on ? `${Math.floor(acq.left / 60)}:${String(acq.left % 60).padStart(2, "0")}` : "";
+  if (acq.on) chip = `AUTO CQ ${acqLeft} · ${chip.replace(/ · watchdog [\d:]+/, "")}`;
+  else if (!armed && !t.why && acq.note && t.why_off === acq.note) chip = acq.note;
   if (ft8TxErr && Date.now() < ft8TxErr.until) { chip = ft8TxErr.text; err = true; }
   ft8TxText("ft8TxSt", chip, err);
   $("ft8TxEnable").classList.toggle("on", armed);
   $("ft8TxTune").classList.toggle("on", t.kind === "tune" && (armed || t.busy));
-  $("ft8TxCq").classList.toggle("on", t.state === "cq" && armed);
+  $("ft8TxCq").classList.toggle("on", t.state === "cq" && armed && !t.cq_mod);
+  $("ft8TxCqDx").classList.toggle("on", t.state === "cq" && armed && t.cq_mod === "DX");
   for (const b of document.querySelectorAll("#ft8Tx [data-par]")) b.classList.toggle("on", Number(b.dataset.par) === t.parity);
   if (document.activeElement !== $("ft8TxHz")) $("ft8TxHz").value = t.audio_hz;
   if (document.activeElement !== $("ft8RxHz")) $("ft8RxHz").value = t.rx_hz;
@@ -89,6 +94,9 @@ function ft8TxRender(t) {
   sk.textContent = t.skip_grid ? "TX1 REPORT" : "TX1 GRID";
   sk.classList.toggle("on", !!t.skip_grid);
   $("ft8TxAuto").classList.toggle("on", !!t.auto_answer);
+  $("ft8TxAutoHz").classList.toggle("on", t.auto_hz !== false);
+  const ab = $("ft8TxAutoCq");
+  ab.classList.toggle("on", !!acq.on);
   const hb = $("ft8TxHunt");
   hb.classList.toggle("on", !!hunt.on);
   const next = t.busy && t.tx_msg ? t.tx_msg : t.next_msg;
@@ -109,7 +117,7 @@ function ft8TxRender(t) {
     const data = me && h.slot ? ` data-msg="${escHtml(h.msg)}" data-snr="${h.snr ?? 0}" data-time="${escHtml(h.slot)}" data-df="${h.df ?? ""}"` : "";
     return `<div class="${h.dir}${me ? " me" : ""}"${data} title="${escHtml(`${ft8Utc(h.t)} ${h.dir.toUpperCase()} ${h.msg}${snr ? ` ${snr} dB` : ""}`)}">` +
       `<span>${ft8Utc(h.t)}</span><span>${h.dir === "tx" ? "TX" : h.dir === "note" ? "··" : snr || "RX"}</span>` +
-      `<span class="hz">${h.df ?? ""}</span><span>${escHtml(h.msg)}</span></div>`;
+      `<span class="hz">${h.df ?? ""}</span><span>${ft8QsoMsg(h.msg, t)}</span></div>`;
   }).join("") || `<div class="muted">CQ, or double click a decode to call that station</div>`;
   const hist = $("ft8QsoHist");
   if (hist._html !== histHtml) { hist._html = histHtml; hist.innerHTML = histHtml; }
@@ -169,12 +177,27 @@ function ft8TxMark(tr) {
   tr.classList.toggle("to-me", !!(t && t.my_call && w[0] === t.my_call));
   tr.classList.toggle("from-dx", !!(t && t.dx && w[1] === t.dx && w[0] !== t.my_call));
   tr.classList.toggle("at-rx", !!(t && Math.abs(Number(tr.dataset.df) - t.rx_hz) <= 25));
-  const worked = ft8Worked[tr.dataset.band];
+  const worked = ft8Worked[tr.dataset.band], skip = (t && t.hunt && t.hunt.skip) || [];
   for (const sp of tr.querySelectorAll("td.msg .t-call")) {
-    const on = !!worked && worked.has(sp.textContent.replace(/[<>]/g, ""));
+    const call = sp.textContent.replace(/[<>]/g, "");
+    const on = !!worked && worked.has(call), off = skip.includes(call);
     sp.classList.toggle("worked", on);
-    sp.title = on ? `${sp.textContent}: QSO in the log on ${tr.dataset.band}` : "";
+    sp.classList.toggle("hunt-skip", off);
+    sp.title = [on ? `${sp.textContent}: QSO in the log on ${tr.dataset.band}` : "", off ? "HUNT does not call it (right click to change)" : ""].filter(Boolean).join(" · ");
   }
+}
+
+/** A message of the QSO window: the other stations' calls as spans, struck out when worked on the radio's band (as in
+ *  the decode table) and marked when HUNT leaves them out; right click on one: ft8huntset.js. */
+const FT8_NOT_CALL = /^(CQ|RR73|RRR|73|R?[+-]\d{2}|[A-R]{2}\d{2})$/;
+function ft8QsoMsg(msg, t) {
+  const worked = ft8Worked[t.band], skip = (t.hunt && t.hunt.skip) || [];
+  return msg.trim().split(/\s+/).map((w) => {
+    const c = w.replace(/[<>]/g, "");
+    if (c === t.my_call || FT8_NOT_CALL.test(c) || !/\d/.test(c) || !/[A-Z]/.test(c)) return escHtml(w);
+    const k = `${worked && worked.has(c) ? " worked" : ""}${skip.includes(c) ? " hunt-skip" : ""}`;
+    return `<span class="q-call${k}">${escHtml(w)}</span>`;
+  }).join(" ");
 }
 
 $("ft8Rows").addEventListener("dblclick", (e) => {
@@ -218,17 +241,20 @@ $("ft8Rows").addEventListener("click", (e) => {
   const tr = e.target.closest("tr[data-msg]");
   if (!tr || !ft8tx || !e.shiftKey) return;
   window.getSelection()?.removeAllRanges();
-  ft8TxCmd({ cmd: "audio_hz", hz: Number(tr.dataset.df), which: "tx" });
+  ft8TxCmd({ cmd: "audio_hz", hz: ft8TxClamp(Number(tr.dataset.df)), which: "tx" });
 });
 $("ft8TxEnable").addEventListener("click", () => ft8TxCmd({ cmd: "enable", on: !(ft8tx && ft8tx.armed) }));
 $("ft8TxHalt").addEventListener("click", () => ft8TxCmd({ cmd: "halt" }));
 $("ft8TxCq").addEventListener("click", () => ft8TxCmd({ cmd: "cq", parity: ft8tx ? ft8tx.parity : 0 }));
+$("ft8TxCqDx").addEventListener("click", () => ft8TxCmd({ cmd: "cq", dx: true, parity: ft8tx ? ft8tx.parity : 0 }));
 $("ft8TxTune").addEventListener("click", () => ft8TxCmd({ cmd: "tune", on: !(ft8tx && ft8tx.kind === "tune" && (ft8tx.armed || ft8tx.busy)) }));
 $("ft8TxSend").addEventListener("click", () => ft8TxCmd({ cmd: "send", msg: $("ft8TxMsg").value, parity: ft8tx ? ft8tx.parity : 0 }));
 $("ft8TxSync").addEventListener("click", () => ft8TxCmd({ cmd: "sync", on: !(ft8tx && ft8tx.sync) }));
 $("ft8TxSkip").addEventListener("click", () => ft8TxCmd({ cmd: "skip_grid", on: !(ft8tx && ft8tx.skip_grid) }));
+$("ft8TxAutoHz").addEventListener("click", () => ft8TxCmd({ cmd: "auto_hz", on: !(ft8tx && ft8tx.auto_hz !== false) }));
 $("ft8TxAuto").addEventListener("click", () => ft8TxCmd({ cmd: "auto_answer", on: !(ft8tx && ft8tx.auto_answer) }));
 $("ft8TxHunt").addEventListener("click", () => ft8TxCmd({ cmd: "hunt", on: !(ft8tx && ft8tx.hunt && ft8tx.hunt.on) }));
+$("ft8TxAutoCq").addEventListener("click", () => ft8TxCmd({ cmd: "auto_cq", on: !(ft8tx && ft8tx.auto_cq && ft8tx.auto_cq.on), parity: ft8tx ? ft8tx.parity : 0 }));
 $("ft8TxMsg").addEventListener("keydown", (e) => { if (e.key === "Enter") $("ft8TxSend").click(); e.stopPropagation(); });
 document.querySelector("#ft8Tx .ft8tx-par").addEventListener("click", (e) => {
   const b = e.target.closest("[data-par]");
@@ -398,7 +424,9 @@ function ft8WfHz(e) {
   const r = $("ft8WfBox").getBoundingClientRect();
   return Math.round(Math.max(200, Math.min(2950, (e.clientX - r.left) / r.width * FT8WF_HZ - 25)));   // centre of the 50 Hz signal
 }
-$("ft8WfBox").addEventListener("click", (e) => ft8TxCmd({ cmd: "audio_hz", hz: ft8WfHz(e), which: "tx" }));
+const FT8_TX_MIN = 300, FT8_TX_MAX = 2400;   // TX inside the radio's SSB TX filter (ft8tx.TX_MIN / TX_MAX)
+const ft8TxClamp = (hz) => Math.max(FT8_TX_MIN, Math.min(FT8_TX_MAX, hz));
+$("ft8WfBox").addEventListener("click", (e) => ft8TxCmd({ cmd: "audio_hz", hz: ft8TxClamp(ft8WfHz(e)), which: "tx" }));
 $("ft8WfBox").addEventListener("contextmenu", (e) => { e.preventDefault(); ft8TxCmd({ cmd: "audio_hz", hz: ft8WfHz(e), which: "rx" }); });
 $("ft8WfBox").addEventListener("mousemove", (e) => {
   const c = $("ft8WfCur"), r = $("ft8WfBox").getBoundingClientRect(), hz = ft8WfHz(e);
@@ -430,7 +458,7 @@ function ft8WfZoomHzAt(e) {
 ft8WfZoomBox.addEventListener("mouseenter", () => clearTimeout(ft8WfZoomT));
 ft8WfZoomBox.addEventListener("mousemove", (e) => { ft8WfZoomHz = ft8WfZoomHzAt(e); ft8WfRedraw(); });
 ft8WfZoomBox.addEventListener("mouseleave", () => { ft8WfZoomHz = null; ft8WfZoomT = setTimeout(ft8WfZoomHide, FT8WF_ZOOM_LEAVE_MS); });
-ft8WfZoomBox.addEventListener("click", (e) => ft8TxCmd({ cmd: "audio_hz", hz: ft8WfZoomHzAt(e), which: "tx" }));
+ft8WfZoomBox.addEventListener("click", (e) => ft8TxCmd({ cmd: "audio_hz", hz: ft8TxClamp(ft8WfZoomHzAt(e)), which: "tx" }));
 ft8WfZoomBox.addEventListener("contextmenu", (e) => { e.preventDefault(); ft8TxCmd({ cmd: "audio_hz", hz: ft8WfZoomHzAt(e), which: "rx" }); });
 
 function ft8WfZoomShow() {
@@ -572,6 +600,8 @@ async function ft8TxSetLoad() {
     sel.title = sel.selectedOptions[0]?.textContent || "";
     $("ft8TxGain").value = c.gain_db;
     $("ft8TxRetries").value = c.retries;
+    $("ft8TxWatchdog").value = c.watchdog_min || 2;
+    $("ft8TxAutoCqMin").value = c.auto_cq_min || 5;
     ft8TxText("ft8TxSetSt", d.devices_error ? d.devices_error : c.device ? "" : "no output chosen", !!d.devices_error || !c.device);
     $("ft8TxSetB").classList.toggle("lit", !!c.device);
   } catch (e) { ft8TxText("ft8TxSetSt", e.message, true); }
@@ -580,7 +610,8 @@ $("ft8TxDev").addEventListener("change", (e) => { e.target.title = e.target.sele
 $("ft8TxSave").addEventListener("click", async () => {
   const msg = $("ft8TxSetMsg");
   try {
-    await ft8TxApi({ device: $("ft8TxDev").value, gain_db: Number($("ft8TxGain").value), retries: Number($("ft8TxRetries").value) },
+    await ft8TxApi({ device: $("ft8TxDev").value, gain_db: Number($("ft8TxGain").value), retries: Number($("ft8TxRetries").value),
+      watchdog_min: Number($("ft8TxWatchdog").value), auto_cq_min: Number($("ft8TxAutoCqMin").value) },
       "/api/ft8tx/settings");
     msg.textContent = "Saved";
     ft8TxSetLoad();

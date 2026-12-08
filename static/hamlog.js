@@ -59,6 +59,7 @@ function hlOpened() {
   hlLoadCfg();
   hlLoad(true);
   hlLoadStats();
+  if (hlView === "stats") hlViewRefresh();     // STATS left open: counted again (nothing is counted while the tab is closed)
   hlClock();
   if (!hlTick) hlTick = setInterval(hlClock, 1000);
   setTimeout(() => { if (!hlEdit && document.activeElement !== $("hlQ")) $("hlCall").focus(); });
@@ -386,7 +387,7 @@ function hlCallHtml(call, d) {
 async function hlLoadStats(poll = false) {
   try { hlStatsD = await hlApi("/api/hamlog/stats"); } catch (e) { $("hlStats").innerHTML = `<span class="err">${escHtml(e.message)}</span>`; return; }
   if (poll && hlStatsD.total === hlTotal) return;                 // nothing new
-  if (poll) hlLoad(false, true);
+  if (poll) { hlLoad(false, true); if (hlView === "stats") hlViewRefresh(); }
   hlCty = new Map();
   hlCtyConf = new Set();
   for (const [call, band, mode, conf] of hlStatsD.worked) {
@@ -449,8 +450,14 @@ function hlSetView(v) {
   hlView = v;
   for (const b of document.querySelectorAll("[data-hl-view]")) b.classList.toggle("on", b.dataset.hlView === v);
   $("hlMapBox").hidden = v !== "map";
-  $("hlBody").hidden = v === "map";
-  if (v === "map") hlDrawMap();
+  $("hlStBox").hidden = v !== "stats";
+  $("hlBody").hidden = v !== "list";
+  hlViewRefresh();
+}
+/** The search / a filter / the number of QSOs changed: the MAP or STATS view drawn again (the list loads itself). */
+function hlViewRefresh() {
+  if (hlView === "map") hlDrawMap();
+  else if (hlView === "stats" && typeof hlStatsDraw === "function") hlStatsDraw();   // hlstats.js
 }
 document.querySelector(".hl-views").addEventListener("click", (e) => {
   const b = e.target.closest("[data-hl-view]");
@@ -617,8 +624,8 @@ $("hlCallInfo").addEventListener("click", (e) => {
   $("hlQ").value = $("hlCall").value.trim().toUpperCase();
   hlLoad(true);
 });
-$("hlQ").addEventListener("input", () => { clearTimeout(hlQT); hlQT = setTimeout(() => { hlLoad(true); if (hlView === "map") hlDrawMap(); }, 250); });
-for (const id of ["hlFBand", "hlFMode", "hlFSrc", "hlFQsl"]) $(id).addEventListener("change", () => { hlLoad(true); if (hlView === "map") hlDrawMap(); });
+$("hlQ").addEventListener("input", () => { clearTimeout(hlQT); hlQT = setTimeout(() => { hlLoad(true); hlViewRefresh(); }, 250); });
+for (const id of ["hlFBand", "hlFMode", "hlFSrc", "hlFQsl"]) $(id).addEventListener("change", () => { hlLoad(true); hlViewRefresh(); });
 
 // ---------- form events ----------
 $("hlCall").addEventListener("input", () => {

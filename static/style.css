@@ -5712,9 +5712,25 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 
 /* ===== SETTINGS › FT-897 (static/rig.js, rigfollow.py): two blocks side by side, the same height ===== */
 .set-panel.rig-panel { display: block; }
-.rig-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "cat radio mic" "cat ft8 mic";
-  grid-template-rows: auto 1fr; gap: 10px; margin: 8px 0; align-items: stretch; }
+.rig-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "cat radio mic" "cat ft8 mic" "hunt ft8 mic";
+  grid-template-rows: auto auto 1fr; gap: 10px; margin: 8px 0; align-items: stretch; }
 #rigCatB { grid-area: cat; } #rigRadioB { grid-area: radio; } #ft8TxSetB { grid-area: ft8; } #micTxSetB { grid-area: mic; }
+#huntSetB { grid-area: hunt; }
+/* HUNT priority (static/ft8huntset.js): one row per kind, ticked = called, ▲ ▼ move it */
+.hunt-ord { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 3px 4px; align-items: center; font-size: 12px; }
+.hunt-ord label { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.hunt-ord label span { overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.hunt-ord label.off span { color: var(--muted); font-weight: 400; }
+.hunt-ord .key.small { padding: 0 7px; min-width: 0; line-height: 18px; }
+#huntSkipN { flex: 1 1 auto; white-space: nowrap; }
+/* right click on a station › STOP CALLING IN HUNT (static/ft8huntset.js); its calls marked in the table / QSO window */
+.hunt-pop { position: fixed; z-index: 3000; padding: 4px; border: 1px solid var(--line, #2c3a44); border-radius: 6px;
+  background: var(--panel, #101a20); box-shadow: 0 6px 18px rgba(0, 0, 0, .5); }
+.hunt-pop .key { white-space: nowrap; }
+.ft8-tbl td.msg .t-call.hunt-skip, #ft8QsoHist .q-call.hunt-skip { text-decoration: underline dotted var(--red); text-underline-offset: 3px; }
+.ft8-tbl td.msg .t-call.worked.hunt-skip, #ft8QsoHist .q-call.worked.hunt-skip { text-decoration: line-through underline dotted; }
+#ft8QsoHist .q-call.worked { text-decoration: line-through; text-decoration-thickness: 2px; opacity: .6; }
+.hunt-warn { font-size: 12px; font-weight: 700; color: var(--amber, #ffb000); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rig-panel select, .rig-panel input[type=number] { padding: 2px 6px; font-size: 12px; }
 .rig-b { gap: 6px; }
 .rig-b > b { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
@@ -5732,7 +5748,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .rig-kv > span:nth-child(even) { font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--text);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.3em; }
 .rig-kv > span.err { color: var(--red); }
-@media (max-width: 900px) { .rig-top { grid-template-columns: 1fr; grid-template-areas: "cat" "radio" "ft8" "mic"; grid-template-rows: none; } }
+@media (max-width: 900px) { .rig-top { grid-template-columns: 1fr; grid-template-areas: "cat" "radio" "ft8" "hunt" "mic"; grid-template-rows: none; } }
 /* MIC TX (static/mictx.js): the settings block (sliders, the voice band dragged in the spectrum) and the bubble of the voice going out (red: transmitting) */
 #rigPpm { width: 66px; }
 .rig-form input.rig-khz { width: 72px; }
@@ -5762,7 +5778,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .ft8tx-bar.bad .ft8tx-st { color: var(--red); font-weight: 700; }
 #ft8TxHalt { border-color: var(--red); color: var(--red); }
 #ft8TxEnable.on, #ft8TxCq.on, #ft8TxTune.on { background: color-mix(in srgb, var(--red) 30%, transparent); border-color: var(--red); color: #fff; }
-#ft8TxSync.on, #ft8TxSkip.on, #ft8TxAuto.on { border-color: var(--amber); color: var(--amber); }
+#ft8TxSync.on, #ft8TxSkip.on, #ft8TxAuto.on, #ft8TxAutoHz.on { border-color: var(--amber); color: var(--amber); }
 /* the QSO window as wide as its lines (time, SNR, a message up to ~28 characters), the rest for the waterfall */
 .ft8tx-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 390px); gap: 6px; height: 112px; }
 /* with FT8 TX: waterfall + QSO above the decode table (as wide as it), the map beside both up to the top */
@@ -5832,7 +5848,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .ft8tx-hist > .note { color: var(--muted); font-style: italic; }
 .ft8tx-hist > .muted { display: block; font-family: system-ui, sans-serif; }
 /* decode table: to our call, the QSO partner, near our RX frequency */
-.ft8-tbl tr.to-me td { background: rgba(255, 80, 80, .13) !important; }
+.ft8-tbl tr.to-me td { background: rgba(255, 80, 80, .24) !important; }
 .ft8-tbl tr.to-me { --k: var(--red); }
 .ft8-tbl tr.from-dx td { background: rgba(255, 200, 60, .08); }
 .ft8-tbl tr.at-rx td.hz { box-shadow: inset 0 -2px 0 rgba(80, 220, 120, .7); }

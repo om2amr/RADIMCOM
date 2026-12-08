@@ -7,10 +7,11 @@ the QSO is logged to data\\logs\\ft8_qso.adi when RR73 goes out or RRR / RR73 co
 sent once (SEND), TUNE sends a steady tone (at most TUNE_MAX_S) for the tuner and the DATA level.
 
 Safety: nothing goes out unless the user switched TX on (ENABLE TX, CQ, an answer, SEND or TUNE); a QSO gives up after
-`retries` unanswered sends, a CQ / any TX ends WATCHDOG_S after the last action of the user (WSJT-X "Tx watchdog"); HALT
-stops at once. AUTO ANSWER (on by default): a station calling us while no QSO runs (after one, or TX off) is answered
-like a double click, only within WATCHDOG_S of the user's last action and not after HALT. HUNT (ft8hunt.py) calls
-the new stations calling CQ one after the other (hunt_answer), always split, its QSOs logged with the comment "A"; a
+`retries` unanswered sends, a CQ / any TX ends `watchdog_min` (SETTINGS › FT-897 › FT8 TX, default 2 min) after the last
+action of the user or the last step of the QSO (WSJT-X "Tx watchdog"); HALT stops at once. AUTO ANSWER (on by default):
+a station calling us while no QSO runs (after one, or TX off) is answered like a double click, only within the watchdog
+time of the user's last action and not after HALT. HUNT (ft8hunt.py) calls
+the new stations calling CQ one after the other (hunt_answer), always split; a
 double click on a CQ DX not meant for us is refused once (ft8hunt.dx_refusal). PTT goes through rigfollow.RigFollow.ptt (TX band check, split off, rig897 keepalive watchdog), the
 holder VFO is silent while transmitting.
 
@@ -40,7 +41,12 @@ import spotting
 
 SETTINGS_FILE = "ft8tx.json"
 ADIF_FILE = os.path.join("logs", "ft8_qso.adi")
-DEFAULTS = {"device": "", "gain_db": -10.0, "audio_hz": 1500, "retries": 3, "sync": True, "skip_grid": False, "auto_answer": True}
+DEFAULTS = {"device": "", "gain_db": -10.0, "audio_hz": 1500, "retries": 3, "sync": True, "skip_grid": False, "auto_answer": True,
+            "auto_hz": True, "hunt_order": "dxcc,band,grid,call", "hunt_by": "rare", "watchdog_min": 2, "hunt_h": 2,
+            "auto_cq_min": 5}
+HUNT_HOURS = (1, 2, 4)                           # HUNT goes off after this (the operator stays at the station)
+HUNT_KINDS = ("dxcc", "band", "grid", "call")   # SETTINGS › FT-897 › HUNT: the kinds HUNT calls, in this order ...
+HUNT_BY = ("rare", "snr", "km")                  # ... and within a kind: the rarer country / stronger / farther first
 LEAD_S = 0.6          # the message of the next slot is chosen this long before the slot (decodes of the slot before)
 # CQ / an answer / SEND in our slot already running: still sent at once up to this far into it. Measured 2026-12-07
 # with WSJT-X's decoder (jt9 -8 -d 3, the start cut as below, 6 tries each): -10 and -16 dB decoded 6/6 up to 5.5 s,
@@ -49,8 +55,9 @@ LEAD_S = 0.6          # the message of the next slot is chosen this long before 
 LATE_START_S = 5.5
 LATE_DT_S = 1.1       # ... the first 1.1 s of lateness sent whole (DT +1.3 s with the 0.2 s TX delay, well inside every
                       # decoder's search and ending before 14.5 s), only lateness beyond it cut from the message start
-DX_BUSY_S = 20.0      # our partner's message to another station counts this long (its last slot)
-WATCHDOG_S = 360.0    # no action of the user for this long: TX off (WSJT-X Tx watchdog, 6 min)
+DX_BUSY_S = 20.0     # our partner's message to another station counts this long (its last slot)
+PENDING_S = 300.0     # stations that called us during a QSO (several at once on a CQ) are answered one after the other
+                      # when it ends, each if it was last heard within this (5 min; older: it has moved on)
 TUNE_MAX_S = 30.0
 HISTORY = 40          # lines of the QSO window (sent and received messages to / from us)
 LOGGED_KEEP = 20
@@ -63,7 +70,9 @@ def load(path):
     except (OSError, ValueError):
         d = {}
     d = d if isinstance(d, dict) else {}
-    return {k: type(v)(d.get(k, v)) for k, v in DEFAULTS.items()}
+    c = {k: type(v)(d.get(k, v)) for k, v in DEFAULTS.items()}
+    c["audio_hz"] = int(min(max(c["audio_hz"], ft8tx.TX_MIN), ft8tx.TX_MAX))   # saved before the TX range was narrowed
+    return c
 
 
 def clean(body, old):
@@ -87,19 +96,50 @@ def clean(body, old):
         c["skip_grid"] = bool(body["skip_grid"])
     if "auto_answer" in body:
         c["auto_answer"] = bool(body["auto_answer"])
+    if "auto_hz" in body:
+        c["auto_hz"] = bool(body["auto_hz"])
     if "retries" in body:
         r = int(body["retries"])
         if not 1 <= r <= 20:
             raise ValueError("retries 1..20")
         c["retries"] = r
+    if "hunt_order" in body:
+        x = body["hunt_order"]
+        kinds = [str(k).strip().lower() for k in (x if isinstance(x, list) else str(x or "").split(",")) if str(k).strip()]
+        if any(k not in HUNT_KINDS for k in kinds) or len(set(kinds)) != len(kinds):
+            raise ValueError(f"HUNT order: each of {', '.join(HUNT_KINDS)} at most once")
+        if not kinds:
+            raise ValueError("HUNT: tick at least one kind of station")
+        c["hunt_order"] = ",".join(kinds)
+    if "hunt_by" in body:
+        if body["hunt_by"] not in HUNT_BY:
+            raise ValueError(f"HUNT within a kind: {' | '.join(HUNT_BY)}")
+        c["hunt_by"] = body["hunt_by"]
+    if "watchdog_min" in body:
+        w = int(body["watchdog_min"])
+        if not 1 <= w <= 30:
+            raise ValueError("TX watchdog 1..30 min")
+        c["watchdog_min"] = w
+    if "auto_cq_min" in body:
+        a = int(body["auto_cq_min"])
+        if not 1 <= a <= 60:
+            raise ValueError("AUTO CQ 1..60 min")
+        c["auto_cq_min"] = a
+    if "hunt_h" in body:
+        h = int(body["hunt_h"])
+        if h not in HUNT_HOURS:
+            raise ValueError(f"HUNT runs for {' | '.join(map(str, HUNT_HOURS))} h")
+        c["hunt_h"] = h
     return c
 
 
-def audio_hz(x):
-    """An audio frequency of the lowest tone, checked: the whole signal (+50 Hz) stays in the passband."""
+def audio_hz(x, tx=True):
+    """An audio frequency of the lowest tone, checked: TX in ft8tx.TX_MIN..TX_MAX (inside the radio's TX filter), RX
+    anywhere the whole signal (+50 Hz) stays in the passband."""
     f = int(round(float(x)))
-    if not ft8tx.F_MIN <= f <= ft8tx.F_MAX - 50:
-        raise ValueError(f"audio frequency {ft8tx.F_MIN:.0f}-{ft8tx.F_MAX - 50:.0f} Hz")
+    lo, hi, what = (ft8tx.TX_MIN, ft8tx.TX_MAX, "TX") if tx else (ft8tx.F_MIN, ft8tx.F_MAX - 50, "RX")
+    if not lo <= f <= hi:
+        raise ValueError(f"{what} audio frequency {lo:.0f}-{hi:.0f} Hz")
     return f
 
 
@@ -199,7 +239,13 @@ class Ft8Station:
         self._skipped_slot = None
         self._km_cache = (None, None)
         self.hunter = None                   # ft8hunt.Hunter (HUNT), set by app.py
+        self.last_tx_slot = None             # slot number (unix time // 15) of our last transmission
+        self.pending = []                    # stations that called us while a QSO ran, first caller first: {call, msg, snr,
+                                             # time, df, t} (AUTO ANSWER takes them one by one as QSOs end, _answer_pending)
         self._dx_refused = None              # (message, time): a CQ DX refused once; the same double click again goes
+        self.auto_cq_until = None            # AUTO CQ on until this time (None: off): CQ again after every QSO
+        self.auto_cq_mod = ""                # ... "DX": CQ DX
+        self.auto_cq_note = ""               # why AUTO CQ went off
 
     # ---------- HUNT (ft8hunt.py) ----------
     def hunting(self):
@@ -211,6 +257,44 @@ class Ft8Station:
     def changed(self):
         self._changed()
 
+    def watchdog_s(self):
+        """TX watchdog (SETTINGS › FT-897 › FT8 TX, default 2 min): no action of the user for this long ends TX."""
+        return 60.0 * self.cfg.get("watchdog_min", DEFAULTS["watchdog_min"])
+
+    # ---------- AUTO CQ ----------
+    def auto_cq_on(self):
+        return self.auto_cq_until is not None
+
+    def _auto_cq_stop(self, why=""):
+        """AUTO CQ off. A CQ still without a partner ends at once (its slot finishes); a QSO that runs goes on to its
+        end, only no CQ follows. Under the lock."""
+        if self.auto_cq_until is None:
+            return
+        self.auto_cq_until, self.auto_cq_note = None, why
+        q = self.qso
+        if why and self.armed and self.kind == "qso" and q is not None and q.state == "cq":
+            self.armed = False
+            self.why_off = why
+            self._wake.set()
+        self._changed()
+
+    def _auto_cq_next(self):
+        """The QSO ended (complete or given up) and nobody waits to be answered: AUTO CQ calls CQ again in our slot.
+        Under the lock. True when a CQ was started."""
+        if self.auto_cq_until is None or self.armed:
+            return False
+        if self.clock() > self.auto_cq_until:
+            self._auto_cq_stop(f"AUTO CQ off after {self.cfg['auto_cq_min']} min")
+            return False
+        if self.why_no_tx():
+            return False
+        call, grid = my_station()
+        q = ft8tx.Qso(call, grid, retries=self.cfg["retries"])
+        q.call_cq(self.parity, self.auto_cq_mod)
+        self.qso, self.kind, self.dx_last = q, "qso", None
+        self._arm()
+        return True
+
     def hunt_free(self):
         """Nothing is being sent or waits to be sent: HUNT may call the next station."""
         return not self.armed and not (self.sender is not None and self.sender.busy)
@@ -221,8 +305,6 @@ class Ft8Station:
             self._set_hz(tx_hz, "tx")
             self.command({"cmd": "answer", "msg": d.get("msg"), "snr": d.get("snr"), "time": d.get("time"),
                           "df": d.get("df"), "hunt": True})
-            if self.qso is not None:
-                self.qso.hunt = True
 
     # ---------- the sound card ----------
     def _player(self, device, gain_db):
@@ -270,6 +352,12 @@ class Ft8Station:
         cmd = body.get("cmd")
         self.reload()
         with self.lock:
+            if cmd == "hunt_skip":               # {call, on}: HUNT leaves the call out / calls it again ("*" off: all)
+                if self.hunter is None:
+                    raise ValueError("HUNT is not available")
+                self.hunter.set_skip(body.get("call"), bool(body.get("on")))
+                self._changed()
+                return
             if cmd == "hunt":                    # HUNT on / off (ft8hunt.py)
                 if self.hunter is None:
                     raise ValueError("HUNT is not available")
@@ -282,12 +370,44 @@ class Ft8Station:
                     raise ValueError(why)
                 self.user_off = False
                 self.last_action = self.clock()
+                self._auto_cq_stop()             # HUNT calls others: no CQ of ours in between
                 self.hunter.start()
                 self._changed()
                 return
+            if cmd == "auto_cq":                 # {on, dx}: AUTO CQ on (CQ now, again after every QSO) / off
+                if not body.get("on"):
+                    self._auto_cq_stop()
+                    self._changed()
+                    return
+                why = self.why_no_tx()
+                if why:
+                    raise ValueError(why)
+                if self.hunting():
+                    self.hunter.stop("")
+                q = self.qso
+                running = self.armed and self.kind == "qso" and q is not None and q.state not in ("idle", "done")
+                if "dx" in body:
+                    self.auto_cq_mod = "DX" if body.get("dx") else ""
+                else:                            # the CQ / CQ DX running now goes on as it is
+                    self.auto_cq_mod = q.cq_mod if running and q.state == "cq" else ""
+                self.auto_cq_until = self.clock() + 60.0 * self.cfg["auto_cq_min"]
+                self.auto_cq_note = ""
+                self.user_off = False
+                self.last_action = self.clock()
+                if not running:                  # nothing going on: CQ at once (else after the QSO that runs)
+                    self.parity = 1 if int(body.get("parity", self.parity) or 0) else 0
+                    self.late_ok = True          # as the CQ key: at once in our slot even when it runs
+                    self._auto_cq_next()
+                self._changed()
+                return
+            if cmd in ("halt", "cq", "send") or (cmd == "enable" and not body.get("on")) or (
+                    cmd == "answer" and not body.get("auto") and not body.get("hunt")):
+                self.pending = []                # the user decided: no caller waiting from before is answered later
             if cmd in ("halt", "cq") or (cmd == "enable" and not body.get("on")):
                 if self.hunting():
                     self.hunter.stop("")
+            if cmd == "halt" or (cmd == "enable" and not body.get("on")):
+                self._auto_cq_stop()
             if cmd == "halt":
                 self._off("halted")
                 self.user_off = True             # no AUTO ANSWER until the user starts TX again
@@ -314,7 +434,7 @@ class Ft8Station:
                 self._save()
                 self._changed()
                 return
-            if cmd in ("skip_grid", "auto_answer"):   # Tx1 = report instead of the grid (WSJT-X "Skip Tx1") / AUTO ANSWER
+            if cmd in ("skip_grid", "auto_answer", "auto_hz"):   # Tx1 = report instead of the grid (WSJT-X "Skip Tx1") / AUTO ANSWER / AUTO Hz
                 self.cfg = clean({cmd: bool(body.get("on"))}, self.cfg)
                 self._save()
                 self._changed()
@@ -333,7 +453,8 @@ class Ft8Station:
             if cmd == "cq":
                 self.parity = 1 if int(body.get("parity") or 0) else 0
                 q = ft8tx.Qso(call, grid, retries=self.cfg["retries"])
-                q.call_cq(self.parity)
+                q.call_cq(self.parity, "DX" if body.get("dx") else "")   # {"dx": true}: CQ DX
+                self.auto_cq_mod = q.cq_mod          # AUTO CQ on: its next CQs as this one
                 self.qso, self.kind, self.dx_last, self.late_ok = q, "qso", None, True
                 self._arm()
             elif cmd == "answer":
@@ -350,6 +471,7 @@ class Ft8Station:
                 if q.message() is None:
                     raise ValueError("nothing to answer in that message")
                 self.qso, self.kind, self.parity, self.late_ok = q, "qso", q.parity, True
+                self.pending = [x for x in self.pending if x["call"] != q.dx]   # worked now: out of the queue
                 m = ft8tx.parse(text)       # the double clicked message itself may show the DX busy with another station
                 self.dx_last = {"to": m["to"], "x": m["x"], "t": self.clock()} if m and m["to"] != call else None
                 if body.get("df") is not None:   # listen on the station's frequency (SYNC: transmit there too)
@@ -402,9 +524,11 @@ class Ft8Station:
         raise ValueError(f"{why}: not called (double click again to call anyway)")
 
     def _set_hz(self, hz, which):
-        f = audio_hz(hz)
+        f = audio_hz(hz, tx=which != "rx")
         if which == "rx":
             self.rx_hz = f
+            if not ft8tx.TX_MIN <= f <= ft8tx.TX_MAX:   # SYNC: TX follows only inside its own range
+                return
         if which == "tx" or (self.cfg["sync"] and not self.hunting()):   # HUNT: always split
             if f != self.cfg["audio_hz"]:
                 self.cfg = clean({"audio_hz": f}, self.cfg)
@@ -470,7 +594,12 @@ class Ft8Station:
         with self.lock:
             self._hist("rx", msg, d.get("snr"), d.get("time"), d.get("df"))
             q = self.qso
-            if self.kind == "qso" and q is not None and q.state not in ("idle", "done"):
+            m = ft8tx.parse(msg)
+            # the QSO is logged and only its courtesy RR73 / 73 goes again: another station calling us now is a new
+            # caller for AUTO ANSWER, not a stray message of this QSO (seen 2026-12-07: UT8SQ ignored after IU5HIU's RR73)
+            tail = (self.kind == "qso" and q is not None and q.state in ("rr73", "73") and q.log is not None
+                    and q.sent >= 1 and m is not None and m["from"] != q.dx)
+            if self.kind == "qso" and q is not None and q.state not in ("idle", "done") and not tail:
                 if q.on_decode(msg, d.get("snr", 0), slot_parity_of(d.get("time"))):
                     self.parity = q.parity
                     if d.get("df") is not None:     # listen where our QSO partner is (SPLIT: TX stays, SYNC: moves too)
@@ -483,28 +612,57 @@ class Ft8Station:
                     self._log_if_done()
                     if q.state == "done":
                         self._qso_done()
+                    else:
+                        self._restart_sender(q)
+                elif m is not None and q.dx and m["from"] != q.dx and m["x"] not in ft8tx.ENDINGS:
+                    # another station calls us while this QSO runs (several answer one CQ): queued, answered one by one
+                    # as QSOs end (seen 2026-12-08: F1HSY after 5B4AMX); its newer call keeps its place in the queue
+                    p = {"call": m["from"], "msg": msg, "snr": d.get("snr"), "time": d.get("time"), "df": d.get("df"),
+                         "t": self.clock()}
+                    old = next((i for i, x in enumerate(self.pending) if x["call"] == m["from"]), None)
+                    if old is None:
+                        self.pending.append(p)
+                        n = len(self.pending)
+                        self._hist("note", f"{m['from']} waits{f' ({n}.)' if n > 1 else ''}: answered when this QSO ends",
+                                   None)
+                    else:
+                        self.pending[old] = p
             elif self.kind == "qso" and q is not None and q.late_end(msg):
                 self._hist("note", f"{q.dx}: {msg.split()[-1]} after our last try: QSO logged", None)
                 self._log_if_done()
-            elif self._auto_answer_ok(msg):
+            elif self._auto_answer_ok(msg, tail):
                 try:                             # answered like a double click on it (TX switched on)
                     self.command({"cmd": "answer", "msg": msg, "snr": d.get("snr"), "time": d.get("time"),
                                   "df": d.get("df"), "auto": True})
-                    if self.hunting() and self.qso is not None:
-                        self.qso.hunt = True     # made by the automation: "A" in the log
                 except ValueError as e:          # e.g. nothing to answer in it, the radio not ready
                     self.why_off = f"auto answer: {e}"
             self._changed()
 
-    def _auto_answer_ok(self, msg):
+    def _restart_sender(self, q):
+        """The QSO moved on (a late decode of the partner's slot, e.g. its R-15 found 1-2 s after the slot) while the
+        message chosen before it is already going out in our slot: as WSJT-X (m_restart) the rest of the transmission
+        becomes the new message, PTT stays on (ft8tx.Sender.swap). When too much of the old one went out already, it
+        plays on and the new one goes in the next slot. Under the lock."""
+        s = self.sender
+        new = q.message()
+        if (not self.armed or self.kind != "qso" or new is None or s is None or not s.busy or s.start_at is None
+                or s.message in (None, ft8tx.normalize(new))):
+            return
+        if s.swap(new):
+            q.next_message()                     # counted as sent (RR73: logged now, as when it goes out normally)
+            self._log_if_done()
+            self._hist("note", f"late decode: TX switched to {new}", None)
+
+    def _auto_answer_ok(self, msg, tail=False):
         """A station calls us while no QSO runs: answer it by itself? Only with AUTO ANSWER on, the user active (within
         the TX watchdog time, no HALT / ENABLE TX off since), nothing else being sent, and not the partner of the QSO
-        just finished (its repeated RR73 / 73)."""
+        just finished (its repeated RR73 / 73). tail: the last QSO is logged and only its RR73 / 73 repeats: that
+        gives way to the new caller (also under HUNT)."""
         if not self.cfg.get("auto_answer") or self.user_off or self.kind in ("once", "tune"):
             return False
-        if self.clock() - self.last_action > WATCHDOG_S and not self.hunting():
+        if self.clock() - self.last_action > self.watchdog_s() and not self.hunting() and not self.auto_cq_on():
             return False
-        if self.hunting() and not self.hunt_free():
+        if self.hunting() and not self.hunt_free() and not tail:
             return False
         m = ft8tx.parse(msg)
         if not m or (self.qso is not None and self.qso.state == "done" and m["from"] == self.qso.dx):
@@ -522,10 +680,14 @@ class Ft8Station:
     def _run(self):
         while True:
             with self.lock:
+                if self.auto_cq_until is not None and self.clock() > self.auto_cq_until:
+                    self._auto_cq_stop(f"AUTO CQ off after {self.cfg['auto_cq_min']} min")
                 if not self.armed:
                     break
-                if self.clock() - self.last_action > WATCHDOG_S and self.kind != "tune":
-                    self._off(f"TX watchdog: {WATCHDOG_S / 60:.0f} min without an action")
+                # AUTO CQ: its own time limit instead of the watchdog
+                if (self.clock() - self.last_action > self.watchdog_s() and self.kind != "tune"
+                        and self.auto_cq_until is None):
+                    self._off(f"TX watchdog: {self.cfg['watchdog_min']} min without an action")
                     break
             sender = self.sender
             if sender is not None and sender.busy:
@@ -557,8 +719,10 @@ class Ft8Station:
                         msg = self._next_message()
                         if msg is None:
                             continue
+                        self._retry_move()
                         s = self._sender()
                         s.send(msg, self.parity, on_done=self._sent, late_s=late[0], dt_max=late[1])
+                        self.last_tx_slot = slot         # HUNT: our slots heard since (a clean TX frequency checked)
                         self.late_ok = False
                         self._hist("tx", msg, None, df=self.cfg["audio_hz"], at=start)
                         self._changed()
@@ -570,6 +734,24 @@ class Ft8Station:
                     self._off(f"error: {e}")
                 break
         self._changed()
+
+    def _retry_move(self):
+        """The message about to go is a repeat without an answer (a QSO step sent before, or CQ again): TX moves to a
+        quieter place when ours looks busy (ft8hunt.Hunter.retry_hz). Only split (HUNT, SYNC off) or for CQ (no partner
+        yet): with SYNC on we transmit on the partner's frequency as the user chose. Not at RR73 / 73. WSJT-X shows a
+        message with the user's call in its Rx pane wherever it is, so the partner still sees us."""
+        q = self.qso
+        if self.hunter is None or self.kind != "qso" or q is None or q.sent < 2 or q.state in ("rr73", "73"):
+            return
+        if not self.cfg["auto_hz"]:                  # AUTO Hz key off: TX stays where the operator put it
+            return
+        if self.cfg["sync"] and not self.hunting() and q.state != "cq":
+            return
+        cur = self.cfg["audio_hz"]
+        hz = self.hunter.retry_hz(self.parity, cur)
+        if hz != cur:
+            self._set_hz(hz, "tx")
+            self._hist("note", f"TX {cur} Hz busy in the other slot: moved to {hz} Hz", None)
 
     def _dx_busy(self):
         """Our partner's newest message (of the last 20 s) sends a report (-11 / R-11) to another station: that QSO
@@ -600,6 +782,9 @@ class Ft8Station:
             if q.state == "idle" and q.gave_up_in:
                 # in the QSO window right after the decodes of the slot without an answer (now: just before our slot)
                 self._hist("note", f"{q.dx}: no answer after {q.retries} tries, gave up (double click: call again)", None)
+            self._answer_pending()
+            if self._auto_cq_next():             # AUTO CQ: CQ again, already in this slot (ours)
+                msg = self.qso.next_message()
         return msg
 
     def _tune(self):
@@ -643,6 +828,27 @@ class Ft8Station:
             self.armed = False
             self.why_off = "QSO complete"
             self._wake.set()
+        self._answer_pending()
+        self._auto_cq_next()
+
+    def _answer_pending(self):
+        """The QSO just ended (complete or given up): the first station of the queue that called us during it (heard
+        within PENDING_S) is answered by AUTO ANSWER at once, before HUNT / AUTO CQ; the rest wait for the next end.
+        Under the lock."""
+        now = self.clock()
+        self.pending = [p for p in self.pending if now - p["t"] <= PENDING_S
+                        and not (self.qso is not None and p["call"] == self.qso.dx)]
+        while self.pending:
+            p = self.pending[0]
+            if not self._auto_answer_ok(p["msg"]):
+                return                           # AUTO ANSWER off / HALT: they wait (or time out)
+            self.pending.pop(0)
+            try:                                 # (an answer by AUTO ANSWER keeps the rest of the queue)
+                self.command({"cmd": "answer", "msg": p["msg"], "snr": p["snr"], "time": p["time"], "df": p["df"],
+                              "auto": True})
+                return
+            except ValueError as e:              # nothing to answer in it: the next one
+                self.why_off = f"auto answer: {e}"
 
     # ---------- log ----------
     def _dx_grid_km(self, q):
@@ -676,8 +882,6 @@ class Ft8Station:
             q.log["gridsquare"] = grid           # its grid heard earlier (it answered us with a report only)
         if km is not None:
             q.log["distance"] = str(km)          # ADIF DISTANCE (km)
-        if getattr(q, "hunt", False):
-            q.log["comment"] = "A"               # made by HUNT (ft8hunt.py), not by hand
         hz = self.follow.radio_hz()
         freq = hz + self.cfg["audio_hz"] if hz else None
         line = ft8tx.adif_record(q.log, freq_hz=freq)
@@ -785,14 +989,21 @@ class Ft8Station:
             self.rx_hz = self.cfg["audio_hz"]
         d = {"armed": self.armed, "kind": self.kind, "parity": self.parity, "audio_hz": self.cfg["audio_hz"],
              "rx_hz": self.rx_hz, "sync": self.cfg["sync"], "skip_grid": self.cfg["skip_grid"], "auto_answer": self.cfg["auto_answer"],
-             "why": self.why_no_tx(), "why_off": self.why_off, "my_call": call, "my_grid": grid,
+             "auto_hz": self.cfg["auto_hz"], "why": self.why_no_tx(), "why_off": self.why_off, "my_call": call, "my_grid": grid,
              "tx": busy and self.follow.transmitting(), "busy": busy,
              "tx_msg": s.message if busy else None, "tx_start": s.start_at if busy else None,
-             "watchdog_left": max(0, round(WATCHDOG_S - (self.clock() - self.last_action))) if self.armed else None,
+             "watchdog_left": max(0, round(self.watchdog_s() - (self.clock() - self.last_action))) if self.armed else None,
              "history": self.history[-12:], "logged": self.logged, "n_logged": self.n_logged,
+             "band": ft8tx.band_of(self.follow.radio_hz() or 0) or "",   # the QSO window strikes out calls worked on it
              "device": self.cfg["device"], "gain_db": self.cfg["gain_db"], "retries": self.cfg["retries"]}
         if self.hunter is not None:
             d["hunt"] = self.hunter.status()
+        with self.lock:
+            if self.auto_cq_until is not None and self.clock() > self.auto_cq_until:   # also while nothing is armed
+                self._auto_cq_stop(f"AUTO CQ off after {self.cfg['auto_cq_min']} min")
+            d["auto_cq"] = {"on": self.auto_cq_on(), "mod": self.auto_cq_mod, "note": self.auto_cq_note,
+                            "min": self.cfg["auto_cq_min"],
+                            "left": max(0, round(self.auto_cq_until - self.clock())) if self.auto_cq_on() else None}
         if self.kind == "once":
             d["next_msg"] = self.once_msg
         elif self.kind == "tune":
@@ -800,7 +1011,7 @@ class Ft8Station:
         elif q is not None:
             grid, km = self._dx_grid_km(q)
             d.update(state=q.state, dx=q.dx, dx_grid=grid, dx_km=km, rst_sent=q.rst_sent, rst_rcvd=q.rst_rcvd,
-                     tries=q.sent, next_msg=q.message())
+                     tries=q.sent, next_msg=q.message(), cq_mod=q.cq_mod)
         return d
 
 
@@ -835,6 +1046,8 @@ def register(app, station, same_host):
             except (ValueError, TypeError, OSError) as e:
                 return jsonify({"error": str(e)}), 400
         d = {"cfg": dict(station.cfg)}
+        if station.hunter is not None:           # SETTINGS › FT-897 › HUNT: the calls it leaves out
+            d["hunt_skip"] = station.hunter.status()["skip"]
         if request.args.get("devices"):
             try:
                 import txaudio

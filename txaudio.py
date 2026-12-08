@@ -98,6 +98,8 @@ class Player:
         self._stop = threading.Event()
         self.last_error = ""
         self.last_end = ""          # "done", "stopped" or "error: ..."
+        self.pos = 0                # samples of the current audio written to the card so far
+        self._swap = None           # (audio, frames) to go on with from pos (replace)
 
     @property
     def playing(self):
@@ -109,11 +111,25 @@ class Player:
             self._thread.join(1.0)          # stopped a moment ago: its stream is still closing
         if self.playing:
             raise RuntimeError("already playing")
-        audio = np.asarray(audio, np.float32) * np.float32(10 ** (self.gain_db / 20))
-        np.clip(audio, -1.0, 1.0, out=audio)
+        audio = self._scaled(audio)
         self._stop.clear()
+        self.pos, self._swap = 0, None
         self._thread = threading.Thread(target=self._run, args=(audio, start_at, on_done), name="txaudio", daemon=True)
         self._thread.start()
+
+    def _scaled(self, audio):
+        audio = np.asarray(audio, np.float32) * np.float32(10 ** (self.gain_db / 20))
+        np.clip(audio, -1.0, 1.0, out=audio)
+        return audio
+
+    def _frames(self, audio):
+        return np.repeat(audio[:, None], self.channels, axis=1) if self.channels > 1 else audio[:, None]
+
+    def replace(self, audio):
+        """Goes on with `audio` (the same length and timing as the one playing) from the next block on, without a gap:
+        the stream and PTT stay. The caller makes it equal to the old one up to past pos (ft8tx.Sender.swap)."""
+        audio = self._scaled(audio)
+        self._swap = (audio, self._frames(audio))
 
     def stop(self, wait=True):
         self._stop.set()
@@ -134,13 +150,16 @@ class Player:
                     if left <= 0:
                         break
                     self._stop.wait(min(left, 0.05))
-            frames = np.repeat(audio[:, None], self.channels, axis=1) if self.channels > 1 else audio[:, None]
+            frames = self._frames(audio)
             for i in range(0, len(frames), BLOCK):
                 if self._stop.is_set():
                     reason = "stopped"
                     break
+                if self._swap is not None:      # a late decode changed the message (replace)
+                    (audio, frames), self._swap = self._swap, None
                 _measure(audio[i:i + BLOCK])
                 stream.write(np.ascontiguousarray(frames[i:i + BLOCK]).tobytes())
+                self.pos = i + BLOCK
         except Exception as e:  # noqa: BLE001
             reason = f"error: {e}"
             self.last_error = str(e)

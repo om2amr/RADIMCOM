@@ -30,6 +30,8 @@ REF = {
     "OK1ABC OM2AMR 73": "3140652656373634621532630517456027603140652556347613423245360177770632143140652",
     "QRZ OK1ABC": "3140652000000000621364636617455335673140652530016201611154625035723127333140652",
     "CQ OM2AMR/P JN88": "3140652000000001121532630560566066363140652462171400052331130445500217753140652",
+    "CQ DX OM2AMR JN88": "3140652000001047621532630510566021063140652373776566256773303023015233673140652",
+    "CQ EU OM2AMR JN88": "3140652000001102621532630510566030353140652154053607554127625576117630713140652",
 }
 
 JT9 = shutil.which("jt9") or next((p for p in (r"C:\WSJT\wsjtx\bin\jt9.exe",) if os.path.exists(p)), None)
@@ -46,7 +48,7 @@ class TestSymbols(unittest.TestCase):
         self.assertEqual(ft8tx.symbols("  cq   om2amr jn88 "), ft8tx.symbols("CQ OM2AMR JN88"))
 
     def test_refused(self):
-        for bad in ("CQ DX OM2AMR JN88", "HELLO WORLD", "/OM2AMR OK1ABC -10", "OK1ABC OM2AMR -31",
+        for bad in ("CQ DXCCX OM2AMR JN88", "CQ DX OM2AMR -10", "HELLO WORLD", "/OM2AMR OK1ABC -10", "OK1ABC OM2AMR -31",
                     "OK1ABC OM2AMR +45", "CQ OM2AMR -10", "OM2AMR", "OK1ABC OM2AMR JN8", "TNX FOR QSO 73 GL"):
             with self.subTest(msg=bad), self.assertRaises(ft8tx.MessageError):
                 ft8tx.symbols(bad)
@@ -120,6 +122,81 @@ class TestWaveform(unittest.TestCase):
                                  timeout=120).stdout
         for m in msgs.values():
             self.assertIn(m, out)
+
+
+class SwapPlayer:
+    rate = 12000
+
+    def __init__(self, pos):
+        self.pos, self.audio = pos, None
+
+    def replace(self, audio):
+        self.audio = audio
+
+
+@unittest.skipIf(ft8tx.IMPORT_ERROR, ft8tx.IMPORT_ERROR or "")
+class TestSwap(unittest.TestCase):
+    """Sender.swap: a late decode changes the message going out (PTT stays, WSJT-X m_restart)."""
+
+    def swapped(self, old, new, pos_s, skip_n=0, f0=1500.0):
+        p = SwapPlayer(int(pos_s * 12000))
+        s = ft8tx.Sender(None, p, audio_hz=f0)
+        s._syms, s._skip_n, s.message = ft8tx.symbols(old), skip_n, old
+        with mock.patch.object(ft8tx.Sender, "busy", property(lambda self: True)):
+            ok = s.swap(new)
+        return ok, p, s
+
+    def test_seamless_and_new_after(self):
+        old, new = "F1POK OM2AMR -10", "F1POK OM2AMR RR73"
+        ok, p, s = self.swapped(old, new, 1.5)
+        self.assertTrue(ok)
+        a = ft8tx.waveform(ft8tx.symbols(old), 1500.0, fs=12000)
+        b = ft8tx.waveform(ft8tx.symbols(new), 1500.0, fs=12000)
+        self.assertEqual(len(p.audio), len(a))
+        n = p.pos + 1920                                       # what the card has + one symbol: exactly the old audio
+        np.testing.assert_array_equal(p.audio[:n], a[:n])
+        np.testing.assert_allclose(p.audio[-5 * 1920:], b[-5 * 1920:], atol=1e-6)   # the end: the new message
+        self.assertEqual(s.message, new)
+
+    def test_refused_when_too_much_differs(self):
+        ok, p, _ = self.swapped("F1POK OM2AMR -10", "F1POK OM2AMR RR73", 8.0)
+        self.assertFalse(ok)
+        self.assertIsNone(p.audio)
+        ok, _, _ = self.swapped("CQ OM2AMR JN88", "F1POK OM2AMR -10", 3.0)   # other calls: differ early
+        self.assertFalse(ok)
+
+    def test_late_start_cut_kept(self):
+        ok, p, _ = self.swapped("F1POK OM2AMR -10", "F1POK OM2AMR RR73", 0.5, skip_n=12000)
+        self.assertTrue(ok)
+        self.assertEqual(len(p.audio), int(79 * 0.16 * 12000) - 12000)
+
+    @unittest.skipUnless(JT9, "WSJT-X jt9.exe not found")
+    def test_jt9_decodes_the_switched_message(self):
+        """Switched 1.5 s, 3.5 s and 4.5 s (2 wrong symbols sent already) into the message: WSJT-X decodes the new
+        message, not the old one, at -15 dB (other calls each: jt9 drops a repeated text)."""
+        rng = np.random.default_rng(5)
+        n = 15 * 12000
+        x = np.zeros(n)
+        cases = ((700.0, 1.5, "F1POK"), (1400.0, 3.5, "DL1ABC"), (2100.0, 4.5, "SP9XYZ"))
+        for f0, pos, dx in cases:
+            ok, p, _ = self.swapped(f"{dx} OM2AMR -10", f"{dx} OM2AMR RR73", pos, f0=f0)
+            self.assertTrue(ok, pos)
+            w = np.asarray(p.audio, float)
+            x[6000:6000 + len(w)] += w / np.sqrt(np.mean(w ** 2))
+        x += rng.normal(0, np.sqrt(6000 / 2500 * 10 ** 1.5), n)
+        x = x / np.max(np.abs(x)) * 0.5
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "261208_063730.wav")
+            with wave.open(path, "wb") as f:
+                f.setnchannels(1)
+                f.setsampwidth(2)
+                f.setframerate(12000)
+                f.writeframes((x * 32767).astype("<i2").tobytes())
+            out = subprocess.run([JT9, "-8", "-d", "3", path], cwd=d, capture_output=True, text=True,
+                                 timeout=120).stdout
+        for _, _, dx in cases:
+            self.assertIn(f"{dx} OM2AMR RR73", out)
+            self.assertNotIn(f"{dx} OM2AMR -10", out)
 
 
 class TestTiming(unittest.TestCase):
@@ -213,6 +290,13 @@ class TestQso(unittest.TestCase):
         self.assertTrue(q.on_decode("OM2AMR OK1ABC 73", -11))
         self.assertEqual(q.state, "done")
         self.assertEqual(q.log["rst_rcvd"], "-05")
+
+    def test_call_cq_dx(self):
+        q = ft8tx.Qso("OM2AMR", "JN88")
+        q.call_cq(parity=0, mod="DX")
+        self.assertEqual(q.next_message(), "CQ DX OM2AMR JN88")
+        self.assertTrue(q.on_decode("OM2AMR W1ABC FN42", -15, decode_parity=1))
+        self.assertEqual(q.next_message(), "W1ABC OM2AMR -15")
 
     def test_no_answer_gives_up(self):
         q = ft8tx.Qso("OM2AMR", "JN88", retries=3)
@@ -371,7 +455,7 @@ class TestSender(unittest.TestCase):
 
     def test_bad_message_fails_at_once(self):
         with self.assertRaises(ft8tx.MessageError):
-            ft8tx.Sender(FakeRig(), FakePlayer()).send("CQ DX OM2AMR JN88", 0)
+            ft8tx.Sender(FakeRig(), FakePlayer()).send("TNX FOR QSO 73 GL", 0)
 
 
 if __name__ == "__main__":
