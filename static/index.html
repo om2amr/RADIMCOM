@@ -12,10 +12,12 @@
 <link rel="stylesheet" href="/static/hlstats.css"><!-- HAMLOG › LOG › STATS (hlstats.js) -->
 <link rel="stylesheet" href="/static/ft8logged.css"><!-- FT8: the QSO LOGGED bubble over the map (ft8logged.js) -->
 <link rel="stylesheet" href="/static/keyshide.css"><!-- experimental: fold the function keys away (keyshide.js) -->
+<link rel="stylesheet" href="/static/layoutb.css"><!-- LAYOUT B of the head (A/B test, layoutb.js) -->
 <!-- SET → SKINS: the chosen finish is applied before the first paint (app.js keeps it up to date) -->
 <script>try { const d = document.documentElement, k = localStorage.getItem("skin"), c = localStorage.getItem("skinPaint");
   if (k) d.dataset.skin = k; if (c) d.style.setProperty("--paint", c);
-  if (localStorage.getItem("skinInk")) d.dataset.ink = localStorage.getItem("skinInk"); } catch (e) { /* no storage */ }</script>
+  if (localStorage.getItem("skinInk")) d.dataset.ink = localStorage.getItem("skinInk");
+  if (localStorage.getItem("layout") === "b") d.dataset.layout = "b"; } catch (e) { /* no storage */ }</script>
 </head>
 <body>
 <!-- the whole page is a "virtual window" (min. 1920×820 px) that app.js scales down/up to the size of the
@@ -2202,6 +2204,11 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               <div class="row"><span>Finish of the panel</span><small>remembered in this browser</small></div>
               <div class="skin-picks" id="skinPicks"></div>
               <p class="note">Keys, displays and the screen stay the same; only the chassis changes.</p>
+              <div class="row"><span>Layout of the head</span><small>remembered in this browser</small></div>
+              <div class="lb-picks" id="lbPicks">
+                <button class="key small" data-layout="a" title="A: the S-meter, all VFO windows side by side and the clock with the additional display, the VFO keys under the windows">A · ORIGINAL</button>
+                <button class="key small" data-layout="b" title="B (being built, A/B test): the S-meter with the clock, one VFO window (the selected VFO) with the keys A–H beside it, messages in a window in the middle of the screen, keys without LEDs">B · COMPACT</button>
+              </div>
             </div>
             <div class="setting">
               <div class="row"><span>Paint – RAL colour</span><span id="ralText" class="value"></span></div>
@@ -3209,6 +3216,12 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             </div>
           </div>
           <div class="set-subpanel" data-set-subpanel="dbg:global" role="tabpanel">
+          <!-- A/D converters of all VFOs and the load of the PC (layoutb.js; in LAYOUT B the CPU / MEM bars move here) -->
+          <div class="setting lb-dbg">
+            <div class="row"><span>A/D converters · load of the PC</span><small>the ADC bars of the VFO windows; in layout B also CPU / MEM</small></div>
+            <div class="lb-adc" id="lbAdc"></div>
+            <div class="lb-sys" id="lbSysSlot"></div>
+          </div>
           <div class="setting">
             <div class="row"><span>Where RADIMCOM spends its time</span><span class="muted" id="dbgInfo"></span></div>
             <div class="dbg-keys">
@@ -3380,5 +3393,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/rotdial.js"></script><!-- the rotor dial of RCTRL › SETTINGS, SUN NOISE and GRAVES -->
 <script src="/static/snfast.js"></script><!-- SUN NOISE › SUN SCAN · FAST: continuous sweeps there and back -->
 <script src="/static/txmeter.js"></script><!-- VFO window: the RF GAIN row turns into TX with the modulation while transmitting -->
+<script src="/static/layoutb.js"></script><!-- LAYOUT B of the head (A/B test): SETTINGS › GENERAL › SKINS › LAYOUT -->
+<script src="/static/spectrum3d.js"></script><!-- 3D SPECTRUM: SPECTRUM SETTINGS › 3D SPECTRUM (WebGL2) -->
 </body>
 </html>

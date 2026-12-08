@@ -86,7 +86,7 @@ window.addEventListener("resize", fitStage);   // before the other resize handle
 
 const BANDWIDTHS = {
   AM: [4000, 6000, 8000, 10000],
-  FM: [500, 3000, 6000, 12000, 25000, 50000],
+  FM: [5000, 10000, 15000, 25000],
   WFM: [50000, 75000, 150000, 200000],
   LSB: [1800, 2400, 2700, 3000],
   USB: [1800, 2400, 2700, 3000],
@@ -1856,6 +1856,7 @@ function onRow(center, span, b64, replay = false, full = null, more = false) {
       d[j * 4] = LUT[c]; d[j * 4 + 1] = LUT[c + 1]; d[j * 4 + 2] = LUT[c + 2]; d[j * 4 + 3] = 255;
     }
     wfAcc = null;
+    if (!replay && typeof spec3dLines === "function") spec3dLines(h);   // the 3D SPECTRUM runs with the waterfall
     const hidden = !replay && wfInvisible();
     if (hidden) wfStale = true;   // only the history below gets the row; the waterfall is painted from it when shown
     else if (replay && wfBatch) wfBatch.main.push({ px: d.slice(), h });   // drawn at once by wfBatchEnd
@@ -1875,7 +1876,10 @@ function onRow(center, span, b64, replay = false, full = null, more = false) {
     const i = j - off;
     if (i >= 0 && i < n) spec[j] = spec[j] * (1 - sa) + vals[i] * sa;
   }
-  if (!replay && !more && !wfInvisible()) drawSpectrum();   // once an event, not once a row
+  if (!replay && !more && !wfInvisible()) {   // once an event, not once a row
+    if (typeof spec3dPush === "function") spec3dPush();   // a row of the 3D SPECTRUM history (spectrum3d.js)
+    drawSpectrum();
+  }
 }
 
 /** Moves the shown section to centre c: the waterfall and spectrum images move by whole points. */
@@ -1937,6 +1941,7 @@ function drawSpectrum() {
   g.addColorStop(0, sc.bg[0]); g.addColorStop(0.6, sc.bg[1]); g.addColorStop(1, sc.bg[2]);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
+  if (typeof spec3dActive === "function" && spec3dActive()) { spec3dDraw(); return; }   // 3D SPECTRUM (spectrum3d.js)
   // vertical grid following the frequency axis
   if (st) {
     const v = viewNow();
@@ -14982,6 +14987,7 @@ function renderVfoKeys() {
   });
   renderVfoBanks(rows);
   renderSetVfoKeys();
+  if (typeof lbVfoKeys === "function") lbVfoKeys();   // LAYOUT B: the keys A–H beside the VFO window (layoutb.js)
 }
 $("vfoKeys").addEventListener("click", (e) => {
   const b = e.target.closest(".vfo-sel, .vfo-cuekey, .vfo-mutekey");
@@ -15282,6 +15288,7 @@ rtl_tcp SERVER: ${netWarn.join(", ").toUpperCase()} (SETTINGS › RTL_TCP SERVER
       const auto = sqOk && !!s.auto_sql_on, lvl = auto ? (s.auto_sql_level ?? SQUELCH_OFF) : set;
       const sq = row.querySelector(".vfo-sq input");
       row.querySelector(".vfo-sqrow").classList.toggle("na", !sqOk);
+      row.querySelector(".vfo-sqrow").classList.toggle("auto", auto);   // LAYOUT B: the bar dark, AUTO (layoutb.css)
       sq.disabled = !sqOk || (auto && !!s.auto_sql);
       if (document.activeElement !== sq) sq.value = auto && !s.auto_sql ? set : lvl;
       setBarFill(sq);

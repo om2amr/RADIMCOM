@@ -1,0 +1,347 @@
+/* LAYOUT B of the head (redesign, A/B test; layoutb.js). Everything here is under html[data-layout="b"], so layout A
+ * stays exactly as it was. Only the picker of the layout (SETTINGS › GENERAL › SKINS) and the DEBUG block are shown in A too. */
+
+/* ---------- SETTINGS › GENERAL › SKINS: A / B; DEBUG › GLOBAL: the ADC list and CPU / MEM ---------- */
+.lb-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 6px; }
+.lb-picks .key { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.lb-adc { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 4px 18px; font-size: 11px; }
+.lb-adc .vfo-foot { grid-template-columns: 4.7em minmax(0, 1fr) 7.2em; }
+.lb-sys { margin-top: 6px; }
+.lb-sys:empty { display: none; }
+.lb-sys .sys-load { display: flex; align-items: center; gap: 6px 10px; font-size: 11px; }
+.lb-sys .sys-load .sys-bar { width: 220px; }
+
+/* ---------- the glass: S-meter with the clock | one VFO window | the keys A–H ---------- */
+/* the VFO window as large as one of the four in A (A: glass − S-meter 256 px − AD 246 px − lines, shared by 4 windows);
+   .r-top is the container, so the size follows the width of the page as in A */
+html[data-layout="b"] .r-top { container-type: inline-size; }
+html[data-layout="b"] .r-glass { --glass-cols: 256px calc((100cqw - 504px) / 4) auto; align-self: flex-start; }
+html[data-layout="b"] .r-glass > .r-aux { display: none; }              /* the AD: messages go to a window (below) */
+html[data-layout="b"] .r-sel { display: none; }                          /* VFO keys, MUTE, CUE, BANK A–D / E–H */
+html[data-layout="b"] .meter-info { display: none; }                     /* S, dBFS, SFI / Kp, CPU / MEM */
+html[data-layout="b"] .r-glass > .meter-box { align-self: stretch; display: flex; flex-direction: column; }
+/* the AD under the S-meter (layoutb.js): RDS, DAB, DSD, ATC, rotor in the space the clock had; the satellite (Doppler)
+   does not fit there and is not shown in B */
+html[data-layout="b"] .meter-box > .mfd { flex: 1; min-height: 0; margin: 0; }
+html[data-layout="b"] .meter-box > .mfd > #adSat { display: none !important; }
+/* RDS under the S-meter: the logo on top beside the station name (a header like a car radio), PI · PTY · TP in a line
+   under them, the radio text over the whole width in up to two lines (… and the whole text in the tooltip of app.js) */
+html[data-layout="b"] .meter-box .rds { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr;
+  column-gap: 7px; row-gap: 2px; align-items: center; padding: 3px 8px 2px; height: 100%; box-sizing: border-box; }
+html[data-layout="b"] .meter-box .rds-logo { position: static; transform: none; width: 22px; height: 22px; grid-area: 1 / 1; }
+html[data-layout="b"] .meter-box .rds-top { display: contents; }
+html[data-layout="b"] .meter-box .rds-ps { grid-area: 1 / 2; font-size: 17px; line-height: 22px; letter-spacing: .1em;
+  overflow: hidden; text-overflow: ellipsis; text-shadow: 0 0 8px rgba(255, 181, 71, .55), 0 0 1px rgba(255, 181, 71, .9); }
+html[data-layout="b"] .meter-box .rds-meta { grid-area: 2 / 1 / 3 / -1; font-size: 9.5px; letter-spacing: .04em;
+  padding-bottom: 3px; border-bottom: 1px solid rgba(255, 181, 71, .14); }
+html[data-layout="b"] .meter-box .rds-rt { grid-area: 3 / 1 / 4 / -1; align-self: start; height: auto; font-size: 11.5px; line-height: 1.3;
+  white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+/* the clock under the logo (layoutb.js moves it into the logo frame): small dot-matrix digits with seconds in the colour
+   of the logo letters, unlit dots faintly visible, LOC / UTC beside them (a click switches as in A), no date */
+.lb-dot { display: none; }
+html[data-layout="b"] .r-brandline .r-clock { flex-direction: row; align-items: center; justify-content: center; gap: 7px;
+  padding: 2px 0; margin: 2px 0; border: 0; background: none; box-shadow: none; }
+html[data-layout="b"] .r-brandline #clock { display: none; }
+html[data-layout="b"] .r-brandline .lb-dot { display: block; height: 15px; width: auto; }
+/* green as the LED of the logo */
+html[data-layout="b"] .r-brandline .r-clock { --lb-clk: #3cf07c; }
+html[data-layout="b"] .lb-dot circle { fill: color-mix(in srgb, var(--lb-clk) 10%, transparent); }
+html[data-layout="b"] .lb-dot circle.on { fill: var(--lb-clk); filter: drop-shadow(0 0 1.5px color-mix(in srgb, var(--lb-clk) 70%, transparent)); }
+html[data-layout="b"] .r-brandline #clockDate { display: none; }
+html[data-layout="b"] .r-brandline .clock-sub { display: flex; flex-direction: column; }
+html[data-layout="b"] .r-brandline .clock-zone { display: flex; flex-direction: column; gap: 1px; }
+html[data-layout="b"] .r-brandline .clock-zone small { font: 700 8px/1 system-ui, sans-serif; letter-spacing: .12em;
+  color: color-mix(in srgb, var(--ink, #b4bdc8) 30%, transparent); text-shadow: none; }
+html[data-layout="b"] .r-brandline .clock-zone :is(#zoneLoc, #zoneUtc).on { color: var(--lb-clk); text-shadow: 0 0 4px color-mix(in srgb, var(--lb-clk) 50%, transparent); }
+
+/* the white digits of the frequency a little darker, as behind the glass: the colour of the clock, no glow (the green
+   last three and the red ones while transmitting stay) */
+html[data-layout="b"] .vfo-row .freq:not(.txf) svg:not(:nth-last-of-type(-n+3)) .on { fill: rgba(190, 225, 200, .55); filter: none; }
+/* the name of the memory / band at the top a little dimmer, like the digits behind the glass (all its colours) */
+html[data-layout="b"] .vfo-row.active .vfo-memname { opacity: .75; }
+/* one VFO window: the selected VFO; the others (and the free ones) are not drawn */
+html[data-layout="b"] .vfo-row:not(.active) { display: none; }
+html[data-layout="b"] .r-glass .vfo-row.active { background: none; box-shadow: none; }
+/* fonts as in A: there the list holds 4 windows, here 1, so its cqw is 4× smaller (style.css: .freq, .vfo-top …) */
+html[data-layout="b"] .vfo-list:has(.vfo-key) .freq { font-size: clamp(16px, calc(14.4cqw - 5px), 44px); }
+html[data-layout="b"] :is(.vfo-top, .vfo-anns, .vfo-foot) { font-size: clamp(8px, 3.52cqw, 11px); }
+html[data-layout="b"] :is(.vfo-tone, .vfo-info) { font-size: clamp(8px, 3.36cqw, 10.5px); }
+/* annunciators left out: the keys show them */
+html[data-layout="b"] .vfo-anns :is(.alc, .nth, .dnr, .asq, .afi, .nb, .sp),
+html[data-layout="b"] .vfo-tone .atu, html[data-layout="b"] .vfo-info :is(.hpf, .lpf) { display: none; }
+html[data-layout="b"] .vfo-anns { gap: .5em; }
+/* ADC: in DEBUG › GLOBAL; while the VFO transmits its row (PWR / SWR) takes the place of SQL, so nothing jumps */
+html[data-layout="b"] .vfo-adcrow:not(.txp) { display: none; }
+html[data-layout="b"] .vfo-row:has(.vfo-adcrow.txp) .vfo-sqrow { display: none; }
+/* SQL with the automatic squelch (ASQ, AGC+): the bar dark, AUTO */
+html[data-layout="b"] .vfo-sqrow.auto input[type=range] { --p: 0% !important; }
+/* MUTE, REC, CUE: small letters as the values of the bars; MUTE red while on, a click switches it */
+html[data-layout="b"] .vfo-row.active .mute-tag, html[data-layout="b"] .vfo-row.active .mute-tag[hidden] {
+  display: inline-flex; align-items: center; width: auto; height: auto; margin: 0; padding: .1em .22em; border-radius: 2px;
+  background: none; filter: none; cursor: pointer; font: 700 1em/1.1 system-ui, sans-serif; letter-spacing: .04em;
+  color: #1e252d; box-shadow: inset 0 0 0 1px #1e252d; }
+html[data-layout="b"] .vfo-row.active .mute-tag[hidden] { display: inline-flex !important; }   /* unlit, but in place */
+html[data-layout="b"] .vfo-row.active .mute-tag::before { content: "MUTE"; }
+html[data-layout="b"] .vfo-row.active .mute-tag:hover { color: #5f6874; }
+html[data-layout="b"] .vfo-row.active .mute-tag:not([hidden]) { color: var(--red); box-shadow: inset 0 0 0 1px var(--red);
+  text-shadow: 0 0 5px rgba(255, 75, 62, .6); }
+html[data-layout="b"] .freq .unit-col :is(.vfo-cue, .vfo-rec) { font-size: clamp(8px, 3.52cqw, 11px); }
+
+/* the keys A–H: on the panel beside the glass, two columns of four close together in a bed like the function keys,
+ * the keys of their size (STEP: 45 × 22 px, 700 10px) */
+.lb-vgroup { display: none; }
+/* the legend level with the top of the glass, the group close to it */
+html[data-layout="b"] .lb-vgroup { display: flex; flex-direction: column; align-items: center; gap: 4px; align-self: flex-start;
+  margin-left: 0; }   /* 6 px from the glass (the gap of .r-top) */
+html[data-layout="b"] .lb-vgroup { align-items: stretch; }
+/* TUNE STEP (the STEP group moved here by layoutb.js): the keys and the bed as VFO SELECT, its light blue */
+html[data-layout="b"] :is(.lb-vgroup, .lb-frow) > .kgroup { --kc: #40d8ff; display: flex; flex-direction: column; align-items: stretch; gap: 3px;
+  margin-top: auto; }   /* at the bottom: its bed level with the bottom of the glass */
+html[data-layout="b"] :is(.lb-vgroup, .lb-frow) > .kgroup > .keys { display: grid; grid-template-columns: repeat(2, 45px); grid-auto-rows: 22px; gap: 3px;
+  padding: 4px; }
+html[data-layout="b"] .r-glass ~ .lb-vgroup { align-self: stretch; gap: 3px; }   /* as high as the glass */
+html[data-layout="b"] .r-glass + .lb-vgroup { margin-left: 10px; }   /* VFO SELECT 16 px from the glass, as MODE from VFO SELECT */
+html[data-layout="b"] :is(.lb-vgroup, .lb-frow) > .kgroup > .keys button { min-width: 0; height: 22px; padding: 0 4px; font: 700 10px/1.2 system-ui, sans-serif;
+  letter-spacing: .04em; --led: var(--kc); }
+html[data-layout="b"] :is(.lb-vgroup, .lb-frow) > .kgroup > .keys button:is(.active, .on) { color: var(--kc);
+  text-shadow: 0 0 6px color-mix(in srgb, var(--kc) 70%, transparent); }
+/* MODE (moved here by layoutb.js) in one row and DIGI under it, right of VFO SELECT; their yellow as in A */
+html[data-layout="b"] .r-glass ~ .lb-vgroup.lb-mcol { gap: 9px; margin-left: 10px; }   /* 16 px from VFO SELECT */   /* the DIGI keys level with E F of VFO SELECT */
+html[data-layout="b"] .lb-mcol > .kgroup { --kc: #ffd84a; margin-top: 0; }
+html[data-layout="b"] .lb-mcol #modes { grid-template-columns: repeat(8, 45px); grid-template-rows: 22px; }
+html[data-layout="b"] .lb-mcol > .kgroup[data-g="DIGI"] { align-self: flex-start; }   /* the bracket and the bed as wide as its 3 keys */
+/* DIGI level with BAND (both legends on one line): its top 141 px (the height of BAND) above the bottom of the column,
+   so 141 − 41 (its own height) = 100 px from the bottom */
+html[data-layout="b"] .lb-mcol { position: relative; }
+html[data-layout="b"] .lb-mcol > .kgroup[data-g="DIGI"] { position: absolute; left: 0; bottom: 100px; }
+/* RX FILTER (the FILTER group, layoutb.js) at the bottom right of TUNE STEP: its rows level with TUNE STEP, the keys of
+   the same size, 2 rows (4 widths: 2 columns, FM's 6: 3, a fixed width: 1 key); its orange as in A */
+html[data-layout="b"] .lb-frow { display: flex; align-items: flex-end; justify-content: space-between; margin-top: auto; }
+html[data-layout="b"] .lb-frow > .kgroup[data-g="FILTER"] { --kc: #ff9a3c; margin-top: 0; }
+html[data-layout="b"] .lb-mcol #bandwidths { --fc: 2; grid-template-columns: repeat(var(--fc), 45px); grid-template-rows: none;
+  grid-auto-rows: 22px; }
+html[data-layout="b"] .lb-mcol #bandwidths:has(> :nth-child(5)) { --fc: 3; }
+html[data-layout="b"] .lb-mcol #bandwidths:has(> :only-child) { --fc: 1; }
+html[data-layout="b"] .lb-mcol #bandwidths > button { grid-row: auto; }
+/* GAIN and TUNE (layoutb.js) in the row of RX FILTER, each 16 px from the one before, their rows level with it; colours
+   as in A */
+html[data-layout="b"] .lb-frow > .kgroup[data-g="GAIN"] { --kc: #3cf07c; }
+html[data-layout="b"] .lb-frow > .kgroup[data-g="TUNE"] { --kc: #b8ef3a; }
+html[data-layout="b"] .lb-frow > .kgroup:is([data-g="GAIN"], [data-g="TUNE"]) { width: 53px; }   /* 4 + 45 + 4: the legend may not widen it */
+html[data-layout="b"] .lb-frow > .kgroup:is([data-g="GAIN"], [data-g="TUNE"]) > .klabel { gap: 3px; }
+html[data-layout="b"] .lb-frow > .kgroup:is([data-g="GAIN"], [data-g="TUNE"]) > .klabel::before,
+html[data-layout="b"] .lb-frow > .kgroup:is([data-g="GAIN"], [data-g="TUNE"]) > .klabel::after { min-width: 3px; }
+html[data-layout="b"] .lb-frow > .kgroup:is([data-g="GAIN"], [data-g="TUNE"]) > .keys { grid-template-columns: 45px; grid-template-rows: none; }
+html[data-layout="b"] .lb-frow #atuKey { grid-row: auto; height: 22px; }
+html[data-layout="b"] #atuKey.busy { color: var(--kc); }
+/* AUDIO (layoutb.js) right of MODE, 16 px from it, its legend level with the top of the glass; 6 rows of 3 in this order
+   (the slot after NB empty); its violet as in A */
+html[data-layout="b"] .r-glass ~ .lb-vgroup.lb-acol { margin-left: 10px; }
+html[data-layout="b"] .lb-acol > .kgroup { --kc: #b693ff; margin-top: 0; }
+html[data-layout="b"] .lb-acol > .kgroup > .keys { grid-template-columns: repeat(3, 45px); grid-template-rows: repeat(6, 22px); }
+html[data-layout="b"] .lb-acol #stereoKey { grid-area: 1 / 1; }
+html[data-layout="b"] .lb-acol #spurKey { grid-area: 1 / 2; }
+html[data-layout="b"] .lb-acol #alcKey { grid-area: 1 / 3; }
+html[data-layout="b"] .lb-acol #notchKey { grid-area: 2 / 1; }
+html[data-layout="b"] .lb-acol #nbKey { grid-area: 2 / 2; }
+html[data-layout="b"] .lb-acol #dynKey { grid-area: 3 / 1; }
+html[data-layout="b"] .lb-acol #dnrKey { grid-area: 3 / 2; }
+html[data-layout="b"] .lb-acol #humKey { grid-area: 3 / 3; }
+html[data-layout="b"] .lb-acol #asqKey { grid-area: 4 / 1; }
+html[data-layout="b"] .lb-acol #tsqcKey { grid-area: 4 / 2; }
+html[data-layout="b"] .lb-acol #tsqdKey { grid-area: 4 / 3; }
+html[data-layout="b"] .lb-acol #afiKey { grid-area: 5 / 1; }
+html[data-layout="b"] .lb-acol #binKey { grid-area: 5 / 2; }
+html[data-layout="b"] .lb-acol #apfKey { grid-area: 5 / 3; }
+html[data-layout="b"] .lb-acol #tnfKey { grid-area: 6 / 1; }
+html[data-layout="b"] .lb-acol #hpfKey { grid-area: 6 / 2; }
+html[data-layout="b"] .lb-acol #lpfKey { grid-area: 6 / 3; }
+/* PROPAGATION, TRACKING, DECODERS (layoutb.js) right of AUDIO, 16 px from it, the first legend level with the top of the
+   glass; each group one row of keys; their colours as in A */
+/* 4 groups: spread over the height of the glass, the last bed level with its bottom */
+html[data-layout="b"] .r-glass ~ .lb-vgroup.lb-pcol { margin-left: 10px; gap: 0; justify-content: space-between; }
+html[data-layout="b"] .lb-pcol > .kgroup { margin-top: 0; align-self: flex-start; }
+html[data-layout="b"] .lb-pcol > .kgroup > .keys { grid-template-columns: none; grid-template-rows: 22px; grid-auto-flow: column;
+  grid-auto-columns: 45px; }
+html[data-layout="b"] .lb-pcol > .kgroup > .keys > button { grid-area: auto; height: 22px; }
+html[data-layout="b"] .lb-pcol > .kgroup[data-g="PROP"] { --kc: #ffb84d; }
+html[data-layout="b"] .lb-pcol > .kgroup[data-g="TRACKING"] { --kc: #6db3ff; }
+html[data-layout="b"] .lb-pcol > .kgroup[data-g="DECODE"] { --kc: #e45cff; }
+html[data-layout="b"] .lb-pcol > .kgroup[data-g="LBMEM"] { --kc: #2fe0c0; }   /* the colour of MENU, where the keys come from */
+html[data-layout="b"] .lb-pcol .lb-sat { width: 15px; height: 13px; margin: 0; stroke-width: 1.6; }
+/* HPF / LPF: the icon and the value as small as in the 22 px keys of A (style.css), so both fit in the key */
+html[data-layout="b"] .lb-acol .keys button.pass-key { gap: 1px; padding-top: 1px; padding-bottom: 0; }
+html[data-layout="b"] .lb-acol .pass-icon { height: 7px; }
+html[data-layout="b"] .lb-acol .pass-val { line-height: 8px; font-size: 8px; }
+html[data-layout="b"] .lb-acol #stereoKey .st-icon { width: 1.4em; margin-right: .2em; }
+/* BAND (layoutb.js) at the end of the row of RX FILTER, GAIN, TUNE: 3 columns, momentary keys (none lit); the row as
+   wide as MODE, the gaps between its groups equal (space-between), so BAND ends level with the MODE keys. The band row
+   and its key BAND of MENU are not shown in B */
+/* its 5 rows reach up beside DIGI: −75 px (141 − 66, the height of RX FILTER) so the row stays as high as RX FILTER */
+html[data-layout="b"] .lb-frow > .kgroup[data-g="LBBAND"] { --kc: #e6edf5; margin-top: -75px; }
+html[data-layout="b"] .lb-frow #lbBands { grid-template-columns: repeat(3, 45px); }
+html[data-layout="b"] :is(#bandKey, #bandGroups) { display: none; }
+html[data-layout="b"] .lb-mcol #lbDigi { grid-template-columns: repeat(3, 45px); grid-template-rows: 22px; }
+html[data-layout="b"] .lb-mcol #modes > * { grid-column: auto; grid-row: auto; }
+html[data-layout="b"] .lb-mcol #modes > :is([data-v="DRM"], [data-v="DAB"], [data-v="DSD"]) { display: none; }
+html[data-layout="b"] .lb-mcol #modes > [data-v="CW"] { order: 1; }
+html[data-layout="b"] .lb-mcol #modes > [data-v="LSB"] { order: 2; }
+html[data-layout="b"] .lb-mcol #modes > [data-v="USB"] { order: 3; }
+html[data-layout="b"] .lb-mcol #modes > [data-v="FM"] { order: 4; }
+html[data-layout="b"] .lb-mcol #modes > [data-v="WFM"] { order: 5; }
+html[data-layout="b"] .lb-mcol #modes > [data-v="AM"] { order: 6; }
+html[data-layout="b"] .lb-mcol #modes > #samKey { order: 7; }
+html[data-layout="b"] .lb-mcol #modes > #samSbKey { order: 8; }
+body.dab-buf #lbDigi [data-p="DAB"].active { animation: dab-buf-blink 1s steps(1) infinite; }
+/* the legend of every group of keys as MONITOR / RECORD (.r-gh): the name in a bracket that spans the group */
+html[data-layout="b"] :is(.r-keys .kgroup, .lb-vgroup, .lb-vgroup > .kgroup, .lb-frow > .kgroup) > .klabel { align-self: stretch; display: flex; align-items: flex-end; gap: 5px;
+  font: 700 8px/1 system-ui, sans-serif; letter-spacing: .18em; color: var(--ink); text-shadow: var(--engrave); white-space: nowrap; }
+html[data-layout="b"] :is(.r-keys .kgroup, .lb-vgroup, .lb-vgroup > .kgroup, .lb-frow > .kgroup) > .klabel::before,
+html[data-layout="b"] :is(.r-keys .kgroup, .lb-vgroup, .lb-vgroup > .kgroup, .lb-frow > .kgroup) > .klabel::after { content: ""; flex: 1; min-width: 6px; height: 4px;
+  border-top: 1px solid color-mix(in srgb, var(--ink) 55%, transparent); }
+html[data-layout="b"] :is(.r-keys .kgroup, .lb-vgroup, .lb-vgroup > .kgroup, .lb-frow > .kgroup) > .klabel::before { border-left: 1px solid color-mix(in srgb, var(--ink) 55%, transparent); }
+html[data-layout="b"] :is(.r-keys .kgroup, .lb-vgroup, .lb-vgroup > .kgroup, .lb-frow > .kgroup) > .klabel::after { border-right: 1px solid color-mix(in srgb, var(--ink) 55%, transparent); }
+html[data-layout="b"] .lb-vfos { display: grid; grid-template-columns: repeat(2, 45px); grid-auto-rows: 22px; gap: 3px; padding: 4px;
+  border-radius: 6px; background: rgba(0, 0, 0, .42);
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, .85), inset 0 0 0 1px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .08); --kc: var(--yellow); }
+html[data-layout="b"] .lb-vfos .key { min-width: 0; height: 22px; padding: 0 4px; font: 700 10px/1.2 system-ui, sans-serif; letter-spacing: .04em; }
+html[data-layout="b"] .lb-vfos .key.busy { --led: var(--green); color: var(--green); }
+html[data-layout="b"] .lb-vfos .key.tx { --led: var(--red); color: var(--red); }
+html[data-layout="b"] .lb-vfos .key.offline:not(:disabled) { color: #7d8794; }
+html[data-layout="b"] :is(.lb-vfos .key, .lb-mcol .keys button):disabled { opacity: .35; cursor: default; filter: none; transform: none; }
+
+/* ---------- the master column at the right of the whole panel (head and lower part, layoutb.js moves it into .rig):
+ * POWER, FULL SCREEN, the mixer (3/4 of the height of A), the speaker, RECORD; the rest of it stays free for now.
+ * Its own piece of the chassis: the right ear with the two screws; the head and the lower part keep only their left ear. */
+html[data-layout="b"] { --lb-col: 180px; --lb-key: 140px; }
+html[data-layout="b"] .rig { position: relative; }
+html[data-layout="b"] .rig > :is(.radio-head, .radio-body) { margin-right: var(--lb-col); }
+html[data-layout="b"] .radio-head { grid-template-columns: minmax(0, 1fr); border-top-right-radius: 0; }
+html[data-layout="b"] .radio-body { border-bottom-right-radius: 0; }
+html[data-layout="b"] .radio { --ear: linear-gradient(90deg, rgba(0, 0, 0, .16) 0, rgba(0, 0, 0, .16) 23px, rgba(0, 0, 0, .85) 23px,
+  rgba(0, 0, 0, .85) 24px, rgba(255, 255, 255, .13) 24px, rgba(255, 255, 255, .13) 25px, transparent 25px); }
+html[data-layout="b"] .radio-head::before {
+  background: radial-gradient(circle 7px at 12px 12px, #8a8f96 0, #3d4045 2.5px, #0f1012 5px, rgba(0, 0, 0, .7) 6px, transparent 7px), var(--ear); }
+html[data-layout="b"] .radio-body::before {
+  background: radial-gradient(circle 7px at 12px calc(100% - 12px), #8a8f96 0, #3d4045 2.5px, #0f1012 5px, rgba(0, 0, 0, .7) 6px, transparent 7px),
+    var(--ear); }   /* no shadow at its top: head and lower part are one plate in B (below) */
+html[data-layout="b"] .rig > .r-master { position: absolute; z-index: 6; top: 6px; right: 6px; bottom: 6px; width: var(--lb-col);
+  box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px;
+  padding: 14px 30px 16px 10px; border-radius: 0 14px 14px 0; background: none;   /* 6 + 14: POWER level with the top of the glass */
+  /* one panel with the head and the lower part: no line between them, no shadow of its own (not raised) */
+  box-shadow: 0 -1px 0 #000, 1px 0 0 #000, 0 1px 0 #000, inset 0 1px 0 rgba(255, 255, 255, .2), inset -1px 0 0 rgba(0, 0, 0, .6),
+    inset 0 -1px 0 rgba(0, 0, 0, .9); }
+/* the brushing: its tile (600 × 200 px) does not join at its left and right edge, a sharp seam every 600 px; in A the
+ * glass and the keys hide it, B leaves more of the panel bare. Stretched to 4000 px wide (longer strokes, as brushing
+ * is), the seam falls outside the panel. */
+/* One plate: in B the head is low, a seam between it and the lower part (brushing starting again, the sheen and the
+ * shading cut off) shows. The brushing, the sheen and the shading are laid over the whole panel (head + lower part +
+ * column, --lb-plate-h high) and each part shows its piece of them (shifted by its own top), so they run on. */
+html[data-layout="b"] { --lb-brush: 4000px 200px; --lb-plate-h: calc(var(--vh, 820px) - 12px);
+  --lb-shade: linear-gradient(180deg, var(--alu-top), var(--alu-mid) 35%, var(--alu-bot)); }
+html[data-layout="b"] .radio-head { background: var(--alu-brush) 0 0 / var(--lb-brush),
+  var(--alu-sheen) 0 0 / calc(var(--vw, 1920px) - 192px) var(--lb-plate-h) no-repeat,
+  var(--lb-shade) 0 0 / 100% var(--lb-plate-h) no-repeat; }
+html[data-layout="b"] .radio-body { background: var(--alu-brush) 0 calc(-1 * var(--head-h, 330px)) / var(--lb-brush),
+  var(--alu-sheen) 0 calc(-1 * var(--head-h, 330px)) / calc(var(--vw, 1920px) - 192px) var(--lb-plate-h) no-repeat,
+  var(--lb-shade) 0 calc(-1 * var(--head-h, 330px)) / 100% var(--lb-plate-h) no-repeat; }
+/* the metal of the column in two pieces, so that it runs on from both without a seam: beside the head the head's
+ * brushing and its top → middle, beside the lower part the lower part's brushing and its middle → bottom (both
+ * textures start at the left edge of the panel and at the top of their part: shifted by the column's distance from
+ * the left edge, 192 px − the stage width). The right ear and the two screws on top of them. */
+html[data-layout="b"] .rig > .r-master::before, html[data-layout="b"] .rig > .r-master::after { content: ""; position: absolute;
+  z-index: -1; left: 0; right: 0; pointer-events: none;
+  --col-ear: linear-gradient(270deg, rgba(0, 0, 0, .16) 0, rgba(0, 0, 0, .16) 23px, rgba(0, 0, 0, .85) 23px, rgba(0, 0, 0, .85) 24px,
+    rgba(255, 255, 255, .13) 24px, rgba(255, 255, 255, .13) 25px, transparent 25px);
+  --screw: #8a8f96 0, #3d4045 2.5px, #0f1012 5px, rgba(0, 0, 0, .7) 6px, transparent 7px; }
+html[data-layout="b"] .rig > .r-master::before { top: 0; height: var(--head-h, 330px); border-top-right-radius: 14px;
+  background: radial-gradient(circle 7px at calc(100% - 12px) 12px, var(--screw)),
+    /* the bright top edge and the dark right edge of the panel (the column's own inset shadows are under these layers) */
+    linear-gradient(rgba(255, 255, 255, .2), rgba(255, 255, 255, .2)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(rgba(0, 0, 0, .6), rgba(0, 0, 0, .6)) 100% 0 / 1px 100% no-repeat, var(--col-ear),
+    var(--alu-brush) calc(192px - var(--vw, 1920px)) 0 / var(--lb-brush), var(--lb-shade) 0 0 / 100% var(--lb-plate-h) no-repeat; }
+html[data-layout="b"] .rig > .r-master::after { top: var(--head-h, 330px); bottom: 0; border-bottom-right-radius: 14px;
+  background: radial-gradient(circle 7px at calc(100% - 12px) calc(100% - 12px), var(--screw)),
+    linear-gradient(rgba(0, 0, 0, .9), rgba(0, 0, 0, .9)) 0 100% / 100% 1px no-repeat,
+    linear-gradient(rgba(0, 0, 0, .6), rgba(0, 0, 0, .6)) 100% 0 / 1px 100% no-repeat, var(--col-ear),
+    var(--alu-brush) calc(192px - var(--vw, 1920px)) calc(-1 * var(--head-h, 330px)) / var(--lb-brush),
+    var(--lb-shade) 0 calc(-1 * var(--head-h, 330px)) / 100% var(--lb-plate-h) no-repeat; }
+/* the display of the lower part (spectrum, waterfall, tabs) up to the column: no strip of panel left beside it */
+html[data-layout="b"] .radio-body { padding-right: 6px; }
+html[data-layout="b"] .radio-body::after { right: 6px; }
+/* the head and the lower part: their right edge lines out, they run on into the column */
+html[data-layout="b"] .radio-head { box-shadow: 0 -1px 0 #000, -1px 0 0 #000, inset 0 1px 0 rgba(255, 255, 255, .2),
+  inset 1px 0 0 rgba(255, 255, 255, .07); }
+html[data-layout="b"] .radio-body { box-shadow: 0 1px 0 #000, -1px 0 0 #000, inset 1px 0 0 rgba(255, 255, 255, .07),
+  inset 0 -1px 0 rgba(0, 0, 0, .9), 0 20px 50px rgba(0, 0, 0, .6); }
+/* POWER and FULL SCREEN one under the other, as wide as the column (only in RADIMCOM.exe) */
+html[data-layout="b"] .rig > .r-master > :is(.rec.pwr, .rec.fsk) { position: static; width: var(--lb-key); flex: none; }
+/* the mixer: faders, dB scale and meter, 3/4 of their height in A (146 px), as wide as the keys */
+html[data-layout="b"] .rig > .r-master .vol { width: var(--lb-key); display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  align-items: stretch; }
+html[data-layout="b"] .rig > .r-master .vol > * { grid-column: 1 / -1; grid-row: auto; justify-self: stretch; width: auto; margin: 0; }
+html[data-layout="b"] .rig > .r-master .vol > .vol-sliders { height: 110px; justify-content: center; }
+/* the speaker, then RECORD: REC | REC SQ, REC IQ | PLAY half wide, PRE-REC whole (as in A) */
+html[data-layout="b"] .rig > .r-master .vol > :is(#recBtn, #recSqBtn, #recIqBtn, #iqPlayBtn, #retroBtn) {
+  grid-column: auto; grid-row: auto; justify-self: stretch; width: auto; }
+html[data-layout="b"] .rig > .r-master .vol > #retroBtn { grid-column: 1 / -1; }
+html[data-layout="b"] .rig > .r-master .vol > .spk + .r-gh { margin-top: 10px; }
+/* TX CONTROL (the keys of the TX group, layoutb.js) under RECORD in the style of PRE-REC: MIC | TUNE half wide, PTT whole
+   under them; lit red as in A (--kc of TX); the empty TX group is not shown */
+html[data-layout="b"] .rig > .r-master .vol > .lb-txgh { margin-top: 10px; }   /* HAMLOG, SETTINGS, TX CONTROL: as RECORD */
+html[data-layout="b"] .rig > .r-master .vol > .key { --kc: #ff4b3e; --led: var(--kc); grid-column: auto; grid-row: auto; min-width: 0;
+  height: 26px; padding: 0 4px; font: 700 10px/1.2 system-ui, sans-serif; letter-spacing: normal; }   /* as REC */
+html[data-layout="b"] .rig > .r-master .vol > :is(#pttKey, #hlKey) { grid-column: 1 / -1; font-size: 11px; letter-spacing: .04em; }   /* as PRE-REC */
+html[data-layout="b"] .rig > .r-master .vol > .key.on { color: var(--kc); text-shadow: 0 0 6px color-mix(in srgb, var(--kc) 70%, transparent); }
+html[data-layout="b"] .rig > .r-master .vol > .key.idle { color: #6b7480; }
+html[data-layout="b"] .rig > .r-master .vol > :is(#hlKey, #setKey) { --kc: #2fe0c0; }   /* HAMLOG, SETTINGS (from MENU): its colour */
+html[data-layout="b"] .rig > .r-master .vol > #setKey { grid-column: 1 / -1; }
+html[data-layout="b"] .rig > .r-master .vol > #setKey .gear-icon { width: 16px; height: 16px; }
+/* the row of function keys is empty in B (all groups moved up or away, VIEW not used): not drawn, the lower part with
+   the tabs goes up under the glass */
+html[data-layout="b"] .r-keys { display: none; }
+html[data-layout="b"] #radioHead { padding-bottom: 12px; }   /* a strip of brushed aluminium between the glass and the tabs */
+html[data-layout="b"] .r-keys > .kgroup[data-g="TX"] { display: none; }
+/* KEYS hide (keyshide) is not used in B (layoutb.js shows the keys): no key, no strip */
+html[data-layout="b"] :is(.kh-hide, .kh-strip) { display: none; }
+
+/* the logo in the head, in the free space right of the keys: centred in a frame of the thin line of the group legends,
+   as high as the glass, 16 px from the keys (as the groups), engraved like the lines */
+html[data-layout="b"] .r-top { flex-direction: row; align-items: center; }
+html[data-layout="b"] .r-top > .r-brandline { flex: 1; align-self: stretch; margin: 0 -24px 0 10px; display: flex;   /* 16 px from MONITOR too */ flex-direction: column;
+  align-items: center; justify-content: center; gap: 4px; padding: 8px 12px; position: relative;
+  border: 1px solid color-mix(in srgb, var(--ink) 55%, transparent); border-radius: 6px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .06), inset 0 1px 0 rgba(255, 255, 255, .06); }
+/* a second, finer line inside: a double frame like a name plate */
+html[data-layout="b"] .r-top > .r-brandline::before { content: ""; position: absolute; inset: 4px; pointer-events: none;
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); border-radius: 3px; }
+html[data-layout="b"] .r-top .r-logo { height: 42px; margin: 0; }
+
+/* ---------- error messages: a window in the middle of the screen, red, OK accepts ---------- */
+html[data-layout="b"] body > #adErr { position: fixed; z-index: 9000; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  display: flex; align-items: center; gap: 14px; width: min(560px, 90vw); height: auto; padding: 16px 16px 16px 20px;
+  border: 2px solid #ff3b30; border-radius: 8px; background: linear-gradient(180deg, #1a0c0b, #0c0607);
+  box-shadow: 0 0 0 1px #000, 0 0 22px rgba(255, 59, 48, .45), 0 12px 32px rgba(0, 0, 0, .7); }
+html[data-layout="b"] body > #adErr .ad-err-text { font: 600 14px/1.35 system-ui, sans-serif; -webkit-line-clamp: 8; }
+html[data-layout="b"] body > #adErr .ad-err-more { font-size: 12px; }
+html[data-layout="b"] body > #adErr .ad-ok { padding: 6px 18px; font-size: 13px; border-width: 2px; }
+
+/* ---------- keys without LEDs, always raised (3D): on = the frame and the legend lit in the colour of the key;
+ * pressed in only while the mouse button is down ---------- */
+html[data-layout="b"] :is(.r-keys .keys button, .lb-vgroup .keys button, .lb-vfos .key, .spk, .rec, .vol > .key) {
+  padding-top: 0; background: linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
+html[data-layout="b"] :is(.r-keys .keys button.active, .r-keys .keys button.on, .lb-vgroup .keys button.active, .lb-vgroup .keys button.on, #atuKey.busy, .lb-vfos .key.on,
+  .lb-vfos .key.busy, .lb-vfos .key.tx, .spk.on, .rec.on, .rec.armed, .rec.iq.lit, .vol > .key.on) {
+  border-color: var(--led); transform: none; background: linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%);
+  box-shadow: var(--key-raised), inset 0 0 0 1px color-mix(in srgb, var(--led) 35%, transparent),
+    0 0 8px color-mix(in srgb, var(--led) 45%, transparent); }
+/* only while the mouse button is down: pressed in, lit or not; then back up */
+html[data-layout="b"] :is(.r-keys .keys button, .lb-vgroup .keys button, .lb-vfos .key, .spk, .rec, .vol > .key):active:not(:disabled) { transform: translateY(2px);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .6), 0 0 0 #08090a, 0 1px 1px rgba(0, 0, 0, .6); }
+html[data-layout="b"] .lb-vfos .key.on { --led: var(--kc); color: var(--kc); text-shadow: 0 0 6px color-mix(in srgb, var(--kc) 70%, transparent); }
+/* AGC+ while the A/D clips (peak): the whole key red, the legend, the frame and its glow */
+html[data-layout="b"] #agcPlusKey.on.clip { --led: var(--red); color: var(--red); text-shadow: 0 0 6px rgba(255, 75, 62, .7); }
+/* speaker: white while the sound is on, red frame while muted; REC red, REC IQ / PLAY / PRE-REC blue */
+html[data-layout="b"] .spk { color: #eef1f5; }
+html[data-layout="b"] .spk.on { color: var(--red); }
+html[data-layout="b"] .rec.on, html[data-layout="b"] .rec.armed { color: var(--led); }
