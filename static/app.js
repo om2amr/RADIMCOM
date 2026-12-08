@@ -22176,8 +22176,11 @@ function srcsDraw() {
     const net = own && SRCS_NET.includes(s.dev.split("|")[0]);
     const cur = srcs.cur.find((v) => v.name === name);
     const changed = JSON.stringify(s) !== JSON.stringify(base[i] || srcsEmpty());
-    const stTag = changed ? '<i class="srcs-st chg">CHANGED</i>' : !s.dev ? "" : cur && cur.running ? '<i class="srcs-st run">RUNNING</i>'
-      : '<i class="srcs-st off">STOPPED</i>';
+    // RUNNING = the server process of the VFO lives; its dongle may still fail (status "error"): then ERROR
+    const vs = cur && cur.running && vfos.find((x) => x.name === name), vst = vs && (vs === active ? st || vs.st : vs.st);
+    const stTag = changed ? '<i class="srcs-st chg">CHANGED</i>' : !s.dev ? ""
+      : vst && vst.status === "error" ? `<i class="srcs-st err" title="${escHtml(vst.error || "error")}">ERROR</i>`
+      : cur && cur.running ? '<i class="srcs-st run">RUNNING</i>' : '<i class="srcs-st off">STOPPED</i>';
     let body;
     if (own) body = srcsChip(s.dev, i);
     else if (srcsIsChain(s.dev)) body = `<div class="srcs-shared">⇄ shares the dongle of <b>VFO ${s.dev.slice(6)}</b>

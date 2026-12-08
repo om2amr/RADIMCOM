@@ -57,6 +57,10 @@ html[data-layout="b"] .r-brandline .clock-zone :is(#zoneLoc, #zoneUtc).on { colo
 /* the white digits of the frequency a little darker, as behind the glass: the colour of the clock, no glow (the green
    last three and the red ones while transmitting stay) */
 html[data-layout="b"] .vfo-row .freq:not(.txf) svg:not(:nth-last-of-type(-n+3)) .on { fill: rgba(190, 225, 200, .55); filter: none; }
+/* the green last three and the unit a little dimmer too, a faint glow left (red while transmitting stays) */
+html[data-layout="b"] .vfo-row .freq:not(.txf) svg:nth-last-of-type(-n+3) .on { fill: color-mix(in srgb, var(--green) 70%, transparent);
+  filter: drop-shadow(0 0 2px rgba(60, 240, 124, .25)); }
+html[data-layout="b"] .vfo-row .freq:not(.txf) .unit { color: color-mix(in srgb, var(--green) 70%, transparent); }
 /* the name of the memory / band at the top a little dimmer, like the digits behind the glass (all its colours) */
 html[data-layout="b"] .vfo-row.active .vfo-memname { opacity: .75; }
 /* one VFO window: the selected VFO; the others (and the free ones) are not drawn */
