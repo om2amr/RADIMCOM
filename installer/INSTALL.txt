@@ -90,6 +90,9 @@ Change log
 ----------
 (also in CHANGELOG.md)
 
+Ver. 1.4beta2
+(test beta, GitHub branch 1.4beta2; continues 1.4beta1)
+
 Ver. 1.4beta1
 (test beta, GitHub branch 1.4beta1; continues 1.3)
 SATELLITES
