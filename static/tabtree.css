@@ -1,0 +1,43 @@
+/* SATELLITES and DECODERS: the tree of the pages on the left (tabtree.js), the look of the SETTINGS tree (settree.css).
+   The tree box and the pane are both absolute in .scope: the pane starts right of the tree. */
+.tt-box { position: absolute; left: 0; top: 0; bottom: 0; width: 220px; z-index: 6; display: flex; padding: 10px 0 10px 10px;
+  background: #07090c; }
+.tt-box[hidden] { display: none; }
+.tt-box > .st-tree { flex: 1 1 auto; min-width: 0; }
+.amsat-pane.tt-on, .dec-pane.tt-on, .set-pane.tt-on { left: 220px; }
+/* the keys, chips and lit values of the page in the colour of its group (the tab's own accent before: violet DECODERS…);
+   what has colours of its own (ISM devices and their categories, maps, pass bars) keeps them */
+:is(#decPane, #amsatPane, #rotPane, #memPane, #scanPane, #dxPane).tt-on[style*="--tc"] { --yellow: var(--tc); --accent: var(--tc); }   /* over #decPane {--yellow} */
+#decPane #ismDevGrid, #decPane .ism-det { --yellow: #e45cff; --accent: #e45cff; }   /* inside the ISM devices: their own look */
+/* the page: a frame in the colour of its group in the tree, its path as the title on the frame */
+.tt-on { padding: 20px 14px 14px !important; }
+.tt-on::before { content: ""; position: absolute; inset: 6px 4px 4px 2px; border: 1px solid color-mix(in srgb, var(--tc, var(--line)) 55%, transparent);
+  border-radius: 7px; box-shadow: inset 0 0 18px color-mix(in srgb, var(--tc, transparent) 6%, transparent); pointer-events: none; }
+.tt-on[data-tt-title]::after { content: attr(data-tt-title); position: absolute; top: 0; left: 14px; max-width: calc(100% - 40px); padding: 0 6px;
+  background: #07090c; color: var(--tc); font: 700 10px/12px system-ui, sans-serif; letter-spacing: .1em; text-transform: uppercase;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+/* the old key rows of the pages: the tree opens the pages (the keys stay in the DOM, the tree clicks them) */
+#amsatPane.tt-on #amsatPages, #decPane.tt-on > .dec-head, #memPane.tt-on #medTabs, #memPane.tt-on #medGroup,
+#memPane.tt-on .switch:has(#medFav), #scanPane.tt-on #scanSrc, #scanPane.tt-on #scanPages > [data-scan-page],
+#dxPane.tt-on #dxRange, #rotPane.tt-on #rcPages, #rotPane.tt-on #rcOvs { display: none !important; }
+/* a number right in a row: spots, channels */
+.tt-tree .tt-n { margin-left: auto; padding-left: 6px; flex: none; font: 600 9.5px ui-monospace, Consolas, monospace; letter-spacing: 0;
+  color: var(--dim, #6b7480); }
+.tt-tree .tt-n:empty { display: none; }
+.tt-tree .st-row.sel .tt-n { color: inherit; }
+/* a LED of its own colour (a group of channels on the map, a scan running) */
+.tt-tree .st-row.on[style*="--lc"] .st-led { background: var(--lc); box-shadow: 0 0 5px var(--lc); }
+/* flat tree (SCAN): all groups open, no arrows, a gap between the groups */
+.tt-flat .st-chev { visibility: hidden; }
+.tt-flat .st-l0 { cursor: default; }
+.tt-flat .st-cat + .st-cat { margin-top: 8px; }
+#amsatPane.tt-on > .amsat-head { min-height: 24px; }
+#amsatPane.tt-on #amsatInfo { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a group of one page is the page itself; the LED sits after the bar of the group */
+.tt-tree .tt-l0 .st-led { order: 0; }
+.tt-tree .st-l1 { padding-left: 18px; }
+/* DECODERS: green LED = running, green ● = a new message not seen yet, crossed = not on the dongle of this VFO */
+#decTree .st-row.on .st-led { background: var(--green); box-shadow: 0 0 5px var(--green); }
+.tt-tree .st-row.tt-new > span::after { content: " ●"; color: var(--green); }
+.tt-tree .st-row.tt-na > span { text-decoration: line-through; opacity: .5; }
+.tt-tree .st-l0.tt-run:not([aria-expanded="true"]) { box-shadow: inset -3px 0 0 var(--green); }

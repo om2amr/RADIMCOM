@@ -1,0 +1,69 @@
+/* SETTINGS as a tree (settree.js): the tree left, the page right; the key rows, the home tiles and the A–H column of
+   VFO are not shown (the tree clicks them). STATION look: small uppercase titles, the colour of the category. */
+#settingsCard.st-on:not([hidden]) { display: grid; grid-template-columns: 210px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+  column-gap: 10px; }
+#settingsCard.st-on > * { grid-column: 2; grid-row: 1; min-height: 0; }
+#settingsCard.st-on > .st-tree { grid-column: 1; }
+#settingsCard.st-on > .amsat-head, #settingsCard.st-on > #setCats, #settingsCard.st-on .set-sub-cats,
+#settingsCard.st-on .set-subtabs:has([data-set-sub]), #settingsCard.st-on #setVfoKeys,
+#settingsCard.st-on #spyRtKey { display: none !important; }   /* NETWORKING SETUP: a node of the tree (ST_VIEWS) */
+#settingsCard.st-on .set-vfo-card { grid-column: 1 / -1; padding: 0; border: 0; background: none; box-shadow: none; }   /* the page frame is enough */
+/* the page: a frame in the colour of its category (the tree), its path as the title on the frame; the cards keep the
+   colours of their functions (as the blocks of STATION) */
+#settingsCard.st-on { padding-top: 16px; }
+#settingsCard.st-on > .set-body { border: 1px solid color-mix(in srgb, var(--tc, var(--line)) 55%, transparent); border-radius: 7px;
+  padding: 12px 10px 10px; box-shadow: inset 0 0 18px color-mix(in srgb, var(--tc, transparent) 6%, transparent); }
+#settingsCard.st-on.st-cc .set-panel .setting:not(.blk-diagram) { --bc: var(--tc); }
+#settingsCard.st-on.st-cc .set-panel { --accent: var(--tc); --yellow: var(--tc); }   /* the lit blocks (.sdg-b.lit), SAVE keys, lit values */
+/* the boxes that are not cards (the STATION blocks of DEBUG, the file list): framed in the colour too; warn / bad stay */
+#settingsCard.st-on.st-cc .set-panel :is(.sdg-b:not(.warn):not(.bad), .lg-list) { --bc: var(--tc); border-color: color-mix(in srgb, var(--tc) 45%, transparent); }
+#settingsCard.st-on.st-cc .set-panel .sdg-b.lit:not(.warn):not(.bad) { border-color: color-mix(in srgb, var(--tc) 75%, transparent); }
+#settingsCard.st-on.st-cc .set-panel .sdg-b > b { color: var(--tc); }
+#settingsCard.st-on[data-st-title]::after { content: attr(data-st-title); position: absolute; top: 10px; left: 236px; max-width: calc(100% - 260px);
+  padding: 0 6px; background: #07090c; color: var(--tc); font: 700 10px/12px system-ui, sans-serif; letter-spacing: .1em;
+  text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+
+.st-tree { overflow: auto; padding: 4px 4px 8px; border: 1px solid #1c232c; border-radius: 6px; background: rgba(255, 255, 255, .02);
+  font: 700 10px/1.2 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #9aa4b0; user-select: none; }
+.st-cat { --bc: var(--accent); margin-bottom: 4px; }
+.st-row { display: flex; align-items: center; gap: 5px; min-height: 22px; padding: 0 6px; border: 1px solid transparent; border-radius: 4px;
+  cursor: pointer; white-space: nowrap; }
+.st-row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.st-row:hover { background: rgba(255, 255, 255, .05); color: #d6dde5; }
+.st-row:focus-visible { outline: 1px solid var(--bc); outline-offset: -1px; }
+.st-l0 { min-height: 26px; color: var(--bc); letter-spacing: .1em; border-left: 3px solid var(--bc); border-radius: 2px 4px 4px 2px;
+  background: color-mix(in srgb, var(--bc) 8%, transparent); }
+.st-l1 { padding-left: 12px; color: #c3ccd6; }
+.st-l2 { padding-left: 24px; }
+.st-l3 { padding-left: 36px; font-weight: 600; letter-spacing: .04em; font-size: 9.5px; }
+.st-kids .st-kids .st-l3 { padding-left: 46px; }
+.st-row.here { color: #e6edf5; }
+.st-row.sel { color: var(--bc); border-color: color-mix(in srgb, var(--bc) 75%, transparent);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--bc) 35%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--bc) 20%, transparent);
+  background: color-mix(in srgb, var(--bc) 10%, transparent); }
+.st-row[hidden], .st-node[hidden] { display: none; }
+/* arrow of a branch: right when closed, down when open */
+.st-chev, .st-sp { flex: none; width: 9px; height: 9px; }
+.st-chev { position: relative; cursor: pointer; }
+.st-chev::before { content: ""; position: absolute; inset: 1px 2px; background: currentColor; opacity: .75;
+  clip-path: polygon(0 0, 100% 50%, 0 100%); transition: transform .12s; }
+.st-node.open > .st-row > .st-chev::before { transform: rotate(90deg); }
+.st-kids { display: none; }
+.st-node.open > .st-kids { display: block; }
+.st-ico { flex: none; width: 13px; height: 13px; display: inline-flex; }
+.st-ico svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+/* a card: its LED lit in the colour of the category when its function is on */
+.st-led { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #2a3038; box-shadow: inset 0 0 0 1px #000; }
+.st-row.on .st-led { background: var(--bc); box-shadow: 0 0 5px var(--bc); }
+.st-row.nostate .st-led { visibility: hidden; }
+/* VFO: its A–H keys in the tree */
+.st-vfos { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; padding: 3px 4px 4px 24px; }
+.st-vfo { min-width: 0; height: 18px; padding: 0; border: 1px solid #000; border-radius: 3px; cursor: pointer;
+  background: linear-gradient(#3a3f46, #23272c); color: #9aa4b0; font: 700 9px/1 system-ui, sans-serif;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12); }
+.st-vfo.on { color: var(--bc); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 0 0 1px color-mix(in srgb, var(--bc) 70%, transparent); }
+.st-vfo[hidden] { display: none; }
+/* one card alone: the others of its page hidden (until the next click in the tree) */
+#settingsCard .st-solo .setting:not(.st-pick):not(.st-pick .setting) { display: none; }
+#settingsCard .st-solo .st-pick { grid-column: 1 / -1; max-width: 640px; }
+#settingsCard .st-solo .st-pick::before { content: none; }   /* no arrow of the chain before a card shown alone */
