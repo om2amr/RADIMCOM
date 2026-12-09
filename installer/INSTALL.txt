@@ -101,6 +101,8 @@ Audio
 Receiver
 - SP LEARN also sets Width, Edge, Depth and Shift of the band-stops from the learned lines (once, no running cost).
 Look
+RADIMCOM grew step by step: new functions kept coming and the interface was getting hard to find one's way in. The
+new head and the trees in SETTINGS and the other tabs answer that, one of the steps towards a clearer, more pleasant UI.
 - NEW RC / OLD RC: the new head (layout B) is the default (SETTINGS > GENERAL > SKINS), the original stays as OLD RC.
 - SETTINGS as a tree on the left: category > page > sub-page > card, one branch open, a picked card shown alone, LEDs;
   each category has its colour for the frame, title, cards, keys and SAVE. SPYSERVER > NETWORKING SETUP is a node.

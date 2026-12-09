@@ -28,6 +28,10 @@ Test beta (GitHub branch `1.4beta2`; continues 1.4beta1).
 
 #### Look
 
+RADIMCOM grew step by step: new functions kept coming and the interface was getting hard to find one's way in. The
+new head and the trees in SETTINGS and the other tabs are the answer to that, one of the steps towards a clearer and
+more pleasant UI.
+
 - **NEW RC / OLD RC:** the new head (layout B) is now the default, named **NEW RC** in SETTINGS › GENERAL › SKINS;
   the original head stays as **OLD RC** and is remembered in the browser when chosen.
 - **SETTINGS as a tree:** a tree on the left in the STATION style, category › page › sub-page (VFO with its keys A–H,
