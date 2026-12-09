@@ -92,6 +92,22 @@ Change log
 
 Ver. 1.4beta1
 (test beta, GitHub branch 1.4beta1; continues 1.3)
+SATELLITES
+- TRACK, PASSES, SETUP and MAP in the look of SETTINGS > STATION: blocks lit / amber / red by state (ROTOR while it
+  follows, DOPPLER while the correction runs, PASS while the satellite is up), rows of equal height, nothing jumps.
+- Values no longer shown twice (az / el, LOS, satellite counts); cut names in SETUP with the whole name in the tooltip.
+Spectrum and waterfall
+- 3D SPECTRUM glides with the waterfall (moves with every line, not in jumps); ~0.1 ms a line (~0.4 % of one core).
+- Hover line: a line at the frequency of the bubble over the waterfall and spectrum (along the surface in 3D); its
+  colour in WATERFALL SETTINGS > Hover line.
+- The filter passband on the spectrum and waterfall is more transparent.
+Layout B
+- The VFO window behind the glass has one even brightness (all colours dimmed alike, 0.9).
+- Tooltip of the VFO keys A-H: name and state, frequency / mode / filter, memory or band, gain and REC, decoders.
+Other
+- SETTINGS > SDR SOURCES: red ERROR when the VFO runs but its dongle fails.
+- No blinking of the AD under the S-meter on an error message.
+- GRAVES ON tunes to USB 143.049 MHz (as TUNE) when the VFO is elsewhere.
 
 Ver. 1.3
 (what is new against 1.2; tested in the betas 1.3beta1 and 1.3beta2)

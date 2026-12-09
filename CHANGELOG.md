@@ -6,6 +6,48 @@ Test beta (GitHub branch `1.4beta1`; continues 1.3).
 
 ### Changes
 
+#### SATELLITES
+
+- **TRACK, PASSES, SETUP and MAP in the look of SETTINGS › STATION:** the content in blocks with a small title and an
+  icon, the border lit / amber / red by the state, neighbours as high as each other. TRACK: SATELLITE | ROTOR over
+  DOPPLER · RECEIVE | PASS (ROTOR lit while it follows, amber while TRACK only calculates, red on a rotor fault; DOPPLER
+  lit while the correction runs; PASS lit while the satellite is above the horizon, LOS in big letters in it). PASSES:
+  TIMELINE over PASSES | PASS. SETUP: STATION | ORBITAL ELEMENTS over SATELLITES ON THE TIMELINE. MAP: ON THE MAP over
+  the map with SATELLITE and TRANSMITTERS beside it. Room for the rows of a running Doppler correction and a tracked pass
+  is kept in advance, so nothing jumps. No extra CPU (only the page).
+- **Values no longer shown twice:** the satellite's az / el (now only in PASS › Now; DOPPLER shows the range rate, ROTOR
+  how far the antenna is off), LOS, the satellite count of the orbital elements and the count of the chosen satellites.
+  Cut satellite names in SETUP have the whole name in their tooltip.
+
+#### Spectrum and waterfall
+
+- **3D SPECTRUM glides with the waterfall:** the history moves back with every waterfall line, by parts of a row,
+  instead of a whole row every few events (it jumped irregularly while the waterfall below ran smoothly). One draw a
+  waterfall line, measured ~0.1 ms of the main thread each (~0.4 % of one core).
+- **Hover line:** while the frequency bubble under the mouse is shown, a line marks that frequency over the whole
+  waterfall and up through the spectrum, straight in 2D, along the surface to its back edge in the 3D SPECTRUM. Its
+  colour in WATERFALL SETTINGS › Hover line (↺ = green), kept in the browser (`static/hoverline.js`). Nothing runs while
+  no bubble is shown.
+- **The passband** of the filter on the spectrum and waterfall is more transparent (fill 9 % / 5 %, edges 60 %).
+
+#### Layout B
+
+- **The VFO window behind the glass** has one even brightness: the whole window dimmed by one factor (0.9), the white
+  digits, the name of the memory / band and the VFO tag set to the same brightness as the green ones (they all measure
+  the same on the screen).
+- **Tooltip of the VFO keys A–H:** the VFO with its name and state (selected, squelch open, transmitting, paused,
+  offline or the error), frequency · mode · filter, the memory or band, the gain (AGC+ / RF dB) and REC, the decoders
+  that run. Updated live with the VFO windows, from what the page already has.
+
+#### Other
+
+- **SETTINGS › SDR SOURCES:** a VFO whose server runs but whose dongle fails shows a red **ERROR** (the error in the
+  tooltip) instead of RUNNING.
+- **No blinking on an error message:** the red frame of the AD under the S-meter no longer blinks while a message
+  waits (layout A and B); the message itself and OK are as before.
+- **GRAVES ON tunes to GRAVES:** switched on while the VFO is elsewhere, it does what TUNE does (a VFO that reaches
+  143 MHz, USB 143.049 MHz) and then switches GRAVES on.
+
 ## Ver. 1.3
 
 What is new against 1.2 (tested in the betas `1.3beta1` and `1.3beta2`).
