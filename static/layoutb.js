@@ -285,10 +285,27 @@ function lbVfoKeys() {
     const cls = `key${on ? " on" : ""}${busy ? " busy" : ""}${tx ? " tx" : ""}${v && !v.online ? " offline" : ""}`;
     if (k.className !== cls) k.className = cls;
     if (k.disabled !== off) k.disabled = off;
-    const tip = !v ? `VFO ${n}: no SDR assigned (SETTINGS › SDR SOURCES)` : off ? `VFO ${n}: no source (SETTINGS › SDR SOURCES)`
-      : `VFO ${n}${on ? " (selected)" : ""}${busy ? ": squelch open" : ""}${tx ? ": transmitting" : ""}${!v.online ? ": offline" : ""}`;
+    const tip = !v ? `VFO ${n}: no SDR assigned (SETTINGS › SDR SOURCES)` : off ? `VFO ${n}: no source (SETTINGS › SDR SOURCES)` : lbVfoTip(v, s, on, busy, tx);
     if (k.title !== tip) k.title = tip;
   }
+}
+/** The tooltip of a key A–H (lines, tooltip.js keeps them): the VFO and its state, frequency / mode / filter, the memory
+ *  or band of its window, the gain and REC, the decoders on. From what the page has of the VFO (no request). */
+function lbVfoTip(v, s, on, busy, tx) {
+  const state = tx ? "transmitting" : !v.online ? "offline" : s && s.error ? s.error
+    : s && s.status && s.status !== "running" ? s.status : busy ? "squelch open" : on ? "selected" : "";     // paused, opening dongle …
+  const lines = [`VFO ${v.name}${v.note ? ` · ${v.note}` : ""}${state ? ` · ${state}` : ""}`];
+  if (!s) return lines.join("\n");
+  const mode = s.dab ? "DAB" : s.mode, bw = s.bandwidth && s.bandwidth[s.mode];
+  lines.push(`${fmtMHz(s.tune_hz, 6)} MHz · ${mode}${bw && !s.dab ? ` · ${fmtBw(bw)}` : ""}`);
+  const mem = v.row && v.row.querySelector(".vfo-memname");     // the memory / band / transponder of its window
+  if (mem && mem.textContent) lines.push(mem.textContent);
+  const rec = s.recording && (s.recording.cont?.on || s.recording.squelch?.on) || s.iq_rec?.on;
+  const gain = s.gain === "auto" || s.gain == null ? "tuner AGC" : `RF ${Number(s.gain).toFixed(1)} dB`;
+  lines.push(`${s.smart_agc ? `AGC+ · ${gain}` : gain}${rec ? " · REC" : ""}`);
+  const dec = DEC_LAYOUT.filter((d) => d.key && s[d.key]).map((d) => d.title);
+  if (dec.length) lines.push(`Decoders: ${dec.join(", ")}`);
+  return lines.join("\n");
 }
 lbBox.addEventListener("click", (e) => {
   const k = e.target.closest("button");

@@ -54,15 +54,15 @@ html[data-layout="b"] .r-brandline .clock-zone small { font: 700 8px/1 system-ui
   color: color-mix(in srgb, var(--ink, #b4bdc8) 30%, transparent); text-shadow: none; }
 html[data-layout="b"] .r-brandline .clock-zone :is(#zoneLoc, #zoneUtc).on { color: var(--lb-clk); text-shadow: 0 0 4px color-mix(in srgb, var(--lb-clk) 50%, transparent); }
 
-/* the white digits of the frequency a little darker, as behind the glass: the colour of the clock, no glow (the green
-   last three and the red ones while transmitting stay) */
-html[data-layout="b"] .vfo-row .freq:not(.txf) svg:not(:nth-last-of-type(-n+3)) .on { fill: rgba(190, 225, 200, .55); filter: none; }
-/* the green last three and the unit a little dimmer too, a faint glow left (red while transmitting stays) */
-html[data-layout="b"] .vfo-row .freq:not(.txf) svg:nth-last-of-type(-n+3) .on { fill: color-mix(in srgb, var(--green) 70%, transparent);
-  filter: drop-shadow(0 0 2px rgba(60, 240, 124, .25)); }
-html[data-layout="b"] .vfo-row .freq:not(.txf) .unit { color: color-mix(in srgb, var(--green) 70%, transparent); }
-/* the name of the memory / band at the top a little dimmer, like the digits behind the glass (all its colours) */
-html[data-layout="b"] .vfo-row.active .vfo-memname { opacity: .75; }
+/* behind the glass: the whole VFO window one step darker (every colour by the same factor, so their brightness stays
+   even), the glows small; the white digits as bright to the eye as the green ones (white is brighter by itself) */
+html[data-layout="b"] .r-glass .vfo-row.active { filter: brightness(.9); }
+html[data-layout="b"] .vfo-row .freq:not(.txf) svg:not(:nth-last-of-type(-n+3)) .on { fill: color-mix(in srgb, var(--lcd) 77%, transparent); filter: none; }
+html[data-layout="b"] .vfo-row .freq:not(.txf) svg:nth-last-of-type(-n+3) .on { filter: drop-shadow(0 0 2px rgba(60, 240, 124, .25)); }
+/* the white name of the memory / band and the yellow VFO tag are brighter by themselves: down to the same level
+   (not while transmitting: the red tag stays) */
+html[data-layout="b"] .vfo-row.active .vfo-memname { opacity: .8; }
+html[data-layout="b"] .vfo-row.active:not(.tx) .vfo-key { opacity: .9; }
 /* one VFO window: the selected VFO; the others (and the free ones) are not drawn */
 html[data-layout="b"] .vfo-row:not(.active) { display: none; }
 html[data-layout="b"] .r-glass .vfo-row.active { background: none; box-shadow: none; }
@@ -309,16 +309,12 @@ html[data-layout="b"] .r-keys > .kgroup[data-g="TX"] { display: none; }
 /* KEYS hide (keyshide) is not used in B (layoutb.js shows the keys): no key, no strip */
 html[data-layout="b"] :is(.kh-hide, .kh-strip) { display: none; }
 
-/* the logo in the head, in the free space right of the keys: centred in a frame of the thin line of the group legends,
-   as high as the glass, 16 px from the keys (as the groups), engraved like the lines */
+/* the logo in the head, in the free space right of the keys: centred in a recessed window with glass like the glass
+   of the S-meter and the VFO, as high as it, 16 px from the keys (as the groups) */
 html[data-layout="b"] .r-top { flex-direction: row; align-items: center; }
 html[data-layout="b"] .r-top > .r-brandline { flex: 1; align-self: stretch; margin: 0 -24px 0 10px; display: flex;   /* 16 px from MONITOR too */ flex-direction: column;
   align-items: center; justify-content: center; gap: 4px; padding: 8px 12px; position: relative;
-  border: 1px solid color-mix(in srgb, var(--ink) 55%, transparent); border-radius: 6px;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, .06), inset 0 1px 0 rgba(255, 255, 255, .06); }
-/* a second, finer line inside: a double frame like a name plate */
-html[data-layout="b"] .r-top > .r-brandline::before { content: ""; position: absolute; inset: 4px; pointer-events: none;
-  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); border-radius: 3px; }
+  border: 1px solid #000; border-radius: 3px; background: var(--glass), var(--well); box-shadow: var(--well-shadow); }
 html[data-layout="b"] .r-top .r-logo { height: 42px; margin: 0; }
 
 /* ---------- error messages: a window in the middle of the screen, red, OK accepts ---------- */

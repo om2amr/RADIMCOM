@@ -2012,9 +2012,9 @@ function drawOverlays() {
     // The passband must be visible even at a small zoom: at least 6 px.
     if (x1 - x0 < 6) { const m = (x0 + x1) / 2; x0 = m - 3; x1 = m + 3; }
     const spectrum = id === "specOverlay";
-    ctx.fillStyle = spectrum ? "rgba(255,181,71,.16)" : "rgba(255,181,71,.10)";
+    ctx.fillStyle = spectrum ? "rgba(255,181,71,.09)" : "rgba(255,181,71,.05)";
     ctx.fillRect(x0, 0, x1 - x0, h);
-    ctx.strokeStyle = "rgba(255,181,71,.9)";
+    ctx.strokeStyle = "rgba(255,181,71,.6)";
     ctx.lineWidth = 1;
     ctx.setLineDash(spectrum ? [] : [4, 4]);
     for (const x of [Math.round(x0) + 0.5, Math.round(x1) - 0.5]) {
@@ -2028,6 +2028,7 @@ function drawOverlays() {
     if (spectrum) drawDxMarks(ctx, w, h);
     drawTnfMarks(ctx, w, h, spectrum);
     if (typeof drawMwMarks === "function") drawMwMarks(ctx, w, h, spectrum);   // MULTIWATCH (multiwatch.js)
+    if (typeof drawHoverLine === "function") drawHoverLine(ctx, w, h, spectrum);   // the frequency bubble's line (hoverline.js)
     if (spectrum) {
       // Label above the passband: tuned frequency, then demodulator and bandwidth.
       const { txt: fTxt, unit } = freqDigits(st.tune_hz);
@@ -2252,9 +2253,12 @@ function bwFromX(x, w) {
 // Frequency under the mouse: after 1 s without movement (moves up to 2 px do not count) it is shown for 5 s.
 const HOVER_DELAY_MS = 1000, HOVER_SHOW_MS = 5000;
 let hover = null;
+let hoverF = null;         // the frequency of the shown bubble: a green line over the waterfall / spectrum (hoverline.js)
+function hoverLine(f) { if (hoverF !== f) { hoverF = f; drawOverlays(); } }
 function hoverHide() {
   if (hover) { clearTimeout(hover.timer); hover = null; }
   $("hoverFreq").hidden = true;
+  hoverLine(null);
 }
 function hoverMove(e, cv) {
   if (drag || !st || audioBubblePos) { hoverHide(); return; }
@@ -2270,7 +2274,8 @@ function hoverMove(e, cv) {
     const x = (hover.x - scope.left) / uiScale, y = (hover.y - scope.top) / uiScale;
     box.style.left = `${x + 14 + box.offsetWidth > scope.width / uiScale ? x - 14 - box.offsetWidth : x + 14}px`;
     box.style.top = `${Math.max(0, y - box.offsetHeight - 10)}px`;
-    hover.timer = setTimeout(() => { box.hidden = true; }, HOVER_SHOW_MS);
+    hoverLine(f);
+    hover.timer = setTimeout(() => { box.hidden = true; hoverLine(null); }, HOVER_SHOW_MS);
   }, HOVER_DELAY_MS);
 }
 
@@ -2921,7 +2926,7 @@ ${b.dataset.tip0 || ""}` : b.dataset.tip0 || "";
 }
 
 // ---------- AD = additional display under the S-meter: one thing at a time, by priority ----------
-// 1. error messages (red, the frame blinks, OK accepts them), 1b. satellite tracking of this VFO (satad.js),
+// 1. error messages (red, nothing blinks, OK accepts them), 1b. satellite tracking of this VFO (satad.js),
 // 2. rotor AZ / EL (MONITOR in RCTRL › SETTINGS),
 // 3. DAB now on air (station, SNR, DLS text), 4. DSD calls on air (a line per time slot), 5. RDS.
 const adErrors = [];       // messages not accepted yet, oldest first
@@ -2949,7 +2954,6 @@ function renderAd() {
   const rot = !err && !sat && rotorMonOn() && !!adRotInfo;
   $("adSat").hidden = !sat;
   if (sat) satAdRender();
-  $("mfd").classList.toggle("alarm", err);
   $("adErr").hidden = !err;
   if (err) {
     $("adErrText").textContent = adErrors[0];
@@ -4653,14 +4657,18 @@ function renderSatPasses() {
   satInfoLine();
   const body = $("amsatBody");
   body.classList.add("satp-on");
-  body.innerHTML = `<div class="satp">
-    <div class="satp-hours"><span id="satHours">${SAT_HOURS.map((h) => `<button class="key small${h === satHours ? " on" : ""}" data-hours="${h}">${h} h</button>`).join(" ")}</span>
-      <span class="satp-legend">Highest elevation: <span class="dot lo"></span>under 20° <span class="dot mid"></span>20–45° <span class="dot hi"></span>over 45°</span></div>
-    <div class="satp-tl" id="satTl"></div>
-    <div class="satp-lower">
-      <div class="satp-list-wrap"><table class="satp-list" id="satList"></table></div>
-      <div class="satp-detail" id="satDetail"><p class="muted">Click a pass in the timeline or in the list for its details.</p></div>
-    </div></div>`;
+  // blocks in the look of SETTINGS › STATION: TIMELINE over PASSES | PASS (the details of the chosen one)
+  const ico = (k) => `<i class="sdg-ico"><svg viewBox="0 0 16 16">${SATT_ICO[k] || SDG_ICO[k]}</svg></i>`;
+  body.innerHTML = `<div class="satp sat-blk">
+    <div class="sdg-b k-pass sat-span" id="satTlB"><b>TIMELINE</b>${ico("tl")}
+      <div class="satp-hours"><span id="satHours">${SAT_HOURS.map((h) => `<button class="key small${h === satHours ? " on" : ""}" data-hours="${h}">${h} h</button>`).join(" ")}</span>
+        <span class="satp-legend">Highest elevation: <span class="dot lo"></span>under 20° <span class="dot mid"></span>20–45° <span class="dot hi"></span>over 45°</span></div>
+      <div class="satp-tl" id="satTl"></div></div>
+    <div class="sdg-b k-sat" id="satListB"><b>PASSES</b>${ico("sat")}
+      <div class="satp-list-wrap"><table class="satp-list" id="satList"></table></div></div>
+    <div class="sdg-b k-pass" id="sattPassB"><b>PASS</b>${ico("pass")}
+      <div class="satp-detail" id="satDetail"><p class="muted">Click a pass in the timeline or in the list for its details.</p></div></div>
+    </div>`;
   renderSatTimeline();
   renderSatList();
   if (satSel) satShowDetail(satSel, false);
@@ -4958,11 +4966,13 @@ function satTickNow() {
       : on ? `LOS in <b>${satCountdown(s[s.length - 1].t)}</b>` : "the pass is over";
     count.classList.toggle("live", on);
   }
+  const passB = $("sattPassB");      // TRACK: the PASS block lit while the satellite is above the horizon
+  if (passB) passB.classList.toggle("lit", on);
   dot.setAttribute("visibility", on ? "visible" : "hidden");
   const line = $("satElNow"), box = $("satElChart");
   if (line) line.setAttribute("visibility", on ? "visible" : "hidden");
   if (!on) {
-    $("satNowText").textContent = now < s[0].t ? `AOS ${satUntil(s[0].t)}` : "the pass is over";
+    $("satNowText").textContent = count ? "below the horizon" : now < s[0].t ? `AOS ${satUntil(s[0].t)}` : "the pass is over";
     return;
   }
   const i = Math.min(s.findIndex((p) => p.t > now), s.length - 1), a = s[Math.max(i - 1, 0)], b = s[i];
@@ -4972,7 +4982,9 @@ function satTickNow() {
   dot.setAttribute("cx", x.toFixed(1)); dot.setAttribute("cy", y.toFixed(1));
   if (line && box._x) { line.setAttribute("x1", box._x(now)); line.setAttribute("x2", box._x(now)); }
   const rate = a.rate + (b.rate - a.rate) * f;
-  $("satNowText").textContent = `az ${Math.round(((az % 360) + 360) % 360)}°, el ${el.toFixed(1)}°, ${rate < 0 ? "approaching" : "going away"}, LOS ${satUntil(s[s.length - 1].t)}`;
+  // TRACK shows LOS in big letters (satCount): not again here
+  $("satNowText").textContent = `az ${Math.round(((az % 360) + 360) % 360)}°, el ${el.toFixed(1)}°, ${rate < 0 ? "approaching" : "going away"}` +
+    (count ? "" : `, LOS ${satUntil(s[s.length - 1].t)}`);
 }
 
 setInterval(() => {
@@ -5030,6 +5042,15 @@ function satTrackPass() {
   return satData && satData.passes.find((p) => p.norad === satTrackNorad && p.los > now);
 }
 
+// line icons of the TRACK blocks (as SDG_ICO, 16 × 16): a satellite with its panels; a pass arching over the horizon
+const SATT_ICO = {
+  sat: '<rect x="6" y="6" width="4" height="4" rx=".6"/><path d="M1.5 4.5l3 3M11.5 8.5l3 3M2.8 3.2l1.4-1.4 3 3-1.4 1.4zM8.8 9.2l1.4-1.4 3 3-1.4 1.4z"/>',
+  pass: '<path d="M1.5 13h13"/><path d="M3 13a5 5 0 0 1 10 0" stroke-dasharray="1.6 1.4"/><circle cx="10.5" cy="8.7" r="1.3"/>',
+  tl: '<path d="M1.5 3.5h13M1.5 8h13M1.5 12.5h13" opacity=".45"/><path d="M3 3.5h3M8 8h4M4.5 12.5h2.5" stroke-width="2.4"/>',   // the timeline
+  tle: '<path d="M8 2v7.5M5 6.8L8 9.8l3-3"/><path d="M2.5 11v2.5h11V11"/>',                                                     // a download
+  map: '<path d="M1.5 3.5l4-1.5 5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5z"/><path d="M5.5 2v10.5M10.5 3.5V14"/>',                 // a folded map
+};
+
 async function renderSatTrack() {
   if (!satData) { satLoad(); return; }      // renders this page when the passes are calculated
   satInfoLine();
@@ -5041,27 +5062,27 @@ async function renderSatTrack() {
   if (!sats.some((s) => s.norad === satTrackNorad)) satTrackNorad = (satSel && satSel.norad) || (sats[0] && sats[0].norad) || null;
   const body = $("amsatBody");
   body.classList.add("satp-on");
-  body.innerHTML = `<div class="satt">
-    <div class="sats-row"><label>Satellite <select id="satTrackSat">${sats.map((s) => `<option value="${s.norad}"${s.norad === satTrackNorad ? " selected" : ""}>${escHtml(satShort(s.name))} · ${escHtml(s.name)}</option>`).join("")}</select></label>
-      <span class="muted small">The satellites of the timeline (SETUP). Doppler and rotor work on this VFO and go on when the page is closed.</span></div>
-    <div class="satp-lower">
-      <div class="satt-left">
-        <h4>Doppler (receive)</h4>
-        <div class="satt-live" id="satDopLive"></div>
-        ${satTrackNorad === SAT_MOON ? satEmeHtml() : `<div class="satt-tx-wrap"><table class="satp-list satt-tx" id="satTxList"><tbody><tr><td class="muted">Loading transmitters…</td></tr></tbody></table></div>
-        <p class="muted small">A click on a transmitter tunes this VFO to it, sets its mode and keeps it corrected for the Doppler shift; OFF stops the correction.
-          Received = sent × (1 − range rate / c), calculated every 0.25 s; the VFO is retuned when it is off by more than 5 Hz (all modes), at most once a second.
-          Tuning the VFO by hand moves the frequency within the transponder and the correction keeps it; tuning more than 50 kHz outside the transponder stops it.
-          Transmitters: <a href="https://db.satnogs.org/" target="_blank" rel="noopener noreferrer">SatNOGS DB</a>, downloaded again after 7 days.</p>`}
-      </div>
-      <div class="satt-right">
-        <div class="satt-rhead"><h4>Rotor</h4><span class="flag dim satt-flag" id="satRotFlag">NOT TRACKING</span>
-          <button class="key small" id="satRotStart" title="On: plan the next pass of this satellite, turn the rotor to its start in time and follow it (turns the rotor link on). Off: tracking ends, the rotor stays">TRACK</button>
-          <span id="satPanelSlot"></span><span class="satt-count" id="satCount"></span></div>
-        <div class="satt-live satt-rot" id="satRotBox"></div>
-        <div class="satp-detail" id="satDetail"><p class="muted">No pass of this satellite in the next ${satData.hours} hours.</p></div>
-      </div>
-    </div></div>`;
+  // blocks in the look of SETTINGS › STATION: SATELLITE | ROTOR over DOPPLER | PASS, each row as high as its taller block
+  const ico = (k) => `<i class="sdg-ico"><svg viewBox="0 0 16 16">${SATT_ICO[k] || SDG_ICO[k]}</svg></i>`;
+  body.innerHTML = `<div class="satt satt-grid">
+    <div class="sdg-b k-sat" id="sattSatB"><b>SATELLITE</b>${ico("sat")}
+      <select id="satTrackSat">${sats.map((s) => `<option value="${s.norad}"${s.norad === satTrackNorad ? " selected" : ""}>${escHtml(satShort(s.name))} · ${escHtml(s.name)}</option>`).join("")}</select>
+      <small>The satellites of the timeline (SETUP). Doppler and rotor work on this VFO and go on when the page is closed.</small></div>
+    <div class="sdg-b k-rot" id="sattRotB"><b>ROTOR</b>${ico("rot")}
+      <div class="satt-rhead"><span class="flag dim satt-flag" id="satRotFlag">NOT TRACKING</span>
+        <button class="key small" id="satRotStart" title="On: plan the next pass of this satellite, turn the rotor to its start in time and follow it (turns the rotor link on). Off: tracking ends, the rotor stays">TRACK</button>
+        <span id="satPanelSlot"></span></div>
+      <div class="satt-live satt-rot" id="satRotBox"></div></div>
+    <div class="sdg-b k-dop" id="sattDopB"><b>DOPPLER · RECEIVE</b>${ico("dop")}
+      <div class="satt-live" id="satDopLive"></div>
+      ${satTrackNorad === SAT_MOON ? satEmeHtml() : `<div class="satt-tx-wrap"><table class="satp-list satt-tx" id="satTxList"><tbody><tr><td class="muted">Loading transmitters…</td></tr></tbody></table></div>
+      <small>A click on a transmitter tunes this VFO to it, sets its mode and keeps it corrected for the Doppler shift; OFF stops the correction.
+        Received = sent × (1 − range rate / c), calculated every 0.25 s; the VFO is retuned when it is off by more than 5 Hz (all modes), at most once a second.
+        Tuning the VFO by hand moves the frequency within the transponder and the correction keeps it; tuning more than 50 kHz outside the transponder stops it.
+        Transmitters: <a href="https://db.satnogs.org/" target="_blank" rel="noopener noreferrer">SatNOGS DB</a>, downloaded again after 7 days.</small>`}</div>
+    <div class="sdg-b k-pass" id="sattPassB"><b>PASS</b>${ico("pass")}<span class="satt-count" id="satCount"></span>
+      <div class="satp-detail" id="satDetail"><p class="muted">No pass of this satellite in the next ${satData.hours} hours.</p></div></div>
+    </div>`;
   renderSatTrackLive();
   renderSatRot();
   $("satPanelSlot").append(satPanel);
@@ -5114,6 +5135,14 @@ function renderSatTrackLive() {
   const d = satDop;
   const pick = d && d.on && d.norad === satTrackNorad ? d.uuid : "";
   if (pick !== satTxShown && satTx && satTx.norad === satTrackNorad) renderSatTxList();
+  // the block: lit while the correction follows this satellite, red on an error, amber when it was stopped by a fault
+  const blk = $("sattDopB");
+  if (blk) {
+    const mine = !!(d && d.on && d.norad === satTrackNorad);
+    blk.classList.toggle("lit", mine);
+    blk.classList.toggle("bad", !!(d && d.error));
+    blk.classList.toggle("warn", !!(d && !d.on && d.stopped && d.stopped !== "stopped by hand"));
+  }
   if (!d) { box.innerHTML = '<p class="muted">Loading…</p>'; return; }
   if (!d.on) {
     box.innerHTML = `<p><b>Doppler correction is off.</b>${d.stopped ? ` <span class="${d.stopped === "stopped by hand" ? "muted" : "error"}">Stopped: ${escHtml(d.stopped)}</span>` : ""}</p>`;
@@ -5126,8 +5155,7 @@ function renderSatTrackLive() {
     <tr><th>Satellite sends</th><td><b>${satMHz(d.f_sat, 6)} MHz</b>${Math.abs(off) >= 1 ? ` <span class="muted">(${satHz(off)} from ${satMHz(d.f_nominal, 6)}, tuned by hand)</span>` : ""}</td></tr>
     <tr><th>VFO tuned to</th><td><b>${satMHz(d.last_set, 6)} MHz</b> · Doppler ${satHz(d.shift)}</td></tr>
     <tr><th>Exact now</th><td>${satMHz(d.f_rx, 6)} MHz${lag != null ? ` <span class="muted">(${satHz(lag)} from the VFO; retuned beyond ±${d.step >= 1000 ? `${d.step / 1000} kHz` : `${d.step} Hz`})</span>` : ""}</td></tr>
-    <tr><th>Now</th><td>${d.az != null ? `az ${Math.round(d.az)}°, el ${d.el.toFixed(1)}°` : "–"}${up ? "" : " <span class=\"muted\">(below the horizon)</span>"}
-      · ${d.rate != null ? `${d.rate < 0 ? "approaching" : "going away"} ${Math.abs(d.rate).toFixed(2)} km/s` : ""}</td></tr>
+    <tr><th>Range rate</th><td>${d.rate != null ? `${d.rate < 0 ? "approaching" : "going away"} ${Math.abs(d.rate).toFixed(2)} km/s` : "–"}${up ? "" : " <span class=\"muted\">(below the horizon)</span>"}</td></tr>
     ${d.eme ? `<tr><th>Own echo</th><td><b>${satHz(d.eme.echo_hz)}</b> <span class="muted">(there and back, twice the shift above; the VFO is corrected only for the way down)</span></td></tr>
     <tr><th>Path loss</th><td><b>${d.eme.loss_db.toFixed(1)} dB</b>${d.range != null ? ` · distance ${Math.round(d.range).toLocaleString()} km, echo after ${(2 * d.range / 299792.458).toFixed(2)} s` : ""}</td></tr>` : ""}
     ${d.error ? `<tr><th>Error</th><td class="error">${escHtml(d.error)}</td></tr>` : ""}</table>`;
@@ -5164,6 +5192,13 @@ function renderSatRot() {
   const linked = !(d && d.linked === false);     // RCTRL › SETTINGS: SAT TRACKER connected to the rotor
   const moving = mine && linked && !!(satInfo && satInfo.on && satInfo.control);     // the rotor link is on and takes the commands
   $("satRotStart").classList.toggle("on", mine);
+  // the block: lit while the rotor follows, amber while TRACK only calculates, red when the rotor reports a fault
+  const blk = $("sattRotB");
+  if (blk) {
+    blk.classList.toggle("lit", mine);
+    blk.classList.toggle("warn", mine && !moving);
+    blk.classList.toggle("bad", !!(mine && d.note && d.control && d.rotor_on));
+  }
   const flag = $("satRotFlag");
   const [text, cls, tip] = moving ? ["TRACKING", "", "The rotor follows this satellite"]
     : mine && !linked ? ["CALC ONLY", "warn", "TRACK only calculates: SAT TRACKER is disconnected from the rotor in RCTRL › SETTINGS"]
@@ -5194,7 +5229,8 @@ function renderSatRot() {
       error up to ${pl.max_err}° (mean ${pl.mean_err}°)${others.length ? ` <span class="muted">· other ways: ${others.map((o) => `${o.mode} ${o.max_err}°`).join(", ")}</span>` : ""}</td></tr>`;
   }
   if (n.cmd_az != null) html += `<tr><th>Command</th><td>az ${Math.round(n.cmd_az)}° (K3NG ${Math.round(n.cmd_raw)}°), el ${Math.round(n.cmd_el)}°</td></tr>`;
-  if (n.sat_az != null) html += `<tr><th>Satellite</th><td>az ${Math.round(n.sat_az)}°, el ${n.sat_el.toFixed(1)}°${n.err != null ? ` · the antenna is ${n.err}° off` : ""}</td></tr>`;
+  // the satellite's own az / el is in PASS (Now): here only how far the antenna is off it
+  if (n.err != null) html += `<tr><th>Antenna</th><td>${n.err}° off the satellite</td></tr>`;
   if (d.note) html += `<tr><th>Rotor</th><td class="${d.control && d.rotor_on ? "error" : "muted"}">${escHtml(d.note)}</td></tr>`;
   box.innerHTML = html + "</table>";
 }
@@ -5300,23 +5336,28 @@ async function satSetupLoad(body) {
 function renderSatSetup() {
   if (!satSetupData) { amsatInfo("Loading…"); satSetupLoad(); return; }
   const d = satSetupData, s = d.setup;
-  amsatInfo(d.tle.fetched ? `${d.sats.length} satellites in the orbital elements from ${new Date(d.tle.fetched * 1000).toLocaleString()}` : "No orbital elements yet", !d.tle.fetched || !!d.tle.error);
+  // the count and the date are in the ORBITAL ELEMENTS block: here only what the page is for
+  amsatInfo(d.tle.fetched ? "the station, the orbital elements and the satellites of the timeline" : "No orbital elements yet", !d.tle.fetched || !!d.tle.error);
   const body = $("amsatBody");
   body.classList.add("satp-on");
   const chosen = new Set(s.sats);
-  body.innerHTML = `<div class="sats-setup">
-    <section><h4>Station</h4>
-      <div class="sats-row"><span>${escHtml(s.locator)} · ${s.lat.toFixed(4)}°, ${s.lon.toFixed(4)}° · ${Math.round(s.alt_m)} m</span>
-        <span class="muted small">set in SETTINGS › GENERAL › LOCATION (shared with packet, HFDL and AIS)</span>
+  // blocks in the look of SETTINGS › STATION: STATION | ORBITAL ELEMENTS over SATELLITES ON THE TIMELINE
+  const ico = (k) => `<i class="sdg-ico"><svg viewBox="0 0 16 16">${SATT_ICO[k] || SDG_ICO[k]}</svg></i>`;
+  const noQth = s.lat === 0 && s.lon === 0;
+  body.innerHTML = `<div class="sats-setup sat-blk">
+    <section class="sdg-b k-qth${noQth ? " bad" : " lit"}"><b>STATION</b>${ico("qth")}
+      <div class="sats-row"><span class="v">${escHtml(s.locator)} · ${s.lat.toFixed(4)}°, ${s.lon.toFixed(4)}° · ${Math.round(s.alt_m)} m</span>
         <button class="key small" id="satLocGo" title="Open SETTINGS › GENERAL › LOCATION">LOCATION…</button></div>
-      ${s.lat === 0 && s.lon === 0 ? `<p class="error small">The station location is not set yet (0.0 / 0.0): passes and Doppler are computed for that point.</p>` : ""}
+      ${noQth ? `<p class="error small">The station location is not set yet (0.0 / 0.0): passes and Doppler are computed for that point.</p>` : ""}
       <div class="sats-row"><label>Passes from <input id="satMinEl" type="number" min="0" max="60" step="1" value="${s.min_el}">° of elevation</label>
-        <button class="key small" id="satSaveQth">SAVE</button></div></section>
-    <section><h4>Orbital elements</h4>
-      <p>CelesTrak, ${(d.groups || []).length} groups (tabs below): ${d.sats.length} satellites${d.tle.fetched ? `, downloaded ${new Date(d.tle.fetched * 1000).toLocaleString()}` : ""}. Downloaded again after 24 hours.
-        ${d.tle.error ? `<span class="error">Last download failed: ${escHtml(d.tle.error)}</span>` : ""}</p>
-      <button class="key small" id="satTleNow">DOWNLOAD NOW</button></section>
-    <section><h4>Satellites on the timeline <span class="muted small" id="satChosenCount">(${chosen.size} chosen)</span></h4>
+        <button class="key small" id="satSaveQth">SAVE</button></div>
+      <small>Set in SETTINGS › GENERAL › LOCATION (shared with packet, HFDL and AIS).</small></section>
+    <section class="sdg-b k-tle${d.tle.error ? " bad" : !d.tle.fetched ? " warn" : " lit"}"><b>ORBITAL ELEMENTS</b>${ico("tle")}
+      <div class="sats-row"><span class="v">${d.sats.length} satellites${d.tle.fetched ? ` · ${new Date(d.tle.fetched * 1000).toLocaleString()}` : ""}</span>
+        <button class="key small" id="satTleNow">DOWNLOAD NOW</button></div>
+      ${d.tle.error ? `<p class="error small">Last download failed: ${escHtml(d.tle.error)}</p>` : ""}
+      <small>CelesTrak, ${(d.groups || []).length} groups (the tabs below). Downloaded again after 24 hours.</small></section>
+    <section class="sdg-b k-sat sat-span"><b>SATELLITES ON THE TIMELINE</b>${ico("sat")}
       <div class="sats-row"><button class="key small" id="satSelActive" title="Tick the satellites of the AMSAT lists LINEAR, FM, IMAGE and MISC (matched by name; the others stay ticked)">SELECT ACTIVE</button>
         <button class="key small" id="satSelNone" title="Untick all satellites">CLEAR</button>
         <span class="muted small" id="satSelNote"></span></div>
@@ -5324,7 +5365,7 @@ function renderSatSetup() {
         <span class="muted">${g.key === "chosen" ? chosen.size : d.sats.filter((x) => (x.groups || ["amateur"]).includes(g.key)).length}</span></button>`).join("")}</div>
       <input id="satFilter" placeholder="Filter by name or NORAD number" size="30">
       <div class="sats-list" id="satChoice">${[...d.sats].sort((a, b) => (chosen.has(b.norad) - chosen.has(a.norad))
-        || satShort(a.name).localeCompare(satShort(b.name), undefined, { numeric: true })).map((x) => `<label class="${x.tle_age_days > 7 ? "old" : ""}" data-groups="${(x.groups || ["amateur"]).join(" ")}"><input type="checkbox" value="${x.norad}"${chosen.has(x.norad) ? " checked" : ""}>
+        || satShort(a.name).localeCompare(satShort(b.name), undefined, { numeric: true })).map((x) => `<label class="${x.tle_age_days > 7 ? "old" : ""}" title="${escHtml(`${satShort(x.name)} · ${x.name} · ${x.norad} · ${x.tle_age_days} d`)}" data-groups="${(x.groups || ["amateur"]).join(" ")}"><input type="checkbox" value="${x.norad}"${chosen.has(x.norad) ? " checked" : ""}>
         <b>${escHtml(satShort(x.name))}</b> <span class="muted">${escHtml(x.name)} · ${x.norad} · ${x.tle_age_days} d</span></label>`).join("")}</div></section></div>`;
   satChoiceFilter();
 }
@@ -5431,7 +5472,6 @@ $("amsatBody").addEventListener("change", (e) => {
 function satChoiceSave() {
   const sats = [...document.querySelectorAll("#satChoice input:checked")].map((i) => Number(i.value));
   satSetupData.setup.sats = sats;
-  $("satChosenCount").textContent = `(${sats.length} chosen)`;
   const chosenTab = document.querySelector('#satGroupTabs [data-group="chosen"] .muted');
   if (chosenTab) chosenTab.textContent = sats.length;
   satFetch("/api/sat/setup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sats }) })
@@ -5528,11 +5568,16 @@ function renderSatMap() {
   amsatInfo(`${s.locator} · ${satMapData.tle.fetched ? `orbital elements from ${new Date(satMapData.tle.fetched * 1000).toLocaleString()}` : "no orbital elements"}`, !satMapData.tle.fetched);
   const body = $("amsatBody");
   body.classList.add("satp-on");
-  body.innerHTML = `<div class="satm">
-      <div class="satm-chips" id="satMapChips"></div>
+  // blocks in the look of SETTINGS › STATION: ON THE MAP over the map | SATELLITE and TRANSMITTERS beside it
+  const ico = (k) => `<i class="sdg-ico"><svg viewBox="0 0 16 16">${SATT_ICO[k] || SDG_ICO[k]}</svg></i>`;
+  body.innerHTML = `<div class="satm sat-blk">
+      <div class="sdg-b k-map"><b>ON THE MAP</b>${ico("map")}<div class="satm-chips" id="satMapChips"></div></div>
       <div class="satm-main">
         <div class="satm-wrap" id="satMapWrap"><canvas id="satMapCanvas"></canvas><div class="satp-tip" id="satMapTip" hidden></div></div>
-        <div class="satm-side"><div class="satm-info" id="satMapInfo"></div><h4 class="satp-h">Transmitters</h4><div id="satMapTx"></div></div>
+        <div class="satm-side">
+          <div class="sdg-b k-sat" id="satMapInfoB"><b>SATELLITE</b>${ico("sat")}<div class="satm-info" id="satMapInfo"></div></div>
+          <div class="sdg-b k-dop"><b>TRANSMITTERS</b>${ico("dop")}<div id="satMapTx"></div></div>
+        </div>
       </div>
       <p class="muted small">Footprint: where the satellite is above the horizon. Shaded: night. Ground track of the chosen satellite:
         dashed behind, solid ahead (one orbit). Map: Natural Earth.</p></div>`;
@@ -5550,7 +5595,7 @@ function renderSatMapChips() {
   if (!box || !satSetupLike()) return;
   const setup = satMapData.setup, on = new Set(setup.map_sats), names = satMapNames();
   const list = [...new Set([...setup.sats, ...setup.map_sats])];
-  box.innerHTML = '<span class="muted small">On the map:</span>' + list.map((n) => {
+  box.innerHTML = list.map((n) => {
     const name = names[n] || String(n);
     return `<button class="key small${on.has(n) ? " on" : ""}${n === satMapSel ? " sel" : ""}" data-map-norad="${n}" title="${escHtml(name)}: show or hide on the map; on: also shows its ground track">${escHtml(satShort(name))}</button>`;
   }).join("");
@@ -5613,7 +5658,7 @@ function satCircle(lat, lon, radiusDeg, n = 90) {
 }
 
 function satMapSize() {
-  const wrap = $("satMapWrap"), room = $("amsatBody").clientHeight - 110;     // the keys above and the note below stay visible
+  const wrap = $("satMapWrap"), room = $("amsatBody").clientHeight - 130;     // the keys (their block) above and the note below stay visible
   const full = wrap.parentElement.clientWidth, side = full >= 900 ? 370 : 0;     // the details go beside the map when there is room
   const w = Math.max(Math.min(full - side, 2 * room), 320), h = Math.round(w / 2);
   wrap.style.width = `${w}px`;
@@ -5737,6 +5782,8 @@ function satMapInfo(sel, p, now) {
   if (box._norad !== sel.norad) { box._norad = sel.norad; satTxFill("satMapTx", sel.norad, 12); }
   if (!p) { box.innerHTML = `<b>${escHtml(sel.name)}</b> <span class="muted">no position now (orbital elements?)</span>`; return; }
   let event = "";
+  const blk = $("satMapInfoB");      // the SATELLITE block lit while it is above the horizon here
+  if (blk) blk.classList.toggle("lit", p.el > 0);
   if (p.el > 0) {
     const end = sel.samples.find((s) => s[0] > now && s[5] <= 0);
     event = `<span class="satm-up">above the horizon</span>${end ? `, LOS about ${satUntil(end[0])}` : ""}`;
@@ -24937,12 +24984,16 @@ $("mtHead").addEventListener("change", () => {
 }));
 $("meteorOn").addEventListener("change", () => {
   if (!st) return;
+  // ON away from GRAVES: tuned there first, as TUNE does (USB 143.049 MHz, a VFO whose dongle reaches it), then on
+  if ($("meteorOn").checked && Math.abs(st.tune_hz - MT_DIAL) > 1000) { mtTuneGraves(); return; }
   st.meteor = $("meteorOn").checked;
   send({ meteor: st.meteor });
   mtStatus(st);
   renderDecTab();
 });
-$("mtTune").addEventListener("click", async () => {
+$("mtTune").addEventListener("click", () => mtTuneGraves());
+/** TUNE (and ON away from GRAVES): this VFO (or one that reaches 143 MHz) to USB 143.049 MHz, GRAVES on. */
+async function mtTuneGraves() {
   await ensureVfoFor(MT_DIAL);
   if (!st) return;
   decTuneLeave();
@@ -24954,7 +25005,7 @@ $("mtTune").addEventListener("click", async () => {
   send(changes);
   renderDecTab();
   mtRenderRx();
-});
+}
 $("mtPoint").addEventListener("click", async () => {
   const p = mtData && mtData.path;
   if (!p) return;

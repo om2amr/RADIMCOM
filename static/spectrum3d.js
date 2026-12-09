@@ -8,10 +8,27 @@
 // uploaded); the grid, the perspective, the colours and the fog are drawn there. Each row keeps its centre and span, so
 // a moved or zoomed view shows the history where it belongs. Loaded after app.js, uses its globals ($, st, spec, imgC,
 // view, specScale, colorRange, LUT, wfCon, wfBg, store, recall).
-// Cost: nothing while off (no canvas, no GL context work); on: one texture row and one draw a spectrum event.
+// Cost: nothing while off (no canvas, no GL context work); on: one texture row a spectrum event and one draw a waterfall
+// line (~0.1 ms of the main thread each, measured), so the surface glides with the waterfall.
 
 (() => {
   const ROWS_SET = [48, 64, 96, 128, 160];
+  const P_D = 0.43, P_K = 3.3, HS = 1.3;          // the perspective and the height (uD, uK, uHs of the vertex shader)
+  /** The line of a frequency over the surface at the level of the noise (the colour floor of the waterfall): x (0..1
+   *  of the width at the front row) → [[x, y] front, [x, y] back] as parts of the canvas (y from the top), as the vertex
+   *  shader puts them (hoverline.js). */
+  window.spec3dFloor = (u) => {
+    // the level: the median of the front row (its rows are the maximum of the events, a little above the waterfall's
+    // colour floor), so the line lies on the surface up to its back edge; worked out only while the line is shown
+    let h = 0, v = floor;
+    if (acc && acc.length) { const s = Float32Array.from(acc).sort(); v = s[s.length >> 1]; }
+    if (st && v != null) { const { lo, top } = specScale(); h = Math.max(0, Math.min(1, (v - lo) / (top - lo))); }
+    const at = (d) => {
+      const p = 1 / (1 + d * P_D);
+      return [0.5 + (u - 0.5) * p, (1 - (-1 + (1 - p) * P_K + h * HS * p)) / 2];
+    };
+    return [at(0), at(1)];
+  };
   let on = recall("spec3d") === "1";
   let rows = ROWS_SET.includes(Number(recall("spec3dRows"))) ? Number(recall("spec3dRows")) : 96;
 
@@ -38,14 +55,37 @@
   const rowInfo = new Float32Array(2);
   // The surface runs with the waterfall: its whole depth is the time of the shown waterfall height (WF_ROWS lines), so a
   // signal leaves the back of the 3D view as it leaves the bottom of the waterfall, at any waterfall speed.
-  let acc = null, pend = 0;                       // the front row being gathered (max of the events); waterfall lines since
-  window.spec3dLines = (h) => { if (on) pend = Math.min(pend + h, WF_ROWS + h); };
+  // The history moves with each waterfall line, by parts of a row (uFrac), so it glides as the waterfall does instead of
+  // jumping a whole row every few events; a full row moves it one row back (the live front row copied into the next one).
+  let acc = null, pend = 0, fresh = false;        // the front row being gathered (max of the events); waterfall lines since
+  window.spec3dLines = (h) => {
+    if (!on || failed || head < 0 || !acc) return;
+    const per = WF_ROWS / rows;
+    pend += h;
+    try {
+      for (let r = 0; pend >= per && r < rows; r++) {
+        pend -= per;
+        head = (head + 1) % rows;
+        count = Math.min(rows, count + 1);
+        upload();                                 // the new front row starts as the last one; the next event replaces it
+        fresh = true;
+      }
+      if (pend >= per) pend = 0;
+    } catch (e) { fail(e); return; }
+    if (!wfInvisible()) drawSpectrum();           // a new waterfall line: the surface one step further back
+  };
+  function upload() {
+    gl.bindTexture(gl.TEXTURE_2D, dataTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, head, acc.length, 1, gl.RED, gl.FLOAT, acc);
+    gl.bindTexture(gl.TEXTURE_2D, rowTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, head, 0, 1, 1, gl.RG, gl.FLOAT, rowInfo);
+  }
   let failed = false;
 
   const VS = `#version 300 es
   in vec2 aP;
   uniform sampler2D uData; uniform sampler2D uRow;
-  uniform float uHead, uR, uN, uCount, uViewC, uViewSpan, uD, uK, uHs, uLift;
+  uniform float uHead, uR, uN, uCount, uViewC, uViewSpan, uD, uK, uHs, uLift, uFrac;
   uniform vec2 uH, uC;
   out float vT; out float vDepth; out float vH;
   void main() {
@@ -70,7 +110,8 @@
     float h = clamp((v - uH.x) / (uH.y - uH.x), 0.0, 1.0);
     vT = clamp((v - uC.x) / uC.y, 0.0, 1.0);
     vH = h;
-    float d = k / (uR - 1.0);
+    // the front row stays in front; the older ones glide back by the part of a row the waterfall has moved (uFrac)
+    float d = (k < 0.5 ? 0.0 : k - 1.0 + uFrac) / (uR - 1.0);
     float p = 1.0 / (1.0 + d * uD);
     vDepth = d;
     gl_Position = vec4((aP.x * 2.0 - 1.0) * p, -1.0 + (1.0 - p) * uK + h * uHs * p + uLift, d * 2.0 - 1.0 - uLift * 0.5, 1.0);
@@ -104,7 +145,7 @@
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
     p.u = {};
     for (const n of ["uData", "uRow", "uLut", "uHead", "uR", "uN", "uCount", "uViewC", "uViewSpan", "uD", "uK", "uHs",
-      "uLift", "uH", "uC", "uBg", "uLine"]) p.u[n] = gl.getUniformLocation(p, n);
+      "uLift", "uFrac", "uH", "uC", "uBg", "uLine"]) p.u[n] = gl.getUniformLocation(p, n);
     return p;
   }
 
@@ -173,23 +214,18 @@
   window.spec3dPush = () => {
     if (!on || !spec || !st || !view || !init()) return;
     try {
-      sizeTex(spec.length);
-      // rows to move back: one per (waterfall height / depth) waterfall lines; several at once are filled with this event
-      const per = WF_ROWS / rows;
-      let adv = head < 0 ? 1 : Math.min(rows, Math.floor(pend / per));
-      if (head >= 0) pend -= adv * per; else pend = 0;
-      if (!acc || acc.length !== spec.length) { acc = new Float32Array(spec.length); adv = Math.max(adv, 1); }
-      // a moved or zoomed view starts the row again (the gathered maximum belongs to the old frequencies)
-      if (adv || rowInfo[0] !== Math.fround(imgC) || rowInfo[1] !== Math.fround(view.span)) acc.set(spec);
-      else for (let i = 0; i < acc.length; i++) if (spec[i] > acc[i]) acc[i] = spec[i];
-      rowInfo[0] = imgC; rowInfo[1] = view.span;
-      for (let r = 0; r < Math.max(1, adv); r++) {
-        if (adv) { head = (head + 1) % rows; count = Math.min(rows, count + 1); }
-        gl.bindTexture(gl.TEXTURE_2D, dataTex);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, head, spec.length, 1, gl.RED, gl.FLOAT, acc);
-        gl.bindTexture(gl.TEXTURE_2D, rowTex);
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, head, 0, 1, 1, gl.RG, gl.FLOAT, rowInfo);
+      sizeTex(spec.length);                       // (a new size empties the history: head -1)
+      // the history moves back in spec3dLines (with the waterfall lines); here the front row is gathered and written
+      if (head < 0 || !acc || acc.length !== spec.length) {
+        if (!acc || acc.length !== spec.length) acc = new Float32Array(spec.length);
+        head = (head + 1) % rows; count = Math.min(rows, count + 1); pend = 0; fresh = true;
       }
+      // a new row, or a moved or zoomed view starts the row again (the gathered maximum belongs to the old frequencies)
+      if (fresh || rowInfo[0] !== Math.fround(imgC) || rowInfo[1] !== Math.fround(view.span)) acc.set(spec);
+      else for (let i = 0; i < acc.length; i++) if (spec[i] > acc[i]) acc[i] = spec[i];
+      fresh = false;
+      rowInfo[0] = imgC; rowInfo[1] = view.span;
+      upload();
     } catch (e) { fail(e); }
   };
   /** True while the 3D view replaces the 2D curve. */
@@ -225,11 +261,12 @@
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dataTex); gl.uniform1i(u.uData, 0);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, rowTex); gl.uniform1i(u.uRow, 1);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, lutTex); gl.uniform1i(u.uLut, 2);
+      gl.uniform1f(u.uFrac, Math.max(0, Math.min(1, pend / (WF_ROWS / rows))));
       gl.uniform1f(u.uHead, head); gl.uniform1f(u.uR, rows); gl.uniform1f(u.uN, spec.length); gl.uniform1f(u.uCount, count);
       gl.uniform1f(u.uViewC, imgC); gl.uniform1f(u.uViewSpan, view.span);
       // perspective: the back row 70 % as wide as the front one (the surface fills the width), its floor half way up;
       // the peaks of the front row to 65 % of the height
-      gl.uniform1f(u.uD, 0.43); gl.uniform1f(u.uK, 3.3); gl.uniform1f(u.uHs, 1.3);
+      gl.uniform1f(u.uD, P_D); gl.uniform1f(u.uK, P_K); gl.uniform1f(u.uHs, HS);
       gl.uniform2f(u.uH, lo, top); gl.uniform2f(u.uC, clo, crng);
       gl.uniform3f(u.uBg, bg[0], bg[1], bg[2]);
       gl.bindBuffer(gl.ARRAY_BUFFER, buf);
