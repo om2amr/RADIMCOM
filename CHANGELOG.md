@@ -6,6 +6,50 @@ Test beta (GitHub branch `1.4beta2`; continues 1.4beta1).
 
 ### Changes
 
+#### Audio
+
+- **NF card in SETTINGS › VFO › AUDIO:** the automatic notch now has settings: *Level* 6–30 dB (how far a tone must
+  stand above its neighbourhood to be cut, default 15) and *Response* 0.3–3 s (how long it is averaged, default 1),
+  DEFAULT, and *Now* with the number of tones cut. Per VFO, also used by RETRO and MULTIWATCH. NF itself still
+  ~6 % of one core per VFO while on; the settings add nothing measurable.
+- **AF groups in the NEW RC head:** under TX CONTROL the master column opens small groups, stacked in the order they
+  were opened and closed by their red ×: **AF SETTINGS** (right click on HPF / LPF: the passband as a graph, drag an
+  edge or turn the wheel), **AF FFT** (the new AFFT key of AUDIO: the audio spectrum of the active VFO), **DNR** (right
+  click: algorithm, level, the noise taken out now) and **NTH** (right click: EXP / AUTO / FAST / LIM and the
+  expander's curve, drag for sensitivity and depth). When the column is full, a short note says so instead. The AUDIO
+  keys have their own colour (#ff8a65); NF left the VFO block (it stays in AUDIO and in its card). Nothing runs while
+  closed; AF FFT ~0.2 % of one core in the page while open.
+
+#### Receiver
+
+- **SP LEARN sets the band-stops too:** after learning the lines it measures them in the same averaged spectrum and
+  sets *Width* (the core of a line plus 300 Hz of drift each side), *Edge* (its foot down to 3 dB over the noise),
+  *Depth* (its height + 3 dB) and *Shift* 0. Runs once at the end of LEARN, no cost while receiving.
+
+#### Look
+
+- **NEW RC / OLD RC:** the new head (layout B) is now the default, named **NEW RC** in SETTINGS › GENERAL › SKINS;
+  the original head stays as **OLD RC** and is remembered in the browser when chosen.
+- **SETTINGS as a tree:** a tree on the left in the STATION style, category › page › sub-page (VFO with its keys A–H,
+  then RX CHAIN, AUDIO, TX) › card. One branch is open at a time, a card picked in the tree is shown alone, LEDs mark
+  what is on. Each category has its colour: the frame of the page, its title (CATEGORY › PAGE › CARD) and the cards,
+  keys and SAVE inside take it (STATION, RX CHAIN and AUDIO keep their own colours). SPYSERVER › NETWORKING SETUP is
+  its own node. The look of SETTINGS was reworked many times; the tree is the first layout that keeps it easy to find
+  one's way.
+- **The same tree in SATELLITES, DECODERS, MEM, SCAN, DX and RCTRL:** SATELLITES (TRACKING, SUN NOISE, AMSAT lists,
+  SETUP), DECODERS (OVERVIEW and the categories, green LED for a running decoder, a dot for new data), MEM (CHANNELS ›
+  ★ FAVOURITES / no group / the groups with counts, GROUPS, IMPORT, EXPORT), SCAN (what to scan with counts, the result
+  pages), DX (HF / VHF / UHF › bands with the number of spots; a band filters the list) and RCTRL (MAP › show / hide all
+  and the groups of overlays, SETTINGS). The page gets the frame and the colour of its tree; the device list of ISM and
+  its categories keep their own colour. The trees cost ~0 % CPU (they change only with the page; DX counts every 15 s
+  with the list).
+- **A recording VFO:** its VFO key has a red frame and blinks red while it writes, in both heads.
+
+### Fixes
+
+- The ISM charts: the legend shows the colours of the lines.
+- SETTINGS › VFO › AUDIO: the wire of the block diagram no longer runs out of the panel on the right.
+
 ## Ver. 1.4beta1
 
 Test beta (GitHub branch `1.4beta1`; continues 1.3).

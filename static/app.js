@@ -933,6 +933,10 @@ const BAR_ARC = meterArc(130, 366, 18.5);
 const BAR_R = 320, BAR_WIDTH = 10, BAR_SEGMENTS = 30;
 const AMBER_ARC = meterArc(130, 300, 24);
 const AMBER_R = 250;
+const TRX_ARC = meterArc(130, 245, 30);
+const TRX_R = 200;
+// PO scale (W) under the S scale of the transceiver meter: printed only, like on a radio (0 W at the left end, 50 W at S9)
+const TRX_PO = [0, 5, 10, 25, 50, 100, 150].map((w) => [w, 0.03 + 0.97 * Math.sqrt(w / 150)]);
 const SEVEN_SEG = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg" };
 
 // draw(svg, id) builds the meter and returns update(position, dB above S9); sql(position) = squelch mark line.
@@ -1061,6 +1065,45 @@ const METER_STYLES = {
       return (pos) => needle.setAttribute("transform", `rotate(${fx(-a + pos * 2 * a)} ${cx} ${cy})`);
     },
     sql: (p) => [...AMBER_ARC.pt(p, AMBER_R - 9), ...AMBER_ARC.pt(p, AMBER_R + 3)],
+  },
+  trx: {
+    name: "Transceiver",
+    draw(svg, id) {
+      // Black face of a transceiver meter: white S scale with a blue part above S9, the PO (W) scale under it, red needle.
+      const { pt, path, cx, cy, a } = TRX_ARC;
+      const r = TRX_R, WHITE = "#f2f4f6", BLUE = "#4a82e0", RED = "#e8382c";
+      const tick = (p, r0, r1, color, w) => {
+        const [x0, y0] = pt(p, r0), [x1, y1] = pt(p, r1);
+        return `<line x1="${fx(x0)}" y1="${fx(y0)}" x2="${fx(x1)}" y2="${fx(y1)}" stroke="${color}" stroke-width="${w}"/>`;
+      };
+      const label = (p, rr, t, color) => {
+        const [tx, ty] = pt(p, rr);
+        return `<text x="${fx(tx)}" y="${fx(ty)}" fill="${color}">${t}</text>`;
+      };
+      let s = `<path d="${path(0, S9_POS, r)}" stroke="${WHITE}" stroke-width="1.6" fill="none"/>
+        <path d="${path(S9_POS, 1, r)}" stroke="${BLUE}" stroke-width="3" fill="none"/>`;
+      for (let u = 0; u <= 9; u++) {
+        const p = (u / 9) * S9_POS, major = u % 2 === 1;
+        s += tick(p, r, r + (major ? 7 : 4), WHITE, major ? 1.6 : 1.1);
+        if (major) s += label(p, r + 14, u, WHITE);
+      }
+      for (const db of [10, 20, 30, 40, 50, 60]) {
+        const p = S9_POS + db / 60 * (1 - S9_POS), major = db % 20 === 0;
+        s += tick(p, r, r + (major ? 7 : 4), BLUE, major ? 1.6 : 1.1);
+        if (major) s += label(p, r + 14, `+${db}`, BLUE);
+      }
+      // PO scale: ticks down from the S arc, the watts under them
+      for (const [w, p] of TRX_PO) s += tick(p, r, r - 6, WHITE, 1.3) + label(p, r - 14, w === 150 ? "150W" : w, WHITE);
+      const [ex, ey] = pt(1, r + 14);
+      s += `<text x="${fx(ex + 12)}" y="${fx(ey + 11)}" class="unit" fill="${BLUE}">dB</text>
+        <text x="16" y="66" class="big" fill="${WHITE}">S</text><text x="17" y="84" class="unit" fill="${WHITE}">PO</text>
+        ${sqlLine()}
+        <g class="needle"><line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r - 14}" stroke="${RED}" stroke-width="2.4" stroke-linecap="round"/></g>`;
+      meterFace(svg, id, "#000000", s);
+      const needle = svg.querySelector(".needle");
+      return (pos) => needle.setAttribute("transform", `rotate(${fx(-a + pos * 2 * a)} ${cx} ${cy})`);
+    },
+    sql: (p) => [...TRX_ARC.pt(p, TRX_R - 7), ...TRX_ARC.pt(p, TRX_R + 4)],
   },
   digital: {
     name: "7-segment",
@@ -2635,6 +2678,13 @@ function renderSpurInfo() {
   $("spurClear").disabled = !st.spur_count;
   $("spurInfo").textContent = st.spur_learning ? "learning…"
     : st.spur_found === 0 ? `none found · ${st.spur_count} stored` : `${st.spur_count} lines stored`;
+  // LEARN also sets Width, Edge, Depth and Shift: the sliders follow (not the one being moved)
+  for (const [id, key, txt] of [["spurHz", "spur_hz", (v) => `${v} Hz`], ["spurEdge", "spur_edge", (v) => `${v} Hz`],
+    ["spurShift", "spur_shift", spurShiftText], ["spurDb", "spur_db", (v) => `${v} dB`]]) {
+    if (st[key] == null || document.activeElement === $(id) || Number($(id).value) === st[key]) continue;
+    $(id).value = st[key];
+    $(id + "Text").textContent = txt(st[key]);
+  }
 }
 
 function renderSettings() {
@@ -2789,6 +2839,10 @@ function renderRds() {
   const notchMode = ["AM", "LSB", "USB"].includes(st.mode);
   $("notchKey").disabled = !notchMode;
   $("notchKey").classList.toggle("on", notchMode && !!st.notch);
+  if (st.notch_db != null && document.activeElement !== $("nfLevel")) $("nfLevel").value = st.notch_db;
+  if (st.notch_tau_s != null && document.activeElement !== $("nfTau")) $("nfTau").value = st.notch_tau_s;
+  $("nfInfo").textContent = !st.notch ? "NF off" : !notchMode ? "not in " + st.mode
+    : st.notch_tones ? `${st.notch_tones} tone${st.notch_tones > 1 ? "s" : ""} cut` : "no steady tone";
   const alcMode = ["AM", "LSB", "USB", "CW"].includes(st.mode);
   $("alcKey").disabled = !alcMode;
   $("alcKey").classList.toggle("on", alcMode && st.audio_agc !== false);
@@ -3300,6 +3354,16 @@ $("humKey").addEventListener("click", () => {
   send({ hum: st.hum });
 });
 $("humBase").addEventListener("change", () => send({ hum_base: Number($("humBase").value) }));
+$("nfLevel").addEventListener("change", () => {   // NF card: level 6–30 dB, response 0.3–3 s
+  const v = Math.min(30, Math.max(6, Math.round(Number($("nfLevel").value)) || 15));
+  $("nfLevel").value = v;
+  send({ notch_db: v });
+});
+$("nfTau").addEventListener("change", () => {
+  const v = Math.min(3, Math.max(0.3, Math.round(Number($("nfTau").value) * 10) / 10 || 1));
+  $("nfTau").value = v;
+  send({ notch_tau_s: v });
+});
 $("humWidth").addEventListener("change", () => {
   const v = Math.min(8, Math.max(1, Math.round(Number($("humWidth").value) * 2) / 2 || 4));
   $("humWidth").value = v;
@@ -3490,6 +3554,7 @@ function renderPassKeys() {
     $(kind + "Val").textContent = passText(hz);
     if (document.activeElement !== input) input.value = hz;
   }
+  if (typeof renderAfSet === "function") renderAfSet();   // AF SETTINGS graph (afset.js)
 }
 
 /** New cutoff. HPF stays below LPF even when one of them is off, so turning a key on can never silence the audio. */
@@ -10095,6 +10160,11 @@ function ismPlotOpts(s) {
       }))],
     legend: { live: true },
     hooks: {
+      // the legend label of a series in its line colour (the marker alone is small)
+      ready: [(u) => u.root.querySelectorAll(".u-legend .u-series").forEach((r, i) => {
+        const th = r.querySelector("th");
+        if (i && th && s.series[i - 1]) th.style.color = s.series[i - 1].color;
+      })],
       setScale: [(u, key) => {
         if (key !== "x" || ismScaleBusy) return;            // the user dragged: all charts follow
         const { min, max } = u.scales.x, [a, b] = ismWin();
@@ -14900,7 +14970,6 @@ const SAT_ANN_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.6 
   `<circle cx="14.6" cy="7.4" r="1.6"/><path d="M16.6 3.1A5 5 0 0 1 19 5.5"/><path d="M7.6 15.4L5.8 20.6M11 17.2L12.4 20.6M3.2 21.2H15"/></svg>`;
 const VFO_ANNS = [
   ["agc", "AGC<i>+</i>", "AGC: automatic tuner gain · AGC+: highest gain without A/D clipping"],
-  ["nf", "NF", "NF: automatic notch filter (AM/LSB/USB)"],
   ["sp", "SP", "SP: spur removal"],
   ["alc", "ALC", "ALC: automatic audio level (AM/LSB/USB/CW)"],
   ["nb", "NB", "NB: Noise Blanker – pulses blanked (all modes except WFM / DAB)"],
@@ -14925,7 +14994,6 @@ function renderVfoAnns(row, s) {
   agc.classList.toggle("on", auto || smart);
   agc.classList.toggle("plus", smart);   // the + is always there, lit only with AGC+
   agc.classList.toggle("clip", smart && adcClip(s).over);
-  a("nf").classList.toggle("on", ["AM", "LSB", "USB"].includes(s.mode) && !!s.notch);
   a("sp").classList.toggle("on", !!s.spur_on);
   a("alc").classList.toggle("on", ["AM", "LSB", "USB", "CW"].includes(s.mode) && s.audio_agc !== false);
   a("afi").classList.toggle("on", s.mode !== "WFM" && s.mode !== "DSD" && s.mode !== "DRM" && !!s.afi);
@@ -15027,6 +15095,8 @@ function renderVfoKeys() {
     b.classList.toggle("on", r.classList.contains("active"));
     b.classList.toggle("busy", r.classList.contains("busy"));
     b.classList.toggle("tx", r.classList.contains("tx"));
+    b.classList.toggle("vfo-rec-on", r.classList.contains("vfo-recording"));
+    b.classList.toggle("vfo-rec-w", r.classList.contains("vfo-rec-writing"));
     b.title = spare ? r.title : `Select ${name.replace("-", " ")}`;
     c.classList.toggle("on", !!(v && v.cue));
     c.title = spare ? r.title : v && v.cue ? `CUE on: ${name.replace("-", " ")} stays audible at CUE level (click to turn off)`
@@ -15240,6 +15310,12 @@ function renderVfoDisplaysNow(only) {
         recTag.classList.toggle("on", on);
         recTag.classList.toggle("writing", writing);
         recTag.title = !on ? "REC: not recording" : iqOn ? "REC: recording IQ to WAV" : writing ? "REC: recording, writing a file" : "REC: recording on, waiting for the squelch to open";
+        // the key of this VFO (A: under the windows, B: A–H) red as well, blinking while a file is written
+        if (row.classList.contains("vfo-recording") !== on || row.classList.contains("vfo-rec-writing") !== writing) {
+          row.classList.toggle("vfo-recording", on);
+          row.classList.toggle("vfo-rec-writing", writing);
+          renderVfoKeys();
+        }
       }
     }
     // Frame on top of the VFO: satellite and transponder of the Doppler correction, otherwise the memory on this frequency, otherwise the band plan (narrowest band).
@@ -22974,7 +23050,7 @@ function renderDx() {
     b.classList.toggle("on", b.dataset.r === dxRange);
     b.querySelector(".dx-n").textContent = dxSpots.filter((s) => dxRangeOf(s.khz) === b.dataset.r).length || "";
   }
-  const list = dxSpots.filter((s) => dxRangeOf(s.khz) === dxRange && dxMatches(s));
+  const list = dxSpots.filter((s) => dxRangeOf(s.khz) === dxRange && dxMatches(s) && (!window.dxBandPick || s.band === window.dxBandPick));   // band: tabtree.js
   const tuned = st ? st.tune_hz / 1000 : null;
   $("dxInfo").textContent = dxErr ? dxErr : dxAt ? `${list.length} spot${list.length === 1 ? "" : "s"} · read ${dxAge(dxAt / 1000)} ago` : "reading…";
   $("dxInfo").classList.toggle("dx-err", !!dxErr);

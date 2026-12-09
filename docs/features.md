@@ -184,7 +184,20 @@ look of the map). See [COMPOSITE map](composite.md).
 - **AD (additional display)** under the S-meter: error messages (red, accepted by OK, the frame blinks), the rotor AZ / EL (MONITOR), DAB now on air (station, SNR, running DLS text) or RDS, by this priority.
 - **DEFAULT keys** by each group of adjustable values (AGC+, DC peak, SP, S9, HPF / LPF, AFI, DNR, ASQ margin, wheel speed, waterfall colours, scan options) set them back to their defaults.
 - **SETTINGS tab** (gear key) split into **GENERAL** (the whole station: SKINS, S-METER, TUNING (touchpad speed, automatic LSB / USB on ham bands, AM on shortwave broadcast bands), LOCATION – station locator or latitude / longitude, also chosen on a map, used by the satellites, packet, HFDL and AIS; ANTENNAS – the antennas of the station with their frequency range, each VFO picks its antenna and ANT in the VFO window turns amber outside its range; RECORDINGS – the folder; SPOTS – FT8 to PSK Reporter and WSPR to WSPRnet; BACKUP – the settings of the station to a ZIP and back, factory reset), **SDR SOURCES** (the sources dragged onto VFO A–H), **VFO** (keys VFO-A … VFO-H on the left, the lit one joined to its card: RX CHAIN with a block diagram of the receive chain and the source, ADVANCED with SP, AGC+ (smart clipping and LINEARITY) and the S9 calibration, AUDIO, TX), **RTL_TCP SERVER**, **DATA/LOG** (logs and data files), **DEBUG** (GLOBAL: where RADIMCOM spends its time, as text to copy; ATC-AI: the ATC transcripts and the Whisper settings; see [DEBUG](controls.md#debug)) and **STATION** (a live scheme of the whole receiver: QTH, rotor, Doppler, audio, and one row per VFO from the antenna through the dongle, gain with the AGC+ loop, filter, demodulator and audio blocks to the output and the decoders; with the FT-897 also a TRANSMIT row: FT8 TX /
-MIC → TX AUDIO → FT-897); **MEMORIES tab** (MEM key) with the pages CHANNELS (also the list to recall from), GROUPS, IMPORT, EXPORT.
+MIC → TX AUDIO → FT-897). Since 1.4beta2 SETTINGS is navigated by a **tree** on the left in the STATION style:
+  category › page › sub-page (VFO with its A–H keys, then RX CHAIN, AUDIO, TX) › card. Branches open one at a time, a
+  card picked in the tree is shown alone, and a LED marks the functions that are on. The look of SETTINGS was reworked
+  many times; the tree is the first layout that keeps it easy to find one's way. Each category has its colour, taken by
+  the frame of the page, its title and the cards, keys and SAVE inside; **MEMORIES tab** (MEM key) with the pages CHANNELS (also the list to recall from), GROUPS, IMPORT, EXPORT.
+- **Tree navigation in the tabs** (since 1.4beta2): SATELLITES, DECODERS, MEM, SCAN, DX and RCTRL have the same tree on
+  the left as SETTINGS – SATELLITES: TRACKING, SUN NOISE, AMSAT lists, SETUP; DECODERS: OVERVIEW and the categories
+  (green LED = running, a dot = new data); MEM: CHANNELS › ★ FAVOURITES / no group / groups with counts, GROUPS,
+  IMPORT, EXPORT; SCAN: what to scan with counts and the result pages; DX: HF / VHF / UHF › bands with the number of
+  spots (a band filters the list); RCTRL: MAP › show / hide all and the overlay groups, SETTINGS. The page takes the
+  frame and colour of its tree.
+- **Two heads:** **NEW RC** (default: the S-meter with the clock, one VFO window with the keys A–H beside it, AF groups
+  under TX CONTROL) and **OLD RC** (the original head with all VFO windows side by side), chosen in SETTINGS › GENERAL
+  › SKINS and remembered in the browser. The VFO key of a recording VFO has a red frame and blinks red while it writes.
 - **Clock** in local time or UTC (a click switches), with the date under it.
 - **The page scales with the browser window** (laid out for at least 1920 × 820 px), so the layout does not reflow in small windows.
 

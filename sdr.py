@@ -82,6 +82,8 @@ ASQ_PCT_BIAS_DB = float(-10 * np.log10(np.percentile(
     np.random.default_rng(0).exponential(size=(WF_SEGMENTS, 50000)).mean(axis=0), ASQ_PCT)))
 del _w
 NOTCH_MODES = ("AM", "LSB", "USB")    # automatic notch (in CW it would cut out the signal itself)
+NOTCH_DB_DEFAULT, NOTCH_DB_MIN, NOTCH_DB_MAX = 15.0, 6.0, 30.0       # NF level: a tone this far above its neighbourhood
+NOTCH_TAU_DEFAULT_S, NOTCH_TAU_MIN_S, NOTCH_TAU_MAX_S = 1.0, 0.3, 3.0  # NF response: power averaged over this time
 AGC_MODES = ("AM", "LSB", "USB", "CW")  # audio AGC (ALC); FM and WFM have a constant level from the demodulator
 AGC_TARGET = 0.3                        # target audio peak with AGC
 AGC_BLOCK = 120                         # samples, the ALC block (2.5 ms at 48 kHz)
@@ -581,19 +583,28 @@ class WideFm:
 class AutoNotch:
     """Automatic notch: in the short-time spectrum (STFT, 75 % overlap) it looks for steady tones
     (whistles, carriers) and cuts them out. Tone = mean power in a bin over ~1 s is at least NOTCH_DB above
-    the median of its neighbourhood; speech moves, so it does not stand out in a long average. Delay N samples."""
+    the median of its neighbourhood; speech moves, so it does not stand out in a long average. Delay N samples.
+    Level (NOTCH_DB) and response (TAU_S) from SETTINGS › VFO › AUDIO › NF (set())."""
 
     N, H = 512, 128
-    TAU_S = 1.0
-    NOTCH_DB = 15.0
     REF_BINS = 31          # neighbourhood for the median (±15 bins)
     WIDEN = 2              # also cut ±2 neighbouring bins (main lobe of the Hann window)
 
     def __init__(self, fs):
         self.fs = fs
         self.win = np.hanning(self.N + 1)[:-1].astype(np.float32)
-        self.a = float(np.exp(-self.H / fs / self.TAU_S))
+        self.set(NOTCH_DB_DEFAULT, NOTCH_TAU_DEFAULT_S)
         self.reset()
+
+    def set(self, db, tau_s):
+        """NF level (dB over the neighbourhood) and response (s); cheap, only when they change."""
+        db = min(max(float(db), NOTCH_DB_MIN), NOTCH_DB_MAX)
+        tau_s = min(max(float(tau_s), NOTCH_TAU_MIN_S), NOTCH_TAU_MAX_S)
+        if (db, tau_s) == getattr(self, "_set", None):
+            return
+        self._set = (db, tau_s)
+        self.NOTCH_DB, self.TAU_S = db, tau_s
+        self.a = float(np.exp(-self.H / self.fs / tau_s))
 
     def reset(self):
         nb = self.N // 2 + 1
@@ -603,6 +614,7 @@ class AutoNotch:
         self.avg = np.zeros(nb)
         self.gain = np.ones(nb, np.float32)
         self.notched = 0
+        self.tones = 0           # tones cut now (runs of notched bins), for the NF card
 
     def process(self, x):
         N, H, w = self.N, self.H, self.win
@@ -633,7 +645,9 @@ class AutoNotch:
             out[k * H:(k + 1) * H] = self.ola[:H]
             self.ola = np.concatenate((self.ola[H:], np.zeros(H, np.float32)))
         self.inp = buf[nf * H:]
-        self.notched = int(np.count_nonzero(self.gain < 0.5))
+        cut = self.gain < 0.5
+        self.notched = int(np.count_nonzero(cut))
+        self.tones = int(np.count_nonzero(cut[1:] & ~cut[:-1]) + cut[0]) if self.notched else 0
         allout = np.concatenate((self.pending, out))
         self.pending = allout[len(x):]
         return allout[:len(x)]
@@ -891,6 +905,54 @@ def find_spurs(power, lo_edge, bin_hz, center_hz):
         near = np.abs(fine_hz - h) <= 1000
         placed.append([round(float(fine_hz[near][np.argmax(fine_db[near])]), 1), round(e, 1)])
     return sorted(placed)
+
+
+SPUR_DRIFT_HZ = 300       # LEARN: Width covers a line moving this much to each side after it was learned
+
+
+def spur_params(power, lo_edge, bin_hz, lines):
+    """LEARN: Width, Edge and Depth of the band-stops that fit the lines found, from the same averaged spectrum.
+    For each line: its core (−10 dB under its tip) gives Width, plus SPUR_DRIFT_HZ on each side; its foot (down to
+    3 dB over the noise around it) gives Edge, the side beyond Width; its height over that noise gives Depth.
+    A wide Edge costs little: the band-stop takes a point only down to the noise around it (spur_profile); measured on
+    the 47 kHz comb of VFO A, the foot down to +6 dB (Edge 850 Hz) left 8 dB of the lines, +3 dB (~3000 Hz) 3 dB.
+    The noise is taken in a ring between the line and the next one (at most 6–14 kHz away). None when no line can
+    be measured. Runs once at the end of LEARN."""
+    from scipy.ndimage import uniform_filter1d
+    sm = uniform_filter1d(power, max(1, int(125 / bin_hz)))         # as spur_profile
+    db = 10 * np.log10(sm + 1e-30)
+    hz = sorted(ln[0] for ln in lines)
+    w10, foot, high = [], [], []
+    for k, h in enumerate(hz):
+        gap = min([abs(h - o) for o in hz[max(0, k - 1):k] + hz[k + 1:k + 2]] or [SPUR_MIN_SPACING])
+        a, b = int(min(6000, 0.25 * gap) / bin_hz), int(min(14000, 0.45 * gap) / bin_hz)
+        i = int(round((h - lo_edge) / bin_hz))
+        if b <= a or not b <= i < len(db) - b:
+            continue
+        noise = 10 * np.log10(np.median(np.concatenate((sm[i - b:i - a], sm[i + a:i + b]))) + 1e-30)
+        q = max(1, int(250 / bin_hz))
+        j = i - q + int(np.argmax(db[i - q:i + q + 1]))
+        if db[j] - noise < SPUR_MIN_DB:
+            continue
+
+        def reach(level):
+            lo = j
+            while lo > j - a and db[lo] > level:
+                lo -= 1
+            hi = j
+            while hi < j + a and db[hi] > level:
+                hi += 1
+            return (hi - lo) * bin_hz
+
+        w10.append(reach(db[j] - 10))
+        foot.append(reach(noise + 3))
+        high.append(db[j] - noise)
+    if not w10:
+        return None
+    width = int(min(10000, max(300, np.ceil((np.percentile(w10, 75) + 2 * SPUR_DRIFT_HZ) / 100) * 100)))
+    edge = int(min(3000, max(0, round((np.median(foot) - width) / 2 / 50) * 50)))
+    depth = int(min(60, max(10, np.ceil(np.percentile(high, 90)) + 3)))
+    return width, edge, depth
 
 
 def spur_profile(ema, lo_edge, bin_hz, lines, width, edge, db, shift):
@@ -1430,7 +1492,7 @@ class Channel:
         if self.notch_on and self.mode in NOTCH_MODES:   # before the AGC, so whistles do not push the gain down
             audio = self.notch.process(audio)
         else:
-            self.notch.notched = 0
+            self.notch.notched = self.notch.tones = 0
         if self.nr_on and self.mode in DNR_MODES:       # after NF (a whistle is not noise), before the ALC
             audio = self.nr_now().process(audio)
         else:
@@ -1737,6 +1799,7 @@ def channel_setup(chan, c, mode, bw, dsd=False):
     filt = float(c.get("dsd_filter", DSD_BW)) if dsd else None
     chan.configure("FM" if dsd else mode, bw, filt if filt in DSD_FILTERS and filt != bw else None)
     chan.notch_on = bool(c.get("notch", False))
+    chan.notch.set(c.get("notch_db", NOTCH_DB_DEFAULT), c.get("notch_tau_s", NOTCH_TAU_DEFAULT_S))
     chan.agc_on = bool(c.get("audio_agc", True))
     chan.nr_on = bool(c.get("dnr", False))                # DNR key: spectral noise reduction
     sam_on = bool(c.get("sam", False))                    # SAM key: synchronous AM
@@ -2194,6 +2257,9 @@ class Receiver:
             c["stereo_on"] = changes["stereo_on"]
         if "notch" in changes:
             c["notch"] = changes["notch"]
+        for k in ("notch_db", "notch_tau_s"):      # NF card (SETTINGS › VFO › AUDIO)
+            if k in changes:
+                c[k] = changes[k]
         if "audio_agc" in changes:
             c["audio_agc"] = changes["audio_agc"]
         for k in ("dyn", "dyn_lim", "dyn_exp", "dyn_exp_auto", "dyn_exp_fast", "alc_fast", "alc_hang_ms", "alc_decay_ms", "alc_fast_hang_ms", "alc_fast_decay_ms", "dyn_exp_db", "dyn_exp_sens", "dyn_exp_hold_ms", "agc_smooth",
@@ -2341,10 +2407,15 @@ class Receiver:
         self.spur_n += 1
         if self.spur_n * READ_SAMPLES / self.fs < SPUR_LEARN_S:
             return
-        found = find_spurs(self.spur_acc / self.spur_n, lo_edge, bin_hz, c["center_hz"])
+        avg = self.spur_acc / self.spur_n
+        found = find_spurs(avg, lo_edge, bin_hz, c["center_hz"])
         if found:                                   # nothing found: the lines learned before stay
             hi_edge = lo_edge + len(power) * bin_hz
             c["spur_lines"] = sorted([ln for ln in c.get("spur_lines", []) if not lo_edge <= ln[0] < hi_edge] + found)
+            fit = spur_params(avg, lo_edge, bin_hz, found)   # the band-stops that fit these lines
+            if fit:
+                c["spur_hz"], c["spur_edge"], c["spur_db"] = fit
+                c["spur_shift"] = 0                 # the lines are stored where they are now
             self.spur_ema_key = None
             self.spur_version += 1
         self.spur_found, self.spur_learning, self.spur_acc = len(found), False, None
@@ -3040,6 +3111,9 @@ class Receiver:
             "pilot": bool(wfm and wfm.stereo),                                    # 19 kHz pilot locked
             "stereo_on": bool(c.get("stereo_on", True)),
             "notch": bool(c.get("notch", False)),
+            "notch_db": float(c.get("notch_db", NOTCH_DB_DEFAULT)),
+            "notch_tau_s": float(c.get("notch_tau_s", NOTCH_TAU_DEFAULT_S)),
+            "notch_tones": int(getattr(getattr(getattr(self, "chan", None), "notch", None), "tones", 0) or 0),
             "audio_agc": bool(c.get("audio_agc", True)),
             "dyn": bool(c.get("dyn", False)),
             "dnr": bool(c.get("dnr", False)),

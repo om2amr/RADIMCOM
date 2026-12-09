@@ -262,6 +262,10 @@ body {
 .vfo-ind { display: flex; align-items: center; justify-content: flex-end; gap: .5em; }
 /* recording of this VFO: blinks while a file is being written, steady while waiting for the squelch */
 @keyframes rec-tag-blink { 50% { opacity: 0; } }
+/* the key of a recording VFO (A: VFO-A … under the windows, B: the keys A–H): a red frame, blinking while a file is written */
+html .key.key.vfo-rec-on { border-color: var(--rec-red); box-shadow: inset 0 0 0 1px var(--rec-red), 0 0 7px rgba(255, 26, 26, .55); }
+html .key.key.vfo-rec-w { animation: vfo-rec-key-blink 2s steps(1) infinite; }
+@keyframes vfo-rec-key-blink { 50% { border-color: #5a1512; box-shadow: inset 0 0 0 1px #5a1512; } }
 /* red struck-through speaker: the audio of this VFO is muted by a decoder */
 .mute-tag { width: 1.6em; height: 1.6em; margin: -.15em 0; flex: none;
   background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%23ff4b3e' d='M2 9v6h4l6 5V4L6 9z'/%3E%3Cpath fill='none' stroke='%23ff4b3e' stroke-width='2' d='M15 8a5 5 0 0 1 0 8'/%3E%3Cpath stroke='%23000' stroke-width='5' d='M3 2l18 20'/%3E%3Cpath stroke='%23ff4b3e' stroke-width='2.5' d='M3 2l18 20'/%3E%3C/svg%3E") center / contain no-repeat;
@@ -1514,7 +1518,8 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
   letter-spacing: 0; font: 11px ui-monospace, Consolas, monospace; position: static; }
 .ism-chart .u-legend th::after { content: ""; }
 .ism-chart .u-legend .u-series th { font-weight: 400; color: var(--muted); cursor: pointer; }
-.ism-chart .u-legend .u-marker { width: 10px; height: 3px; margin-right: 4px; border-width: 0 !important; }
+.ism-chart .u-legend .u-marker { width: 10px; height: 0; margin-right: 4px; border-width: 3px 0 0 !important; background: none !important; }   /* the line colour, not the faint fill */
+.ism-chart .u-legend .u-series:first-child th { color: var(--muted) !important; }
 .ism-chart .u-legend .u-value { font-variant-numeric: tabular-nums; }
 .ism-chart .u-legend .u-off > * { opacity: .35; }
 .ism-tl-track b { position: absolute; top: 50%; height: 10px; margin-top: -5px; min-width: 2px; border-radius: 2px;
@@ -2276,7 +2281,7 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .set-subpanel.set-ant, .set-subpanel#dongleBasic, .set-subpanel.set-audio { max-width: none; }   /* the chains: the whole width, the blocks keep their size */
 /* SETTINGS › VFO › SDR DONGLE (1.1beta1): the cards in the order of the signal, narrow blocks with an arrow before each,
  * wrapping into the next line (the arrow then stands at the start of it), like the lanes of STATION */
-.set-chain { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 26px 28px; padding-left: 28px; }
+.set-chain { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 26px 28px; padding-left: 28px; padding-right: 16px; }   /* right: room for the wire of a full line */
 .set-chain > .setting { flex: 0 0 210px; min-width: 0; }
 .set-chain > .setting[hidden] { display: none; }
 /* the arrow belongs to the block after it: a block that starts a new line has its whole arrow at the start of that
@@ -2748,7 +2753,7 @@ html.compact .r-keys .keys button { --led-at: left 3px top 2px / 6px 3px no-repe
 .r-keys .kgroup[data-g="GAIN"] { --kc: #3cf07c; }
 .r-keys .kgroup[data-g="STEP"] { --kc: #40d8ff; }
 .r-keys .kgroup[data-g="TUNE"] { --kc: #b8ef3a; }
-.r-keys .kgroup[data-g="AUDIO"] { --kc: #b693ff; }
+.r-keys .kgroup[data-g="AUDIO"] { --kc: #ff8a65; }   /* salmon as the audio blocks of SETTINGS (.k-aud); violet until 1.4beta2 */
 .r-keys .kgroup[data-g="DECODE"] { --kc: #e45cff; }
 .r-keys .kgroup[data-g="TRACKING"] { --kc: #6db3ff; }
 .r-keys .kgroup[data-g="MENU"] { --kc: #2fe0c0; }

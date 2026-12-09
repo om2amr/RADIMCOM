@@ -139,9 +139,9 @@ html[data-layout="b"] .lb-frow > .kgroup:is([data-g="GAIN"], [data-g="TUNE"]) > 
 html[data-layout="b"] .lb-frow #atuKey { grid-row: auto; height: 22px; }
 html[data-layout="b"] #atuKey.busy { color: var(--kc); }
 /* AUDIO (layoutb.js) right of MODE, 16 px from it, its legend level with the top of the glass; 6 rows of 3 in this order
-   (the slot after NB empty); its violet as in A */
+   (the slot after NB: AFFT, afset.css); salmon as in A */
 html[data-layout="b"] .r-glass ~ .lb-vgroup.lb-acol { margin-left: 10px; }
-html[data-layout="b"] .lb-acol > .kgroup { --kc: #b693ff; margin-top: 0; }
+html[data-layout="b"] .lb-acol > .kgroup { --kc: #ff8a65; margin-top: 0; }   /* AUDIO: salmon as in A */
 html[data-layout="b"] .lb-acol > .kgroup > .keys { grid-template-columns: repeat(3, 45px); grid-template-rows: repeat(6, 22px); }
 html[data-layout="b"] .lb-acol #stereoKey { grid-area: 1 / 1; }
 html[data-layout="b"] .lb-acol #spurKey { grid-area: 1 / 2; }

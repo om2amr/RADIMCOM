@@ -9,15 +9,18 @@
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/deccat.css"><!-- DECODERS: the category blocks (deccat.js) -->
 <link rel="stylesheet" href="/static/setcat.css"><!-- SETTINGS: the category blocks (setcat.js) -->
+<link rel="stylesheet" href="/static/settree.css"><!-- SETTINGS as a tree (settree.js) -->
+<link rel="stylesheet" href="/static/tabtree.css"><!-- SATELLITES and DECODERS: a tree of the pages (tabtree.js) -->
 <link rel="stylesheet" href="/static/hlstats.css"><!-- HAMLOG › LOG › STATS (hlstats.js) -->
 <link rel="stylesheet" href="/static/ft8logged.css"><!-- FT8: the QSO LOGGED bubble over the map (ft8logged.js) -->
 <link rel="stylesheet" href="/static/keyshide.css"><!-- experimental: fold the function keys away (keyshide.js) -->
 <link rel="stylesheet" href="/static/layoutb.css"><!-- LAYOUT B of the head (A/B test, layoutb.js) -->
+<link rel="stylesheet" href="/static/afset.css"><!-- AF SETTINGS under TX CONTROL in B (afset.js) -->
 <!-- SET → SKINS: the chosen finish is applied before the first paint (app.js keeps it up to date) -->
 <script>try { const d = document.documentElement, k = localStorage.getItem("skin"), c = localStorage.getItem("skinPaint");
   if (k) d.dataset.skin = k; if (c) d.style.setProperty("--paint", c);
   if (localStorage.getItem("skinInk")) d.dataset.ink = localStorage.getItem("skinInk");
-  if (localStorage.getItem("layout") === "b") d.dataset.layout = "b"; } catch (e) { /* no storage */ }</script>
+  if (localStorage.getItem("layout") !== "a") d.dataset.layout = "b"; } catch (e) { d.dataset.layout = "b"; }</script>
 </head>
 <body>
 <!-- the whole page is a "virtual window" (min. 1920×820 px) that app.js scales down/up to the size of the
@@ -241,7 +244,7 @@
     </div></div>
     <div class="kgroup" data-g="AUDIO"><span class="klabel">AUDIO</span><div class="keys">
       <button id="stereoKey" class="key" title="S/M: WFM stereo / mono (mono = less noise on weak stations)">S/M</button>
-      <button id="notchKey" class="key" title="NF: automatic notch filter, removes steady tones (whistles, carriers) in AM/LSB/USB">NF</button>
+      <button id="notchKey" class="key" title="NF: automatic notch filter, removes steady tones (whistles, carriers) in AM/LSB/USB. Level and response in SETTINGS › VFO › AUDIO">NF</button>
       <button id="spurKey" class="key" title="SP: remove spurs from local sources, such as a switching power supply. A press forgets the stored spurs, learns the band received now (blinking red) and switches the removal on; another press switches it off. Band-stop settings in SETTINGS › VFO › RX CHAIN">SP</button>
       <button id="hpfKey" class="key pass-key" aria-label="HPF"><svg class="pass-icon" viewBox="60 180 680 440" aria-hidden="true"><path d="M100 576H150Q190 576 215 535L390 265Q415 228 460 228H695"/></svg><span id="hpfVal" class="pass-val"></span></button>
       <button id="lpfKey" class="key pass-key" aria-label="LPF"><svg class="pass-icon" viewBox="60 180 680 440" aria-hidden="true"><path d="M100 228H340Q390 228 415 270L580 540Q610 576 650 576H695"/></svg><span id="lpfVal" class="pass-val"></span></button>
@@ -256,6 +259,7 @@
       <button id="humKey" class="key" title="HUM – mains hum filter in AM/LSB/USB: narrow notches at 50 Hz (or 60 Hz) and all its multiples, following the exact mains frequency of the transmitter. Base and width in SETTINGS › VFO › AUDIO">HUM</button>
       <button id="tnfKey" class="key" title="TNF – tracking notch filters (AM, SSB and CW): Shift+click in the spectrum or waterfall puts a notch on that frequency, Shift+click near a notch removes it. The notches stay on their frequencies while you tune. Click = all on/off; width and CLEAR in SETTINGS › VFO › AUDIO">TNF</button>
       <button id="apfKey" class="key" title="APF – audio peak filter in CW: a narrow resonance on the CW pitch lifts a weak signal out of the noise. Width 50 / 100 / 200 Hz in SETTINGS › VFO › AUDIO (mouse wheel on the key changes it)">APF</button>
+      <button id="afftKey" class="key" title="AFFT: the AF FFT group under TX CONTROL – the audio spectrum of the active VFO, as the bubble over the passband label (layout B). Click = open / close">AFFT</button>
       <button id="binKey" class="key" title="BIN – binaural audio in CW / SSB / AM: the right ear gets the signal 90° shifted, so the signal sits in the middle of the head and the noise spreads around (headphones)">BIN</button>
     </div></div>
     <div class="kgroup" data-g="DECODE"><span class="klabel">DECODE</span><div class="keys">
@@ -2206,8 +2210,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               <p class="note">Keys, displays and the screen stay the same; only the chassis changes.</p>
               <div class="row"><span>Layout of the head</span><small>remembered in this browser</small></div>
               <div class="lb-picks" id="lbPicks">
-                <button class="key small" data-layout="a" title="A: the S-meter, all VFO windows side by side and the clock with the additional display, the VFO keys under the windows">A · ORIGINAL</button>
-                <button class="key small" data-layout="b" title="B (being built, A/B test): the S-meter with the clock, one VFO window (the selected VFO) with the keys A–H beside it, messages in a window in the middle of the screen, keys without LEDs">B · COMPACT</button>
+                <button class="key small" data-layout="b" title="NEW RC (default): the S-meter with the clock, one VFO window (the selected VFO) with the keys A–H beside it, messages in a window in the middle of the screen, keys without LEDs">NEW RC</button>
+                <button class="key small" data-layout="a" title="OLD RC: the original head – the S-meter, all VFO windows side by side and the clock with the additional display, the VFO keys under the windows">OLD RC</button>
               </div>
             </div>
             <div class="setting">
@@ -2465,7 +2469,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               </div>
               <div class="setting" id="spurSetting" data-blk="10">
                 <label class="switch"><input id="spurOn" type="checkbox"><span></span> SP – Spurs removal</label>
-                <div class="row"><button id="spurLearn" class="key small" title="Learn the spurs in the band received now (5 s)">LEARN</button><span id="spurInfo" class="value"></span><button id="spurClear" class="key small" title="Forget all learned spurs of this VFO">CLEAR</button></div>
+                <div class="row"><button id="spurLearn" class="key small" title="Learn the spurs in the band received now (5 s) and set Width, Edge, Depth and Shift to fit them">LEARN</button><span id="spurInfo" class="value"></span><button id="spurClear" class="key small" title="Forget all learned spurs of this VFO">CLEAR</button></div>
                 <div class="set-cols">
                   <div>
                     <div class="row"><span>Width</span><span id="spurHzText" class="value"></span></div>
@@ -2483,6 +2487,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 <div class="def-row"><button class="key small def-btn" data-def-for="spurHz spurEdge spurShift spurDb" title="Width, edge, shift and depth back to the defaults (3000 Hz, 1000 Hz, 0, 40 dB); the learned lines stay">DEFAULT</button></div>
                 <p class="note">For spurs from local sources, such as a switching power supply: lines at a regular spacing of 12 kHz or more.
                   LEARN looks at the band received now; learn on a quiet band, a row of steady stations could look like spurs. Other bands keep their lines.
+                  LEARN also sets Width, Edge and Depth to fit the lines it found (Width = the core of the lines 10 dB under their tip + 300 Hz each side for drift,
+                  Edge = their foot down to 3 dB over the noise, Depth = their height over the noise + 3 dB) and Shift to 0; they can be changed by hand afterwards.
                   Each line gets a band-stop: flat over Width, sides as wide as Edge (far left = steepest), moved up or down by Shift (all lines together). Inside it the line is taken down to the noise around it, following its shape, by Depth at most. It follows changes of the gain within a few seconds.
                   Cleans the waterfall and the channel you listen to (not WFM and wide FM). A signal on a spur is removed with it, so a clean waterfall does not mean it can be received there.
                   The SP key does the same in one press: it forgets the lines, learns and switches the removal on.</p>
@@ -2728,6 +2734,21 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   caught in ~1–1.5 s), so speech and music without hum stay untouched and nothing echoes. The mains of a transmitter is not exactly 50 Hz: the filter follows it (±1 Hz;
                   <i>Now</i> shows it and how much is taken out). <i>Mains</i>: 50 Hz (Europe, Asia, Africa), 60 Hz (the
                   Americas). <i>Width</i> of each notch: wider takes more of a hum that fades with the station. First in the audio chain, before NF, DNR and the ALC.</p>
+              </div>
+              <div class="setting set-nf" data-keys="notchKey">
+                <div class="row"><span>NF – automatic notch filter (NF key)</span></div>
+                <div class="set-cols">
+                  <label class="set-field"><span>Level (dB)</span><input id="nfLevel" data-def="15" type="number" step="1" min="6" max="30" value="15"></label>
+                  <label class="set-field"><span>Response (s)</span><input id="nfTau" data-def="1" type="number" step="0.1" min="0.3" max="3" value="1"></label>
+                </div>
+                <div class="dyn-now"><span>Now</span><span id="nfInfo" class="value"></span></div>
+                <div class="def-row"><button class="key small def-btn" data-def-for="nfLevel nfTau" title="Level 15 dB, response 1 s (default)">DEFAULT</button></div>
+                <p class="note">The NF key (AM/LSB/USB) cuts steady tones out of the audio: whistles, carriers, a heterodyne. A tone
+                  is a frequency whose power, averaged over the <i>Response</i> time, stands <i>Level</i> dB above the median of
+                  its neighbourhood (±15 FFT bins, about ±1 kHz); speech moves, so it does not stand out. Lower level: weaker tones are cut too;
+                  higher: only strong ones. Shorter response: a tone is caught sooner, but a long held vowel may be touched; longer:
+                  slower, safer for speech. Nothing below 250 Hz. After HUM, before DNR and the ALC. A tone fixed on a radio frequency
+                  (or a keyed one) is better taken out with TNF.</p>
               </div>
               <div class="setting set-tnf" data-keys="tnfKey">
                 <div class="row"><span>TNF – tracking notch filters (TNF key)</span></div>
@@ -3365,6 +3386,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/keyshide.js"></script><!-- experimental: fold the function keys away (keyshide.css) -->
 <script src="/static/deccat.js"></script><!-- DECODERS: the category blocks, the keys of one category -->
 <script src="/static/setcat.js"></script><!-- SETTINGS: the category blocks, the keys of one category -->
+<script src="/static/settree.js"></script><!-- SETTINGS as a tree: category › page › sub-page › card (settree.css) -->
+<script src="/static/tabtree.js"></script><!-- SATELLITES and DECODERS: a tree of the pages on the left (tabtree.css) -->
 <script src="/static/q65.js"></script><!-- DECODERS › Q65 / JT65 (q65.py) -->
 <script src="/static/bpsk.js"></script><!-- DECODERS › BPSK (bpsk.py, funcube.py) -->
 <script src="/static/navtex.js"></script><!-- DECODERS › NAVTEX (navtex.py) -->
@@ -3394,6 +3417,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/snfast.js"></script><!-- SUN NOISE › SUN SCAN · FAST: continuous sweeps there and back -->
 <script src="/static/txmeter.js"></script><!-- VFO window: the RF GAIN row turns into TX with the modulation while transmitting -->
 <script src="/static/layoutb.js"></script><!-- LAYOUT B of the head (A/B test): SETTINGS › GENERAL › SKINS › LAYOUT -->
+<script src="/static/afset.js"></script><!-- AF SETTINGS under TX CONTROL in B: right click on HPF / LPF (afset.css) -->
 <script src="/static/spectrum3d.js"></script><!-- 3D SPECTRUM: SPECTRUM SETTINGS › 3D SPECTRUM (WebGL2) -->
 <script src="/static/hoverline.js"></script><!-- the green line of the frequency bubble over the waterfall and spectrum -->
 </body>

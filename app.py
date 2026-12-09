@@ -84,6 +84,7 @@ from vdl2 import VDL2_CENTER, VDL2_RATE, VDL2_REGIONS, Vdl2Decoder, region_freqs
 from dsd import PROTOCOLS as DSD_PROTOCOLS, SLOTS as DSD_SLOTS, DsdDecoder
 import drm as drm_mod
 from sdr import DRM_MODE
+from sdr import NOTCH_DB_MIN, NOTCH_DB_MAX, NOTCH_TAU_MIN_S, NOTCH_TAU_MAX_S   # NF card
 from dab import CHANNEL_HZ, DAB_CHANNELS, DAB_DEFAULT, DAB_RATE, DabDecoder
 import ism as ism_mod
 from ism import ISM_DEFAULT, ISM_FREQS, ISM_RATE, IsmDecoder
@@ -3208,6 +3209,10 @@ def api_set():
             changes["stereo_on"] = bool(body["stereo_on"])
         if "notch" in body:
             changes["notch"] = bool(body["notch"])
+        if "notch_db" in body:                     # NF card: level and response
+            changes["notch_db"] = min(max(float(body["notch_db"]), NOTCH_DB_MIN), NOTCH_DB_MAX)
+        if "notch_tau_s" in body:
+            changes["notch_tau_s"] = min(max(float(body["notch_tau_s"]), NOTCH_TAU_MIN_S), NOTCH_TAU_MAX_S)
         if "audio_agc" in body:
             changes["audio_agc"] = bool(body["audio_agc"])
         for k in ("dyn", "dyn_lim", "dyn_exp", "dyn_exp_auto", "dyn_exp_fast", "alc_fast", "agc_smooth", "dnr", "nb", "sam", "hum",

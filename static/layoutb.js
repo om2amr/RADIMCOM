@@ -282,7 +282,8 @@ function lbVfoKeys() {
     const s = v && (v === active ? st || v.st : v.st), row = v && v.row;
     const off = !v || !!(s && s.status === "no source");
     const on = !!v && v === active, busy = !!row && row.classList.contains("busy"), tx = !!row && row.classList.contains("tx");
-    const cls = `key${on ? " on" : ""}${busy ? " busy" : ""}${tx ? " tx" : ""}${v && !v.online ? " offline" : ""}`;
+    const rec = !!row && row.classList.contains("vfo-recording"), recW = !!row && row.classList.contains("vfo-rec-writing");   // recording: red, blinks while writing
+    const cls = `key${on ? " on" : ""}${busy ? " busy" : ""}${tx ? " tx" : ""}${v && !v.online ? " offline" : ""}${rec ? " vfo-rec-on" : ""}${recW ? " vfo-rec-w" : ""}`;
     if (k.className !== cls) k.className = cls;
     if (k.disabled !== off) k.disabled = off;
     const tip = !v ? `VFO ${n}: no SDR assigned (SETTINGS › SDR SOURCES)` : off ? `VFO ${n}: no source (SETTINGS › SDR SOURCES)` : lbVfoTip(v, s, on, busy, tx);
@@ -347,4 +348,4 @@ function lbAdc() {
 }
 setInterval(lbAdc, 1000);
 
-lbSet(recall("layout") === "b" ? "b" : "a");
+lbSet(recall("layout") === "a" ? "a" : "b");   // NEW RC (b) is the default, OLD RC (a) only when chosen

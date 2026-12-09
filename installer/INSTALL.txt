@@ -92,6 +92,24 @@ Change log
 
 Ver. 1.4beta2
 (test beta, GitHub branch 1.4beta2; continues 1.4beta1)
+Audio
+- NF card in SETTINGS > VFO > AUDIO: Level 6-30 dB (default 15) and Response 0.3-3 s (default 1) of the automatic
+  notch, DEFAULT, Now = tones cut. Per VFO. NF ~6 % of one core per VFO while on, the settings add nothing.
+- AF groups in the NEW RC head under TX CONTROL, closed by their red x: AF SETTINGS (right click on HPF / LPF,
+  passband graph), AF FFT (new AFFT key, audio spectrum of the active VFO), DNR and NTH (right click: their settings).
+  AUDIO keys in their own colour; NF left the VFO block. Nothing runs while closed; AF FFT ~0.2 % of one core open.
+Receiver
+- SP LEARN also sets Width, Edge, Depth and Shift of the band-stops from the learned lines (once, no running cost).
+Look
+- NEW RC / OLD RC: the new head (layout B) is the default (SETTINGS > GENERAL > SKINS), the original stays as OLD RC.
+- SETTINGS as a tree on the left: category > page > sub-page > card, one branch open, a picked card shown alone, LEDs;
+  each category has its colour for the frame, title, cards, keys and SAVE. SPYSERVER > NETWORKING SETUP is a node.
+  SETTINGS was reworked many times; the tree is the first layout that keeps it easy to find one's way.
+- The same tree in SATELLITES, DECODERS, MEM, SCAN, DX (a band filters the spots) and RCTRL, with the frame and colour
+  of the tree. ~0 % CPU.
+- A recording VFO: its VFO key has a red frame and blinks red while writing.
+Fixes
+- ISM charts: legend in the colours of the lines. SETTINGS > VFO > AUDIO: diagram wire stays inside the panel.
 
 Ver. 1.4beta1
 (test beta, GitHub branch 1.4beta1; continues 1.3)
