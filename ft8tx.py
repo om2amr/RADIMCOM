@@ -39,9 +39,11 @@ LATE_S = 2.0            # a later start in the current slot is allowed, the elap
 TX_S = NSYM * SYM_S     # 12.64 s
 BT = 2.0
 F_MIN, F_MAX = 200.0, 3000.0   # audio offset of the lowest tone; the whole signal (+50 Hz) stays in the SSB passband
-# TX: the lowest tone 300..2400 Hz (the signal up to 2450 Hz) stays inside the radio's SSB TX filter (FT-897 ~300-2700 Hz)
-# with room to spare; RX keeps the whole F_MIN..F_MAX - 50
-TX_MIN, TX_MAX = 300.0, 2400.0
+# TX set by hand: the whole audio range as RX (F_MIN..F_MAX - 50); the radio's SSB TX filter (FT-897 ~300-2700 Hz)
+# weakens the signal near its edges. Chosen by itself (HUNT, AUTO Hz): only TX_AUTO_MIN..TX_AUTO_MAX, inside that filter
+# with room to spare (the signal up to 2450 Hz)
+TX_MIN, TX_MAX = F_MIN, F_MAX - 50
+TX_AUTO_MIN, TX_AUTO_MAX = 300.0, 2400.0
 SWAP_MAX_BAD = 3        # Sender.swap: at most this many symbols already sent may differ from the new message
 COSTAS = [3, 1, 4, 0, 6, 5, 2]
 

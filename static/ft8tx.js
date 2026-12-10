@@ -424,7 +424,7 @@ function ft8WfHz(e) {
   const r = $("ft8WfBox").getBoundingClientRect();
   return Math.round(Math.max(200, Math.min(2950, (e.clientX - r.left) / r.width * FT8WF_HZ - 25)));   // centre of the 50 Hz signal
 }
-const FT8_TX_MIN = 300, FT8_TX_MAX = 2400;   // TX inside the radio's SSB TX filter (ft8tx.TX_MIN / TX_MAX)
+const FT8_TX_MIN = 200, FT8_TX_MAX = 2950;   // TX in the whole audio range, as RX (ft8tx.TX_MIN / TX_MAX)
 const ft8TxClamp = (hz) => Math.max(FT8_TX_MIN, Math.min(FT8_TX_MAX, hz));
 $("ft8WfBox").addEventListener("click", (e) => ft8TxCmd({ cmd: "audio_hz", hz: ft8TxClamp(ft8WfHz(e)), which: "tx" }));
 $("ft8WfBox").addEventListener("contextmenu", (e) => { e.preventDefault(); ft8TxCmd({ cmd: "audio_hz", hz: ft8WfHz(e), which: "rx" }); });

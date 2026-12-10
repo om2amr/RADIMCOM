@@ -134,8 +134,8 @@ def clean(body, old):
 
 
 def audio_hz(x, tx=True):
-    """An audio frequency of the lowest tone, checked: TX in ft8tx.TX_MIN..TX_MAX (inside the radio's TX filter), RX
-    anywhere the whole signal (+50 Hz) stays in the passband."""
+    """An audio frequency of the lowest tone, checked: TX in ft8tx.TX_MIN..TX_MAX, RX anywhere the whole signal
+    (+50 Hz) stays in the passband (now the same range)."""
     f = int(round(float(x)))
     lo, hi, what = (ft8tx.TX_MIN, ft8tx.TX_MAX, "TX") if tx else (ft8tx.F_MIN, ft8tx.F_MAX - 50, "RX")
     if not lo <= f <= hi:
