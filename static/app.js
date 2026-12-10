@@ -1511,6 +1511,10 @@ const SPEC_SCHEMES = {
   dusk: { name: "Dusk", bg: ["#3a1d55", "#150a24", "#040108"], line: "#ff7ad9" },
   ember: { name: "Ember", bg: ["#4a1810", "#1c0806", "#050101"], line: "#ffd84a" },
   steel: { name: "Steel", bg: ["#3b4a57", "#16202a", "#030507"], line: "#e8f6ff" },
+  // a photo instead of the gradient, by default the Earth's limb from the ISS (NASA, iss064e, public domain, via Wikimedia
+  // Commons "ISS-64 Earth's limb, Western Australia"); a double click chooses another one (specphoto.js); the gradient
+  // stays as the fallback while it loads
+  photo: { name: "Photo", bg: ["#0a1a33", "#06101f", "#010205"], line: "#9fe8ff", img: "/static/spec_iss.jpg", thumb: "/static/spec_iss_s.jpg" },
 };
 let specScheme = SPEC_SCHEMES[recall("specScheme")] ? recall("specScheme") : "graphite";
 
@@ -1532,8 +1536,8 @@ function renderSpecSchemes() {
   const curve = "M0 26 L10 25 L18 26 L24 22 L27 8 L30 21 L38 25 L50 24 L56 18 L60 23 L72 25 L80 14 L83 24 L90 26";
   $("specSchemes").innerHTML = Object.entries(SPEC_SCHEMES).map(([k, v]) => {
     const c = specColors(k);
-    return `<button type="button" data-scheme="${k}" class="${k === specScheme ? "on" : ""}" title="${v.name}${v.bg ? " · double click: edit its colours" : " (the colours of the waterfall scheme)"}">` +
-      `<i style="background:linear-gradient(180deg,${c.bg[0]},${c.bg[1]} 60%,${c.bg[2]})"><svg viewBox="0 0 90 28" preserveAspectRatio="none">` +
+    return `<button type="button" data-scheme="${k}" class="${k === specScheme ? "on" : ""}" title="${v.name}${v.img ? " · double click: choose the picture · right click: the curve colour, back to the built-in photo" : v.bg ? " · double click: edit its colours" : " (the colours of the waterfall scheme)"}">` +
+      `<i style="background:${v.thumb ? `url(${v.thumb}) center 30%/cover` : `linear-gradient(180deg,${c.bg[0]},${c.bg[1]} 60%,${c.bg[2]})`}"><svg viewBox="0 0 90 28" preserveAspectRatio="none">` +
       `<path d="${curve} L90 28 L0 28Z" fill="${hexA(c.line, 0.22)}"/><path d="${curve}" fill="none" stroke="${c.line}" stroke-width="1.3"/></svg></i>` +
       `<span>${v.name}</span></button>`;
   }).join("");
@@ -1976,6 +1980,35 @@ function specDbY(db, h) {
   return h - (((db - st.wf.db_min) / st.wf.db_step - lo) / (top - lo)) * h;
 }
 
+// Photo background of a spectrum scheme (SPEC_SCHEMES img): the file is loaded only when such a scheme is chosen, then
+// scaled once to the canvas size ("cover", the limb in the upper part) and dimmed so the curve and the dB labels stay
+// readable; every frame only copies that ready canvas. Another scheme frees it.
+const specPh = { src: "", img: null, cv: null, w: 0, h: 0 };
+function specPhoto(sc, out) {
+  if (!sc.img) { if (specPh.img) Object.assign(specPh, { src: "", img: null, cv: null }); return null; }
+  if (specPh.src !== sc.img) {
+    Object.assign(specPh, { src: sc.img, img: new Image(), cv: null });
+    specPh.img.onload = () => drawSpectrum();
+    specPh.img.src = sc.img;
+  }
+  const im = specPh.img;
+  if (!im.complete || !im.naturalWidth) return null;
+  const w = out.width, h = out.height;
+  if (!specPh.cv || specPh.w !== w || specPh.h !== h) {
+    const cv = specPh.cv || document.createElement("canvas");
+    cv.width = w; cv.height = h;
+    const c = cv.getContext("2d");
+    const s = Math.max(w / im.naturalWidth, h / im.naturalHeight);
+    const dw = im.naturalWidth * s, dh = im.naturalHeight * s;
+    c.imageSmoothingQuality = "high";
+    c.drawImage(im, (w - dw) / 2, (h - dh) * 0.25, dw, dh);
+    c.fillStyle = "rgba(0,0,0,.5)";
+    c.fillRect(0, 0, w, h);
+    Object.assign(specPh, { cv, w, h });
+  }
+  return specPh.cv;
+}
+
 function drawSpectrum() {
   const [ctx, w, h] = fitCanvas($("spectrum"));
   // Background gradient and curve colour of the chosen scheme (gear in the spectrum corner).
@@ -1984,6 +2017,8 @@ function drawSpectrum() {
   g.addColorStop(0, sc.bg[0]); g.addColorStop(0.6, sc.bg[1]); g.addColorStop(1, sc.bg[2]);
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, w, h);
+  const photo = specPhoto(sc, ctx.canvas);
+  if (photo) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(photo, 0, 0); ctx.restore(); }
   if (typeof spec3dActive === "function" && spec3dActive()) { spec3dDraw(); return; }   // 3D SPECTRUM (spectrum3d.js)
   // vertical grid following the frequency axis
   if (st) {
@@ -3841,7 +3876,7 @@ $("ft8Clear").addEventListener("click", () => {
 // ---------- FT8 station map: the stations heard (by the locator in their messages), kept 24 h by the server ----------
 
 const ft8St = new Map();    // call -> {call, grid, lat, lon, ts, first, n, snr, freq_hz, msg, cq}
-let ft8Win = Number(recall("ft8Win")) || 3600;
+let ft8Win = [1800, 3600, 86400].includes(Number(recall("ft8Win"))) ? Number(recall("ft8Win")) : 3600;   // the keys of #ft8Win
 var ft8PageShown = false;   // var: renderDecTab can run before this line
 let ft8Map = null, ft8MapLay = null, ft8MapFitted = !!mapViewSaved("ft8"), ft8Sel = null, ft8Qth = null, ft8MapTimer = null;
 
@@ -4100,11 +4135,13 @@ async function drawFt8Map() {
     }).join("");
   $("ft8MapNote").textContent = `▲ green = calling CQ · cyan = in a QSO · red = selected · filled chip = our report (SNR we hear the station with) · pale = not heard lately · position = centre area of the locator ` +
     `(4 characters: 2° × 1°, stations of one square spread inside it) · map © OpenStreetMap`;
+  if (typeof ft8GlobeDraw === "function") ft8GlobeDraw(list);   // the globe (ft8globe.js)
 }
 
 function ft8Select(call, pan = true) {
   ft8Sel = call;
   renderFt8Map().then(() => {
+    if (typeof ft8GlobeSelect === "function") ft8GlobeSelect(call, pan);   // the globe (ft8globe.js)
     const mk = ft8MapLay && ft8MapLay.marks.get(call);
     if (!mk) return;
     if (pan) ft8Map.setView(mk.getLatLng(), Math.max(ft8Map.getZoom(), 5));
@@ -4125,22 +4162,15 @@ $("ft8MapClr").addEventListener("click", async () => {
   try { await fetch(vbase + "/api/ft8/stations", { method: "DELETE" }); } catch { /* server unreachable */ }
   ft8StClear();
 });
-// GRID and RX keys of the map: the locator grid and our report next to the calls, remembered in the browser
-var ft8GridOn = recall("ft8Grid") !== "0", ft8RxOn = recall("ft8Rx") !== "0", ft8Grid = null;   // var: the map can open before this line
+// GRID key of the map: the locator grid, remembered in the browser; our report next to the calls always (no RX key)
+var ft8GridOn = recall("ft8Grid") !== "0", ft8RxOn = true, ft8Grid = null;   // var: the map can open before this line
 function renderFt8MapOpts() {
   $("ft8GridKey").classList.toggle("on", ft8GridOn);
-  $("ft8RxKey").classList.toggle("on", ft8RxOn);
-  $("ft8Map").classList.toggle("ft8-norx", !ft8RxOn);
 }
 $("ft8GridKey").addEventListener("click", () => {
   ft8GridOn = !ft8GridOn;
   store("ft8Grid", ft8GridOn ? "1" : "0");
   if (ft8Grid) ft8Grid.show(ft8GridOn);
-  renderFt8MapOpts();
-});
-$("ft8RxKey").addEventListener("click", () => {
-  ft8RxOn = !ft8RxOn;
-  store("ft8Rx", ft8RxOn ? "1" : "0");
   renderFt8MapOpts();
 });
 renderFt8MapOpts();
@@ -10662,6 +10692,7 @@ async function renderHfdlMap() {
         `<span class="ext">${escHtml(ac ? ac.type : "")}</span><span class="ext">${escHtml(hfdlFl(ac))}</span><span class="age">${hfdlAge(a.last)}</span></div>`;
     }).join("");
   $("hfdlMapNote").textContent = `${list.length} aircraft with a position · ▲ HFDL ground stations (green = heard) · white trail = positions sent over HFDL · red = selected · grey = no message for an hour · map © OpenStreetMap`;
+  if (typeof hfdlGlobeDraw === "function") hfdlGlobeDraw();   // the globe (decglobe.js)
 }
 
 /** Selects an aircraft (map list, AIRCRAFT position link, click on its icon): yellow, popup, centred. */
@@ -10672,6 +10703,7 @@ function hfdlSelect(key, pan = true) {
     if (!mk) return;
     if (pan) hfdlMap.setView(mk.getLatLng(), Math.max(hfdlMap.getZoom(), 4));
     mk.openPopup();
+    if (typeof hfdlGlobeSelect === "function") hfdlGlobeSelect(key, pan);   // the globe (decglobe.js)
   });
 }
 
@@ -14985,7 +15017,8 @@ const vfoAnnsHtml = (mode = "") => `<div class="vfo-anns"><span class="ann vfo-m
 // the unit of the frequency with REC on top and CUE just above the unit (CUE moved there from the annunciator row,
 // which got too long; REC replaced the red dot of the top row). cue = false: a standalone receiver without CUE.
 const freqUnitHtml = (unit, cue = true) => `<span class="unit-col"><span class="ann vfo-rec">REC</span>` +
-  (cue ? `<span class="ann vfo-cue" role="button">CUE</span>` : "") + `<span class="unit">${unit}</span></span>`;
+  (cue ? `<span class="ann vfo-mute" role="button">MUTE</span><span class="ann vfo-cue" role="button">CUE</span>` : "") +   // MUTE: layout B only
+  `<span class="unit">${unit}</span></span>`;
 /** Lights the annunciators of one VFO window from its state s. */
 function renderVfoAnns(row, s) {
   const a = (c) => row.querySelector(`.vfo-anns .${c}`);
@@ -15298,6 +15331,8 @@ function renderVfoDisplaysNow(only) {
       mt.hidden = !s.audio_muted && !v.mute;
       mt.title = v.mute ? "MUTE: this VFO is silenced in this browser (MUTE key under the VFO window)"
         : "Audio muted while the ACARS, VDL2, HFDL or ISM decoder runs";
+      const mu = row.querySelector(".vfo-mute");   // the same in the column beside the frequency (layout B)
+      if (mu) { mu.classList.toggle("on", !mt.hidden); mu.title = mt.hidden ? "MUTE: click to silence this VFO in this browser" : mt.title; }
       if (typeof spyVfoTag === "function") spyVfoTag(row, s, !v.name || v.online);   // SpyServer icon (spyshare.js)
       if (v.name) { renderVfoAnns(row, s); renderVfoTone(row, s); renderVfoInfo(row, s); }
       // REC above CUE beside the frequency: red, blinks while a file is being written, steady while waiting for the squelch
@@ -15497,20 +15532,17 @@ function pttError(msg) {
   adError(`TX: ${msg}`);
 }
 
-// While anything transmits (PTT held here or a VFO reports TX) the page plays no VFO (MAIN and CUE at 0): the other
-// receivers hear our own signal and would feed it back into the microphone.
-let txMuted = false;
+// While a VFO transmits (PTT held here for it, or it reports TX) only that VFO is silent in the page (its MAIN or CUE
+// audio, applyVfoMute); the other VFOs and the main MUTE stay as they are.
+var txVfos = new Set();   // var: applyVfoMute can run before this line
+const vfoTxNow = (v) => !!(ptt && ptt.v === v) || !!((v === active ? st || v.st : v.st) || {}).tx;
 
 /** RX / TX in the info row of each VFO window (TX = that VFO transmits, also while PTT is held before the server answers). */
 function renderTx() {
-  const txNow = !!ptt || vfos.some((v) => { const s = v === active ? st || v.st : v.st; return !!(s && s.tx); });
-  if (txNow !== txMuted) {
-    txMuted = txNow;
-    if (actx) {
-      masterGain.gain.setTargetAtTime(volumeNow(), actx.currentTime, 0.01);
-      cueGain.gain.setTargetAtTime(cueVolumeNow(), actx.currentTime, 0.01);
-    }
-    renderVolume();                   // MUTE lit while transmitting
+  const txNow = new Set(vfos.filter(vfoTxNow));
+  if (txNow.size !== txVfos.size || [...txNow].some((v) => !txVfos.has(v))) {
+    txVfos = txNow;
+    applyVfoMute();                   // the transmitting VFO silent, the others back
     renderVfoDisplays();              // the TX frequency in the VFO window (red)
   }
   for (const v of vfos) {
@@ -15828,11 +15860,13 @@ function syncCue() {
   applyVfoMute();
 }
 
-/** MUTE of each VFO (keys under the VFO windows): the active one silenced after the tap (MAIN), the others in their
- *  CUE stream. Only this browser; the receiver, its decoders, recording and the scanner go on. */
+/** MUTE of each VFO (keys under the VFO windows), and the VFO that transmits (renderTx): the active one silenced after
+ *  the tap (MAIN), the others in their CUE stream. Only this browser; the receiver, its decoders, recording and the
+ *  scanner go on. */
 function applyVfoMute() {
-  if (vfoMuteGain) vfoMuteGain.gain.value = active && active.mute ? 0 : 1;
-  for (const v of vfos) if (v.cueAudio) v.cueAudio.gain.gain.value = v.mute ? 0 : 1;
+  const off = (v) => !!v && (v.mute || txVfos.has(v));
+  if (vfoMuteGain) vfoMuteGain.gain.value = off(active) ? 0 : 1;
+  for (const v of vfos) if (v.cueAudio) v.cueAudio.gain.gain.value = off(v) ? 0 : 1;
 }
 
 function setVfoMute(v, on) {
@@ -17489,24 +17523,19 @@ requestAnimationFrame(animateVu);
 
 let muted = false;
 // MUTE silences both MAIN and CUE.
-function volumeNow() { return muted || txMuted ? 0 : Number($("volume").value); }
-function cueVolumeNow() { return muted || txMuted ? 0 : Number($("cueVolume").value); }
+function volumeNow() { return muted ? 0 : Number($("volume").value); }
+function cueVolumeNow() { return muted ? 0 : Number($("cueVolume").value); }
 // colouring of the slider track by level (CSS --p = fill height, --vc = thumb colour)
 function renderVolume() {
   for (const [id, name] of [["volume", "MAIN"], ["cueVolume", "CUE"]]) {
     const el = $(id);
     const p = (el.value - el.min) / (el.max - el.min);
     el.style.setProperty("--p", (p * 100).toFixed(1) + "%");
-    el.style.setProperty("--vc", muted || txMuted ? "#7d8794" : p <= 0.67 ? "#3cf07c" : p < 0.84 ? "#ffd84a" : "#ff4b3e");
+    el.style.setProperty("--vc", muted ? "#7d8794" : p <= 0.67 ? "#3cf07c" : p < 0.84 ? "#ffd84a" : "#ff4b3e");
     el.title = `${name} level ${Math.round(el.value * 100)} %`;
   }
-  $("volume").closest(".vol").classList.toggle("muted", muted || txMuted);
-  // MUTE lit also while transmitting (the page's own mute for TX, renderTx), with the reason in its tip
-  const mb = $("muteBtn");
-  mb.classList.toggle("on", muted || txMuted);
-  mb.classList.toggle("tx-mute", txMuted && !muted);
-  if (!mb.dataset.tip0) mb.dataset.tip0 = mb.title;
-  mb.title = txMuted && !muted ? "MUTE: on while transmitting (all VFOs are silent until PTT is released)" : mb.dataset.tip0;
+  $("volume").closest(".vol").classList.toggle("muted", muted);
+  $("muteBtn").classList.toggle("on", muted);   // not while transmitting: then only the transmitting VFO is silent (renderTx)
 }
 function applyVolume() {
   if (masterGain) masterGain.gain.value = volumeNow();
@@ -22117,6 +22146,7 @@ async function drawWsprMap() {
     }).join("");
   $("wsprMapNote").textContent = "▲ green = WSPR station · red = selected · filled chip = our report (SNR we hear the station with) · pale = not heard for 30 min · " +
     "position = centre area of the locator (stations of one square spread inside it) · map © OpenStreetMap";
+  if (typeof wsprGlobeDraw === "function") wsprGlobeDraw();   // the globe (decglobe.js)
 }
 function wsprSelect(call, pan = true) {
   wsprSel = call;
@@ -22125,6 +22155,7 @@ function wsprSelect(call, pan = true) {
     if (!mk) return;
     if (pan) wsprMap.setView(mk.getLatLng(), Math.max(wsprMap.getZoom(), 5));
     mk.openPopup();
+    if (typeof wsprGlobeSelect === "function") wsprGlobeSelect(call, pan);   // the globe (decglobe.js)
   });
 }
 $("wsprMapList").addEventListener("click", (e) => { const r = e.target.closest("[data-call]"); if (r && !r.classList.contains("nopos")) wsprSelect(r.dataset.call); });

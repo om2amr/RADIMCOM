@@ -92,6 +92,19 @@ Change log
 
 Ver. 1.4beta3
 (test beta, GitHub branch 1.4beta3; continues 1.4beta2)
+Audio
+- While transmitting only the transmitting VFO is silent (MAIN or CUE); the other VFOs play on, the main MUTE stays
+  off. A microphone near the speakers can pick up the other receivers: use headphones.
+Decoders
+- The maps of FT8, WSPR and HFDL as a globe: drag to turn, wheel to zoom, day / night / gray line of this moment,
+  locator fields with GRID; a click = popup + great circle from the QTH (km, azimuth). HFDL: aircraft by heading with
+  their track, ground stations. No map tiles downloaded (no precipitation radar / new-tab map on the globe). Redraw
+  0.1-0.5 ms only on a change, nothing while hidden; ~11 MB graphics memory per globe opened.
+Look
+- Keys in the tabs as in the NEW RC head: legend 10 px, raised; lit = frame and legend in its colour with a glow.
+  FT8 TX: red = transmits, amber = TX settings. No cost.
+- NEW RC: MUTE and CUE of the selected VFO in the last row of AUDIO (red / orange).
+- NEW RC VFO window: REC, MUTE, CUE and kHz / MHz one above the other, equally wide; MUTE left the top row.
 
 Ver. 1.4beta2
 (test beta, GitHub branch 1.4beta2; continues 1.4beta1)

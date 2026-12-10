@@ -1,0 +1,15 @@
+/* GLOBE (globe.js): an overlay over the Leaflet map of a decoder (FT8, WSPR, HFDL), above its panes and controls */
+.globe { position: absolute; inset: 0; z-index: 1100; overflow: hidden; border-radius: 6px; background: #03060a; }
+.globe[hidden] { display: none; }
+.globe canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.globe .gb-ov { cursor: grab; touch-action: none; }
+.globe .gb-ov.grab { cursor: grabbing; }
+/* the popup of the selected mark: the look of the map popup (.ft8-popup) */
+.gb-pop { position: absolute; max-width: min(320px, calc(100% - 8px)); padding: 10px 24px 10px 12px; background: #11151b;
+  color: #d6dde5; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 3px 14px rgba(0, 0, 0, .6);
+  font: 12px/1.55 system-ui, sans-serif; overflow-wrap: anywhere; }
+.gb-pop[hidden] { display: none; }
+.gb-pop a { color: #6cb8ff; }
+.gb-pop .gb-x { position: absolute; top: 2px; right: 4px; padding: 0 4px; border: 0; background: none; color: #8a96a3;
+  font: 16px/1 system-ui, sans-serif; cursor: pointer; }
+.gb-pop .gb-x:hover { color: #fff; }

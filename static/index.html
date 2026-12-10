@@ -16,6 +16,8 @@
 <link rel="stylesheet" href="/static/keyshide.css"><!-- experimental: fold the function keys away (keyshide.js) -->
 <link rel="stylesheet" href="/static/layoutb.css"><!-- LAYOUT B of the head (A/B test, layoutb.js) -->
 <link rel="stylesheet" href="/static/afset.css"><!-- AF SETTINGS under TX CONTROL in B (afset.js) -->
+<link rel="stylesheet" href="/static/globe.css"><!-- the decoder maps as a globe (globe.js) -->
+<link rel="stylesheet" href="/static/ft8globe.css"><!-- DECODERS › FT8: the globe of the stations (ft8globe.js) -->
 <!-- SET → SKINS: the chosen finish is applied before the first paint (app.js keeps it up to date) -->
 <script>try { const d = document.documentElement, k = localStorage.getItem("skin"), c = localStorage.getItem("skinPaint");
   if (k) d.dataset.skin = k; if (c) d.style.setProperty("--paint", c);
@@ -245,7 +247,7 @@
     <div class="kgroup" data-g="AUDIO"><span class="klabel">AUDIO</span><div class="keys">
       <button id="stereoKey" class="key" title="S/M: WFM stereo / mono (mono = less noise on weak stations)">S/M</button>
       <button id="notchKey" class="key" title="NF: automatic notch filter, removes steady tones (whistles, carriers) in AM/LSB/USB. Level and response in SETTINGS › VFO › AUDIO">NF</button>
-      <button id="spurKey" class="key" title="SP: remove spurs from local sources, such as a switching power supply. A press forgets the stored spurs, learns the band received now (blinking red) and switches the removal on; another press switches it off. Band-stop settings in SETTINGS › VFO › RX CHAIN">SP</button>
+      <button id="spurKey" class="key" title="SP: remove spurs from local sources, such as a switching power supply. A press forgets the stored spurs, learns the band received now (blinking red) and switches the removal on; while on it learns the band again every 10 min (the lines drift, new ones come); another press switches it off. Band-stop settings in SETTINGS › VFO › RX CHAIN">SP</button>
       <button id="hpfKey" class="key pass-key" aria-label="HPF"><svg class="pass-icon" viewBox="60 180 680 440" aria-hidden="true"><path d="M100 576H150Q190 576 215 535L390 265Q415 228 460 228H695"/></svg><span id="hpfVal" class="pass-val"></span></button>
       <button id="lpfKey" class="key pass-key" aria-label="LPF"><svg class="pass-icon" viewBox="60 180 680 440" aria-hidden="true"><path d="M100 228H340Q390 228 415 270L580 540Q610 576 650 576H695"/></svg><span id="lpfVal" class="pass-val"></span></button>
       <button id="alcKey" class="key" title="Audio ALC (automatic audio level) in AM/LSB/USB/CW; off = fixed gain, set the level with MAIN">ALC</button>
@@ -701,7 +703,6 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       <!-- FT8 TX through the FT-897 (ft8qso.py, static/ft8tx.js): shown on the VFO that holds the radio -->
       <div class="ft8tx" id="ft8Tx" hidden>
         <div class="sdg-b ft8tx-bar" id="ft8TxB">
-          <b>FT8 TX</b>
           <button class="key small" id="ft8TxEnable" title="Transmit the next message of the sequence in our slots (off: the running transmission ends normally, then nothing more)">ENABLE TX</button>
           <button class="key small" id="ft8TxHalt" title="Stop transmitting now (PTT released at once) and switch TX off">HALT</button>
           <button class="key small" id="ft8TxCq" title="Call CQ in the chosen slot (repeats until someone answers, HALT or the 6 min TX watchdog)">CQ</button>
@@ -709,7 +710,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <button class="key small" id="ft8TxAutoCq" title="AUTO CQ: CQ now and again after every QSO (complete or given up), for the time of SETTINGS › FT-897 › FT8 TX AUDIO › Auto CQ (5 min by default) instead of the TX watchdog; a station calling us is answered first. Keeps CQ or CQ DX as it runs (CQ / CQ DX key switches it). Off on HALT, ENABLE TX off or HUNT">AUTO CQ</button>
           <button class="key small" id="ft8TxTune" title="A steady tone at the TX audio frequency (at most 30 s): for the tuner and the DATA level (the ALC meter stays low)">TUNE</button>
           <span class="bands ft8tx-par" title="Our slot: EVEN = :00 / :30 (1st), ODD = :15 / :45 (2nd); answering a decode takes the other slot than the station's"><button class="key small" data-par="0">EVEN</button><button class="key small" data-par="1">ODD</button></span>
-          <label class="ft8tx-hz tx" title="TX: audio frequency of our signal, 300–2400 Hz (inside the radio's SSB TX filter; the radio transmits dial + this). Click in the audio waterfall, or SHIFT + click a decode">TX <input id="ft8TxHz" type="number" min="300" max="2400" step="1"></label>
+          <label class="ft8tx-hz tx" title="TX: audio frequency of our signal, 200–2950 Hz (the radio transmits dial + this; below ~300 and above ~2650 Hz the radio's SSB TX filter weakens it). Click in the audio waterfall, or SHIFT + click a decode">TX <input id="ft8TxHz" type="number" min="200" max="2950" step="1"></label>
           <label class="ft8tx-hz rx" title="RX: where we listen (the station we answer; its decodes are marked in the table). Right click in the audio waterfall">RX <input id="ft8RxHz" type="number" min="200" max="2950" step="1"></label>
           <button class="key small" id="ft8TxSync" title="SYNC: TX and RX on one frequency, answering a station moves both to it (WSJT-X without Hold Tx Freq). SPLIT: set apart, answering moves only RX">SYNC</button>
           <button class="key small" id="ft8TxAutoHz" title="AUTO Hz (lit): HUNT calls from a clean TX frequency and a CQ or a call repeated without an answer moves TX to a quieter place when ours looks busy. Off: TX stays where you put it">AUTO Hz</button>
@@ -737,7 +738,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <table class="ft8-tbl">
           <colgroup><col class="c-utc"><col class="c-snr"><col class="c-dt"><col class="c-hz"><col class="c-km"><col class="c-f"><col><col class="c-cty"><col class="c-cty"></colgroup>
           <thead><tr><th>UTC</th><th title="Signal-to-noise ratio in 2.5 kHz">SNR dB</th><th class="num" title="Time offset from the PC clock">DT s</th>
-            <th class="num" title="Audio offset in the 0–3 kHz passband">Audio Hz</th><th class="num" title="Distance from our locator to the centre of the sending station's locator (from this message or one heard before), great circle">km</th><th class="num">kHz</th><th class="ft8-msg-th">Message<span class="ft8-only" id="ft8Only" title="Show only some decodes (messages to me always stay). The NEW kinds add up; CQ/73 narrows them to the stations free to call (CQ, or a QSO ending with RR73 / RRR / RR / 73), which a double click answers at once"><span class="lbl">ONLY</span><label title="NEW DXCC or NEW BAND (needs NEEDED)"><input type="checkbox" data-fo="dx">DXCC/BAND</label><label title="NEW GRID: the locator not yet on this band (needs NEEDED)"><input type="checkbox" data-fo="grid">GRID</label><label title="NEW CALL: never worked (needs NEEDED)"><input type="checkbox" data-fo="call">CALL</label><label title="Only stations that can be called at once (a double click): calling CQ, or just ending a QSO with RR73 / RRR / RR / 73"><input type="checkbox" data-fo="cq">CQ/73</label></span></th><th class="cty" title="Country of the sending station, from its callsign prefix">From</th><th class="cty" title="Country of the called station, from its callsign prefix">To</th></tr></thead>
+            <th class="num" title="Audio offset in the 0–3 kHz passband">AF Hz</th><th class="num" title="Distance from our locator to the centre of the sending station's locator (from this message or one heard before), great circle">km</th><th class="num">kHz</th><th class="ft8-msg-th">Message<span class="ft8-only" id="ft8Only" title="Show only some decodes (messages to me always stay). The NEW kinds add up; CQ/73 narrows them to the stations free to call (CQ, or a QSO ending with RR73 / RRR / RR / 73), which a double click answers at once"><span class="lbl">ONLY</span><label title="NEW DXCC or NEW BAND (needs NEEDED)"><input type="checkbox" data-fo="dx">DXCC/BAND</label><label title="NEW GRID: the locator not yet on this band (needs NEEDED)"><input type="checkbox" data-fo="grid">GRID</label><label title="NEW CALL: never worked (needs NEEDED)"><input type="checkbox" data-fo="call">CALL</label><label title="Only stations that can be called at once (a double click): calling CQ, or just ending a QSO with RR73 / RRR / RR / 73"><input type="checkbox" data-fo="cq">CQ/73</label></span></th><th class="cty" title="Country of the sending station, from its callsign prefix">From</th><th class="cty" title="Country of the called station, from its callsign prefix">To</th></tr></thead>
           <tbody id="ft8Rows"></tbody>
         </table>
         <div id="ft8Empty" class="ft8-empty">No messages yet.</div>
@@ -746,18 +747,14 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <div class="ft8-map-bar">
           <b>STATIONS</b>
           <div class="bands" id="ft8Win" title="Stations heard in the last …">
-            <button class="key small" data-win="600">10 min</button>
             <button class="key small" data-win="1800">30 min</button>
             <button class="key small" data-win="3600">1 h</button>
-            <button class="key small" data-win="43200">12 h</button>
             <button class="key small" data-win="86400">24 h</button>
           </div>
           <div class="bands" id="ft8MapOpts">
-            <button class="key small" id="ft8GridKey" title="WW locator grid on the map (on / off)">GRID</button>
-            <button class="key small" id="ft8RxKey" title="Our report (the SNR we hear a station with) next to the calls on the map (on / off)">RX</button>
-          </div>
-          <div class="bands" id="ft8MapMode" title="The map shows the stations WE HEARD (our decodes), or where our signal was HEARD (US): the reports of PSK Reporter about our callsign, read at most every 5 min while shown">
-            <button class="key small" data-mm="rx">WE HEARD</button><button class="key small" data-mm="tx">HEARD US</button>
+            <button class="key small" id="ft8GridKey" title="WW locator grid on the map (on / off)">GRID</button>          </div>
+          <div class="bands" id="ft8MapMode" title="Off: the stations we heard (our decodes). On: where our signal was heard, the reports of PSK Reporter about our callsign, read at most every 5 min while shown">
+            <button class="key small" data-mm="rx">PSK REPORTER</button>
           </div>
           <span id="ft8MapInfo" class="muted"></span><span id="ft8HeardInfo" class="muted"></span>
           <button id="ft8ListKey" class="key small" title="The list of the stations heard beside the map (on / off)">LIST</button>
@@ -3406,7 +3403,11 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/ft8huntset.js"></script><!-- SETTINGS › FT-897 › HUNT: the calling priority (ft8hunt.py) -->
 <script src="/static/ft8logged.js"></script><!-- FT8: the QSO LOGGED bubble over the map (HAMLOG card look) -->
 <script src="/static/pskheard.js"></script><!-- DECODERS › FT8 › FT8 TX › HEARD: who heard us, PSK Reporter (pskheard.py) -->
+<script src="/static/globe.js"></script><!-- the decoder maps as a globe with the gray line (WebGL2), used by the next two -->
+<script src="/static/ft8globe.js"></script><!-- DECODERS › FT8: the stations map as a globe with the gray line (WebGL2) -->
+<script src="/static/decglobe.js"></script><!-- DECODERS › WSPR and HFDL › MAP: their maps as the globe -->
 <script src="/static/colorsedit.js"></script><!-- colour editor of the spectrum / waterfall schemes (double click on a scheme) -->
+<script src="/static/specphoto.js"></script><!-- SPECTRUM SETTINGS › Photo: own picture as the spectrum background -->
 <script src="/static/fr24.js"></script><!-- SETTINGS › FR24 RECEIVER, COMPOSITE source FR24, ADS-B FR24 (fr24.py) -->
 <script src="/static/acphoto.js"></script><!-- COMPOSITE map: a small photo of the selected aircraft (Planespotters.net) -->
 <script src="/static/aurora.js"></script><!-- PROPAGATION › AURORA: OVATION oval on a polar map (spacewx.py) -->

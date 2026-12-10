@@ -82,6 +82,14 @@
             `<button type="button" class="ce-add" data-add="${i}"${i === n - 1 ? " disabled" : ""} title="Add a stop between this one and the next">+</button></div>`;
         }).join("") + `</div>` +
         `<div class="ce-row ce-bgrow"><span class="ce-name">Background</span><input type="color" data-bg="0" value="${s.bg}"></div>`;
+    } else if (SPEC_SCHEMES[key].img) {
+      // Photo (specphoto.js): the photo instead of the background colours, the curve as in the others
+      const s = SPEC_SCHEMES[key];
+      body = `<div class="ce-grad ce-spec" style="background:url(${s.thumb}) center 30%/cover">` +
+        `<svg viewBox="0 0 90 28" preserveAspectRatio="none"><path d="M0 26 L18 26 L24 22 L27 8 L30 21 L50 24 L56 18 L60 23 L80 14 L83 24 L90 26" fill="none" stroke="${s.line}" stroke-width="1.3"/></svg></div>` +
+        `<div class="ce-row"><span class="ce-name">Curve</span><input type="color" data-line="1" value="${s.line}"></div>` +
+        `<div class="ce-row ce-photo"><button type="button" class="key" data-photo="pick" title="Choose a picture from the disk (kept in this browser)">CHOOSE PHOTO</button>` +
+        `<button type="button" class="key" data-photo="def"${s.custom ? "" : " disabled"} title="Back to the built-in photo (the Earth from the ISS)">DEFAULT PHOTO</button></div>`;
     } else {
       const s = SPEC_SCHEMES[key];
       body = `<div class="ce-grad ce-spec" style="background:linear-gradient(180deg,${s.bg[0]},${s.bg[1]} 60%,${s.bg[2]})">` +
@@ -114,7 +122,7 @@
     if (g && kind === "wf") g.style.background = gradient(WF_SCHEMES[key].stops);
     if (g && kind === "spec") {
       const s = SPEC_SCHEMES[key];
-      g.style.background = `linear-gradient(180deg,${s.bg[0]},${s.bg[1]} 60%,${s.bg[2]})`;
+      if (!s.img) g.style.background = `linear-gradient(180deg,${s.bg[0]},${s.bg[1]} 60%,${s.bg[2]})`;
       g.querySelector("path").setAttribute("stroke", s.line);
     }
   }
@@ -150,6 +158,8 @@
     const b = e.target.closest("button");
     if (!b || !cur) return;
     if (b.classList.contains("ce-close")) { close(); return; }
+    if (b.dataset.photo === "pick") { specPhotoPick(); return; }
+    if (b.dataset.photo === "def") { specPhotoDefault().then(() => { if (cur) render(); }); return; }
     if (b.classList.contains("ce-reset")) {
       if (cur.kind === "wf") {
         Object.assign(WF_SCHEMES[cur.key], clone(WF_DEF[cur.key]));
@@ -157,7 +167,8 @@
         store(WF_KEY, JSON.stringify(wfEdits));
         wfApplied(cur.key);
       } else {
-        Object.assign(SPEC_SCHEMES[cur.key], clone(SPEC_DEF[cur.key]));
+        const d = clone(SPEC_DEF[cur.key]);
+        Object.assign(SPEC_SCHEMES[cur.key], { bg: d.bg, line: d.line });   // the colours only (Photo keeps its photo)
         delete specEdits[cur.key];
         store(SPEC_KEY, JSON.stringify(specEdits));
         renderSpecSchemes();
@@ -202,11 +213,16 @@
       const b = e.target.closest("[data-scheme]");
       if (!b) return;
       e.preventDefault();
+      // a double click on Photo chooses the picture (specphoto.js); its right click opens the editor as the others
+      if (kind === "spec" && e.type === "dblclick" && SPEC_SCHEMES[b.dataset.scheme].img && typeof specPhotoPick === "function") {
+        specPhotoPick();
+        return;
+      }
       open(kind, b.dataset.scheme, el.closest(".wf-cfg-panel") || el);
     };
     el.addEventListener("dblclick", go);
     el.addEventListener("contextmenu", go);
-    el.title = kind === "spec" ? "Click: use · double click / right click: edit its colours (not Waterfall)"
+    el.title = kind === "spec" ? "Click: use · double click / right click: edit its colours (not Waterfall) · Photo: double click chooses the picture"
       : "Click: use · double click / right click: edit its colours";
   }
 })();

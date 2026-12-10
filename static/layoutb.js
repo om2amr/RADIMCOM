@@ -197,6 +197,17 @@ const lbAudioCol = document.createElement("div");
 lbAudioCol.className = "lb-vgroup lb-acol";
 lbModeCol.after(lbAudioCol);
 const LB_ST_ICON = `<svg class="st-icon" viewBox="0 0 30 20" aria-hidden="true"><circle cx="10.5" cy="10" r="8.6"/><circle cx="19.5" cy="10" r="8.6"/></svg>`;
+// MUTE and CUE of the selected VFO: the last row of AUDIO, half as wide each, lit in their own red / orange (layoutb.css);
+// the same as MUTE / CUE under the VFO window in A (hidden in A)
+const lbMc = document.createElement("div");
+lbMc.className = "lb-mc";
+lbMc.innerHTML = '<button id="lbMuteKey" class="key">MUTE</button><button id="lbCueKey" class="key">CUE</button>';
+lbAudio.querySelector(".keys").append(lbMc);
+lbMc.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b || !active) return;
+  if (b.id === "lbMuteKey") setVfoMute(active, !active.mute); else setCue(active, !active.cue);
+});
 
 // ---------- right of AUDIO: PROPAGATION, TRACKING, DECODERS, each in one row ----------
 const lbProp = document.querySelector('.r-keys > .kgroup[data-g="PROP"]');
@@ -289,6 +300,18 @@ function lbVfoKeys() {
     const tip = !v ? `VFO ${n}: no SDR assigned (SETTINGS › SDR SOURCES)` : off ? `VFO ${n}: no source (SETTINGS › SDR SOURCES)` : lbVfoTip(v, s, on, busy, tx);
     if (k.title !== tip) k.title = tip;
   }
+  // MUTE / CUE of AUDIO: the state of the selected VFO
+  const nm = active ? `VFO ${active.name}` : "the VFO", mute = !!(active && active.mute), cue = !!(active && active.cue);
+  const m = $("lbMuteKey"), c = $("lbCueKey");
+  m.classList.toggle("on", mute);
+  c.classList.toggle("on", cue);
+  m.disabled = c.disabled = !active;
+  const mt = mute ? `MUTE on: ${nm} is silent in this browser, as MAIN and as CUE (click to hear it again)`
+    : `MUTE: silence ${nm} in this browser (MAIN and CUE); the receiver, decoders and recording go on`;
+  const ct = cue ? `CUE on: ${nm} stays audible at CUE level while another VFO is selected (click to turn off)`
+    : `CUE: keep hearing ${nm} at CUE level when another VFO is selected`;
+  if (m.title !== mt) m.title = mt;
+  if (c.title !== ct) c.title = ct;
 }
 /** The tooltip of a key A–H (lines, tooltip.js keeps them): the VFO and its state, frequency / mode / filter, the memory
  *  or band of its window, the gain and REC, the decoders on. From what the page has of the VFO (no request). */
@@ -314,9 +337,9 @@ lbBox.addEventListener("click", (e) => {
   if (v && v !== active) selectVfo(v);
 });
 
-// MUTE in the VFO window (B): a click switches MUTE of the selected VFO (CUE is clicked there in A as well)
+// MUTE in the VFO window (B, between REC and CUE): a click switches MUTE of the selected VFO (CUE is clicked there in A as well)
 $("vfoList").addEventListener("click", (e) => {
-  if (document.documentElement.dataset.layout !== "b" || !e.target.closest(".vfo-row.active .mute-tag")) return;
+  if (document.documentElement.dataset.layout !== "b" || !e.target.closest(".vfo-row.active .vfo-mute")) return;
   e.stopPropagation();
   if (active) setVfoMute(active, !active.mute);
 }, true);

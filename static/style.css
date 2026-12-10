@@ -208,6 +208,7 @@ body {
 .freq .unit-col .unit { margin-left: 0; }
 .freq .unit-col .vfo-cue, .freq .unit-col .vfo-rec { font-size: clamp(8px, .88cqw, 11px); }
 .freq .unit-col .vfo-rec { margin-bottom: auto; }   /* REC at the top, CUE stays at the unit */
+.freq .unit-col .vfo-mute { display: none; }        /* layout B only (layoutb.css); A has the speaker in the top row */
 /* REC: dark frame like CUE; red while recording, blinking while a file is written */
 .ann.vfo-rec { box-shadow: inset 0 0 0 1px #1e252d; }
 .ann.vfo-rec.on { color: var(--rec-red); box-shadow: inset 0 0 0 1px var(--rec-red); text-shadow: 0 0 5px var(--rec-red); }
@@ -1115,9 +1116,10 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .ft8 .ft8-tbl { table-layout: fixed; }
 .ft8-tbl col.c-utc { width: 82px; }
 .ft8-tbl col.c-snr { width: 128px; }
+#ft8Card .ft8-tbl col.c-snr { width: 64px; }   /* FT8: half, so the message fits */
 .ft8-tbl col.c-dt { width: 64px; }
-.ft8-tbl col.c-hz { width: 80px; }
-.ft8-tbl col.c-km { width: 72px; }
+.ft8-tbl col.c-hz { width: 56px; }
+.ft8-tbl col.c-km { width: 58px; }
 .ft8-tbl col.c-f { width: 92px; }
 .ft8 .ft8-tbl th { background: #10151b; border-bottom: 1px solid var(--line); z-index: 2; }
 .ft8 .ft8-tbl th.num { text-align: right; }
@@ -1141,7 +1143,7 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .ft8 .ft8-tbl td.dt-warn { color: var(--amber); }
 .ft8 .ft8-tbl td.dt-bad { color: #ff6b6b; font-weight: 700; }
 /* Audio Hz and km: plain values */
-.ft8 .ft8-tbl td.hz, .ft8 .ft8-tbl td.km { color: var(--muted); }
+.ft8 .ft8-tbl td.hz, .ft8 .ft8-tbl td.km { color: var(--muted); padding-left: 4px; }
 .ft8 .ft8-tbl td.fq { color: var(--text); }
 /* the message: coloured tokens */
 .ft8 .ft8-tbl td.msg { color: #e8ecf0; font-weight: 600; letter-spacing: .02em; }
@@ -5725,6 +5727,8 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .ce-x:disabled, .ce-add:disabled { opacity: .3; cursor: default; }
 .ce-bgrow { margin-top: 4px; border-top: 1px solid #2a2e34; padding-top: 4px; height: 24px; }
 .ce-foot { display: flex; justify-content: flex-end; margin-top: 6px; }
+.ce-row.ce-photo { margin-top: 4px; }
+.ce-photo .key { flex: 1; min-width: 0; height: 20px; padding: 0 6px; font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ce-foot .key { height: 20px; padding: 0 10px; font-size: 10px; }
 
 /* ===== Compact keys (1.2): the function keys and the BANK / VFO / MUTE / CUE keys 22 px high, the legend 700 10px .04em ===== */
@@ -5803,14 +5807,16 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .ft8tx-hz.rx { color: var(--green); }
 .ft8tx-hz input { width: 74px; font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; }
 .ft8tx-hz input:disabled { opacity: .55; }
-.ft8tx-msg { flex: 0 1 270px; min-width: 120px; font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; text-transform: uppercase; }
-.ft8tx-bar .ft8tx-st { flex: 1 1 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
+.ft8tx-msg { flex: 0 1 240px; min-width: 120px; font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; text-transform: uppercase; }
+.ft8tx-bar .ft8tx-st { flex: 1 1 0; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
   font: 600 11px system-ui, sans-serif; color: var(--text); }
 .ft8tx .ft8tx-st.err, .ft8tx-main .ft8tx-st.err { color: var(--red); }
 .ft8tx-bar.bad .ft8tx-st { color: var(--red); font-weight: 700; }
-#ft8TxHalt { border-color: var(--red); color: var(--red); }
-#ft8TxEnable.on, #ft8TxCq.on, #ft8TxTune.on { background: color-mix(in srgb, var(--red) 30%, transparent); border-color: var(--red); color: #fff; }
-#ft8TxSync.on, #ft8TxSkip.on, #ft8TxAuto.on, #ft8TxAutoHz.on { border-color: var(--amber); color: var(--amber); }
+/* the colour of the legend; the lit frame and glow follow it (layoutb.css): red = transmits (the TX keys of the head),
+   amber = how TX works, the slot keys in the colour of the tab */
+#ft8TxHalt { color: #ff4b3e; }
+#ft8TxEnable.on, #ft8TxCq.on, #ft8TxCqDx.on, #ft8TxAutoCq.on, #ft8TxTune.on, #ft8TxHunt.on { color: #ff4b3e; }
+#ft8TxSync.on, #ft8TxSkip.on, #ft8TxAuto.on, #ft8TxAutoHz.on { color: var(--amber); }
 /* the QSO window as wide as its lines (time, SNR, a message up to ~28 characters), the rest for the waterfall */
 .ft8tx-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 390px); gap: 6px; height: 112px; }
 /* with FT8 TX: waterfall + QSO above the decode table (as wide as it), the map beside both up to the top */
@@ -5820,7 +5826,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 #ft8Tx:not([hidden]) + .ft8-split > .ft8tx-main { grid-column: 1; grid-row: 1; }
 #ft8Tx:not([hidden]) + .ft8-split > .ft8-table { grid-column: 1; grid-row: 2; }
 #ft8Tx:not([hidden]) + .ft8-split > .ft8-map { grid-column: 2; grid-row: 1 / span 2; }
-#ft8Tx:not([hidden]) + .ft8-split .ft8-map-bar { flex-wrap: nowrap; }
+#ft8Tx:not([hidden]) + .ft8-split .ft8-map-bar { flex-wrap: nowrap; column-gap: 5px; }
 #ft8Tx:not([hidden]) + .ft8-split .ft8-map-bar > * { flex: none; }
 #ft8Tx:not([hidden]) + .ft8-split #ft8MapInfo { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; text-align: right; }

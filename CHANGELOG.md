@@ -6,6 +6,35 @@ Test beta (GitHub branch `1.4beta3`; continues 1.4beta2).
 
 ### Changes
 
+#### Audio
+
+- **While transmitting only the transmitting VFO is silent:** the VFO with PTT held (or reporting TX) goes quiet in
+  the page, as MAIN or as CUE; the other VFOs play on and the main MUTE is no longer lit (it was: all VFOs silent).
+  With a microphone near the speakers the other receivers can feed our signal back: use headphones. No cost.
+
+#### Decoders
+
+- **The maps of FT8, WSPR and HFDL as a globe:** the Earth turned with the mouse (drag) and zoomed with the wheel,
+  with day, night and the gray line (sun 0 to −6°, darker to −18°) of this moment, sharp coasts and borders when zoomed
+  in, the WW locator fields with GRID (FT8, WSPR). A click opens the popup of a mark and draws the great circle from
+  the QTH with the distance and azimuth; a row of the list turns the globe to it. FT8: WE HEARD / HEARD US as before
+  (double click calls the station). WSPR: the stations with our SNR chip. HFDL: the aircraft turned to their heading
+  with the track of their positions, the ground stations green when heard (their name under the mouse). WebGL2; the map
+  tiles are no longer downloaded (the precipitation radar and the □ map in a new tab are not shown on the globe).
+  Measured: one redraw 0.1–0.5 ms (~3.5 ms zoomed in with the coasts), only on a change, nothing while the tab is
+  hidden; ~11 MB of graphics memory for each globe opened (the Earth texture, 2048 × 1024 with mipmaps).
+
+#### Look
+
+- **Keys in the tabs as the keys of the NEW RC head:** the legend 700 10 px everywhere (was 11–12 px), raised (3D);
+  a lit key has its frame and legend lit in its colour with a glow, no longer pressed in with a line at the bottom.
+  FT8 TX keys: red = they transmit (ENABLE TX, CQ, CQ DX, AUTO CQ, TUNE, HUNT; HALT red legend), amber = how TX works
+  (SPLIT, AUTO Hz, TX1, AUTO ANS). CSS only, no cost.
+- **MUTE and CUE in AUDIO (NEW RC):** the last row of AUDIO, MUTE / CUE of the selected VFO, lit in their own red /
+  orange.
+- **VFO window (NEW RC):** REC, MUTE, CUE and kHz / MHz one above the other beside the frequency, REC, MUTE and CUE
+  equally wide; MUTE is no longer in the top row (a click on it still switches it). No cost.
+
 ## Ver. 1.4beta2
 
 Test beta (GitHub branch `1.4beta2`; continues 1.4beta1).

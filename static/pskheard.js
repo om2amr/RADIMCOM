@@ -1,4 +1,4 @@
-// HEARD US (DECODERS › FT8, map bar WE HEARD | HEARD US): where our signal was heard, from PSK Reporter (pskheard.py,
+// HEARD US (DECODERS › FT8, the map bar key PSK REPORTER: off = WE HEARD, on = HEARD US): where our signal was heard, from PSK Reporter (pskheard.py,
 // GET /api/pskheard, cached 5 min for the whole station). In HEARD US the FT8 map shows the receivers that reported our
 // callsign, as round marks coloured by the SNR they heard us with, for the time window of the map (10 min … 24 h),
 // in place of the stations we heard. Asked once a minute while it is shown; nothing runs in WE HEARD.
@@ -16,12 +16,14 @@ const pskhCol = { "s-hi": "#4ade80", "s-mid": "#f5b942", "s-lo": "#ff7b7b" };
 function pskhSetMode(m) {
   pskhMode = m;
   store("ft8MapMode", m);
-  for (const b of $("ft8MapMode").children) b.classList.toggle("on", b.dataset.mm === m);
+  const k = $("ft8MapMode").firstElementChild;       // one key PSK REPORTER: off = our stations, on = PSK Reporter
+  k.dataset.mm = m;
+  k.classList.toggle("on", m === "tx");
   $("ft8MapBox").classList.toggle("heard-us", m === "tx");
   pskhLayers();
   if (m === "tx") pskhLoad(true);
 }
-$("ft8MapMode").addEventListener("click", (e) => { const b = e.target.closest("[data-mm]"); if (b) pskhSetMode(b.dataset.mm); });
+$("ft8MapMode").addEventListener("click", (e) => { if (e.target.closest("[data-mm]")) pskhSetMode(pskhMode === "tx" ? "rx" : "tx"); });
 
 /** Our stations (WE HEARD) or the receivers (HEARD US) on the map. */
 function pskhLayers() {
@@ -58,19 +60,22 @@ function pskhRows() {
   return pskhData ? pskhData.rows.filter((r) => now - r.ts <= ft8Win && (!band || r.band === band)) : [];
 }
 
+/** The text of a receiver: the map tooltip, the globe popup (ft8globe.js). */
+const pskhTipHtml = (r) => `<b>${escHtml(r.call)}</b>${r.grid ? ` ${escHtml(r.grid)}` : ""} heard us <span class="ft8-rx ${pskhCls(r.snr)}">${pskhSnr(r.snr)}</span>` +
+  `${r.n > 1 ? ` (best ${pskhSnr(r.best)}, ${r.n}×)` : ""}<br>${escHtml(r.band)} ${escHtml(r.mode)}` +
+  `${r.km != null ? ` · ${r.km.toLocaleString("en")} km` : ""} · ${ft8Ago(r.ts)} ago${r.cty ? `<br>${escHtml([r.region, r.cty].filter(Boolean).join(", "))}` : ""}`;
+
 function pskhDraw() {
   const d = pskhData, info = $("ft8HeardInfo");
   if (!pskhLay) return;
   pskhLay.clearLayers();
+  if (typeof ft8GlobeDraw === "function") ft8GlobeDraw();   // the globe (ft8globe.js)
   if (!d) { info.textContent = "asking PSK Reporter…"; return; }
   const rows = pskhRows();
   for (const r of rows) {
     if (r.lat == null) continue;
-    const cls = pskhCls(r.snr);
-    L.circleMarker([r.lat, r.lon], { radius: 5, weight: 1.5, color: "#000", fillColor: pskhCol[cls], fillOpacity: .9 })
-      .bindTooltip(`<b>${escHtml(r.call)}</b>${r.grid ? ` ${escHtml(r.grid)}` : ""} heard us <span class="ft8-rx ${cls}">${pskhSnr(r.snr)}</span>` +
-        `${r.n > 1 ? ` (best ${pskhSnr(r.best)}, ${r.n}×)` : ""}<br>${escHtml(r.band)} ${escHtml(r.mode)}` +
-        `${r.km != null ? ` · ${r.km.toLocaleString("en")} km` : ""} · ${ft8Ago(r.ts)} ago${r.cty ? `<br>${escHtml([r.region, r.cty].filter(Boolean).join(", "))}` : ""}`)
+    L.circleMarker([r.lat, r.lon], { radius: 5, weight: 1.5, color: "#000", fillColor: pskhCol[pskhCls(r.snr)], fillOpacity: .9 })
+      .bindTooltip(pskhTipHtml(r))
       .addTo(pskhLay);
   }
   const win = ft8Win >= 3600 ? `${ft8Win / 3600} h` : `${ft8Win / 60} min`;

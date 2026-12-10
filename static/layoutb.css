@@ -79,17 +79,18 @@ html[data-layout="b"] .vfo-adcrow:not(.txp) { display: none; }
 html[data-layout="b"] .vfo-row:has(.vfo-adcrow.txp) .vfo-sqrow { display: none; }
 /* SQL with the automatic squelch (ASQ, AGC+): the bar dark, AUTO */
 html[data-layout="b"] .vfo-sqrow.auto input[type=range] { --p: 0% !important; }
-/* MUTE, REC, CUE: small letters as the values of the bars; MUTE red while on, a click switches it */
-html[data-layout="b"] .vfo-row.active .mute-tag, html[data-layout="b"] .vfo-row.active .mute-tag[hidden] {
-  display: inline-flex; align-items: center; width: auto; height: auto; margin: 0; padding: .1em .22em; border-radius: 2px;
-  background: none; filter: none; cursor: pointer; font: 700 1em/1.1 system-ui, sans-serif; letter-spacing: .04em;
-  color: #1e252d; box-shadow: inset 0 0 0 1px #1e252d; }
-html[data-layout="b"] .vfo-row.active .mute-tag[hidden] { display: inline-flex !important; }   /* unlit, but in place */
-html[data-layout="b"] .vfo-row.active .mute-tag::before { content: "MUTE"; }
-html[data-layout="b"] .vfo-row.active .mute-tag:hover { color: #5f6874; }
-html[data-layout="b"] .vfo-row.active .mute-tag:not([hidden]) { color: var(--red); box-shadow: inset 0 0 0 1px var(--red);
+/* REC, MUTE, CUE and kHz / MHz one above the other beside the frequency: small letters as the values of the bars;
+   MUTE red while on (also while a decoder mutes the VFO), a click switches it; the speaker of the top row not used */
+html[data-layout="b"] .vfo-row.active .mute-tag { display: none !important; }
+html[data-layout="b"] .freq .unit-col .vfo-mute { display: inline-flex; cursor: pointer; box-shadow: inset 0 0 0 1px #1e252d; }
+html[data-layout="b"] .freq .unit-col .vfo-mute:hover { color: #5f6874; }
+html[data-layout="b"] .freq .unit-col .vfo-mute.on { color: var(--red); box-shadow: inset 0 0 0 1px var(--red);
   text-shadow: 0 0 5px rgba(255, 75, 62, .6); }
-html[data-layout="b"] .freq .unit-col :is(.vfo-cue, .vfo-rec) { font-size: clamp(8px, 3.52cqw, 11px); }
+html[data-layout="b"] .freq .unit-col :is(.vfo-cue, .vfo-rec, .vfo-mute) { font-size: clamp(8px, 3.52cqw, 11px); }
+/* the column: tight, so the window keeps its height; REC, MUTE and CUE as wide as each other (as MUTE) */
+html[data-layout="b"] .freq .unit-col { align-items: stretch; gap: 3px; }
+html[data-layout="b"] .freq .unit-col > .ann { justify-content: center; text-align: center; }
+html[data-layout="b"] .freq .unit-col > .unit { line-height: 1; text-align: center; }
 
 /* the keys A–H: on the panel beside the glass, two columns of four close together in a bed like the function keys,
  * the keys of their size (STEP: 45 × 22 px, 700 10px) */
@@ -142,7 +143,13 @@ html[data-layout="b"] #atuKey.busy { color: var(--kc); }
    (the slot after NB: AFFT, afset.css); salmon as in A */
 html[data-layout="b"] .r-glass ~ .lb-vgroup.lb-acol { margin-left: 10px; }
 html[data-layout="b"] .lb-acol > .kgroup { --kc: #ff8a65; margin-top: 0; }   /* AUDIO: salmon as in A */
-html[data-layout="b"] .lb-acol > .kgroup > .keys { grid-template-columns: repeat(3, 45px); grid-template-rows: repeat(6, 22px); }
+html[data-layout="b"] .lb-acol > .kgroup > .keys { grid-template-columns: repeat(3, 45px); grid-template-rows: repeat(7, 22px);
+  row-gap: 2.5px; }   /* 7 rows: 2.5 px between them, so the bed still ends level with the bottom of the glass */
+/* the last row: MUTE | CUE of the selected VFO (layoutb.js), half as wide each, lit in their own colours, not salmon */
+.lb-mc { display: none; }
+html[data-layout="b"] .lb-acol .lb-mc { grid-area: 7 / 1 / 8 / 4; display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+html[data-layout="b"] .lb-acol #lbMuteKey { --kc: var(--red); }
+html[data-layout="b"] .lb-acol #lbCueKey { --kc: var(--orange); }
 html[data-layout="b"] .lb-acol #stereoKey { grid-area: 1 / 1; }
 html[data-layout="b"] .lb-acol #spurKey { grid-area: 1 / 2; }
 html[data-layout="b"] .lb-acol #alcKey { grid-area: 1 / 3; }
@@ -345,3 +352,15 @@ html[data-layout="b"] #agcPlusKey.on.clip { --led: var(--red); color: var(--red)
 html[data-layout="b"] .spk { color: #eef1f5; }
 html[data-layout="b"] .spk.on { color: var(--red); }
 html[data-layout="b"] .rec.on, html[data-layout="b"] .rec.armed { color: var(--led); }
+
+/* ---------- keys in the tabs of the lower part as the keys of the head: the legend 700 10px .04em, always raised (3D);
+ * on = the frame and the legend lit in the colour of the legend (the tab colour, or the key's own) with a glow.
+ * :where keeps the legend size weaker than the rules of a tab that set their own. ---------- */
+html[data-layout="b"] .radio-body :where(.key, .keys button, .bands button) { font-size: 10px; font-weight: 700; letter-spacing: .04em; }
+html[data-layout="b"] .radio-body :is(.key.on, .key.active, .keys button.on, .keys button.active, .bands button.active, .key.toggle:has(input:checked)) {
+  border-color: currentColor; transform: none; background: linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%);
+  box-shadow: var(--key-raised), inset 0 0 0 1px color-mix(in srgb, currentColor 35%, transparent),
+    0 0 8px color-mix(in srgb, currentColor 45%, transparent);
+  text-shadow: 0 0 6px color-mix(in srgb, currentColor 70%, transparent); }
+html[data-layout="b"] .radio-body :is(.key, .keys button, .bands button):active:not(:disabled) { transform: translateY(2px);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, .6), 0 0 0 #08090a, 0 1px 1px rgba(0, 0, 0, .6); }

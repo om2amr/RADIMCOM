@@ -1,0 +1,11 @@
+/* FT8 GLOBE (ft8globe.js): the FT8 parts of the globe of globe.js (globe.css) */
+/* the info of the map bar at the top of the globe (the bar keeps one line, the block its height) */
+#ft8MapBox.fg-on #ft8MapInfo, #ft8MapBox.fg-on #ft8HeardInfo,
+#ft8Card.fg-on .ft8-head > #ft8Info, #ft8Card.fg-on .ft8-head [data-spot-cnt] { display: none !important; }
+#ft8MapBox.fg-on #ft8ListKey { margin-left: auto; }
+/* under the globe: two lines of a fixed height, cut with … (the whole text in the tooltip) */
+.fg-info { flex: none; display: flex; flex-direction: column; min-width: 0; }
+.fg-info > div { height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted);
+  font: 12px/16px system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+.fg-info .err { color: var(--red); }
+.fg-tri { font-weight: 400; text-shadow: 0 0 1px #000; }
