@@ -60,6 +60,8 @@ To avoid the most common conflicts, a pull request must not edit these:
   cannot be cheap (e.g. Whisper speech to text); then make them switchable. Before building a feature, always state its
   estimated CPU (% of one core) and memory impact, and after building it, measure it (SETTINGS profiler, CPU / MEM
   indicator) and write the measured cost in its changelog / docs entry.
+- When something can be built in a cheaper way, propose that way first, then the richer (more costly) way second, and
+  always compare the two: pros and cons of each, with their CPU / memory estimates.
 - UI text must never overflow its box (panels, blocks, table cells, bars). Check widths, inherited `white-space`,
   `table-layout` and ellipsis. When something does not fit, ask the maintainer what to leave out of the text; until then,
   or when it has to stay, cut it with `…` and put the whole text in a tooltip (`title="…"`, shown by `static/tooltip.js`).
