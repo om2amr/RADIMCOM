@@ -840,6 +840,7 @@ SPUR_WIDTH_DEFAULT = 3000 # Hz, stopband of each line
 SPUR_EDGE_DEFAULT = 1000  # Hz, side of the band-stop from full depth to none
 SPUR_DB_DEFAULT = 40
 SPUR_LEARN_S = 5.0        # LEARN: seconds of averaged spectrum
+SPUR_RELEARN_S = 600.0    # SP on: LEARN again this often (the lines drift with the temperature of the supply, new ones come)
 SPUR_MIN_DB = 4.0         # a line stands at least this much above its surroundings; the chain rule stops the rest
 SPUR_MIN_SPACING = 12000  # Hz; below this a broadcast grid (5, 9, 10 kHz) would look like a comb
 SPUR_MAX_SPACING = 250000
@@ -1870,6 +1871,7 @@ class Receiver:
         self.on_spurs = None      # LEARN finished: the settings have to be saved, set by app.py
         self.spur_learning = False
         self.spur_found = None    # lines found by the last LEARN
+        self.spur_learned_at = time.monotonic()   # the last LEARN (or SP switched on): the next one SPUR_RELEARN_S later
         self.spur_version = 0     # changes with the learned lines: the filters are rebuilt
         self.on_status = on_status
         self.on_meter = on_meter   # S-meter level of every block; the status goes out only every 0.2 s
@@ -2307,6 +2309,8 @@ class Receiver:
         for k in ("dc_remove", "dc_hz", "dc_db", "spur_on", "spur_hz", "spur_edge", "spur_db", "spur_shift", "wf_comp"):
             if k in changes:
                 c[k] = changes[k]
+        if changes.get("spur_on"):
+            self.spur_learned_at = time.monotonic()   # switched on (the SP key learns at once): 10 min to the next one
         if changes.get("spur_learn"):
             self.spur_learning, self.spur_acc_key = True, None
         if changes.get("spur_clear"):
@@ -2419,6 +2423,7 @@ class Receiver:
             self.spur_ema_key = None
             self.spur_version += 1
         self.spur_found, self.spur_learning, self.spur_acc = len(found), False, None
+        self.spur_learned_at = time.monotonic()
         if self.on_spurs:
             self.on_spurs()
         self.on_status()
@@ -2556,6 +2561,11 @@ class Receiver:
         start = max(0, min(WF_FFT - span_bins, start))
         self.view_start, self.view_key = start, (zoom, c["center_hz"])
 
+        if (c.get("spur_on") and not self.spur_learning
+                and time.monotonic() - self.spur_learned_at >= SPUR_RELEARN_S):
+            # SP on: LEARN again (as the LEARN key: only the lines of this band are replaced; none found = they stay)
+            self.spur_learning, self.spur_acc_key = True, None
+            self.on_status()                        # the SP key blinks red while it learns
         if self.spur_learning:
             self._learn_spurs(power, lo_edge, bin_hz)   # from the spectrum before the filter
         lines = c.get("spur_lines")
