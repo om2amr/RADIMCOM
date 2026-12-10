@@ -131,7 +131,12 @@ function afsFftDraw(t) {
     ctx.fillText(txt, x, ph + AFF_AXIS_H / 2 + 1);
   }
   let buf = null, binHz = 0;
-  if (bubbleIsMpx()) {
+  const tx = st.tx_mod != null;           // this VFO sends audio to the radio: its spectrum from the server (txaudio.py)
+  if (!tx) afsTxSpec = null;              // the next TX starts without the old one
+  if (tx) {
+    afsTxPoll(t);
+    if (afsTxSpec) ({ db: buf, bin_hz: binHz } = afsTxSpec);
+  } else if (bubbleIsMpx()) {
     pollMpx();
     if (mpxSpec) ({ db: buf, binHz } = mpxSpec);
   } else if (audioAnalyser && actx.state === "running") {
@@ -141,7 +146,7 @@ function afsFftDraw(t) {
     binHz = actx.sampleRate / audioAnalyser.fftSize;
     audioAnalyser.getFloatFrequencyData(buf);
   }
-  const note = bubbleIsMpx() ? (mpxFailed ? "no MPX data" : "") : buf ? "" : "click to start audio";
+  const note = tx ? (buf ? "" : "TX") : bubbleIsMpx() ? (mpxFailed ? "no MPX data" : "") : buf ? "" : "click to start audio";
   if (note) {
     ctx.textAlign = "center";
     ctx.fillStyle = "#8b95a3";
@@ -162,11 +167,26 @@ function afsFftDraw(t) {
   }
   ctx.lineTo(w, ph);
   ctx.closePath();
-  ctx.fillStyle = "rgba(255,138,101,.2)";   // the colour of the AUDIO keys (#ff8a65, afset.css)
+  // RX: the colour of the AUDIO keys (#ff8a65, afset.css); TX: the red of TX, its label in the corner
+  ctx.fillStyle = tx ? "rgba(255,75,60,.22)" : "rgba(255,138,101,.2)";
   ctx.fill();
-  ctx.strokeStyle = "#ff8a65";
+  ctx.strokeStyle = tx ? "#ff4b3c" : "#ff8a65";
   ctx.stroke();
-  if (!st.dab) drawPassMarks(ctx, w, ph, top);   // what HPF / LPF cut off, darkened
+  if (tx) {
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#ff4b3c";
+    ctx.fillText("TX", 3, 7);
+  } else if (!st.dab) drawPassMarks(ctx, w, ph, top);   // what HPF / LPF cut off, darkened
+}
+
+// TX: the spectrum of the audio to the radio, asked ~10 times a second while the AF FFT is drawn in TX (nothing else)
+let afsTxSpec = null, afsTxAt = 0, afsTxBusy = false;
+function afsTxPoll(t) {
+  if (afsTxBusy || t - afsTxAt < 100) return;
+  afsTxBusy = true;
+  afsTxAt = t;
+  fetch(vbase + "/api/txfft").then((r) => r.json()).then((d) => { afsTxSpec = d && d.db ? d : null; })
+    .catch(() => { afsTxSpec = null; }).finally(() => { afsTxBusy = false; });
 }
 
 // ---------- DNR: algorithm, level 1–10, the noise taken out now ----------

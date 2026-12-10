@@ -36,11 +36,14 @@ METER_IDLE_S = 0.5              # no block for this long: no level (nothing is b
 _meter = {"peak": 0.0, "held": 0.0, "at": 0.0}
 
 
-def _measure(x):
+def _measure(x, rate):
     p, now, m = float(np.max(np.abs(x))) if len(x) else 0.0, time.monotonic(), _meter
     if p >= m["peak"] or now - m["held"] > METER_HOLD_S:
         m["peak"], m["held"] = p, now
     m["at"] = now
+    t = _tail
+    if now - t["want"] < SPEC_WANT_S:          # the last samples, only while the AF FFT of the page asks for them
+        t["x"], t["rate"] = np.concatenate((t["x"], x))[-SPEC_N:], rate
 
 
 def level():
@@ -49,6 +52,40 @@ def level():
     if time.monotonic() - m["at"] > METER_IDLE_S:
         return None
     return round(max(-60.0, 20 * np.log10(max(m["peak"], 1e-6))), 1)
+
+
+# The AF FFT of the page (AFFT key, static/afset.js) while transmitting: the spectrum of the audio going to the radio
+# (after the processing of MIC TX, the FT8 tones, TUNE). The players keep the last SPEC_N samples only while the page has
+# asked within SPEC_WANT_S; one FFT per request (~10 per second while the AF FFT is open in TX). Cost: well under 0.1 %
+# of a core in TX with the AF FFT open, nothing otherwise; ~16 KB.
+SPEC_N = 2048
+SPEC_WANT_S = 2.0
+SPEC_TOP_HZ = 4000.0
+_tail = {"x": np.zeros(0, np.float32), "rate": 48000, "want": 0.0}
+_hann = np.hanning(SPEC_N).astype(np.float32)
+
+
+def spectrum():
+    """{bin_hz, db: [dBFS from 0 Hz to SPEC_TOP_HZ]} of the audio sent to the radio now (a full-scale sine = 0 dB),
+    None while nothing is sent (or the samples are not there yet)."""
+    t = _tail
+    t["want"] = time.monotonic()
+    x = t["x"]
+    if level() is None or len(x) < SPEC_N:
+        return None
+    mag = np.abs(np.fft.rfft(x * _hann)) / (SPEC_N / 4)      # Hann: a sine of amplitude A -> A
+    bin_hz = t["rate"] / SPEC_N
+    n = min(len(mag), int(SPEC_TOP_HZ / bin_hz) + 2)
+    return {"bin_hz": bin_hz, "db": np.round(20 * np.log10(mag[:n] + 1e-9), 1).tolist()}
+
+
+def register(app):
+    """GET /api/txfft: spectrum() of the VFO that transmits, {"db": null} while nothing is sent."""
+    from flask import jsonify
+
+    @app.route("/api/txfft")
+    def api_txfft():
+        return jsonify(spectrum() or {"db": None})
 
 
 def _pyaudio():
@@ -157,7 +194,7 @@ class Player:
                     break
                 if self._swap is not None:      # a late decode changed the message (replace)
                     (audio, frames), self._swap = self._swap, None
-                _measure(audio[i:i + BLOCK])
+                _measure(audio[i:i + BLOCK], self.rate)
                 stream.write(np.ascontiguousarray(frames[i:i + BLOCK]).tobytes())
                 self.pos = i + BLOCK
         except Exception as e:  # noqa: BLE001
@@ -234,7 +271,7 @@ class Stream:
 
     def _cb(self, in_data, frame_count, time_info, status):
         x = self.take(frame_count)
-        _measure(x)
+        _measure(x, self.rate)
         if self.channels > 1:
             x = np.repeat(x[:, None], self.channels, axis=1)
         return x.tobytes(), self._continue

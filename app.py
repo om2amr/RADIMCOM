@@ -1285,6 +1285,8 @@ mic_tx = mictx.MicTx(   # MIC key: the page's microphone through the FT-897's DA
     data(mictx.SETTINGS_FILE), rig_follow, lambda: ft8_station.cfg["device"], lambda: hub.event("status", state()),
     vfo_cfg=lambda: receiver.cfg)   # TSQ-C / TSQ-D of this VFO: sent under the FM voice
 mictx.register(app, mic_tx, same_host)   # /api/mictx
+import txaudio  # noqa: E402
+txaudio.register(app)   # /api/txfft: the AF FFT of the page while transmitting
 import outvol  # noqa: E402
 outvol.register(app, data(outvol.SETTINGS_FILE), lambda: ft8_station.cfg["device"], same_host)   # /api/outvol
 import dbgstats  # noqa: E402
