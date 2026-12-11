@@ -11,6 +11,20 @@ Test beta (GitHub branch `1.4beta3`; continues 1.4beta2).
 - **While transmitting only the transmitting VFO is silent:** the VFO with PTT held (or reporting TX) goes quiet in
   the page, as MAIN or as CUE; the other VFOs play on and the main MUTE is no longer lit (it was: all VFOs silent).
   With a microphone near the speakers the other receivers can feed our signal back: use headphones. No cost.
+- **NTH settings as three sliders:** SENS (1–10, how weak a voice still opens the expander), CUT (3–30 dB, how much
+  the noise between words is turned down) and HOLD (20–1000 ms, how long it stays open after the voice), each with its
+  name, unit and value, the mouse wheel steps them; a sentence under them says what the values do. In AUTO they are
+  locked and show what AUTO uses now. The curve only shows the result (it was dragged, and HOLD could be changed only
+  with the wheel over a small number). No cost.
+
+#### Transceiver (FT-897)
+
+- **PWR on the S-meter while transmitting:** the needle or bar of every S-meter style (also the phone page and the PWR
+  row of the VFO window) shows the output power in watts on a printed W scale (0–100 W), the reading under the S-meter
+  `PWR 60 W · PO 7 / 15`. The radio's PO meter (CAT, 0–15) turned into watts with a table measured on the real radio
+  (FT8 TUNE, 40 m): PO 2 = 5 W, 3 = 10, 4 = 20, 6 = 40, 7 = 60, 9 = 80, 10 = 100 W (5 and 8 in between). The PO meter
+  is coarse (whole steps), so the needle moves in steps; other bands may differ a little. No measurable cost (a table
+  look-up per status).
 
 #### Decoders
 

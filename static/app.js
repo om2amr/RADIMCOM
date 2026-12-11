@@ -845,6 +845,7 @@ const METER_WHITE = "#e8edf2", METER_GREEN = "#3cf07c", METER_RED = "#ff3b30";
 const LED_ON = (i, n) => (i < n * S9_POS ? METER_GREEN : METER_RED);
 const LED_OFF = (i, n) => (i < n * S9_POS ? "#12291b" : "#33110e");
 let s9Dbfs = -40;
+let meterPwr = null;          // watts while the radio held by this VFO transmits (pwrscale.js): the meters show the PWR scale then
 let meterTarget = -120;
 let meterNow = -120;
 
@@ -853,6 +854,11 @@ function meterPos(dbfs) {
   const over = dbfs - s9Dbfs;
   if (over <= 0) return Math.max(0, (over + 54) / 54) * S9_POS;
   return S9_POS + Math.min(over, 60) / 60 * (1 - S9_POS);
+}
+
+/** Scale position 0..1 -> the dBFS that meterPos() puts there: the meters then show watts through the same ballistics. */
+function meterPosDbfs(pos) {
+  return pos <= S9_POS ? s9Dbfs - 54 + pos / S9_POS * 54 : s9Dbfs + (pos - S9_POS) / (1 - S9_POS) * 60;
 }
 
 const fx = (v) => v.toFixed(2);
@@ -935,8 +941,8 @@ const AMBER_ARC = meterArc(130, 300, 24);
 const AMBER_R = 250;
 const TRX_ARC = meterArc(130, 245, 30);
 const TRX_R = 200;
-// PO scale (W) under the S scale of the transceiver meter: printed only, like on a radio (0 W at the left end, 50 W at S9)
-const TRX_PO = [0, 5, 10, 25, 50, 100, 150].map((w) => [w, 0.03 + 0.97 * Math.sqrt(w / 150)]);
+// PO scale (W) under the S scale of the transceiver meter: the same W scale as every style has (pwrscale.js)
+const TRX_PO = PWR_MARKS.map((w) => [w, pwrPos(w)]);
 const SEVEN_SEG = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg" };
 
 // draw(svg, id) builds the meter and returns update(position, dB above S9); sql(position) = squelch mark line.
@@ -970,6 +976,7 @@ const METER_STYLES = {
           s += `<text x="${tx}" y="${ty}" fill="${RED}">+${db}</text>`;
         }
       }
+      s += pwrArcSvg(pt, r - 8, "#9fb0c0");      // PWR scale (W) inside the S arc
       const [sx, sy] = pt(0, r + 4);
       s += `<text x="${sx - 2}" y="${sy + 14}" class="big" fill="${METER_WHITE}">S</text>
         <text x="236" y="90" fill="${RED}">dB</text>
@@ -1004,6 +1011,7 @@ const METER_STYLES = {
         const [ax, ay] = pt(p0, r), [bx, by] = pt(p1, r), [cx, cy] = pt(p1, ri), [dx, dy] = pt(p0, ri);
         s += `<path class="seg" d="M${fx(ax)},${fx(ay)} A${r},${r} 0 0 1 ${fx(bx)},${fx(by)} L${fx(cx)},${fx(cy)} A${ri},${ri} 0 0 0 ${fx(dx)},${fx(dy)} Z" fill="${off(i, BAR_SEGMENTS)}"/>`;
       }
+      s += pwrArcSvg(pt, ri - 3, "#a4e08c");     // PWR scale (W) under the segments
       const [sx, sy] = pt(0, labelR), [ex, ey] = pt(1, labelR);
       s += `<text x="${fx(sx - 8)}" y="${fx(sy)}" class="big" fill="${GREEN}">S</text>
         <text x="${fx(ex + 16)}" y="${fx(ey)}" class="unit" fill="${RED}">dB</text>${sqlLine()}`;
@@ -1018,7 +1026,7 @@ const METER_STYLES = {
       const x0 = 24, x1 = 232;
       meterFace(svg, id, "#07090c",
         straightLabels(x0, x1, 34, METER_WHITE, METER_RED, (x, p) => `<line x1="${fx(x)}" x2="${fx(x)}" y1="43" y2="49" stroke="${p <= S9_POS ? METER_WHITE : METER_RED}" stroke-width="1.4"/>`) +
-        segmentRow(BAR_SEGMENTS, x0, x1, 53, 22, LED_OFF) +
+        segmentRow(BAR_SEGMENTS, x0, x1, 53, 22, LED_OFF) + pwrStraightSvg(x0, x1, 78, 83, 91, METER_WHITE) +
         `<text x="12" y="64" class="big" fill="${METER_WHITE}">S</text><text x="248" y="34" class="unit" fill="${METER_RED}">dB</text>${sqlLine()}`);
       return segmentLighter(svg, LED_ON, LED_OFF);
     },
@@ -1032,7 +1040,7 @@ const METER_STYLES = {
       meterFace(svg, id, `url(#${id}bg)`,
         straightLabels(x0, x1, 26, CYAN, ORANGE) +
         `<line x1="${x0}" x2="${fx(s9)}" y1="36" y2="36" stroke="${CYAN}" stroke-width="1.2"/><line x1="${fx(s9)}" x2="${x1}" y1="36" y2="36" stroke="${ORANGE}" stroke-width="1.2"/>` +
-        segmentRow(45, x0, x1, 44, 30, off, 0.42) +
+        segmentRow(45, x0, x1, 44, 30, off, 0.42) + pwrStraightSvg(x0, x1, 78, 83, 91, CYAN) +
         `<text x="12" y="59" class="big" fill="${CYAN}">S</text><text x="248" y="26" class="unit" fill="${ORANGE}">dB</text>${sqlLine()}`,
         `<linearGradient id="${id}bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#03181b"/><stop offset="1" stop-color="#020c0e"/></linearGradient>`);
       return segmentLighter(svg, on, off, true);
@@ -1055,6 +1063,7 @@ const METER_STYLES = {
         const [tx, ty] = pt(p, r + 17);
         s += `<text x="${fx(tx)}" y="${fx(ty)}" fill="${p <= S9_POS ? INK : DARK_RED}">${p > S9_POS ? "+" + t : t}</text>`;
       }
+      s += pwrArcSvg(pt, r - 4, INK);            // PWR scale (W) inside the S arc
       // the yellow squelch mark would disappear on the amber face: it is dark blue here
       s += `<text x="18" y="46" class="big" fill="${INK}">S</text>${sqlLine("#123a9c")}
         <g class="needle"><line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r - 7}" stroke="#120a02" stroke-width="1.8"/></g>
@@ -1093,7 +1102,7 @@ const METER_STYLES = {
         if (major) s += label(p, r + 14, `+${db}`, BLUE);
       }
       // PO scale: ticks down from the S arc, the watts under them
-      for (const [w, p] of TRX_PO) s += tick(p, r, r - 6, WHITE, 1.3) + label(p, r - 14, w === 150 ? "150W" : w, WHITE);
+      for (const [w, p] of TRX_PO) s += tick(p, r, r - 6, WHITE, 1.3) + label(p, r - 14, w === PWR_MAX ? `${w}W` : w, WHITE);
       const [ex, ey] = pt(1, r + 14);
       s += `<text x="${fx(ex + 12)}" y="${fx(ey + 11)}" class="unit" fill="${BLUE}">dB</text>
         <text x="16" y="66" class="big" fill="${WHITE}">S</text><text x="17" y="84" class="unit" fill="${WHITE}">PO</text>
@@ -1125,20 +1134,28 @@ const METER_STYLES = {
         for (const n of "abcdefg") s += `<rect class="d7" data-slot="${slot}" data-bar="${n}" x="${b[n][0]}" y="${b[n][1]}" width="${b[n][2]}" height="${b[n][3]}" fill="${OFF}"/>`;
       });
       meterFace(svg, id, "#07090c", s + segmentRow(BAR_SEGMENTS, 24, 232, 62, 9, LED_OFF, 0.25) +
-        straightLabels(24, 232, 84, METER_WHITE, METER_RED) + sqlLine());
+        `<g class="lblS">${straightLabels(24, 232, 84, METER_WHITE, METER_RED)}</g>` +
+        `<g class="lblW" style="display:none">${pwrStraightSvg(24, 232, 74, 78, 86, METER_WHITE)}<text class="unit" x="12" y="86" fill="${METER_WHITE}">W</text></g>` + sqlLine());
       const light = segmentLighter(svg, LED_ON, LED_OFF);
       const digits = [...svg.querySelectorAll(".d7")], plus = [...svg.querySelectorAll(".plus")];
+      const lblS = svg.querySelector(".lblS"), lblW = svg.querySelector(".lblW");
       let last = "";
       return (pos, over) => {
         light(pos);
+        const tx = meterPwr != null;               // transmitting: the watts in the digits (1 0 0), the W scale under the bar
+        lblS.style.display = tx ? "none" : "";
+        lblW.style.display = tx ? "" : "none";
         const up = over > 0 ? Math.min(99, Math.round(over)) : -1;
         const unit = up >= 0 ? 9 : Math.max(0, Math.round(9 + over / 6));
-        const key = `${unit}/${up}`;
+        const w = tx ? Math.min(999, Math.round(meterPwr)) : 0;
+        const key = tx ? `W${w}` : `${unit}/${up}`;
         if (key === last) return;
         last = key;
-        const show = { 0: 5, 1: unit, 3: up >= 10 ? Math.floor(up / 10) : "", 4: up >= 0 ? up % 10 : "" };
+        const show = tx
+          ? { 0: "", 1: w >= 100 ? Math.floor(w / 100) : "", 3: w >= 10 ? Math.floor(w / 10) % 10 : "", 4: w % 10 }
+          : { 0: 5, 1: unit, 3: up >= 10 ? Math.floor(up / 10) : "", 4: up >= 0 ? up % 10 : "" };
         for (const d of digits) d.setAttribute("fill", (SEVEN_SEG[show[d.dataset.slot]] || "").includes(d.dataset.bar) ? ON : OFF);
-        for (const d of plus) d.setAttribute("fill", up >= 0 ? ON : OFF);
+        for (const d of plus) d.setAttribute("fill", !tx && up >= 0 ? ON : OFF);
       };
     },
     sql: straightSql(24, 232, 59, 74),
@@ -1150,6 +1167,7 @@ const METER_STYLES = {
       const x0 = 24, x1 = 232, w = x1 - x0;
       meterFace(svg, id, "#07090c",
         straightLabels(x0, x1, 32, METER_WHITE, METER_RED, (x, p) => `<line x1="${fx(x)}" x2="${fx(x)}" y1="42" y2="48" stroke="${p <= S9_POS ? METER_WHITE : METER_RED}" stroke-width="1.2"/>`) +
+        pwrStraightSvg(x0, x1, 78, 83, 91, METER_WHITE) +
         `<rect x="${x0}" y="52" width="${w}" height="20" rx="4" fill="#14181e"/><rect class="fill" x="${x0}" y="52" width="0" height="20" rx="4" fill="url(#${id}bar)"/>
         <rect class="peak" x="${x0}" y="49" width="2.4" height="26" fill="#ffffff"/>
         <text x="12" y="62" class="big" fill="${METER_WHITE}">S</text><text x="248" y="32" class="unit" fill="${METER_RED}">dB</text>${sqlLine()}`,
@@ -1244,7 +1262,7 @@ function animateMeter(now) {
   meterAt = now;
   for (let i = 0; i < steps; i++) meterNow += (meterTarget - meterNow) * (meterTarget > meterNow ? 0.6 : 0.07);
   if (Math.abs(meterTarget - meterNow) < 0.05) meterNow = meterTarget;
-  const key = `${meterNow.toFixed(2)}|${s9Dbfs}`;
+  const key = `${meterNow.toFixed(2)}|${s9Dbfs}|${meterPwr == null ? "" : Math.round(meterPwr)}`;
   if (key !== meterDrawn) { meterDrawn = key; meterUpdate(meterPos(meterNow), meterNow - s9Dbfs); }
   meterOn = meterNow !== meterTarget;
   if (meterOn) uiLater(animateMeter);
@@ -1512,7 +1530,7 @@ const SPEC_SCHEMES = {
   ember: { name: "Ember", bg: ["#4a1810", "#1c0806", "#050101"], line: "#ffd84a" },
   steel: { name: "Steel", bg: ["#3b4a57", "#16202a", "#030507"], line: "#e8f6ff" },
   // a photo instead of the gradient, by default the Earth's limb from the ISS (NASA, iss064e, public domain, via Wikimedia
-  // Commons "ISS-64 Earth's limb, Western Australia"); a double click chooses another one (specphoto.js); the gradient
+  // Commons "ISS-64 Earth's limb, Western Australia", cropped so that the top of the arc is in the middle); a double click chooses another one (specphoto.js); the gradient
   // stays as the fallback while it loads
   photo: { name: "Photo", bg: ["#0a1a33", "#06101f", "#010205"], line: "#9fe8ff", img: "/static/spec_iss.jpg", thumb: "/static/spec_iss_s.jpg" },
 };
@@ -3779,7 +3797,7 @@ let ft8Cycle = null;
 
 function renderFt8Bands(freqs) {
   $("ft8Bands").innerHTML = freqs.map((f) =>
-    `<button data-f="${f}" title="${fmtKHz(f, 0)} kHz USB">${FT8_BANDS[f] || fmtMHz(f, 3)} m</button>`).join("");
+    `<button data-f="${f}" title="${FT8_BANDS[f] ? FT8_BANDS[f] + " m · " : ""}${fmtKHz(f, 0)} kHz USB">${fmtMHz(f, 3)}</button>`).join("");
 }
 
 // The message split into coloured tokens: CQ (+ its modifier), callsigns, grid locators, reports, 73 / RR73.
@@ -14713,9 +14731,11 @@ function onStatus(s) {
   renderScanNow();
   renderStatusPill();
   renderSpurInfo();
-  setMeterTarget(s.smeter);
-  $("smeterText").innerHTML = `<b>${sReading(s.smeter)}</b> · <span>${s.smeter.toFixed(1)} dBFS</span>`;
-  $("smeterText").classList.toggle("over-s9", s.smeter > s9Dbfs);   // above S9: red
+  meterPwr = pwrOf(s);        // the radio held by this VFO transmits: the meters show watts (pwrscale.js)
+  setMeterTarget(meterPwr != null ? meterPosDbfs(pwrPos(meterPwr)) : s.smeter);
+  $("smeterText").innerHTML = meterPwr != null ? `<b>PWR ${pwrText(meterPwr)}</b> · <span>PO ${s.rig_po ?? 0} / 15</span>`
+    : `<b>${sReading(s.smeter)}</b> · <span>${s.smeter.toFixed(1)} dBFS</span>`;
+  $("smeterText").classList.toggle("over-s9", meterPwr == null && s.smeter > s9Dbfs);   // above S9: red
   renderTuner();
   drawOverlays();
   renderSqlBadge();

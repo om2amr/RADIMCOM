@@ -191,7 +191,9 @@ function render() {
     $("sql").value = st.squelch;
     $("sqlTxt").textContent = st.squelch <= SQL_OFF ? "OFF" : `${Math.round(st.squelch)} dB`;
   }
-  if (st.smeter != null) setMeter(st.smeter);
+  const pw = pwrOf(st);                       // the FT-897 held by this VFO transmits: watts on the PWR scale
+  if (pw != null) setPwr(pw);
+  else if (st.smeter != null) setMeter(st.smeter);
   drawOverlay();
   mediaSession();
 }
@@ -226,6 +228,17 @@ function setMeter(dbfs) {
   needle(pos);
 }
 
+function setPwr(w) {
+  const pos = pwrPos(w), n = Math.round(pos * SEGS);
+  if (n !== segLit) { segLit = n; segEls.forEach((el, i) => el.classList.toggle("on", i < n)); }
+  $("annSql").className = "";
+  const t = $("sTxt");
+  t.textContent = `${Math.round(w)} W`;
+  t.className = "over";
+  t.title = `PWR ${pwrText(w)} (PO ${st.rig_po ?? 0} / 15)`;
+  needle(pos);
+}
+
 const needle = (() => {
   // the "Amber needle" face of the full page (meter arc centre below the face)
   const cx = 130, cy = 300, a = 24, r = 250, INK = "#1d1204", DARK_RED = "#8e1408";
@@ -247,6 +260,7 @@ const needle = (() => {
     const [tx, ty] = pt(p, r + 17);
     s += `<text x="${fx(tx)}" y="${fx(ty)}" fill="${p <= S9_POS ? INK : DARK_RED}">${p > S9_POS ? "+" + t : t}</text>`;
   }
+  s += pwrArcSvg(pt, r - 4, INK);     // PWR scale (W) inside the S arc (pwrscale.js)
   s += `<text x="18" y="46" class="big" fill="${INK}">S</text>
     <g id="needle"><line x1="${cx}" y1="${cy}" x2="${cx}" y2="${cy - r - 7}" stroke="#120a02" stroke-width="1.8"/></g>
     <rect x="0" y="84" width="260" height="16" fill="#23170a"/><text x="130" y="92" class="hood" fill="#e6a540">SIGNAL</text>

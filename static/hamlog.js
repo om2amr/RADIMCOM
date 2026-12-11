@@ -11,6 +11,7 @@ var hlStart = null;                         // UTC start of the QSO (taken when 
 var hlAuto = {};                            // fields filled from the call's earlier QSOs (replaced when the call changes)
 var hlCallT = null, hlQT = null, hlTick = null, hlLastCall = "", hlCfg = null;
 var hlFreqTyped = false, hlRigBusy = false;  // FREQ typed by hand (not followed then); a /api/rig question running
+var hlModeTyped = false;                     // MODE chosen by hand (not followed then)
 const HL_POLL_MS = 15000, HL_PAGE = 200;
 const HL_RST = { SSB: ["59", "59"], FM: ["59", "59"], AM: ["59", "59"], CW: ["599", "599"], RTTY: ["599", "599"], PSK31: ["599", "599"],
   SSTV: ["595", "595"], PKT: ["", ""] };   // the rest (FT8, FT4, JT65, Q65, MSK144, JS8): dB reports, left empty
@@ -97,7 +98,7 @@ function hlSetFreq(mhz) {
   $("hlBand").value = mhz ? hlBandOf(+mhz) : "";
 }
 /** Frequency and mode of the VFO window (what its display shows), else from the FT-897.
- * freqOnly: only the frequency (following it), the mode chosen in the form stays. */
+ * freqOnly: following it (every 2 s); the frequency / mode typed or chosen in the form by hand stays. */
 async function hlFromRig(quiet = false, freqOnly = false) {
   if (freqOnly && hlRigBusy) return;
   let hz = null, mode = null, from = "";
@@ -114,16 +115,21 @@ async function hlFromRig(quiet = false, freqOnly = false) {
   if (freqOnly) {
     if (hlEdit || hlFreqTyped) return;          // the form changed while asking
     if (document.activeElement !== $("hlFreq")) hlSetFreq(hz / 1e6);
+    if (!hlModeTyped && document.activeElement !== $("hlMode")) hlRigMode(mode);
     return;
   }
-  hlFreqTyped = false;
+  hlFreqTyped = false; hlModeTyped = false;
   hlSetFreq(hz / 1e6);
+  hlRigMode(mode);
+  if (!quiet) hlMsg(`from ${from}`);
+}
+/** The log mode from the VFO / radio mode; a digital mode chosen in the form stays on USB / LSB / DIG. */
+function hlRigMode(mode) {
   const m = String(mode || "").toUpperCase();
   const dig = ["FT8", "FT4", "RTTY", "PSK31", "JT65", "Q65", "MSK144", "JS8", "SSTV", "PKT"].includes($("hlMode").value);
   const map = { USB: "SSB", LSB: "SSB", CW: "CW", CWR: "CW", FM: "FM", NFM: "FM", AM: "AM", WFM: "FM" };
   if (m === "DIG" || m === "PKT" || m === "DATA") { if (!dig) hlSetMode("FT8"); }
-  else if (map[m] && !(dig && (m === "USB" || m === "LSB"))) hlSetMode(map[m], $("hlMode").value !== map[m]);
-  if (!quiet) hlMsg(`from ${from}`);
+  else if (map[m] && !(dig && (m === "USB" || m === "LSB")) && $("hlMode").value !== map[m]) hlSetMode(map[m]);
 }
 function hlMsg(text, bad = false) {
   const el = $("hlMsg");
@@ -146,7 +152,7 @@ function hlFormGet() {
   return q;
 }
 function hlFormClear(keepFreq = true) {
-  hlEdit = null; hlStart = null; hlAuto = {}; hlLastCall = ""; hlFreqTyped = false;
+  hlEdit = null; hlStart = null; hlAuto = {}; hlLastCall = ""; hlFreqTyped = false; hlModeTyped = false;
   for (const id of ["hlCall", "hlName", "hlQth", "hlGrid", "hlCmt"]) $(id).value = "";
   hlSetMode($("hlMode").value);
   if (!keepFreq) hlSetFreq(null);
@@ -228,7 +234,7 @@ function hlCallChanged() {
   clearTimeout(hlCallT);
   hlCallT = setTimeout(() => hlCallInfo(call), call.length >= 3 ? 200 : 0);
 }
-async function hlCallInfo(call) {
+async function hlCallInfo(call, fill = true) {
   if (call === hlLastCall && call) return;
   hlLastCall = call;
   const box = $("hlCallInfo");
@@ -238,7 +244,7 @@ async function hlCallInfo(call) {
   if ($("hlCall").value.trim().toUpperCase() !== call) return;   // typed further meanwhile
   // the fields known from earlier QSOs: filled when empty or filled by an earlier call
   const kn = d.known || {};
-  if (!hlEdit) {
+  if (!hlEdit && fill) {
     for (const [id, k] of [["hlName", "name"], ["hlQth", "qth"], ["hlGrid", "gridsquare"]]) {
       const el = $(id);
       if (!el.value || hlAuto[id] === el.value) { el.value = kn[k] || ""; hlAuto[id] = el.value; }
@@ -280,7 +286,8 @@ async function hlQrz(call, force = false) {
       const el = $(id);
       if (v && (!el.value || (hlAuto[id] === el.value && !(hlCallD && hlCallD.n)))) { el.value = v; hlAuto[id] = v; }
     }
-    if (fill.hlGrid) { hlLastCall = ""; hlCallInfo(call); return; }   // distance / heading from the grid
+    // distance / heading from the grid; the fields just filled from QRZ.com are not refilled from the log (it emptied them)
+    if (fill.hlGrid) { hlLastCall = ""; hlCallInfo(call, false); return; }
   }
   hlQrzRender();
 }
@@ -400,7 +407,7 @@ async function hlLoadStats(poll = false) {
   hlRenderStats();
   hlFillFilters();
   hlQslRender();
-  if (hlLastCall) { const c = hlLastCall; hlLastCall = ""; hlCallInfo(c); }   // NEW / WORKED again with the new counts
+  if (hlLastCall) { const c = hlLastCall; hlLastCall = ""; hlCallInfo(c, false); }   // NEW / WORKED again with the new counts
 }
 function hlRenderStats() {
   const s = hlStatsD;
@@ -640,7 +647,7 @@ $("hlFreq").addEventListener("input", () => {
   $("hlBand").value = f ? hlBandOf(f) : "";
   hlLastCall = ""; hlCallChanged();
 });
-$("hlMode").addEventListener("change", () => { hlSetMode($("hlMode").value); hlLastCall = ""; hlCallChanged(); });
+$("hlMode").addEventListener("change", () => { hlModeTyped = true; hlSetMode($("hlMode").value); hlLastCall = ""; hlCallChanged(); });
 for (const id of ["hlDate", "hlTime"]) $(id).addEventListener("input", () => $("hlNow").classList.remove("on"));
 $("hlNow").addEventListener("click", () => {
   const on = !$("hlNow").classList.contains("on");

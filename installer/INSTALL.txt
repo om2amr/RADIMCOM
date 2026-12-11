@@ -95,6 +95,12 @@ Ver. 1.4beta3
 Audio
 - While transmitting only the transmitting VFO is silent (MAIN or CUE); the other VFOs play on, the main MUTE stays
   off. A microphone near the speakers can pick up the other receivers: use headphones.
+- NTH settings as three sliders: SENS (1-10), CUT (3-30 dB), HOLD (20-1000 ms) with names and units, wheel steps
+  them, a sentence says what they do; locked in AUTO (show AUTO's values). The curve only shows the result. No cost.
+Transceiver (FT-897)
+- PWR on the S-meter while transmitting: every S-meter style (also the phone page and the VFO window PWR row) shows
+  watts on a W scale (0-100 W), "PWR 60 W" under it. PO meter (0-15) to watts by a table measured on the radio
+  (40 m): PO 2 = 5 W, 3 = 10, 4 = 20, 6 = 40, 7 = 60, 9 = 80, 10 = 100 W. Moves in steps. No measurable cost.
 Decoders
 - The maps of FT8, WSPR and HFDL as a globe: drag to turn, wheel to zoom, day / night / gray line of this moment,
   locator fields with GRID; a click = popup + great circle from the QTH (km, azimuth). HFDL: aircraft by heading with

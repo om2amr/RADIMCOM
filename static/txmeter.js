@@ -75,7 +75,7 @@ function txpRow(row, s, txHere) {
   foot.classList.toggle("swr", high);
   // the lit part snapped to the gap between segments (period 7 px, as renderVfoAdc); all segments red (transmitting)
   const wpx = Math.round(bar._w || bar.clientWidth) || 100;
-  const px = po == null ? 0 : Math.max(0, Math.round(Math.min(1, po / TXP_FULL) * wpx / 7) * 7 - 1);
+  const px = po == null ? 0 : Math.max(0, Math.round(pwrPos(pwrWatts(po)) * wpx / 7) * 7 - 1);   // watts on the PWR scale (pwrscale.js)
   bar.style.setProperty("--p", `${px}px`);
   bar.style.setProperty("--z1", "0px");
   bar.style.setProperty("--z2", "0px");
@@ -83,7 +83,7 @@ function txpRow(row, s, txHere) {
   val.className = `vfo-adcv${high ? " clip" : po == null ? "" : " ok"}`;
   val.textContent = po == null ? "---" : high ? "HIGH SWR" : "SWR OK";
   const tip = po == null ? "PWR: waiting for the radio's TX status (read once a second)"
-    : `FT-897 while transmitting: PWR (PO meter) ${po} / ${TXP_FULL}, ${high ? "HIGH SWR (the radio flags a high SWR: check the antenna / tuner)" : "SWR OK"}\n` +
+    : `FT-897 while transmitting: PWR ${pwrText(pwrWatts(po))} (PO meter ${po} / ${TXP_FULL}), ${high ? "HIGH SWR (the radio flags a high SWR: check the antenna / tuner)" : "SWR OK"}\n` +
       "The radio's CAT gives no SWR value, only the HIGH SWR flag.";
   if (!hovered(foot)) foot.title = tip;
 }

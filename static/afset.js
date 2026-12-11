@@ -4,8 +4,8 @@
 //     mouse wheel over the graph) moves the nearer cutoff.
 //   AF FFT (AFFT key of AUDIO): the audio spectrum of the active VFO, as the bubble over the passband label.
 //   DNR (right click on DNR): algorithm, level 1–10 (click / wheel), the noise taken out now.
-//   NTH (right click on NTH): EXP / AUTO / FAST / LIM and the expander's curve (drag: sensitivity and depth; wheel on
-//     the values: depth, sensitivity, hold).
+//   NTH (right click on NTH): EXP / AUTO / FAST / LIM, the expander's curve and three sliders (SENS, CUT, HOLD; locked
+//     in AUTO), the mouse wheel over a slider steps it.
 // Uses the globals of app.js (st, PASS, passHz, setPassHz, passWheelStep, wheelStep, send, store, recall, fitCanvas,
 // fmtBw, audioAnalyser, actx, audioBubbleTop, drawPassMarks, bubbleIsMpx, pollMpx, mpxSpec, mpxFailed). Nothing runs
 // while closed; AF FFT draws at 30 frames a second while open.
@@ -221,24 +221,33 @@ afsDnr.box.querySelector(".afs-steps").addEventListener("wheel", (e) => {
 }, { passive: false });
 
 // ---------- NTH: EXP / AUTO / FAST / LIM and the expander's curve ----------
-// The curve: input level (noise … speech) against the output. Above the knee the audio passes 1:1, below it is turned
-// down by the depth. The knee stands for the sensitivity (1: only a loud voice opens it … 10: also a weak one); the
-// point under the knee is dragged: sideways = sensitivity, up / down = depth. AUTO: the values AUTO uses now, no drag.
+// The curve (a picture of what the three sliders do): input level (noise … speech) against the output. Above the knee
+// the audio passes 1:1, below it is turned down by CUT. The knee stands for SENS (1: only a loud voice opens it … 10:
+// also a weak one). The sliders below set the values; in AUTO they are locked and show what AUTO uses now.
 const NTH_X0 = 4, NTH_X1 = 136, NTH_Y0 = 4, NTH_Y1 = 48, NTH_H = 58;
 const nthX = (d) => NTH_X0 + (d + 60) / 60 * (NTH_X1 - NTH_X0);                  // input dB (−60 … 0) → x
 const nthY = (d) => NTH_Y1 - (d + 60) / 60 * (NTH_Y1 - NTH_Y0);                  // output dB → y
-const nthDbX = (x) => (x - NTH_X0) / (NTH_X1 - NTH_X0) * 60 - 60;
-const nthDbY = (y) => (NTH_Y1 - y) / (NTH_Y1 - NTH_Y0) * 60 - 60;
 const nthKnee = (sens) => -18 - (sens - 1) / 9 * 32;                             // sens 1 → −18 dB … 10 → −50 dB
-const nthSens = (d) => Math.min(10, Math.max(1, Math.round(1 + (-18 - d) / 32 * 9)));
 const NTH_TGS = [["dyn_exp", "EXP", true, "EXP – expander: the noise between words turned down"],
   ["dyn_exp_auto", "AUTO", true, "AUTO – the expander sets itself (sensitivity, depth, hold)"],
   ["dyn_exp_fast", "FAST", false, "FAST – for weak signals: opens sooner, does not drop in a word"],
   ["dyn_lim", "LIM", true, "LIM – soft limiter"]];
 const nthOn = (k, def) => (def ? st[k] !== false : !!st[k]);
+// The three values as sliders with their name and unit (the hold on a log scale: fine at short times). In AUTO they are
+// locked and show what AUTO uses now; the sentence under them says in words what the values do.
+const NTH_SLIDERS = [
+  ["dyn_exp_sens", "SENS", 1, 10, "Sensitivity 1–10: how weak a voice still opens the expander (1 = only a loud voice, 10 = a weak one too)"],
+  ["dyn_exp_db", "CUT", 3, 30, "Cut (dB): how much the noise between words is turned down"],
+  ["dyn_exp_hold_ms", "HOLD", 0, 100, "Hold (ms): how long the expander stays open after the voice stops, so the ends of words are not cut"]];
+const NTH_HOLD = [20, 1000];
+const nthHoldMs = (p) => {                          // slider 0…100 → ms, snapped like the wheel did (10 ms under 200, else 50)
+  const ms = NTH_HOLD[0] * Math.pow(NTH_HOLD[1] / NTH_HOLD[0], p / 100), s = ms < 200 ? 10 : 50;
+  return Math.min(NTH_HOLD[1], Math.max(NTH_HOLD[0], Math.round(ms / s) * s));
+};
+const nthHoldPos = (ms) => Math.log(Math.max(NTH_HOLD[0], ms) / NTH_HOLD[0]) / Math.log(NTH_HOLD[1] / NTH_HOLD[0]) * 100;
 const afsNth = afsGroup("nth", "NTH", `<div class="afs-tgs afs-tgs4">${NTH_TGS.map(([k, t, , tip]) =>
   `<button type="button" data-t="${k}" title="${tip}">${t}</button>`).join("")}</div>
-<svg class="afs-nth" viewBox="0 0 140 ${NTH_H}" aria-label="Expander: drag the point under the knee (sideways = sensitivity, up / down = depth)">
+<svg class="afs-nth" viewBox="0 0 140 ${NTH_H}" aria-label="Expander curve: the input level (noise … speech) against the output; the sliders below set it">
   <defs><clipPath id="afsNthClip"><rect x="${NTH_X0}" y="${NTH_Y0 - 2}" width="${NTH_X1 - NTH_X0}" height="${NTH_Y1 - NTH_Y0 + 2}"/></clipPath></defs>
   <path class="afs-ref" d="M${nthX(-60)} ${nthY(-60)}L${nthX(0)} ${nthY(0)}"/>
   <path class="afs-env" clip-path="url(#afsNthClip)"/>
@@ -246,7 +255,9 @@ const afsNth = afsGroup("nth", "NTH", `<div class="afs-tgs afs-tgs4">${NTH_TGS.m
   <text class="afs-tl afs-tl-l" x="${NTH_X0}" y="${NTH_H - 2}">noise</text>
   <text class="afs-tl afs-tl-r" x="${NTH_X1}" y="${NTH_H - 2}">speech</text>
 </svg>
-<div class="afs-vals3"><span title="Depth (dB): mouse wheel"><i>DEPTH</i><b data-v="dyn_exp_db"></b></span><span title="Sensitivity 1–10: mouse wheel"><i>SENS</i><b data-v="dyn_exp_sens"></b></span><span title="Hold (ms): mouse wheel"><i>HOLD</i><b data-v="dyn_exp_hold_ms"></b></span></div>
+${NTH_SLIDERS.map(([k, name, lo, hi, tip]) => `<div class="afs-sl" data-v="${k}" title="${tip}"><span>${name}</span>` +
+  `<input type="range" min="${lo}" max="${hi}" step="1" aria-label="${tip}"><b></b></div>`).join("")}
+<div class="afs-cap"></div>
 <div class="afs-line afs-now"><span>SNR</span><b class="afs-nth-snr"></b></div>`);
 const nthSvg = afsNth.box.querySelector("svg");
 const NTH_LIM = { dyn_exp_db: [3, 30, 12], dyn_exp_sens: [1, 10, 5], dyn_exp_hold_ms: [20, 1000, 100] };
@@ -272,9 +283,17 @@ function renderAfNth() {
   k.style.display = exp ? "" : "none";
   const fixed = !exp || v.auto;
   box.classList.toggle("auto", fixed);
-  box.querySelector('[data-v="dyn_exp_db"]').textContent = `${v.depth} dB`;
-  box.querySelector('[data-v="dyn_exp_sens"]').textContent = `${v.sens}`;
-  box.querySelector('[data-v="dyn_exp_hold_ms"]').textContent = `${v.hold} ms`;
+  const vals = { dyn_exp_sens: [v.sens, `${v.sens}`], dyn_exp_db: [v.depth, `${v.depth} dB`],
+    dyn_exp_hold_ms: [nthHoldPos(v.hold), `${v.hold} ms`] };
+  for (const row of box.querySelectorAll(".afs-sl")) {
+    const [pos, text] = vals[row.dataset.v], inp = row.querySelector("input");
+    inp.disabled = fixed;
+    if (document.activeElement !== inp && Number(inp.value) !== Math.round(pos)) inp.value = Math.round(pos);   // not under the finger
+    row.querySelector("b").textContent = text;
+    row.classList.toggle("locked", fixed);
+  }
+  box.querySelector(".afs-cap").textContent = !exp ? "EXP is off: the noise between words is not turned down."
+    : `Noise between words turned down ${v.depth} dB; stays open ${v.hold} ms after the voice stops.`;
   const ei = st.dyn_exp_info;
   box.querySelector(".afs-nth-snr").textContent = !st.dyn ? "NTH off" : !mode ? "—"
     : `${ei && ei.snr_db != null ? Math.round(ei.snr_db) + " dB" : "…"}${exp && v.auto ? " · AUTO" : ""}`;
@@ -297,34 +316,20 @@ function nthSet(key, v) {
   send({ [key]: v });
   renderAfNth();
 }
-let nthDrag = null;
-nthSvg.addEventListener("pointerdown", (e) => {
-  if (!st || e.button !== 0 || afsNth.box.classList.contains("auto")) return;
-  nthDrag = { t: 0 };
-  nthSvg.setPointerCapture(e.pointerId);
-  nthMove(e);
-});
-function nthMove(e) {
-  if (!nthDrag) return;
-  const r = nthSvg.getBoundingClientRect();
-  const x = (e.clientX - r.left) / r.width * 140, y = (e.clientY - r.top) / r.height * NTH_H;
-  const sens = nthSens(nthDbX(x)), depth = nthKnee(sens) - nthDbY(y);
-  const now = performance.now();
-  if (now - nthDrag.t < 80) return;   // sent at most every 80 ms
-  nthDrag.t = now;
-  nthSet("dyn_exp_sens", sens);
-  nthSet("dyn_exp_db", depth);
+// the sliders (and the mouse wheel over a row); locked in AUTO and with EXP off
+for (const row of afsNth.box.querySelectorAll(".afs-sl")) {
+  const key = row.dataset.v, inp = row.querySelector("input");
+  const val = () => (key === "dyn_exp_hold_ms" ? nthHoldMs(Number(inp.value)) : Number(inp.value));
+  inp.addEventListener("input", () => { if (st && !inp.disabled) nthSet(key, val()); });
+  row.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const dir = wheelStep(e);
+    if (!st || !dir || inp.disabled) return;
+    const cur = st[key] ?? NTH_LIM[key][2];
+    const step = key === "dyn_exp_hold_ms" ? (cur + (dir > 0 ? 0 : -1) < 200 ? 10 : 50) : 1;
+    nthSet(key, cur + dir * step);
+  }, { passive: false });
 }
-nthSvg.addEventListener("pointermove", nthMove);
-for (const ev of ["pointerup", "pointercancel"]) nthSvg.addEventListener(ev, () => { nthDrag = null; });
-afsNth.box.querySelector(".afs-vals3").addEventListener("wheel", (e) => {
-  e.preventDefault();
-  const s = e.target.closest(".afs-vals3 > span")?.querySelector("[data-v]"), dir = wheelStep(e);
-  if (!s || !st || !dir || afsNth.box.classList.contains("auto")) return;
-  const key = s.dataset.v, cur = st[key] ?? NTH_LIM[key][2];
-  const step = key === "dyn_exp_hold_ms" ? (cur + (dir > 0 ? 0 : -1) < 200 ? 10 : 50) : 1;
-  nthSet(key, cur + dir * step);
-}, { passive: false });
 
 // ---------- the stack under TX CONTROL ----------
 const AFS_GROUPS = {
