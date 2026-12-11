@@ -44,21 +44,21 @@ function lbPlace(b) {
     lbAudioCol.append(lbAudio);
     $("stereoKey").innerHTML = LB_ST_ICON + "ST";
     $("stereoKey").title = $("stereoKey").title.replace(/^S\/M:/, "ST:");
-    // PROPAGATION, TRACKING, DECODERS right of AUDIO, one under the other
+    // PROPAGATION, TRACKING, DEC right of AUDIO, one under the other
     lbPCol.append(lbProp, lbTrack, lbDec);
+    $("lbAi").append($("atcKey"));        // ATC of DECODERS: the group AI right of DIGI
     lbProp.querySelector(".klabel").textContent = "PROPAGATION";
-    lbDec.querySelector(".klabel").textContent = "DECODERS";
+    lbDec.querySelector(".klabel").textContent = "DEC";   // one key since ATC went to AI: the group as wide as it
     lbSat.innerHTML = LB_SAT_B;
     // MEM and SCAN of MENU: a group of their own under DECODERS
     lbMemKeys.append($("memKey"), $("scanKey"));
     lbPCol.append(lbMem);
     // TX: its keys into the master column under RECORD, as TX CONTROL (MIC | TUNE, PTT wide under them)
     $("retroBtn").after(lbTxGh, $("micKey"), $("tuneKey"), $("pttKey"));
-    // LOG of MENU: between RECORD and TX CONTROL, as HAMLOG (one wide key)
-    lbTxGh.before(lbHlGh, $("hlKey"));
+    // LOG and the settings key of MENU, COM and COD of DECODE: between RECORD and TX CONTROL, as the group TOOLS,
+    // HAMLOG | settings, COM | COD
+    lbTxGh.before(lbMenuGh, $("hlKey"), $("setKey"), $("comKey"), $("codKey"));
     $("hlKey").textContent = "HAMLOG";
-    // the settings key (the last one of MENU): under HAMLOG, as SETTINGS
-    lbTxGh.before(lbSetGh, $("setKey"));
     // no VIEW key in B: the lower part is always shown (the row of keys is empty now and not drawn, layoutb.css)
     if (bodyHidden()) showBody(true, false);
     // KEYS hide (keyshide.js) is not used in B: the keys always shown, its key and strip hidden (layoutb.css); the
@@ -67,14 +67,14 @@ function lbPlace(b) {
     const keys = document.querySelector(".r-keys");
     keys.style.width = keys.style.top = "";
   } else {
-    lbSetGh.remove();
+    lbMenuGh.remove();
     document.querySelector('.r-keys > .kgroup[data-g="MENU"] > .keys').prepend($("setKey"));
     if (recall("keysShown") === "0" && !document.documentElement.classList.contains("keys-off")) {
       const kh = document.querySelector(".kh-hide");
       if (kh) kh.click();                    // A: hidden again as it was left there
     }
-    lbHlGh.remove();
     $("bandKey").before($("hlKey"));
+    $("decKey").after($("comKey"), $("codKey"), $("atcKey"));
     $("hlKey").textContent = "LOG";
     lbTxGh.remove();
     document.querySelector('.r-keys > .kgroup[data-g="TX"] > .keys').append($("pttKey"), $("micKey"), $("tuneKey"));
@@ -174,7 +174,8 @@ const lbMode = document.querySelector('.r-keys > .kgroup[data-g="MODE"]');
 const lbModeCol = document.createElement("div");
 lbModeCol.className = "lb-vgroup lb-mcol";
 lbModeCol.innerHTML = `<div class="kgroup" data-g="DIGI"><span class="klabel">DIGI</span><div class="keys" id="lbDigi">` +
-  LB_DIGI.map((m) => `<button data-p="${m}">${m}</button>`).join("") + `</div></div>`;
+  LB_DIGI.map((m) => `<button data-p="${m}">${m}</button>`).join("") + `</div></div>` +
+  `<div class="kgroup" data-g="AI"><span class="klabel">AI</span><div class="keys" id="lbAi"></div></div>`;   // AI right of DIGI: ATC (lbPlace)
 lbGroup.after(lbModeCol);
 function lbDigiSync() {
   if (document.documentElement.dataset.layout !== "b") return;
@@ -224,12 +225,10 @@ const LB_SAT_B = `<svg class="sat-icon lb-sat" viewBox="0 1 18 16" aria-hidden="
 const lbTxGh = document.createElement("span");
 lbTxGh.className = "r-gh lb-txgh";
 lbTxGh.textContent = "TX CONTROL";
-const lbHlGh = document.createElement("span");
-lbHlGh.className = "r-gh lb-txgh";
-lbHlGh.textContent = "HAMLOG";
-const lbSetGh = document.createElement("span");
-lbSetGh.className = "r-gh lb-txgh";
-lbSetGh.textContent = "SETTINGS";
+// TOOLS: the heading of HAMLOG | SETTINGS, COM | COD in the master column (in B)
+const lbMenuGh = document.createElement("span");
+lbMenuGh.className = "r-gh lb-txgh";
+lbMenuGh.textContent = "TOOLS";
 // MEM / SCAN: the two keys moved here from MENU (in B)
 const lbMem = document.createElement("div");
 lbMem.className = "kgroup";

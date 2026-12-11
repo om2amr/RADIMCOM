@@ -1,0 +1,9 @@
+/* COMPOSITE DECODER tab (cod.js): the tree on the left (tabtree.css), the page in the colour of its group */
+.body-tabs button[data-tab="cod"] { --tc: #e45cff; }
+#codPane { --yellow: #e45cff; --accent: var(--yellow); overflow: auto; }
+#codPane.tt-on[style*="--tc"] { --yellow: var(--tc); --accent: var(--tc); }
+#codPane .cod-page[hidden] { display: none; }
+/* a page: STATION blocks in a grid, as big as their content, aligned */
+#codPane .cod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; align-content: start; }
+#codPane .cod-ph { border-style: dashed; }
+#codPane .cod-ph > .v { color: var(--muted); }

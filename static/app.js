@@ -4238,7 +4238,7 @@ function restoreBodyTab(keepTab, auto = false) {
   if (auto) { bodyTabGuess = false; setBodyTab("scope", false); return; }   // VFO switch: vfoAutoTab() after its decoders load
   const saved = MAP_ONLY ? "scope" : keepTab || recall(tabKey());
   // DAB / DSD (tabs of a mode): the first state decides, like for a VFO without a saved tab
-  bodyTabGuess = !["dec", "scope", "sat", "set", "mem", "recs", "rot", "scan", "hl"].includes(saved);
+  bodyTabGuess = !["dec", "scope", "sat", "set", "mem", "recs", "rot", "scan", "hl", "cod"].includes(saved);
   setBodyTab((saved === "dec" && decTabShown()) || (saved === "sat" && amsatTabShown()) || (saved === "set" && setTabShown()) || (saved === "mem" && memTabShown()) || (saved === "recs" && recsTabShown()) || (saved === "rot" && rotTabShown()) || (saved === "prop" && propTabShown()) || (saved === "dx" && dxTabShown()) || (saved === "hl" && typeof hlTabShown === "function" && hlTabShown()) || (saved === "scan" && scanTabShown()) ? saved : "scope", !bodyTabGuess);
 }
 
@@ -4315,6 +4315,7 @@ function setBodyTab(tab, save = true) {
   if (tab === "dx") setTimeout(dxOpened);       // DX CLUSTER (declared further down)
   if (typeof renderHlKey === "function") renderHlKey();   // HAMLOG (hamlog.js)
   if (tab === "hl") setTimeout(hlOpened);
+  if (typeof codBodyTab === "function") codBodyTab(tab);   // COMPOSITE DECODER (cod.js)
   hoverHide();
 }
 

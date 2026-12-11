@@ -119,6 +119,11 @@ html[data-layout="b"] .lb-mcol > .kgroup[data-g="DIGI"] { align-self: flex-start
    so 141 − 41 (its own height) = 100 px from the bottom */
 html[data-layout="b"] .lb-mcol { position: relative; }
 html[data-layout="b"] .lb-mcol > .kgroup[data-g="DIGI"] { position: absolute; left: 0; bottom: 100px; }
+/* AI (ATC, layoutb.js) right of DIGI, its legend on the same line, level with TUNE under it (175 px = RX FILTER 100 +
+   11 + GAIN 53 + 11); the violet of DECODERS, where ATC comes from */
+html[data-layout="b"] .lb-mcol > .kgroup[data-g="AI"] { --kc: #e45cff; position: absolute; left: 175px; bottom: 100px; }
+html[data-layout="b"] .lb-mcol #lbAi { grid-template-columns: 45px; grid-template-rows: 22px; }
+html[data-layout="b"] .lb-mcol #lbAi > button { grid-area: auto; height: 22px; }
 /* RX FILTER (the FILTER group, layoutb.js) at the bottom right of TUNE STEP: its rows level with TUNE STEP, the keys of
    the same size, 2 rows (4 widths: 2 columns, FM's 6: 3, a fixed width: 1 key); its orange as in A */
 html[data-layout="b"] .lb-frow { display: flex; align-items: flex-end; justify-content: space-between; margin-top: auto; }
@@ -299,14 +304,13 @@ html[data-layout="b"] .rig > .r-master .vol > #retroBtn { grid-column: 1 / -1; }
 html[data-layout="b"] .rig > .r-master .vol > .spk + .r-gh { margin-top: 10px; }
 /* TX CONTROL (the keys of the TX group, layoutb.js) under RECORD in the style of PRE-REC: MIC | TUNE half wide, PTT whole
    under them; lit red as in A (--kc of TX); the empty TX group is not shown */
-html[data-layout="b"] .rig > .r-master .vol > .lb-txgh { margin-top: 10px; }   /* HAMLOG, SETTINGS, TX CONTROL: as RECORD */
+html[data-layout="b"] .rig > .r-master .vol > .lb-txgh { margin-top: 10px; }   /* TOOLS, TX CONTROL: as RECORD */
 html[data-layout="b"] .rig > .r-master .vol > .key { --kc: #ff4b3e; --led: var(--kc); grid-column: auto; grid-row: auto; min-width: 0;
   height: 26px; padding: 0 4px; font: 700 10px/1.2 system-ui, sans-serif; letter-spacing: normal; }   /* as REC */
-html[data-layout="b"] .rig > .r-master .vol > :is(#pttKey, #hlKey) { grid-column: 1 / -1; font-size: 11px; letter-spacing: .04em; }   /* as PRE-REC */
+html[data-layout="b"] .rig > .r-master .vol > #pttKey { grid-column: 1 / -1; font-size: 11px; letter-spacing: .04em; }   /* as PRE-REC */
 html[data-layout="b"] .rig > .r-master .vol > .key.on { color: var(--kc); text-shadow: 0 0 6px color-mix(in srgb, var(--kc) 70%, transparent); }
 html[data-layout="b"] .rig > .r-master .vol > .key.idle { color: #6b7480; }
-html[data-layout="b"] .rig > .r-master .vol > :is(#hlKey, #setKey) { --kc: #2fe0c0; }   /* HAMLOG, SETTINGS (from MENU): its colour */
-html[data-layout="b"] .rig > .r-master .vol > #setKey { grid-column: 1 / -1; }
+html[data-layout="b"] .rig > .r-master .vol > :is(#hlKey, #setKey, #comKey, #codKey) { --kc: #2fe0c0; }   /* TOOLS: HAMLOG | SETTINGS, COM | COD half wide (as REC SQ), its colour */
 html[data-layout="b"] .rig > .r-master .vol > #setKey .gear-icon { width: 16px; height: 16px; }
 /* the row of function keys is empty in B (all groups moved up or away, VIEW not used): not drawn, the lower part with
    the tabs goes up under the glass */

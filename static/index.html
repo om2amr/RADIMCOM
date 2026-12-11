@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/static/setcat.css"><!-- SETTINGS: the category blocks (setcat.js) -->
 <link rel="stylesheet" href="/static/settree.css"><!-- SETTINGS as a tree (settree.js) -->
 <link rel="stylesheet" href="/static/tabtree.css"><!-- SATELLITES and DECODERS: a tree of the pages (tabtree.js) -->
+<link rel="stylesheet" href="/static/cod.css"><!-- COMPOSITE DECODER tab (cod.js) -->
 <link rel="stylesheet" href="/static/hlstats.css"><!-- HAMLOG › LOG › STATS (hlstats.js) -->
 <link rel="stylesheet" href="/static/ft8logged.css"><!-- FT8: the QSO LOGGED bubble over the map (ft8logged.js) -->
 <link rel="stylesheet" href="/static/keyshide.css"><!-- experimental: fold the function keys away (keyshide.js) -->
@@ -270,7 +271,8 @@
     </div></div>
     <div class="kgroup" data-g="DECODE"><span class="klabel">DECODE</span><div class="keys">
       <button id="decKey" class="key" aria-controls="decPane" title="DEC: decoders on/off – shows or hides the DECODERS tab, one page for each decoder (CW, FT8, PACKET, POCSAG, RTTY, SSTV, WEFAX | ACARS, ADS-B, HFDL, VDL2 | AIS | SONDE | ISM); DAB and DSD are modes with their own tabs">DEC</button>
-      <button id="comKey" class="key" aria-controls="comPane" title="COM: the COMPOSITE tab – one map with everything that has a position from the decoders running on all VFOs (ADS-B, ACARS / VDL2, HFDL, AIS, SONDE); pick the sources to show. The same aircraft heard by more VFOs or decoders is joined into one">COM</button>
+      <button id="comKey" class="key" aria-controls="comPane" title="COM: the COMPOSITE MAP tab – one map with everything that has a position from the decoders running on all VFOs (ADS-B, ACARS / VDL2, HFDL, AIS, SONDE); pick the sources to show. The same aircraft heard by more VFOs or decoders is joined into one">COM</button>
+      <button id="codKey" class="key" aria-controls="codPane" title="COD: the COMPOSITE DECODER tab – the decoders of all VFOs joined, a page for each kind (ISM, ADS-B …)">COD</button>
       <button id="atcKey" class="key atc-off" aria-disabled="true" title="ATC – an AI tool for the airband voice: speech recognition (a local Whisper model fine-tuned on ATC radio, it runs on this computer, nothing goes to the internet) turns each transmission into text, finds the callsign in it (ryanair nine zulu zulu → RYR9ZZ) and selects that aircraft on the COMPOSITE map, also when only a part of the callsign was understood.
 
 Works only in AM on the airband (118–137 MHz); elsewhere the key is grey and does nothing. Set the squelch: one transmission = from the squelch opening to its closing.
@@ -332,7 +334,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
     <button data-tab="prop" id="propTab" hidden>PROPAGATION</button>
     <button data-tab="dx" id="dxTab" hidden>DX CLUSTER</button>
     <button data-tab="hl" id="hlTab" hidden>HAMLOG</button>
-    <button data-tab="com" id="comTab" hidden>COMPOSITE</button>
+    <button data-tab="com" id="comTab" hidden>COMPOSITE MAP</button>
+    <button data-tab="cod" id="codTab" hidden>COMPOSITE DECODER</button>
     <button data-tab="mem" id="memTab" hidden>MEMORIES</button>
     <button data-tab="recs" id="recsTab" hidden>RECORDINGS</button>
     <button data-tab="scan" id="scanTab" hidden>SCAN <span id="scanTabDot" class="dec-new" hidden>●</span></button>
@@ -1747,6 +1750,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         </div>
       </div>
     </div>
+    <div class="set-pane cod-pane" id="codPane" hidden aria-label="Composite decoder"></div><!-- COMPOSITE DECODER: the pages (cod.js) -->
     <div class="set-pane com-pane" id="comPane" hidden aria-label="Composite map">
       <div class="com-srcs" id="comSrcs" hidden></div><!-- the sources: switched in the map settings (Sources) -->
       <div class="com-body"><div id="comMap"></div><div id="comSide" class="com-side"></div></div>
@@ -3571,6 +3575,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/multiwatch.js"></script><!-- MULTIWATCH (multiwatch.py) -->
 <script src="/static/hamlog.js"></script><!-- HAMLOG tab, LOG key (hamlog.py) -->
 <script src="/static/hlstats.js"></script><!-- HAMLOG › LOG › STATS: detailed statistics (hamlogstats.py) -->
+<script src="/static/cod.js"></script><!-- COMPOSITE DECODER tab, COD key (cod.css) -->
 <script src="/static/ft8huntset.js"></script><!-- SETTINGS › FT-897 › HUNT: the calling priority (ft8hunt.py) -->
 <script src="/static/ft8logged.js"></script><!-- FT8: the QSO LOGGED bubble over the map (HAMLOG card look) -->
 <script src="/static/pskheard.js"></script><!-- DECODERS › FT8 › FT8 TX › HEARD: who heard us, PSK Reporter (pskheard.py) -->
