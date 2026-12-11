@@ -23,7 +23,7 @@ What each part of the screen does: [annotated main screen](docs/images/main_anno
 > listening to amateur satellites with Doppler correction, the antenna rotor, weather radiosonde decoding and the like.
 >
 > It may not look like it at first glance, but we try hard to keep it friendly and understandable for less experienced
-> listeners too – see for example the block diagram in SETTINGS › STATION, which shows where the signal goes.
+> listeners too – see for example the block diagram in SETTINGS › RADIMCOM, which shows where the signal goes.
 >
 > We test every kind of traffic on real signals on the air. Synthetic traffic is enough to write the code, but what
 > matters is tuning it and proving it in the real world – that takes time and dedication, which we do not lack.
@@ -120,12 +120,12 @@ Up to four SDRs at once, each assigned to a VFO by its serial number; one dongle
 - **Remote RTL-SDR dongles over the network (rtl_tcp)**, e.g. several dongles on a Raspberry Pi, with an install script for the server and a SETTINGS › RTL_TCP SERVER page (link, CPU, power, dongles, restart, update); *by Brano*.
 - **Network sources:** rtl_tcp dongles and **Airspy SpyServers** (also picked from the public Airspy directory; a click on the network icon pauses a SpyServer VFO). → [Configuration](docs/configuration.md#network-sources-rtl_tcp-and-spyserver)
 - **SpyServer server:** each VFO shares its dongle with SDR#, SDR++ or SDR Console, optionally listed in the Airspy directory. → [SpyServer server](docs/configuration.md#spyserver-server-sharing-a-vfo)
-- **Yaesu FT-897:** follows a VFO over CAT; PTT with a HIGH SWR guard, voice from the page's microphone (MIC, also over HTTPS from another PC), TUNE and **FT8 transmitting like WSJT-X** (auto-sequence, WSJT-X SNR and waterfall, **HUNT** for the stations new for the log); repeater shift, CTCSS / DCS and frequency correction made by RADIMCOM; satellite uplink at PTT. → [Yaesu FT-897](docs/ft897.md)
+- **Yaesu FT-897:** follows a VFO over CAT; PTT with a HIGH SWR guard, voice from the page's microphone (MIC, also over HTTPS from another PC) set up by one 20 s **MIC CHECK** for the most SSB power, TUNE and **FT8 transmitting like WSJT-X** (auto-sequence, WSJT-X SNR and waterfall, **HUNT** for the stations new for the log); repeater shift, CTCSS / DCS and frequency correction made by RADIMCOM; satellite uplink at PTT. → [Yaesu FT-897](docs/ft897.md)
 - **HAMLOG (LOG key):** one station log for every QSO (FT8 by itself, typed-in QSOs, imports of Swisslog, N1MM, WSJT-X…), ADIF export, QRZ.com lookup, QSL from LoTW / eQSL / QRZ.com, eQSL AUTO UPLOAD, DX cluster spot. → [HAMLOG](docs/hamlog.md)
 - **Mobile page (/m):** one VFO with a narrow waterfall and MP3 audio for a phone, ~1/10 of the data. → [Mobile page](docs/mobile.md)
 - **DX cluster (DX key):** the spots of the last 30 minutes by HF / VHF / UHF, a click tunes the VFO, marks in the spectrum.
 - **Propagation (PROP key):** space weather, the HF bands at the station for the next 24 h corrected by the ionosondes and by what FT8 / WSPR hear, X-ray flux of 48 h, Kiruna magnetogram, the Sun of the day with its sunspot regions, aurora oval (NOAA OVATION) with its distance and heading, FT8 BAND TEST. → [Propagation](docs/propagation.md)
-- **COMPOSITE map** (COM key): aircraft, ships and sondes from the decoders of all VFOs on one map, the same aircraft from more decoders joined, details and 6 hours of history; the local **FR24 receiver** as a source, **STCA** conflict alert, an **ATC radar** design and map memories; decoder maps with an animated precipitation radar and their view kept. → [COMPOSITE](docs/composite.md)
+- **COMPOSITE map** (COM key): aircraft, ships and sondes from the decoders of all VFOs on one map, the same aircraft from more decoders joined, details and 6 hours of history; the **ADS-B RECEIVER** as a source, **STCA** conflict alert, an **ATC radar** design and map memories; decoder maps with an animated precipitation radar and their view kept. → [COMPOSITE](docs/composite.md)
 - **ATC speech to text (experimental, heavy on the CPU):** the airband voice written as text by a local Whisper model fine-tuned on ATC (no cloud), the callsigns matched to the aircraft on the COMPOSITE map, with the callsigns around from ADS-B / FR24 as a prompt; optional download in the setup (~1.7 GB). Still being tuned: the text is often incomplete, and each transmission keeps several CPU cores busy for seconds. → [ATC speech to text](docs/decoders/atc.md)
 - **DAB / DAB+ radio**, **digital voice** (DMR, P25, D-Star, YSF, …; test version; AFC, talk group names, caller countries) and **ISM** 433 / 868 MHz devices (incl. Wireless M-Bus meters) with device cards, 24 h curves and a timeline. → [DAB](docs/decoders/dab.md) · [DSD](docs/decoders/dsd.md) · [ISM](docs/decoders/ism.md)
 - **Satellite tracking:** passes, world map, Doppler correction and a K3NG rotor, no other program needed. → [Satellites](docs/satellites.md)
@@ -137,7 +137,7 @@ Up to four SDRs at once, each assigned to a VFO by its serial number; one dongle
 ### User interface
 
 - **Transceiver-style screen** in brushed black anodized aluminium (other skins: black or light aluminium, mahogany, RAL paint): S-meter, recessed displays, 3D keys; every VFO is one dark display window with all its state (RF GAIN, ADC level and SQL bars), side by side, each waterfall keeps running. → [Controls](docs/controls.md)
-- **SETTINGS › STATION:** a live block scheme of the whole receiver – each VFO from the antenna through the dongle, AGC+, filter, demodulator and audio to the speakers and the decoders, drawn from the real state. → [Controls](docs/controls.md)
+- **SETTINGS › RADIMCOM:** a live block scheme of the whole receiver – each VFO from the antenna through the dongle, AGC+, filter, demodulator and audio to the speakers and the decoders, drawn from the real state. → [Controls](docs/controls.md)
 - **Spectrum and waterfall** with 1×–64× zoom and a waterfall speed bar, colour schemes with their own colours (double click on a scheme); tune by click, drag, mouse wheel or the wheel over a digit. → [Tuning](docs/controls.md#tuning)
 - **Band plan on the frequency axis**, audio spectrum bubble, seven S-meter layouts. → [Tuning](docs/controls.md#tuning)
 - **"What's new" window** on the first start of a new version, with the changes of that version.

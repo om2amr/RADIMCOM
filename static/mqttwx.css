@@ -1,0 +1,61 @@
+/* SETTINGS › NETWORK › MQTT (mqttwx.js): three STATION blocks side by side, of the same height */
+.set-panel.mqtt-panel { display: block; }
+.mqtt-panel select, .mqtt-panel input, .mqtt-panel input[type=number] { padding: 2px 6px; font-size: 12px; }
+.mqtt-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.25fr); gap: 10px; margin: 8px 0; align-items: stretch; }
+@media (max-width: 1100px) { .mqtt-top { grid-template-columns: 1fr; } }
+.mqtt-b { gap: 6px; }
+.mqtt-b > b { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+.mqtt-b > b > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mqtt-b > b > span:first-child { flex-shrink: 0; }
+.mqtt-b .mqtt-st { font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text); }
+.mqtt-b .mqtt-st.err { color: var(--red); }
+.mqtt-form { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 5px 10px; align-items: center; font-size: 12px; }
+.mqtt-form label { display: contents; white-space: nowrap; }
+.mqtt-form label:has(input[type="checkbox"]) { display: flex; grid-column: 1 / -1; align-items: center; gap: 6px; }
+.mqtt-form input:not([type="checkbox"]), .mqtt-form select { min-width: 0; width: 100%; box-sizing: border-box; }
+#mqttPort { width: 7em; justify-self: start; }
+.mqtt-form select { width: auto !important; justify-self: start; }
+.mqtt-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-items: baseline; min-height: 3.9em; }
+.mqtt-kv > span:nth-child(odd) { font: 700 10px system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.mqtt-kv > span:nth-child(even) { font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--text);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mqtt-kv > span.err { color: var(--red); }
+.mqtt-ctl { display: flex; align-items: center; gap: 10px; white-space: nowrap; font-size: 12px; min-width: 0; margin-top: auto; }
+.mqtt-ctl .note { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.mqtt-topics { display: grid; grid-template-columns: max-content minmax(0, 2fr) minmax(0, 1fr); gap: 4px 8px; align-items: center; font-size: 12px; }
+.mqtt-topics input { min-width: 0; width: 100%; box-sizing: border-box; }
+.mqtt-h { font: 700 10px system-ui, sans-serif; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.mqtt-q { white-space: nowrap; }
+.mqtt-val { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
+.mqtt-val th { width: 8.5em; text-align: left; font-weight: 600; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mqtt-val td, .mqtt-val th { padding: 2px 6px 2px 0; height: 1.5em; }
+.mqtt-val td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mqtt-val td:nth-child(2) { width: 9em; }
+.mqtt-val td:nth-child(3) { width: 6.5em; }
+.mqtt-val .mqtt-raw { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); }
+.mqtt-val b { color: var(--text); }
+
+/* the weather in the AD under the S-meter (renderAd in app.js): temperature big yellow, humidity blue, then pressure and wind */
+.ad-wx[hidden] { display: none !important; }
+.ad-wx { display: flex; align-items: center; gap: 7px; height: 100%; padding: 0 6px; white-space: nowrap; overflow: hidden;
+  opacity: .8; filter: saturate(.85); } /* slightly muted, less than the callsign under the logo */
+.wx-tag { color: var(--muted); font: 700 9px system-ui, sans-serif; letter-spacing: .08em; }
+.ad-wx small { margin-left: 1px; color: var(--muted); font: 700 10px system-ui, sans-serif; }
+.wx-temp { color: #ffd23f; font: 700 22px/1 ui-monospace, Consolas, monospace; text-shadow: 0 0 8px rgba(255, 210, 63, .35); }
+.wx-temp small { font-size: 12px; }
+.wx-side { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; overflow: hidden; }
+.wx-row { display: flex; align-items: baseline; gap: 7px; min-width: 0; }
+.wx-hum { color: #5ab8ff; font: 700 15px/1 ui-monospace, Consolas, monospace; }
+.wx-press, .wx-wind { display: inline-flex; align-items: baseline; color: var(--text); font: 700 13px/1 ui-monospace, Consolas, monospace; }
+.wx-wind b { margin-left: 3px; font-size: 12px; color: var(--text); }
+.wx-arrow { width: 11px; height: 11px; margin-left: 4px; align-self: center; fill: #9fd8ff; }
+.wx-tr { margin-left: 2px; font: 700 11px/1 system-ui, sans-serif; font-style: normal; color: var(--muted); }
+.wx-tr.up { color: #ff8a5b; }
+.wx-tr.dn { color: #5ab8ff; }
+
+/* SETTINGS › WEATHER (wxset.js): the source of the weather in the AD, one option per line */
+.wx-opts { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.wx-opts label { display: flex; align-items: baseline; gap: 6px; min-width: 0; white-space: nowrap; cursor: pointer; }
+.wx-opts label b { width: 4.8em; flex: 0 0 auto; color: var(--text); }
+.wx-opts label span { min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.wx-tag.net { color: #8fc7ff; }

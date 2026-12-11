@@ -120,8 +120,8 @@ def _here():
 
 def my_call():
     try:
-        import spotting
-        return (spotting.load().get("callsign") or "").strip().upper()
+        import station
+        return station.callsign()
     except Exception:       # noqa: BLE001
         return ""
 
@@ -1173,7 +1173,7 @@ def post_spot(khz, call, comment="", test=False):
     if not host:
         raise ValueError("enter the DX cluster node (host)")
     if not login:
-        raise ValueError("enter the login callsign (or your callsign in SETTINGS › GENERAL › SPOTS)")
+        raise ValueError("enter the login callsign (or your callsign in SETTINGS › STATION)")
     call = (call or "").strip().upper()
     if not test:
         if not re.fullmatch(r"[A-Z0-9/]{3,15}", call):

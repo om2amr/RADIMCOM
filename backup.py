@@ -49,14 +49,14 @@ ITEMS = [
     {"key": "memories", "title": "Memories", "default": True,
      "note": "the frequency memories and their groups", "files": ["memories.json", "memory_groups.json"]},
     {"key": "station", "title": "Station", "default": True,
-     "note": "location, antennas, rotor, the recordings folder",
-     "files": ["location.json", "antennas.json", "rotor.json", "recordings.json"]},
+     "note": "callsign, operator, QTH and location, antennas, rotor, the recordings folder",
+     "files": ["station.json", "location.json", "antennas.json", "rotor.json", "recordings.json"]},
     {"key": "satellites", "title": "Satellites", "default": True,
      "note": "the satellites chosen and their groups", "files": ["sat_setup.json", "sat_groups.json"]},
     {"key": "ism", "title": "ISM devices", "default": True,
      "note": "names, pins and hidden ISM devices, the devices heard", "files": ["ism_devices.json", "ism_known.json"]},
     {"key": "services", "title": "Services", "default": True,
-     "note": "spotting (PSK Reporter, WSPRnet), FR24 receiver, SpyServer sharing, ATC speech to text, GRAVES REC, "
+     "note": "spotting (PSK Reporter, WSPRnet), ADS-B RECEIVER, SpyServer sharing, ATC speech to text, GRAVES REC, "
              "own sonde sites",
      "files": ["spotting.json", "fr24.json", "spyshare.json", "atc.json", "sonde_sites_extra.json"],
      "pattern": r"meteor_rec(_[A-Z])?\.json"},

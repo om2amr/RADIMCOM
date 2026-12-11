@@ -1,7 +1,8 @@
 """Spots to the networks (SETTINGS › GENERAL › SPOTS): FT8 decodes to PSK Reporter, WSPR decodes to WSPRnet.
 
-Off until the user enters a callsign and switches a network on (data\\spotting.json, shared by all VFOs). The receiver
-locator is the station location (location.py); nothing is sent while it is still 0.0 / 0.0.
+Off until the station has a callsign (SETTINGS › STATION, station.py) and a network is switched on (data\\spotting.json,
+shared by all VFOs). The callsign, the antenna and the receiver locator are those of the station; nothing is sent
+while the location is still 0.0 / 0.0.
 
 PSK Reporter (https://pskreporter.info/pskdev.html): IPFIX over UDP to report.pskreporter.info:4739. The spots are
 collected and sent at most once per five minutes (the timer is not tied to the clock), the record descriptors in the
@@ -18,7 +19,6 @@ Spots that could not be sent (offline, no locator, WSPRnet refusing) are written
 import json
 import os
 import random
-import re
 import socket
 import struct
 import threading
@@ -27,11 +27,13 @@ import urllib.parse
 import urllib.request
 
 import location
+import station
 from daylog import DayLog
 from paths import data
 
 CONFIG_PATH = data("spotting.json")
-DEFAULTS = {"callsign": "", "antenna": "", "pskreporter": False, "wsprnet": False}
+DEFAULTS = {"pskreporter": False, "wsprnet": False}
+STATION_KEYS = ("callsign", "antenna")     # of the station (station.py); load() adds them, save() passes them on
 
 PSK_HOST, PSK_PORT = "report.pskreporter.info", 4739
 PSK_EVERY_S = 300               # "no more than one every five minutes"
@@ -49,7 +51,6 @@ WSPRNET_TIMEOUT_S = 15
 WSPRNET_KEEP_S = 3600
 WSPRNET_QUEUE_MAX = 500
 
-_CALL = re.compile(r"^(?=.*\d)(?=.*[A-Z])[A-Z0-9/]{3,12}$")
 _lock = threading.Lock()
 _cfg_cache = [0.0, None]
 _log = DayLog("spots")          # replaced in register() by one with the VFO name
@@ -68,26 +69,23 @@ def load():
     except (OSError, ValueError):
         s = {}
     s = s if isinstance(s, dict) else {}
-    return {k: type(v)(s.get(k, v)) for k, v in DEFAULTS.items()}
+    st = station.load()
+    return dict({k: type(v)(s.get(k, v)) for k, v in DEFAULTS.items()}, **{k: st[k] for k in STATION_KEYS})
 
 
 def save(changes):
-    """Checks and saves the changed fields; returns the whole settings. ValueError with the reason if a value is wrong."""
+    """Checks and saves the changed fields (the callsign and the antenna into the station); returns the whole settings.
+    ValueError with the reason if a value is wrong."""
     with _lock:
+        if any(k in changes for k in STATION_KEYS):
+            station.save({k: changes[k] for k in STATION_KEYS if k in changes})
         s = load()
-        if "callsign" in changes:
-            call = str(changes["callsign"] or "").strip().upper()
-            if call and not _CALL.match(call):
-                raise ValueError("a callsign has 3 to 12 letters, digits or /, with at least one letter and one digit")
-            s["callsign"] = call
-        if "antenna" in changes:
-            s["antenna"] = " ".join(str(changes["antenna"] or "").split())[:60]
-        for k in ("pskreporter", "wsprnet"):
+        for k in DEFAULTS:
             if k in changes:
                 s[k] = bool(changes[k])
         tmp = f"{CONFIG_PATH}.{os.getpid()}.tmp"
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(s, f, indent=2)
+            json.dump({k: s[k] for k in DEFAULTS}, f, indent=2)
         os.replace(tmp, CONFIG_PATH)
         _cfg_cache[0] = 0.0
         return s
@@ -107,7 +105,7 @@ def _receiver():
         return None, "no callsign set"
     q = location.load()
     if q["lat"] == 0 and q["lon"] == 0:
-        return None, "the station location is not set (SETTINGS › GENERAL › LOCATION)"
+        return None, "the station location is not set (SETTINGS › STATION)"
     return (c["callsign"], q["locator"][:6].upper()[:4] + q["locator"][4:6].lower()), ""
 
 
@@ -425,7 +423,7 @@ def register(app, same_host, tag=""):
 
     @app.route("/api/spotting", methods=["GET", "POST"])
     def api_spotting():
-        """SETTINGS › GENERAL › SPOTS: the callsign and the networks (shared by all VFOs), and what this VFO has sent.
+        """SETTINGS › GENERAL › SPOTS: the networks (the callsign and the antenna of SETTINGS › STATION) (shared by all VFOs), and what this VFO has sent.
         POST {"callsign", "antenna", "pskreporter", "wsprnet"} (any of them)."""
         if request.method == "POST":
             if not same_host(request):

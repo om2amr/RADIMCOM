@@ -481,8 +481,8 @@ hfdl = HfdlDecoder(on_event=decoder_event, on_state=lambda i: hub.event("hfdlsta
 ais = AisDecoder(on_event=decoder_event, on_state=lambda i: hub.event("aisstate", i))
 adsb = AdsbDecoder(on_event=decoder_event, on_state=lambda i: hub.event("adsbstate", i), station=own_station,
                    range_path=data("adsb_range.json"))     # the range map is one for the station (all VFOs)
-adsb.ext_on = bool(cfg.get("adsb_fr24"))   # FR24 ticked in the ADS-B card: the local FR24 receiver joins its aircraft in
-fr24 = fr24_mod.Fr24Feed(station=own_station, keep=lambda: adsb.enabled and adsb.ext_on)   # SETTINGS › FR24 RECEIVER
+adsb.ext_on = bool(cfg.get("adsb_fr24"))   # FR24 ticked in the ADS-B card: the ADS-B RECEIVER joins its aircraft in
+fr24 = fr24_mod.Fr24Feed(station=own_station, keep=lambda: adsb.enabled and adsb.ext_on)   # SETTINGS › ADS-B RECEIVER
 fr24.on_update = adsb.ext_update
 _saved_logged.update(wefax=getattr(wefax, "saved", None), sstv=getattr(sstv, "saved", None))
 
@@ -596,6 +596,9 @@ recorder = Recorder()
 iq_recorder = IqRecorder(lambda: os.path.join(recorder_mod.day_folder(recorder.folder), "iq"), (VFO or {}).get("name", ""))
 # PRE-REC (retro.py): the last minute of raw IQ in RAM, replayed by Alt+click on the waterfall (retro.py)
 retro = RetroBuffer((VFO or {}).get("name", ""))
+import bwtest  # noqa: E402
+bw_capture = bwtest.Capture()   # BW TEST: this VFO as the receiver of a test (SETTINGS › FT-897)
+bwtest.apply_saved(data(bwtest.RESULT_FILE))   # the measured passband: LSB shift of MIC TX, FT8 TX range
 retro.set(on=bool(cfg.get("retro", False)), seconds=cfg.get("retro_s", 60))
 # REC / REC SQ / REC IQ that were on before the server stopped go on again (saved by /api/set, not by the shutdown)
 for _kind, _key in (("cont", "rec"), ("squelch", "rec_sq")):
@@ -705,6 +708,7 @@ acars.set_enabled(cfg.get("acars", False) and not cfg.get("vdl2", False))
 
 def on_raw(raw, fs, center_hz):
     iq_recorder.feed(raw, fs, center_hz)
+    bw_capture.feed(raw, fs, center_hz)   # BW TEST (bwtest.py): the raw IQ in RAM only while a test listens here
     retro.feed(raw, fs, center_hz)
     vdl2.feed_raw(raw, fs, center_hz)
     dab.feed_raw(raw, fs, center_hz, receiver.lo)
@@ -1228,9 +1232,9 @@ drm_mod.register(app, drm_dec)      # /api/drm: the DRM tab (DRM mode: Dream's s
 atc_mod.register(app, atc_stt, lambda on: (cfg.__setitem__("atc", on), save_config_later()))   # /api/atc: ATC key
 if cfg.get("atc"):
     atc_stt.set_enabled(True)       # the model loads in the background
-fr24_mod.register(app, fr24)        # /api/fr24: the local FR24 receiver (SETTINGS › FR24 RECEIVER, COMPOSITE, ADS-B)
+fr24_mod.register(app, fr24)        # /api/fr24: the ADS-B RECEIVER (SETTINGS › ADS-B RECEIVER, COMPOSITE, ADS-B)
 def _atc_aircraft(own=False):
-    """ATC ADS-B prompt: the aircraft of this VFO; own = for its own prompt: keeps the FR24 receiver connected (it
+    """ATC ADS-B prompt: the aircraft of this VFO; own = for its own prompt: keeps the ADS-B RECEIVER connected (it
     closes after 60 s without a request), the other VFOs asking do not."""
     if own:
         fr24.want()
@@ -1241,6 +1245,8 @@ atc_stt.set_sources(_atc_aircraft, [v["port"] for v in ALL_VFOS if VFO and v["na
                     lambda: _atc_adsbfi())       # adsb.fi only when no VFO has aircraft of its own
 iqplay.register(app, receiver, recorder, lambda: (save_config_later(), hub.event("status", state())))   # /api/iqplay: IQ PLAYER
 spotting.register(app, same_host, _tag)   # /api/spotting: SETTINGS › GENERAL › SPOTS (PSK Reporter from FT8, WSPRnet from WSPR)
+import station  # noqa: E402
+station.register(app, same_host)          # /api/station: SETTINGS › STATION (callsign, operator, QTH, location, antenna)
 import spyshare  # noqa: E402
 receiver.spy_server = spyshare.SpyShare(   # SETTINGS › SPYSERVER: this VFO's dongle for SDR# / SDR++ (one port per VFO)
     receiver, cfg, spyshare.default_port(next((i for i, v in enumerate(ALL_VFOS) if VFO and v["name"] == VFO["name"]), 0)),
@@ -1285,6 +1291,11 @@ mic_tx = mictx.MicTx(   # MIC key: the page's microphone through the FT-897's DA
     data(mictx.SETTINGS_FILE), rig_follow, lambda: ft8_station.cfg["device"], lambda: hub.event("status", state()),
     vfo_cfg=lambda: receiver.cfg)   # TSQ-C / TSQ-D of this VFO: sent under the FM voice
 mictx.register(app, mic_tx, same_host)   # /api/mictx
+import miccheck  # noqa: E402
+miccheck.register(app, mic_tx, same_host)   # /api/miccheck: MIC CHECK, the EQ of each microphone
+bw_test = bwtest.BwTest(data(bwtest.RESULT_FILE), rig_follow, mic_tx, bw_capture, VFO["name"] if VFO else "A",
+                        {v["name"]: v.get("port") for v in ALL_VFOS})
+bwtest.register(app, bw_test, bw_capture, same_host)   # /api/bwtest, /api/bwtest/rx
 import txaudio  # noqa: E402
 txaudio.register(app)   # /api/txfft: the AF FFT of the page while transmitting
 import outvol  # noqa: E402
@@ -1567,7 +1578,7 @@ def api_adsb_cmd():
         adsb.clear()
     elif action == "clear_range":
         adsb.range.clear()
-    elif action == "fr24":                # the local FR24 receiver as another source of aircraft (fr24.py)
+    elif action == "fr24":                # the ADS-B RECEIVER as another source of aircraft (fr24.py)
         cfg["adsb_fr24"] = bool(request.get_json(force=True).get("on"))
         adsb.set_ext(cfg["adsb_fr24"])
         fr24.want()
@@ -1634,7 +1645,7 @@ def _positions_live():
         srcs.append("adsb")
         for a in adsb.aircraft_list():
             if not a.get("n"):
-                continue          # only from the FR24 receiver: the COMPOSITE has it as its own source (FR24)
+                continue          # only from the ADS-B RECEIVER: the COMPOSITE has it as its own source (FR24)
             alt = a.get("alt")
             net = a.get("net") if isinstance(a.get("net"), dict) else None
             item("adsb", a["icao"], (a.get("flight") or "").strip() or a["icao"], a.get("lat"), a.get("lon"),

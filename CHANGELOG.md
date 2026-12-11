@@ -25,6 +25,31 @@ Test beta (GitHub branch `1.4beta3`; continues 1.4beta2).
   (FT8 TUNE, 40 m): PO 2 = 5 W, 3 = 10, 4 = 20, 6 = 40, 7 = 60, 9 = 80, 10 = 100 W (5 and 8 in between). The PO meter
   is coarse (whole steps), so the needle moves in steps; other bands may differ a little. No measurable cost (a table
   look-up per status).
+- **MIC CHECK – the whole microphone chain from 20 s of speech** (SETTINGS › FT-897, `miccheck.py`, `micsetup.py`):
+  speak 20 s as on the air (nothing is transmitted) and RADIMCOM sets MIC TX AUDIO for the most of the radio's power
+  on SSB. The microphone's long-term spectrum against the standard speech spectrum (ANSI S3.5-1997) gives an EQ kept
+  per microphone (five peaking bands, shown as vertical faders, adjustable) and the Mic level; then the recording runs
+  through the real MIC TX chain with each Comp × Clip (USB / LSB) and FM Comp: the most talk power with distortion
+  SDR ≥ 15 dB and the room's noise ≥ 20 dB under the speech (FM: the speech 14 dB under the peak deviation). Treble
+  +6 (SSB) / 0 (FM); the voice band: High at the radio's upper edge from BW TEST, Low 200 Hz (300 with mains hum), and
+  the LSB shift centred again. Measured on a real voice: Comp 6, Clip 6 dB, +11.5 dB talk power against no processing.
+  A clipping microphone is lowered in Windows by the check itself (`winmic.py`, Core Audio, page on this PC) and the
+  20 s start again. ▶ MIC / ▶ USB / ▶ LSB / ▶ FM play the recording as it came and as receivers hear it (USB / LSB
+  through the radio's passband measured by BW TEST, LSB at the shift − f as on the air). APPLY sets it all. No factory
+  radio or SDR program was found doing this. Cost: ~0.9 % of one core for the 20 s and ~1.3 MB, then once ~8 s of one
+  core (53 runs of 10 s) and < 5 MB; the EQ while transmitting ~0.1 % of one core (0.055 ms per 50 ms block).
+- **BW TEST – the radio's TX passband** (SETTINGS › FT-897, `bwtest.py`): the radio transmits a sweep 100–3300 Hz for
+  ~4 s (at most 4.5 s) on a free frequency into a dummy load at low power, another VFO receives it (raw IQ in RAM) and
+  draws the passband from 0 dB. It sets the LSB shift of MIC TX (the voice band centred), the FT8 TX range (signal
+  inside the −3 dB edges, chosen by itself 100 Hz inside) and lowers MIC TX's High to the upper edge; saved in
+  `data\bwtest.json`, every VFO applies it at its start. Refused when the channel is busy (a signal 12 dB over its
+  floor) and not applied when the receiver was overloaded (it clipped over 100 ppm more during the sweep). Measured on
+  the FT-897's DATA input: flat 100–2750 Hz. Cost: nothing while idle; a test ~25 MB of IQ for ~6 s and ~1.3 s of one
+  core once.
+- **From the measured passband:** LSB shift 2900 Hz (was 3000), FT8 TX 200–2650 Hz (chosen by itself 200–2550) until a
+  BW TEST is made. **Treble** is a presence peak at 2.2 kHz (was a shelf), so the voice keeps its body.
+- **FM has its own Comp and Treble** (FM Comp, FM Treble in MIC TX AUDIO): FM has no talk power to win, a steady
+  deviation; USB / LSB keep Comp / Clip / Treble.
 
 #### Decoders
 
@@ -37,6 +62,29 @@ Test beta (GitHub branch `1.4beta3`; continues 1.4beta2).
   tiles are no longer downloaded (the precipitation radar and the □ map in a new tab are not shown on the globe).
   Measured: one redraw 0.1–0.5 ms (~3.5 ms zoomed in with the coasts), only on a change, nothing while the tab is
   hidden; ~11 MB of graphics memory for each globe opened (the Earth texture, 2048 × 1024 with mipmaps).
+- **SETTINGS › FR24 RECEIVER is now SETTINGS › ADS-B RECEIVER**, in the page, the tooltips and the docs: it takes any
+  local ADS-B receiver with a BaseStation stream (TCP 30003), a Flightradar24 box or a Raspberry Pi with dump1090 /
+  readsb. The short tags FR24 (COMPOSITE source, ADS-B checkbox) stay. Only the name; no cost.
+
+#### MQTT and weather
+
+- **MQTT (SETTINGS › NETWORK › COMMUNITY › MQTT):** one MQTT connection for the whole station (paho-mqtt 2.1, a new
+  requirement), the base for later community functions. Server, port, user, password (never sent back to the page),
+  TLS, ON, SAVE and TEST, the state of the connection. It reconnects by itself (2–60 s). Nothing is loaded or running
+  while it is off or no server is set. Measured: connected +3.2 MB, 0.00 % CPU; off +0.1 MB.
+- **MQTT WEATHER (on the same page):** a topic and a JSON key for the temperature, humidity, pressure, wind speed and
+  wind direction, and the wind unit. A topic can be a plain number, JSON with a key path, or a topic that sends one
+  message per quantity (`{"sensor":"pressure","value":978.2}`); a message of another quantity does not clear the last
+  value. Pa are turned into hPa. **Pressure to sea level** (on by default) with the barometric formula, from the QTH
+  altitude (SETTINGS › LOCATION) and the MQTT temperature (15 °C without it); checked against the METAR of LZPP within
+  1 hPa. TEST reads the topics for 8 s with its own connection and shows what it found. The last values on the page.
+- **Weather in the AD:** when nothing else is shown there and there is no RDS: temperature (big, yellow), humidity
+  (blue), pressure in hPa, wind with an arrow and the compass letters, a trend arrow for each from the last 30 minutes
+  (dead bands 0.2 °C, 1 %, 0.3 hPa, 0.5 m/s), slightly muted. The history is kept over a restart (`data\mqttwx_hist.json`).
+- **SETTINGS › STATION-WIDE › WEATHER:** what the AD shows: OFF, MQTT (the own sensor, tag WX), ONLINE (tag NET) or
+  AUTO (MQTT, the online source when MQTT has no fresh values), and the wind unit. The online source is Open-Meteo
+  "best match" (in Central Europe the ICON-D2 model, 15-minute values, CC-BY), with the sky and gusts in the tooltip;
+  only the position rounded to 0.01° is sent. At most one request every 15 minutes, only while a page asks for it.
 
 #### Look
 
@@ -44,10 +92,41 @@ Test beta (GitHub branch `1.4beta3`; continues 1.4beta2).
   a lit key has its frame and legend lit in its colour with a glow, no longer pressed in with a line at the bottom.
   FT8 TX keys: red = they transmit (ENABLE TX, CQ, CQ DX, AUTO CQ, TUNE, HUNT; HALT red legend), amber = how TX works
   (SPLIT, AUTO Hz, TX1, AUTO ANS). CSS only, no cost.
+- **SETTINGS › FT-897 keys as the NEW RC keys** (SAVE, TEST, TONE, RUN, CHECK, APPLY…: 22 px, 700 10 px, in their
+  bed). CSS only, no cost.
 - **MUTE and CUE in AUDIO (NEW RC):** the last row of AUDIO, MUTE / CUE of the selected VFO, lit in their own red /
   orange.
 - **VFO window (NEW RC):** REC, MUTE, CUE and kHz / MHz one above the other beside the frequency, REC, MUTE and CUE
   equally wide; MUTE is no longer in the top row (a click on it still switches it). No cost.
+- **The callsign under the logo:** the callsign of the station between the clock and the version, drawn in the
+  letters of the RADIMCOM logo (the same strokes; the other letters, digits and `/` drawn in their style), gold like
+  the PROP / DX keys, smaller than the logo, muted as if behind glass. Empty line while no callsign is set. No cost (drawn once per change).
+- **DX key keeps the shown tab:** switching DX on adds the DX CLUSTER tab and loads the spots, but the waterfall (or
+  the tab shown) stays open; DX CLUSTER is opened with its tab. No cost.
+
+#### Station
+
+- **SETTINGS › STATION – one place for the station:** callsign, operator name, QTH (place), locator, latitude,
+  longitude, altitude and antenna on one page (`station.py`, `data\station.json`, the same on all VFOs), in three
+  blocks: OPERATOR, LOCATION · QTH (with CHOOSE ON MAP) and USED BY (what takes each value), one SAVE. Every part of
+  RADIMCOM takes them from here: the logo, FT8 TX and HUNT, PSK Reporter and WSPRnet, HAMLOG, the SpyServer directory,
+  the satellites, maps, distances and the weather. Made at the first start from the files of the older version (the
+  location of `location.json`, the callsign and antenna of `spotting.json`), nothing to enter again. The LOCATION page
+  of GENERAL is gone; SPOTS keeps only the two networks and shows the callsign it uses. Part of the BACKUP (Station).
+  The operator name and QTH are only kept for now. No measurable cost: no thread, the file is read again only when it
+  changes (one file check per read), a few kB.
+- **SETTINGS › RADIMCOM:** the overview with the live scheme of the receiver, called STATION until now.
+
+### Fixes
+
+- **PTT with MIC armed sent an empty carrier (0 W modulation)** when the page had no microphone open: PTT now opens
+  the microphone first (waits up to 3 s) and, when it cannot, releases PTT with "MIC: no microphone on this page".
+- **MIC was disarmed by another page in the middle of a QSO** ("MIC: MIC TX is not armed", the voice stopped going
+  out): MIC is armed for the whole station, and every open RADIMCOM page (a second window, the phone page, another
+  PC) then tried to open its own microphone and, when that failed, disarmed MIC for all. Now only the page whose MIC
+  key armed it opens the microphone (also after a reload); the others show MIC armed ("armed by another RADIMCOM
+  page") and a microphone that fails there only shows its error. MIC is disarmed only by a click on MIC (on any page).
+  No cost.
 
 ## Ver. 1.4beta2
 
@@ -372,7 +451,7 @@ What is new against 1.2 (tested in the betas `1.3beta1` and `1.3beta2`).
 - **Automatic backup** (SETTINGS › GENERAL › BACKUP): once a day a full backup of every item (also the map API keys)
   to `RADIMCOM\backup\RADIMCOM_auto_<time>.zip`, the newest 7 / 14 / 30 / 60 kept (default 14), **BACKUP NOW**, the last
   and the next one shown. One backup ~35 ms and ~2 MB of memory for a moment, once a day (~94 kB ZIP).
-- **Backup holds more:** **Services** (spotting, FR24 receiver, SpyServer sharing, ATC speech to text, GRAVES REC, own
+- **Backup holds more:** **Services** (spotting, ADS-B RECEIVER, SpyServer sharing, ATC speech to text, GRAVES REC, own
   sonde sites), **Map layers**, **HAMLOG**; **VFO sources** also hold the ppm / upconverter of each dongle.
 
 #### MULTIWATCH
@@ -414,7 +493,7 @@ What is new against 1.1 (tested in the betas `1.2beta1` … `1.2beta6` and the r
   local Whisper model fine-tuned on ATC (no cloud), the callsigns matched to the aircraft of ADS-B / FR24 and selected
   on the COMPOSITE map; the callsigns of the aircraft around go into the prompt of Whisper. Optional download in the
   setup (about 1.7 GB).
-- **COMPOSITE map:** the station's own **FR24 receiver** as a source, **STCA** (short term conflict alert) with
+- **COMPOSITE map:** the **ADS-B RECEIVER** as a source, **STCA** (short term conflict alert) with
   multiselect, the **ATC radar** design, map memories with the whole look, a photo of the selected aircraft.
 - **SpyServer both ways:** RADIMCOM as a **SpyServer server** (each VFO shares its dongle with SDR#, SDR++, SDR Console),
   and as a client it now works **like SDR#**: only the narrow I/Q of the channel plus the server's FFT (~83 kB/s
@@ -494,7 +573,7 @@ What is new against 1.1 (tested in the betas `1.2beta1` … `1.2beta6` and the r
   from OpenFlights (ODbL). **AI · ATC** block in SETTINGS › STATION.
 - **ADS-B prompt (automatic):** the callsigns of the aircraft around, spoken as the controller says them ("Ryanair four
   kilo papa"), go at the end of the prompt of Whisper, so it writes them right more often (clearly more callsigns in
-  our A/B test). Source: our own ADS-B and the FR24 receiver of all VFOs; when none of them has had any aircraft for
+  our A/B test). Source: our own ADS-B and the ADS-B RECEIVER of all VFOs; when none of them has had any aircraft for
   60 s, adsb.fi within 160 NM. Within 300 km, heard in the last 2 min, airborne and nearest first, as many as fit after
   the PROMPT into the 223 tokens Whisper keeps (counted by the tokenizer of the model, so the PROMPT is never cut). A
   text with 3 or more of these callsigns is Whisper reading the prompt on noise: dropped.
@@ -510,9 +589,9 @@ What is new against 1.1 (tested in the betas `1.2beta1` … `1.2beta6` and the r
 - Measured and not used: Whisper *small* (~2× faster, 27–35 % fewer callsigns), voice activity detection (drops weak AM
   speech), whisper.cpp (the same speed), several transmissions in one 30 s window (−15 % CPU, callsigns lost).
 
-#### COMPOSITE map and FR24 receiver
+#### COMPOSITE map and ADS-B RECEIVER
 
-- **Local FR24 receiver** (SETTINGS › FR24 RECEIVER): the BaseStation stream (TCP 30003) of the station's Flightradar24
+- **ADS-B RECEIVER** (SETTINGS › ADS-B RECEIVER): the BaseStation stream (TCP 30003) of the station's Flightradar24
   receiver (or any dump1090 box) as a source: the COMPOSITE source **FR24**, and with **FR24** ticked in DECODERS ›
   ADS-B its aircraft join those of the VFO (marked F, those only it hears cyan; a map option for that layer).
   **Registration, type and model** of its aircraft from adsb.fi (one request for all within 250 NM at most once a

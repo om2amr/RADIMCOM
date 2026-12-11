@@ -4,3 +4,4 @@ scipy>=1.11
 pyserial>=3.5
 lameenc>=1.7
 sgp4>=2.23
+paho-mqtt>=2.1

@@ -1,8 +1,10 @@
-"""Station location (MENU › SETUP › LOCATION), shared by all VFOs: Maidenhead locator, latitude, longitude, altitude.
+"""Station location, shared by all VFOs: Maidenhead locator, latitude, longitude, altitude.
 
 Used by the satellites (passes, Doppler, rotor), the packet decoder (APRS distances, map), ACARS / VDL2, HFDL and AIS (maps).
-File data\\location.json. Until it exists, the location saved by older versions in sat_setup.json is taken over;
-a new installation starts at 0.0 / 0.0 (to be set by the user). Needs no extra package (unlike sattrack, sgp4).
+Since 1.4beta3 it is a part of the station (station.py, data\\station.json, SETTINGS › STATION): load() and save() are
+views of it, kept so the modules need not change. data\\location.json of older versions (load_file()) is read only
+once, when station.json is made; before it, the location saved in sat_setup.json was taken over.
+A new installation starts at 0.0 / 0.0 (to be set by the user). Needs no extra package (unlike sattrack, sgp4).
 """
 import json
 import os
@@ -61,7 +63,22 @@ def _read(path):
 
 
 def load():
-    """{"lat", "lon", "locator", "alt_m"}; taken over from sat_setup.json of an older version if location.json is missing."""
+    """{"lat", "lon", "locator", "alt_m"} of the station (station.py)."""
+    import station
+    return station.location_part()
+
+
+def save(changes):
+    """Saves the changed fields of the location into the station ("locator" wins over "lat"/"lon"); returns the whole
+    location. ValueError with the reason if a value is wrong."""
+    import station
+    s = station.save({k: changes[k] for k in ("locator", "lat", "lon", "alt_m") if k in changes})
+    return {k: s[k] for k in ("lat", "lon", "locator", "alt_m")}
+
+
+def load_file():
+    """The location of data\\location.json of an older version (for station.py, once); taken over from sat_setup.json
+    of an even older one if location.json is missing."""
     s = _read(LOCATION_PATH)
     migrated = False
     if not s:
@@ -91,25 +108,3 @@ def _write(s):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(s, f, indent=2)
     os.replace(tmp, LOCATION_PATH)
-
-
-def save(changes):
-    """Checks and saves the changed fields ("locator" wins over "lat"/"lon"); returns the whole location.
-    ValueError with the reason if a value is wrong."""
-    with _lock:
-        s = load()
-        if changes.get("locator"):
-            s["lat"], s["lon"] = locator_to_latlon(changes["locator"])
-            s["locator"] = changes["locator"].strip().upper()
-        elif "lat" in changes or "lon" in changes:
-            lat, lon = float(changes.get("lat", s["lat"])), float(changes.get("lon", s["lon"]))
-            if not (-90 <= lat <= 90 and -180 <= lon <= 180):
-                raise ValueError("latitude -90 to 90, longitude -180 to 180")
-            s["lat"], s["lon"], s["locator"] = round(lat, 5), round(lon, 5), latlon_to_locator(lat, lon)
-        if "alt_m" in changes:
-            alt = float(changes["alt_m"])
-            if not -500 <= alt <= 9000:
-                raise ValueError("altitude -500 to 9000 m")
-            s["alt_m"] = alt
-        _write(s)
-        return s

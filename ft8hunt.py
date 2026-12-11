@@ -68,7 +68,8 @@ RATE_A = 0.2            # how often a place is busy: per slot of its parity, ~5 
 ROW_MIN = 3             # ... in at least 3 rows (1.5 s) of a slot: something was sent there
 SIG_BINS = 8            # an FT8 signal: 8 tones = 50 Hz
 GUARD_BINS = 2          # kept free on both sides of our signal
-TX_LO_HZ, TX_HI_HZ = ft8tx.TX_AUTO_MIN, ft8tx.TX_AUTO_MAX   # a place chosen by itself: inside the radio's TX filter
+# a place chosen by itself: inside the radio's TX filter, ft8tx.TX_AUTO_MIN..TX_AUTO_MAX (read at each choice: BW TEST
+# may change them)
 OK_MODIFIERS = ("POTA", "SOTA", "WWFF", "IOTA", "BOTA", "LOTA", "QRP")
 CONTINENTS = ("EU", "AF", "AS", "NA", "SA", "OC", "AN")
 NEED_RANK = {"dxcc": 0, "band": 1, "grid": 2, "call": 3}
@@ -437,7 +438,7 @@ class Occupancy:
         was quiet there for RETRY_OTHER_S too (a station sending there is answered in our parity, often on its own
         frequency: over us). auto False (AUTO Hz key off): always the current one."""
         mine, other = self.quiet(parity), self.quiet(1 - parity)
-        lo, hi = int(TX_LO_HZ / BIN_HZ), int(TX_HI_HZ / BIN_HZ)
+        lo, hi = int(ft8tx.TX_AUTO_MIN / BIN_HZ), int(ft8tx.TX_AUTO_MAX / BIN_HZ)
         cur = int(round(cur_hz / BIN_HZ))
         if not auto:
             return int(cur_hz), float(mine[min(max(cur, 0), NBINS - 1)])

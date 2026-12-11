@@ -140,11 +140,11 @@ def _parse_location(text):
 
 
 def station_defaults():
-    """What the directory gets when a field is left empty: the callsign of SPOTS, the QTH rounded to ~1 km."""
+    """What the directory gets when a field is left empty: the callsign of SETTINGS › STATION, the QTH rounded to ~1 km."""
     out = {"owner": "", "location": ""}
     try:
-        import spotting
-        out["owner"] = spotting.load().get("callsign") or ""
+        import station
+        out["owner"] = station.callsign()
     except Exception:  # noqa: BLE001
         pass
     try:

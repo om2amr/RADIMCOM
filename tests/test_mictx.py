@@ -1,6 +1,6 @@
-"""mictx.py: the LSB turn-over (a -> 3000 - a, the other product far down), the ×3 to the card's rate, the FM
+"""mictx.py: the LSB turn-over (a -> LSB_SHIFT_HZ - a, the other product far down), the ×3 to the card's rate, the FM
 pre-emphasis, the flow of a transmission with a fake radio and a fake sound card, and rigfollow's voice map (USB / LSB
--> DIG, LSB 3 kHz lower, FM -> PKT, PTT refused in other modes).
+-> DIG, LSB LSB_SHIFT_HZ lower, FM -> PKT, PTT refused in other modes).
 
 Run: python -m unittest tests.test_mictx
 """
@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import mictx  # noqa: E402
 import rig897  # noqa: E402
+import rigfollow  # noqa: E402
 from test_rigfollow import Base  # noqa: E402
 
 FS = 16000
@@ -37,20 +38,22 @@ def level_db(x, hz, fs):
 def blocks(proc, x, n=800):
     return np.concatenate([proc(x[i:i + n]) for i in range(0, len(x), n)])
 
+SHIFT = rigfollow.LSB_SHIFT_HZ
+
 
 class TestDsp(unittest.TestCase):
     def test_inverter(self):
         inv = mictx.Inverter(FS)
         y = blocks(inv.process, tone(1000, FS))[FS // 2:]
-        self.assertAlmostEqual(level_db(y, 2000, FS), 20 * np.log10(0.3), delta=0.5)
-        self.assertLess(level_db(y, 4000, FS), level_db(y, 2000, FS) - 60)      # the sum product
-        self.assertLess(level_db(y, 1000, FS), level_db(y, 2000, FS) - 60)      # no tone left where it was
+        self.assertAlmostEqual(level_db(y, SHIFT - 1000, FS), 20 * np.log10(0.3), delta=0.5)
+        self.assertLess(level_db(y, SHIFT + 1000, FS), level_db(y, SHIFT - 1000, FS) - 60)      # the sum product
+        self.assertLess(level_db(y, 1000, FS), level_db(y, SHIFT - 1000, FS) - 60)      # no tone left where it was
 
     def test_inverter_band_edges(self):
         for a in (300, 2700):
             y = blocks(mictx.Inverter(FS).process, tone(a, FS))[FS // 2:]
-            self.assertAlmostEqual(level_db(y, 3000 - a, FS), 20 * np.log10(0.3), delta=1.0)
-            self.assertLess(level_db(y, 3000 + a, FS), level_db(y, 3000 - a, FS) - 55)
+            self.assertAlmostEqual(level_db(y, SHIFT - a, FS), 20 * np.log10(0.3), delta=1.0)
+            self.assertLess(level_db(y, SHIFT + a, FS), level_db(y, SHIFT - a, FS) - 55)
 
     def test_up(self):
         up = mictx.Up(FS * 3, 3000)
@@ -60,11 +63,12 @@ class TestDsp(unittest.TestCase):
 
     def test_treble(self):
         lv = {}
-        for hz in (150, 2500):
-            eq = mictx.PreEmphasis(FS, mictx.TREBLE_F1, mictx.TREBLE_F1 * 10 ** (6 / 20), norm_hz=100.0)
+        for hz in (150, 1000, 2200):
+            eq = mictx.Presence(FS, 10.0)
             lv[hz] = level_db(blocks(eq.process, tone(hz, FS))[FS // 2:], hz, FS) - 20 * np.log10(0.3)
         self.assertAlmostEqual(lv[150], 0.0, delta=0.5)
-        self.assertGreater(lv[2500], 4.0)
+        self.assertAlmostEqual(lv[2200], 10.0, delta=0.3)                   # the peak
+        self.assertAlmostEqual(lv[2200] - lv[1000], 7.0, delta=1.0)        # the words over the body of the voice
 
     def test_preemphasis(self):
         lv = {}
@@ -145,7 +149,7 @@ class TestFlow(Base):
         mic.arm(True)
         self.run_steps(f)
         self.assertEqual(self.radio.mode, rig897.MODES["DIG"])
-        self.assertEqual(self.radio.hz, 7_097_000)
+        self.assertEqual(self.radio.hz, 7_100_000 - SHIFT)
         self.vfo.mode = "FM"
         self.run_steps(f)
         self.assertEqual(self.radio.mode, rig897.MODES["PKT"])
@@ -356,7 +360,7 @@ class TestFlow(Base):
             m = mic.audio(self.pcm(800), 16000)
         self.assertAlmostEqual(int(np.argmax(m["spec"])) * m["bin_hz"], 800, delta=m["bin_hz"])  # the meter: as spoken
         out = np.concatenate(self.streams[0].out)[-24000:]
-        self.assertGreater(level_db(out, 2200, 48000), level_db(out, 800, 48000) + 50)          # the card: turned over
+        self.assertGreater(level_db(out, SHIFT - 800, 48000), level_db(out, 800, 48000) + 50)          # the card: turned over
 
     def test_test_mode(self):
         """TEST: measured without arming, PTT or the card; the radio keeps its own mode."""

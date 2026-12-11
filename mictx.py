@@ -1,8 +1,8 @@
 """MIC TX: the operator's voice from the page's microphone, transmitted by the FT-897 through its DATA input.
 
 The radio takes the DATA jack's audio only in DIG and PKT, so while MIC TX is armed (the MIC key, rigfollow.voice) the
-radio follows the VFO as rigfollow.VOICE_MAP: USB = DIG (USER-U), LSB = DIG 3 kHz lower with the audio's spectrum
-turned over (a -> 3000 - a, so the signal on the air is LSB at the VFO's frequency), FM = PKT (menu 073 = 1200). The
+radio follows the VFO as rigfollow.VOICE_MAP: USB = DIG (USER-U), LSB = DIG 2.9 kHz lower with the audio's spectrum
+turned over (a -> 2900 - a, rigfollow.LSB_SHIFT_HZ, so the signal on the air is LSB at the VFO's frequency), FM = PKT (menu 073 = 1200). The
 mode goes to the radio before PTT can key it (the radio ignores CAT while it transmits).
 
 The page (static/mictx.js) captures the microphone at in_rate = the output card's rate / 3 (16 kHz for a 48 kHz card,
@@ -32,18 +32,25 @@ import numpy as np
 from flask import jsonify, request
 from scipy.signal import bilinear_zpk, butter, ellip, freqz_zpk, sosfilt, sosfilt_zi, zpk2sos
 
+import miccheck
 import rigfollow
 import ssbproc
 import tonesq
 import txdsp
 
 SETTINGS_FILE = "mictx.json"
+# comp_db / treble_db / clip_db: USB / LSB; fm_comp_db / fm_treble_db: FM (its own: no talk power to win there, a
+# steady deviation; MIC CHECK sets both sets from one test)
 DEFAULTS = {"mic_db": 0.0, "comp_db": 10.0, "ssb_db": -10.0, "fm_db": -10.0, "low_hz": 300, "high_hz": 2700,
-            "preemph": False, "treble_db": 6.0, "clip_db": 3.0}
+            "preemph": False, "treble_db": 10.0, "clip_db": 3.0, "fm_comp_db": 6.0, "fm_treble_db": 0.0, "eq": {}}
 LIMITS = {"mic_db": (-20.0, 40.0), "comp_db": (0.0, 20.0), "ssb_db": (-40.0, 0.0), "fm_db": (-40.0, 0.0),
-          "low_hz": (100, 500), "high_hz": (2000, 3000), "treble_db": (0.0, 15.0), "clip_db": (0.0, 12.0)}
+          "low_hz": (100, 500), "high_hz": (2000, 3000), "treble_db": (0.0, 15.0), "clip_db": (0.0, 12.0),
+          "fm_comp_db": (0.0, 20.0), "fm_treble_db": (0.0, 15.0)}
 HEADROOM = 4.0          # the page sends the microphone ×1/HEADROOM (12 dB), so no peak is cut in its 16-bit samples
-TREBLE_F1 = 800.0       # Treble: the shelf rises from here (a bassy microphone loses the 1-3 kHz of the words)
+# Treble: a presence peak (RBJ peaking EQ) at TREBLE_HZ, the consonants that carry the words on HF SSB; the rest of the
+# voice stays (+3.5 dB at 1.5 kHz, -2.5 dB at 300-500 Hz against 1 kHz with 10 dB). Q chosen against the target curve
+# (data: FT-897 TX passband measured 2026-12-11, flat ±1.5 dB for the DATA audio 100-2750 Hz).
+TREBLE_HZ, TREBLE_Q = 2200.0, 0.9
 TONE_HZ = 1000.0        # TONE: this steady tone goes out instead of the voice
 TONE_PEAK = 0.8         # its peak = the voice's peak after the limiter (~ -2 dBFS)
 SUB_LEVEL = 0.12        # CTCSS / DCS under the FM voice: ~15 % of the voice's peak
@@ -76,6 +83,12 @@ def clean(body, old):
             c[k] = type(DEFAULTS[k])(round(v, 1))
     if "preemph" in body:
         c["preemph"] = bool(body["preemph"])
+    if "eq" in body:                    # MIC CHECK: {microphone name: [dB of miccheck.EQ_F]}
+        eq = body["eq"] or {}
+        if not isinstance(eq, dict) or len(eq) > 20:
+            raise ValueError("eq: {microphone: gains}, at most 20 microphones")
+        c["eq"] = {str(k)[:120]: [round(max(-miccheck.EQ_MAX, min(miccheck.EQ_MAX, float(g))), 1) for g in v]
+                   for k, v in eq.items() if isinstance(v, list) and len(v) == len(miccheck.EQ_F)}
     if c["high_hz"] - c["low_hz"] < 1500:
         raise ValueError("the voice band must be at least 1500 Hz wide")
     return c
@@ -85,7 +98,8 @@ class Inverter:
     """Turns the spectrum over: a -> shift - a for audio below shift. x·2cos(2π·shift·t) gives shift - a and shift + a;
     a steep elliptic low-pass (pass edge shift - low_hz, the unwanted sum starts at shift + low_hz) keeps the first."""
 
-    def __init__(self, fs, shift=rigfollow.LSB_SHIFT_HZ, low_hz=300.0):
+    def __init__(self, fs, shift=None, low_hz=300.0):
+        shift = rigfollow.LSB_SHIFT_HZ if shift is None else shift      # read now: BW TEST may have changed it
         self.dphi = 2 * np.pi * shift / fs
         self.phi = 0.0
         self.sos = ellip(10, 0.1, 70, shift - low_hz + 20, fs=fs, output="sos")
@@ -132,13 +146,29 @@ class PeakLimiter:
 
 
 class PreEmphasis:
-    """+6 dB/octave between f1 and f2 (first order), 0 dB at norm_hz. FM pre-emphasis: 300-3000 Hz, 0 dB at 1 kHz;
-    Treble (shelf): f1 = 800 Hz, f2 = f1 · 10^(dB/20), 0 dB at the bass (norm_hz = 100)."""
+    """+6 dB/octave between f1 and f2 (first order), 0 dB at norm_hz. FM pre-emphasis: 300-3000 Hz, 0 dB at 1 kHz."""
 
     def __init__(self, fs, f1=300.0, f2=3000.0, norm_hz=1000.0):
         z, p, k = bilinear_zpk([-2 * np.pi * f1], [-2 * np.pi * f2], 1.0, fs)
         k /= abs(freqz_zpk(z, p, k, worN=[norm_hz], fs=fs)[1][0])
         self.sos = zpk2sos(z, p, k)
+        self.zi = sosfilt_zi(self.sos) * 0
+
+    def process(self, x):
+        y, self.zi = sosfilt(self.sos, x, zi=self.zi)
+        return y
+
+
+class Presence:
+    """Treble: peaking EQ (RBJ Audio EQ Cookbook) of gain_db at f0 with Q; 0 dB far from f0."""
+
+    def __init__(self, fs, gain_db, f0=TREBLE_HZ, q=TREBLE_Q):
+        a = 10 ** (gain_db / 40)
+        w = 2 * np.pi * f0 / fs
+        al, c = np.sin(w) / (2 * q), np.cos(w)
+        b = np.array([1 + al * a, -2 * c, 1 - al * a])
+        d = np.array([1 + al / a, -2 * c, 1 - al / a])
+        self.sos = np.concatenate((b / d[0], d / d[0]))[None, :]
         self.zi = sosfilt_zi(self.sos) * 0
 
     def process(self, x):
@@ -209,6 +239,45 @@ def _card_rate(device):
     return txaudio.find(device, "output")["rate"]
 
 
+def build(c, fs, mode, eq_gains=None, t0=0.0):
+    """The processing of one transmission (or of TEST, or of MIC CHECK's offline runs of its recording): settings c,
+    the mode (USB / LSB / FM), the microphone's EQ gains (MIC CHECK)."""
+    fm = mode == "FM"
+    comp = c["fm_comp_db"] if fm else c["comp_db"]
+    treble = c["fm_treble_db"] if fm else c["treble_db"]
+    chain = txdsp.MicChain(fs=fs, low_hz=c["low_hz"], high_hz=c["high_hz"], threshold_db=-6.0 - comp, ratio=4.0,
+                           makeup_db=0.75 * comp, gain_db=c["mic_db"])
+    # USB / LSB: the envelope processor (ssbproc.py: most talk power for the PEP, envelope = TONE's); FM: MicChain
+    # Clip 0 = the plain MicChain (+ Inverter in LSB), as before ssbproc
+    ssb = None if fm or c["clip_db"] <= 0 else ssbproc.SsbProc(fs, c["low_hz"], c["high_hz"], mic_db=c["mic_db"],
+                                                               comp_db=comp, clip_db=c["clip_db"], ceiling=TONE_PEAK,
+                                                               lsb_shift_hz=rigfollow.LSB_SHIFT_HZ if mode == "LSB" else None)
+    return {"mode": mode, "t0": t0, "chain": chain, "stream": None, "ssb": ssb, "z": None,
+            "pre": PreEmphasis(fs) if fm and c["preemph"] else None,
+            "eq": Presence(fs, treble) if treble > 0 else None,
+            "meq": miccheck.make_eq(fs, eq_gains),          # this microphone's EQ (MIC CHECK)
+            # LSB: turned over by SsbProc.out (on the analytic signal), with Clip 0 by the Inverter
+            "inv": Inverter(fs, low_hz=c["low_hz"]) if mode == "LSB" and ssb is None else None,
+            "up": Up(fs * UP, max(c["high_hz"], 3000.0)), "hist": np.zeros(SPEC_N),
+            "lim": PeakLimiter(fs, ceiling=chain.ceiling)}
+
+
+def voice(s, x_in):
+    """The microphone (±1 = the browser's full scale) through the chain s of build(): the processed voice (SSB: its
+    real part; the analytic signal stays in s["z"])."""
+    x = x_in
+    if s.get("meq") is not None:        # the microphone made neutral first (MIC CHECK), then the HF presence
+        x = s["meq"].process(x)
+    if s["eq"] is not None:
+        x = s["eq"].process(x)
+    if s["pre"] is not None:
+        x = s["pre"].process(x)
+    if s.get("ssb") is not None:        # SSB: the analytic signal is kept for the output (s["z"]), its real part metered
+        s["z"] = s["ssb"].analytic(x)
+        return np.real(s["z"])
+    return s["chain"].process(x).astype(np.float64)
+
+
 class MicTx:
     """follow: rigfollow.RigFollow of this VFO; device_fn() -> the output card's name; on_change() after arming."""
 
@@ -231,6 +300,10 @@ class MicTx:
         self.tuning = False             # TUNE: keyed by the page without the microphone (USB / LSB a tone, FM a carrier)
         self._tune_armed = False        # TUNE armed MIC itself: disarmed again when TUNE ends
         self._tune_thread = None
+        self._tune_src = None           # BW TEST (bwtest.py): src(n) -> n samples sent in place of TUNE's tone
+        self.mic_name = ""              # the page's microphone (its name in the browser): picks its EQ (MIC CHECK)
+        self.check = miccheck.Check()   # MIC CHECK: fed with the raw microphone of TEST while it runs
+        self.check.cfg_fn = lambda: self.cfg   # its offline runs start from these settings
 
     @property
     def armed(self):
@@ -248,6 +321,15 @@ class MicTx:
                 raise ValueError(f"the card's rate {rate} Hz cannot be divided by {UP}")
             self._rate_dev, self.rate_in = dev, rate // UP
         return self.rate_in
+
+    def set_mic(self, name):
+        """The page's microphone (its name in the browser): the next transmission / TEST uses its EQ."""
+        with self.lock:
+            name = str(name or "")[:120]
+            if name != self.mic_name:
+                self.mic_name = name
+                self.stop()
+                self.test = None
 
     def set_test(self, on):
         """TEST: the microphone is processed and measured, nothing goes to the card (no TX)."""
@@ -279,25 +361,7 @@ class MicTx:
     # ---------- the voice ----------
     def _build(self, mode):
         """The processing of one transmission (or of TEST) for the VFO's mode."""
-        c = self.cfg
-        fs = self.rate_in
-        comp = c["comp_db"]
-        chain = txdsp.MicChain(fs=fs, low_hz=c["low_hz"], high_hz=c["high_hz"], threshold_db=-6.0 - comp, ratio=4.0,
-                               makeup_db=0.75 * comp, gain_db=c["mic_db"])
-        fm = mode == "FM"
-        # USB / LSB: the envelope processor (ssbproc.py: most talk power for the PEP, envelope = TONE's); FM: MicChain
-        # Clip 0 = the plain MicChain (+ Inverter in LSB), as before ssbproc
-        ssb = None if fm or c["clip_db"] <= 0 else ssbproc.SsbProc(fs, c["low_hz"], c["high_hz"], mic_db=c["mic_db"], comp_db=comp,
-                                               clip_db=c["clip_db"], ceiling=TONE_PEAK,
-                                               lsb_shift_hz=rigfollow.LSB_SHIFT_HZ if mode == "LSB" else None)
-        return {"mode": mode, "t0": self.clock(), "chain": chain, "stream": None, "ssb": ssb, "z": None,
-                "pre": PreEmphasis(fs) if fm and c["preemph"] else None,
-                "eq": PreEmphasis(fs, TREBLE_F1, TREBLE_F1 * 10 ** (c["treble_db"] / 20), norm_hz=100.0)
-                if c["treble_db"] > 0 else None,
-                # LSB: turned over by SsbProc.out (on the analytic signal), with Clip 0 by the Inverter
-                "inv": Inverter(fs, low_hz=c["low_hz"]) if mode == "LSB" and ssb is None else None,
-                "up": Up(fs * UP, max(c["high_hz"], 3000.0)), "hist": np.zeros(SPEC_N),
-                "lim": PeakLimiter(fs, ceiling=chain.ceiling)}
+        return build(self.cfg, self.rate_in, mode, (self.cfg.get("eq") or {}).get(self.mic_name), self.clock())
 
     def _start(self, mode):
         s = self._build(mode)
@@ -329,15 +393,7 @@ class MicTx:
     def _process(s, pcm):
         """16-bit block -> (the microphone as it came, ±1 = the browser's full scale; the processed voice)."""
         x_in = np.frombuffer(pcm, "<i2").astype(np.float64) * (HEADROOM / 32768.0)
-        x = x_in
-        if s["eq"] is not None:
-            x = s["eq"].process(x)
-        if s["pre"] is not None:
-            x = s["pre"].process(x)
-        if s.get("ssb") is not None:    # SSB: the analytic signal is kept for the output (s["z"]), its real part metered
-            s["z"] = s["ssb"].analytic(x)
-            return x_in, np.real(s["z"])
-        return x_in, s["chain"].process(x).astype(np.float64)
+        return x_in, voice(s, x_in)
 
     def _test_block(self, pcm, rate, mode=None, listen=False):
         """TEST: mode = USB / LSB / FM to try (default the VFO's); listen: the answer carries "mon", the voice as a
@@ -352,6 +408,7 @@ class MicTx:
             self.test = self._build(mode)
         s = self.test
         x_in, y = self._process(s, pcm)
+        self.check.feed(x_in, rate)     # MIC CHECK: only while it runs
         d = dict(self._meter(s, y, x_in), on_air=False, test=True)
         if listen:
             mon = y                     # LSB is turned over on the analytic signal and back by the receiver: as spoken
@@ -468,12 +525,15 @@ class MicTx:
                 "low_hz": self.cfg["low_hz"], "high_hz": self.cfg["high_hz"]}
 
     # ---------- TUNE (an antenna tuner, PO / SWR): keyed by the page like PTT, the audio made here ----------
-    def tune(self, on):
+    def tune(self, on, src=None):
         """TUNE on: arms MIC if it is not (the radio goes to DIG / PKT; CAT PTT in its own modes would send the
         MIC jack's noise) and feeds the card while the page keys PTT: USB / LSB a steady TONE_HZ at the TONE level,
-        FM nothing (the bare carrier, no CTCSS / DCS). TUNE off: disarms what it armed."""
+        FM nothing (the bare carrier, no CTCSS / DCS). TUNE off: disarms what it armed.
+        src (BW TEST, bwtest.py): src(n) gives the samples instead of the tone, sent as they are (not turned over in
+        LSB: the radio's own DATA passband is measured) and the HIGH SWR guard stays on."""
         with self.lock:
             if on and not self.tuning:
+                self._tune_src = src
                 if not self.armed:
                     self.arm(True)
                     self._tune_armed = True
@@ -481,7 +541,7 @@ class MicTx:
                 self._open_stream()
                 self.stop()
                 self.tuning = True
-                self.follow.tune_hold = True    # HIGH SWR does not end a TUNE (rigfollow: the tuner needs it)
+                self.follow.tune_hold = src is None   # HIGH SWR does not end a TUNE (rigfollow: the tuner needs it)
                 self._tune_thread = threading.Thread(target=self._tune_run, name="mictx-tune", daemon=True)
                 self._tune_thread.start()
             elif not on and self.tuning:
@@ -495,6 +555,8 @@ class MicTx:
 
     def _tune_block(self, t, n):
         """n samples of TUNE for the state t (at the capture rate, before the ×UP); None in FM (the carrier only)."""
+        if self._tune_src is not None:
+            return self._tune_src(n)
         if t["mode"] == "FM":
             return None
         ph = t["phi"] + 2 * np.pi * TONE_HZ / self.rate_in * np.arange(n)
@@ -511,7 +573,8 @@ class MicTx:
                     mode = f.get_vfo()[1]
                     if t is None or t["mode"] != mode:
                         t = {"mode": mode, "phi": 0.0, "up": Up(self.rate_in * UP, 3000.0),
-                             "inv": Inverter(self.rate_in, low_hz=self.cfg["low_hz"]) if mode == "LSB" else None}
+                             "inv": Inverter(self.rate_in, low_hz=self.cfg["low_hz"])
+                             if mode == "LSB" and self._tune_src is None else None}
                         self.stream.gain = np.float32(10 ** ((self.cfg["fm_db"] if mode == "FM" else self.cfg["ssb_db"]) / 20))
                     n = int((ahead_s - self.stream.buffered_s()) * self.rate_in)
                     if n > 0:
@@ -561,6 +624,8 @@ def register(app, mic, same_host):
                     mic.tone = bool(body["tone"])
                 elif "test" in body:
                     mic.set_test(bool(body["test"]))
+                elif "mic" in body:
+                    mic.set_mic(body["mic"])
                 else:
                     mic.arm(bool(body.get("arm")))
             except (ValueError, LookupError, OSError, RuntimeError) as e:

@@ -81,8 +81,10 @@
   tuner); **FT8 transmitting** like WSJT-X (auto-sequence, AUTO ANS, nonstandard calls, WSJT-X SNR and waterfall with
   GAIN / ZERO and a zoom bubble, **HUNT** for the stations new for the log, the CQ DX rule, a QSO LOGGED bubble); PO /
   SWR and the modulation in the VFO window, a **HIGH SWR guard**; repeater shift on 2 m / 70 cm, CTCSS / DCS and the
-  frequency correction made by RADIMCOM; the satellite uplink at PTT; SETTINGS › DEBUG › CAT; the TRANSMIT row of
-  SETTINGS › STATION. See [Yaesu FT-897](ft897.md).
+  frequency correction made by RADIMCOM; the satellite uplink at PTT; **MIC CHECK** (20 s of speech set the whole
+  microphone chain for the most SSB power: EQ per microphone, Mic, Comp / Clip, Treble, the voice band; PLAY as
+  receivers hear it) and **BW TEST** (the radio's TX passband measured on the air); SETTINGS › DEBUG › CAT; the
+  TRANSMIT row of SETTINGS › RADIMCOM. See [Yaesu FT-897](ft897.md).
 - **HAMLOG** (LOG key): one log of the station for every QSO (FT8 by itself, typed-in QSOs, imports of Swisslog,
   N1MM, WSJT-X / JTDX / JS8Call / fldigi and ADIF), ADIF export, QRZ.com lookup, QSL from LoTW / eQSL / QRZ.com,
   **eQSL AUTO UPLOAD**, DX cluster spot, a map of the grids; FT8 marks NEEDED stations against it. See [HAMLOG](hamlog.md).
@@ -144,7 +146,7 @@ of the line, following a moving plane or ship until the bubble closes. The VDL2,
 **COM** key (group DECODE): one map with the positions from the decoders of **all VFOs** (ADS-B, ACARS / VDL2, HFDL, AIS,
 SONDE), sources to pick, the same aircraft from more VFOs / decoders joined into one (ICAO, registration, flight number in
 IATA / ICAO form, uncommon squawk), details of the selected aircraft, ship or sonde on the right with all its sources,
-6 hours of history kept over a server restart, also in a new tab, the merged feed as JSON. The local **FR24 receiver**
+6 hours of history kept over a server restart, also in a new tab, the merged feed as JSON. The **ADS-B RECEIVER**
 (SBS stream, TCP 30003) as one more source, **STCA** (short term conflict alert) and multiselect with the separation of
 pairs, a photo of the selected aircraft (Planespotters.net), the **ATC radar** design and 10 map memories (the whole
 look of the map). See [COMPOSITE map](composite.md).

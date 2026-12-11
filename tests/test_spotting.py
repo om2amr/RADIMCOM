@@ -14,7 +14,9 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+import location  # noqa: E402
 import spotting  # noqa: E402
+import station  # noqa: E402
 
 E = bytes.fromhex("0000768F")
 
@@ -87,7 +89,7 @@ class Dedupe(unittest.TestCase):
 
 
 class Failures(unittest.TestCase):
-    CFG = dict(spotting.DEFAULTS, callsign="OM0ABC", pskreporter=True, wsprnet=True)
+    CFG = dict(spotting.DEFAULTS, callsign="OM0ABC", antenna="", pskreporter=True, wsprnet=True)
 
     def test_psk_send_error_is_counted_and_logged(self):
         lines = []
@@ -145,13 +147,21 @@ class Wsprnet(unittest.TestCase):
 
 class Settings(unittest.TestCase):
     def test_save_checks_the_callsign(self):
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(spotting, "CONFIG_PATH", os.path.join(d, "s.json")):
-            self.assertEqual(spotting.load(), spotting.DEFAULTS)
+        """The callsign and the antenna go into the station (station.py), the networks stay in spotting.json."""
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(spotting, "CONFIG_PATH", os.path.join(d, "s.json")), \
+                mock.patch.object(station, "STATION_PATH", os.path.join(d, "station.json")), \
+                mock.patch.object(station, "OLD_SPOTTING_PATH", os.path.join(d, "s.json")), \
+                mock.patch.object(location, "LOCATION_PATH", os.path.join(d, "location.json")), \
+                mock.patch.object(location, "OLD_SAT_SETUP_PATH", os.path.join(d, "sat_setup.json")), \
+                mock.patch.dict(station._cache, {"mtime": None, "s": None}):
+            self.assertEqual(spotting.load(), dict(spotting.DEFAULTS, callsign="", antenna=""))
             s = spotting.save({"callsign": " om0abc ", "pskreporter": True, "antenna": "  dipole   40 m "})
             self.assertEqual((s["callsign"], s["pskreporter"], s["wsprnet"], s["antenna"]), ("OM0ABC", True, False, "dipole 40 m"))
             with self.assertRaises(ValueError):
                 spotting.save({"callsign": "ABC"})
             self.assertEqual(spotting.save({"callsign": ""})["callsign"], "")
+            with open(os.path.join(d, "s.json"), encoding="utf-8") as f:
+                self.assertNotIn("callsign", f.read())
 
 
 if __name__ == "__main__":

@@ -1,6 +1,6 @@
-// ---------- FR24 RECEIVER (fr24.py): the local Flightradar24 receiver of the station, its BaseStation stream ----------
+// ---------- ADS-B RECEIVER (fr24.py): the local Flightradar24 receiver of the station, its BaseStation stream ----------
 // Loaded after app.js and uses its globals ($, vbase, bodyTab, escHtml, renderAdsbInfo, renderAdsbView, onAdsb).
-// app.js calls fr24SetStart when SETTINGS › FR24 RECEIVER opens, fr24ComFeed from the COMPOSITE poll (a feed of its
+// app.js calls fr24SetStart when SETTINGS › ADS-B RECEIVER opens, fr24ComFeed from the COMPOSITE poll (a feed of its
 // own, "~fr24", source "fr24") and fr24AdsbTag in the ADS-B aircraft table. The server holds the connection to the
 // receiver only while these ask (fr24.py IDLE_S) or the ADS-B decoder has FR24 ticked.
 
@@ -25,7 +25,7 @@ async function fr24Api(path, body) {
   return d;
 }
 
-// ----- SETTINGS › FR24 RECEIVER -----
+// ----- SETTINGS › ADS-B RECEIVER -----
 
 function fr24PanelOpen() {
   const p = document.querySelector('[data-set-panel="fr24"]');
@@ -129,7 +129,7 @@ async function fr24ComFeed() {
 
 // ----- DECODERS › ADS-B: FR24 ticked = the aircraft of the receiver join those decoded here -----
 
-/** The F after the ICAO address: also (white) or only (cyan) heard by the FR24 receiver. */
+/** The F after the ICAO address: also (white) or only (cyan) heard by the ADS-B RECEIVER. */
 function fr24AdsbTag(a) {
   if (!a.fr24) return "";
   return a.n ? `<span class="fr24-tag" title="Also heard by the local ${fr24Name()} receiver">F</span>`
@@ -141,12 +141,12 @@ $("adsbFr24").addEventListener("change", async () => {
   try {
     const d = await fr24Api("/api/adsb", { action: "fr24", on });
     renderAdsbInfo(d);
-    if (on && d.fr24_rx && !d.fr24_rx.host) $("adsbStatus").textContent = "FR24: set the address of the receiver in SETTINGS › FR24 RECEIVER";
+    if (on && d.fr24_rx && !d.fr24_rx.host) $("adsbStatus").textContent = "FR24: set the address of the receiver in SETTINGS › ADS-B RECEIVER";
     if (!on) renderAdsbView();
   } catch (e) { $("adsbStatus").textContent = `FR24: ${e.message}`; }
 });
 
-// ----- DECODERS › ADS-B › MAP: FR24 RECEIVER = the aircraft of the receiver as a layer of their own (cyan) -----
+// ----- DECODERS › ADS-B › MAP: ADS-B RECEIVER = the aircraft of the receiver as a layer of their own (cyan) -----
 // Independent of FR24 above (that one joins them into the decoder on the server): this one only draws, also while
 // the decoder has nothing; an aircraft the decoder already shows is not drawn twice.
 
@@ -250,7 +250,7 @@ $("adsbMapList").addEventListener("click", (e) => {
 /** The part of the map note about the layer. */
 function fr24MapNote(n) {
   if (!fr24MapOn) return "";
-  if (fr24MapS.off) return " · FR24 RECEIVER: no receiver set up (SETTINGS › FR24 RECEIVER)";
+  if (fr24MapS.off) return " · ADS-B RECEIVER: no receiver set up (SETTINGS › ADS-B RECEIVER)";
   return ` · cyan = ${fr24Name()} receiver (${n} more aircraft${fr24MapS.err ? `, ${fr24MapS.err}` : ""})`;
 }
 

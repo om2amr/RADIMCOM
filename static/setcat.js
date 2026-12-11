@@ -6,12 +6,12 @@
 // re-renders from showSetTab() (app.js) on a page change.
 
 const SET_CATS = [
-  { id: "sta", title: "STATION-WIDE", note: "Look, location, antennas, overview of the station", color: "#7fd88a", ico: "home", groups: [
-    ["LOOK · OVERVIEW", ["gen", "sta"]]] },
+  { id: "sta", title: "STATION-WIDE", note: "Your station, look, antennas, overview of RADIMCOM", color: "#7fd88a", ico: "home", groups: [
+    ["STATION", ["my"]], ["LOOK · OVERVIEW", ["gen", "sta"]], ["WEATHER", ["wx"]]] },
   { id: "rx", title: "RECEIVERS", note: "SDR sources and the settings of each VFO", color: "#3fd6e6", ico: "rx", groups: [
     ["SOURCES", ["src"]], ["PER VFO", ["vfo"]]] },
   { id: "net", title: "NETWORK", note: "Share the dongles, take in other receivers", color: "#8c8cff", ico: "net", groups: [
-    ["SHARE", ["rtl", "spy"]], ["FEED", ["fr24"]]] },
+    ["SHARE", ["rtl", "spy"]], ["FEED", ["fr24"]], ["COMMUNITY", ["mqtt"]]] },
   { id: "trx", title: "TRANSCEIVER", note: "The FT-897 over CAT, TX", color: "#ff6b6b", ico: "trx", groups: [
     ["CAT · TX", ["rig"]]] },
   { id: "sys", title: "SYSTEM", note: "Logs, data files, profiler", color: "#ffb547", ico: "sys", groups: [
@@ -20,10 +20,12 @@ const SET_CATS = [
 for (const c of SET_CATS) c.keys = c.groups.flatMap(([, k]) => k);
 // what each page is for (the second line of its tile); the third line lists its sub-pages, read from the page itself
 const SET_INFO = {
-  gen: "Skins, S-meter, tuning, QTH, antennas", sta: "Overview of the station, its state",
+  my: "Callsign, operator, QTH, locator, antenna",
+  gen: "Skins, S-meter, tuning, spots, antennas", sta: "Overview of RADIMCOM, its state",
+  wx: "Weather in the AD: MQTT or Open-Meteo",
   src: "Dongle / rtl_tcp / SpyServer of each VFO", vfo: "Dongle, audio and TX of one VFO",
   rtl: "Dongles to other programs over rtl_tcp", spy: "Dongles to SDR#, SDR++ as a SpyServer",
-  fr24: "Local Flightradar24 receiver (SBS)", rig: "Frequency follow, FT8 TX, HUNT, MIC TX",
+  fr24: "Local ADS-B receiver (SBS)", mqtt: "MQTT server, your weather in the AD", rig: "Frequency follow, FT8 TX, HUNT, MIC TX",
   logs: "Browse, export, import; which logs run", dbg: "Where the time goes: page and servers",
 };
 const SET_CAT_ICO = {
@@ -86,12 +88,12 @@ const setKeyOf = (k) => document.querySelector(`#setTabs [data-set-tab="${k}"]`)
 // The sub-pages of a page (GENERAL, VFO, DATA/LOG, DEBUG) the same way: "<page>:home" shows one panel with a tile per
 // sub-page; on a sub-page its key row starts with ◀ <PAGE> back to the tiles.
 const SET_SUB_GROUPS = {
-  gen: [["LOOK · HANDLING", ["gen:skins", "gen:meter", "gen:wheel"]], ["STATION", ["gen:location", "gen:ant", "gen:spots"]],
+  gen: [["LOOK · HANDLING", ["gen:skins", "gen:meter", "gen:wheel"]], ["ANTENNAS · SPOTS", ["gen:ant", "gen:spots"]],
     ["FILES", ["gen:recs", "gen:backup"]]],
 };
 const SET_SUB_INFO = {
   "gen:skins": "Finish of the panel, paint colour", "gen:meter": "S-meter layout, for all VFOs",
-  "gen:wheel": "Wheel speed, mode on the bands", "gen:location": "Station location, locator",
+  "gen:wheel": "Wheel speed, mode on the bands",
   "gen:spots": "PSK Reporter, WSPRnet reporting", "gen:ant": "Antennas of the station, their ranges",
   "gen:recs": "Folder of the recordings, PRE-REC", "gen:backup": "Backup, restore, factory reset",
   "vfo:dongle": "Antenna to S-meter, in signal order", "vfo:audio": "NB, noise reduction, the audio chain",

@@ -84,7 +84,7 @@ def heard(call):
     """The cached reports of the call, read again from PSK Reporter when older than FETCH_EVERY_S."""
     call = (call or "").strip().upper()
     if not CALL_RE.fullmatch(call):
-        raise ValueError("no valid callsign (SETTINGS › GENERAL › SPOTS)")
+        raise ValueError("no valid callsign (SETTINGS › STATION)")
     with _lock:
         c = _cache.setdefault(call, {"fetched": 0.0, "ok": 0.0, "error": "", "rows": [], "my_grid": ""})
         if time.time() - c["fetched"] >= FETCH_EVERY_S:

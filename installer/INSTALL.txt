@@ -33,7 +33,7 @@ Features
 - VDL2 (aircraft data link, via dumpvdl2): EU or US channels, all channels of the region at once.
 - ISM decoder: devices on 433 and 868 MHz, such as weather sensors (via rtl_433).
 - More decoders: ADS-B, AIS, HFDL, NAVTEX, WSPR, Q65 / JT65, MSK144, BPSK, GRAVES meteor echoes; COMPOSITE map of all
-  of them (with a local FR24 receiver and STCA); PROPAGATION (space weather, aurora, HF bands).
+  of them (with an ADS-B RECEIVER and STCA); PROPAGATION (space weather, aurora, HF bands).
 - ATC speech to text (experimental, heavy on the CPU): the airband voice as text by a local Whisper model.
 - Satellite tracking in the SATELLITES tab: passes, world map, Doppler correction of the receiver
   and a K3NG antenna rotor over USB.
@@ -101,16 +101,54 @@ Transceiver (FT-897)
 - PWR on the S-meter while transmitting: every S-meter style (also the phone page and the VFO window PWR row) shows
   watts on a W scale (0-100 W), "PWR 60 W" under it. PO meter (0-15) to watts by a table measured on the radio
   (40 m): PO 2 = 5 W, 3 = 10, 4 = 20, 6 = 40, 7 = 60, 9 = 80, 10 = 100 W. Moves in steps. No measurable cost.
+- MIC CHECK (SETTINGS > FT-897): 20 s of speech set the whole MIC TX chain for the most SSB power, nothing is
+  transmitted: an EQ per microphone against the standard speech spectrum (vertical faders), Mic, then the recording
+  run through the real chain finds Comp / Clip (USB / LSB, most talk power with SDR >= 15 dB and the room's noise
+  20 dB under the speech) and FM Comp; Treble +6 / 0; voice band from BW TEST, LSB shift centred again. Real voice:
+  Comp 6, Clip 6, +11.5 dB talk power. A clipping microphone is lowered in Windows by itself. PLAY MIC / USB / LSB / FM
+  (USB / LSB through the radio's measured passband). ~0.9 % CPU for 20 s, then ~8 s of one core once, < 5 MB.
+- BW TEST (SETTINGS > FT-897): a 100-3300 Hz sweep of ~4 s into a dummy load, received by another VFO, gives the
+  radio's TX passband; sets the LSB shift, the FT8 TX range and MIC TX's High (data\bwtest.json). Busy channel or an
+  overloaded receiver: not applied. FT-897 DATA input measured flat 100-2750 Hz. ~25 MB for ~6 s, ~1.3 s CPU once.
+- LSB shift 2900 Hz, FT8 TX 200-2650 Hz (auto 200-2550) from the measured passband; Treble is a 2.2 kHz presence
+  peak. FM has its own Comp and Treble (FM Comp, FM Treble).
 Decoders
 - The maps of FT8, WSPR and HFDL as a globe: drag to turn, wheel to zoom, day / night / gray line of this moment,
   locator fields with GRID; a click = popup + great circle from the QTH (km, azimuth). HFDL: aircraft by heading with
   their track, ground stations. No map tiles downloaded (no precipitation radar / new-tab map on the globe). Redraw
   0.1-0.5 ms only on a change, nothing while hidden; ~11 MB graphics memory per globe opened.
+- SETTINGS > FR24 RECEIVER is now SETTINGS > ADS-B RECEIVER: any local ADS-B receiver with a BaseStation stream
+  (TCP 30003), a Flightradar24 box or a Raspberry Pi with dump1090 / readsb. Only the name; no cost.
+MQTT and weather
+- MQTT (SETTINGS > NETWORK > COMMUNITY > MQTT): one connection for the station (paho-mqtt 2.1, new requirement),
+  server / port / user / password (never shown) / TLS, SAVE, TEST, state; reconnects by itself. Nothing runs while
+  off. Measured: connected +3.2 MB, 0.00 % CPU; off +0.1 MB.
+- MQTT WEATHER: topic + JSON key for temperature, humidity, pressure, wind and its direction; also topics with one
+  message per quantity. Pressure to sea level (default on) from the QTH altitude, within 1 hPa of the LZPP METAR.
+- Weather in the AD when nothing else and no RDS is shown: temperature, humidity, pressure, wind with arrow and
+  compass letters, trend arrows from the last 30 minutes; slightly muted.
+- SETTINGS > STATION-WIDE > WEATHER: the AD shows OFF / MQTT (WX) / ONLINE (NET) / AUTO, wind unit. Online =
+  Open-Meteo best match (ICON-D2, 15-minute values, CC-BY), position rounded to 0.01 deg, at most 1 request / 15 min.
 Look
 - Keys in the tabs as in the NEW RC head: legend 10 px, raised; lit = frame and legend in its colour with a glow.
   FT8 TX: red = transmits, amber = TX settings. No cost.
+- SETTINGS > FT-897 keys as the NEW RC keys. No cost.
 - NEW RC: MUTE and CUE of the selected VFO in the last row of AUDIO (red / orange).
 - NEW RC VFO window: REC, MUTE, CUE and kHz / MHz one above the other, equally wide; MUTE left the top row.
+- The callsign of the station under the logo, in the letters of the RADIMCOM logo, gold like the DX key, muted
+  as if behind glass. No cost.
+- DX key keeps the shown tab: DX on adds the DX CLUSTER tab and loads the spots, the waterfall stays open. No cost.
+Station
+- SETTINGS > STATION: callsign, operator, QTH, locator, latitude, longitude, altitude and antenna in one place
+  (data\station.json, all VFOs), one SAVE; the logo, FT8 TX, PSK Reporter / WSPRnet, HAMLOG, SpyServer, satellites,
+  maps and weather take them from here. Taken over from the old LOCATION and SPOTS at the first start. GENERAL >
+  LOCATION is gone, SPOTS keeps only the networks. No measurable cost.
+- The overview SETTINGS > STATION is now SETTINGS > RADIMCOM.
+Fixes
+- PTT with MIC armed and no microphone open on the page sent an empty carrier: PTT now opens the microphone first
+  or releases PTT with an error.
+- MIC no longer disarmed by another open page mid-QSO ("MIC TX is not armed"): only the page that armed MIC opens
+  the microphone (also after a reload); a microphone failing on another page only shows its error. No cost.
 
 Ver. 1.4beta2
 (test beta, GitHub branch 1.4beta2; continues 1.4beta1)
@@ -231,7 +269,7 @@ Main
 - ATC speech to text (EXPERIMENTAL, still being tuned; WATCH THE CPU): the airband voice written as text by a local
   Whisper model fine-tuned on ATC, the callsigns matched to the aircraft and selected on the COMPOSITE map, the
   callsigns of the aircraft around in the prompt. Optional download in the setup (about 1.7 GB).
-- COMPOSITE map: the station's own FR24 receiver as a source, STCA with multiselect, ATC radar design, map memories with
+- COMPOSITE map: the ADS-B RECEIVER as a source, STCA with multiselect, ATC radar design, map memories with
   the whole look, photo of the selected aircraft.
 - SpyServer both ways: RADIMCOM as a SpyServer server for SDR# / SDR++ / SDR Console, and as a client like SDR#
   (only the narrow I/Q of the channel + the server's FFT, ~83 kB/s instead of ~3 MB/s).
@@ -271,8 +309,8 @@ ATC speech to text (EXPERIMENTAL)
   "on the map"); BEAM, THREADS (1 ... CPU threads, default 8; fewer = safe audio, slower text), FALLBACK (one more try
   at 0.4 only), NO TIMESTAMPS, ADS-B PROMPT, GAP, PROMPT, HOTWORDS (e.g. the FIR border waypoints); the prompt Whisper got.
 - Transmissions shorter than 1.5 s left out (~8 % less CPU, no callsign lost).
-COMPOSITE map and FR24 receiver
-- Local FR24 receiver (SETTINGS > FR24 RECEIVER, TCP 30003): source FR24 on the COMPOSITE map, FR24 in ADS-B;
+COMPOSITE map and ADS-B RECEIVER
+- ADS-B RECEIVER (SETTINGS > ADS-B RECEIVER, TCP 30003): source FR24 on the COMPOSITE map, FR24 in ADS-B;
   registration, type and model from adsb.fi (one request a minute at most, only while an aircraft is unknown).
 - STCA (Short Term Conflict Alert, 2 min prediction) and multiselect (Alt / Ctrl + click) with the separation of pairs.
 - ATC radar design in map memory 4; map memories keep the whole look (base map, layers, weather, aircraft, sondes,

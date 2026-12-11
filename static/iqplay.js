@@ -33,7 +33,7 @@ function iqpRowIcon(f) {
   return `<span class="iqp-row-ico${on ? " on" : ""}" title="Play through this VFO (IQ PLAYER)">${PP_ICO.play}</span>`;
 }
 
-// ----- SETTINGS › STATION: the virtual dongle in the lane of the VFO (instead of the dongle block, as a chained VFO) -----
+// ----- SETTINGS › RADIMCOM: the virtual dongle in the lane of the VFO (instead of the dongle block, as a chained VFO) -----
 function sdgIqAnt() {
   return sdgBlk("ANTENNA", `<span class="v">–</span><span>in the recording</span>`, "off k-ant",
     "IQ PLAYER: the samples come from a file recorded earlier, no antenna now");

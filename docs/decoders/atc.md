@@ -47,7 +47,7 @@ Whisper takes a text given before the audio (*initial prompt*) as heard just bef
 the words in it right more often. RADIMCOM puts there the **callsigns of the aircraft around, spoken** as the
 controller says them (RYR4KP → "Ryanair four kilo papa", a registration spelled out):
 
-- **Source:** our own ADS-B and the FR24 receiver of all VFOs (local data first). When none of them has had any aircraft
+- **Source:** our own ADS-B and the ADS-B RECEIVER of all VFOs (local data first). When none of them has had any aircraft
   for 60 s, the aircraft that adsb.fi sees within 160 NM of the station are used instead.
 - The aircraft within 300 km heard in the last 2 minutes, airborne first, then the nearest; gathered every 15 s, only
   while ATC is on.

@@ -2685,6 +2685,16 @@ html.compact .r-bands .bands button { min-width: 36px; padding-left: 5px; paddin
   font: 700 7.5px/1 system-ui, sans-serif; letter-spacing: .2em; color: var(--ink); text-shadow: var(--engrave); }
 .r-tag::before, .r-tag::after { content: ""; flex: 1; height: 1px; background: color-mix(in srgb, var(--ink) 50%, transparent); }
 .r-ver { font-size: 8px; letter-spacing: .1em; color: var(--ink-dim); }
+/* station callsign under the logo (logocall.js): the letters of the logo, in the gold of the PROP / DX keys,
+   15 px high (the logo letters ~23 px); the line keeps its height while there is no callsign */
+.r-call { display: block; height: 18px; max-width: 100%; }
+.r-call svg { display: block; height: 100%; width: auto; max-width: 100%; overflow: visible;
+  opacity: .6; filter: saturate(.7) blur(.3px); } /* muted, as if behind glass */
+.r-call-letters > g { stroke: #ffb84d; }
+/* SETTINGS › STATION (station.js): the labels of USED BY on one line */
+.stn-use > span:nth-child(odd) { white-space: nowrap; }
+.r-call-letters { filter: drop-shadow(0 -4px 0 rgba(0, 0, 0, .9)) drop-shadow(0 4px 0 rgba(255, 255, 255, .1))
+  drop-shadow(0 0 10px color-mix(in srgb, #ffb84d 20%, transparent)); }
 
 /* faders: an empty slot (no level colours), a dark ribbed cap with a line (white MAIN, orange CUE), the dB scale between them */
 .vol-sliders { gap: 4px; }
@@ -3618,7 +3628,7 @@ html.app-shell .r-master .r-logo { margin-top: 10px; }
 .ant-table .ant-vfo { min-width: 2.2em; margin-right: 3px; }
 #antVfoRange.warn { color: var(--amber); }
 
-/* ===== SETTINGS › STATION: the whole receiver as a scheme (like the AGC+ diagram), one lane per VFO ===== */
+/* ===== SETTINGS › RADIMCOM: the whole receiver as a scheme (like the AGC+ diagram), one lane per VFO ===== */
 .set-panel.sdg-panel { display: block; }
 /* SETTINGS > RTL_TCP SERVER: one card per server, under each other, the whole width */
 .set-panel.rtl-panel { display: block; }
@@ -5433,7 +5443,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 #recsPane .recs-table tbody tr.dir .recs-dir-ico { fill: var(--yellow); }
 @media (max-width: 1200px) { #recsPane .recs-blocks { grid-template-columns: 560px 1fr; } #recsPane .recs-b-play { grid-column: 1 / -1; } }
 
-/* ===== FR24 RECEIVER (static/fr24.js, fr24.py): SETTINGS page, the F tag and the cyan aircraft of DECODERS › ADS-B ===== */
+/* ===== ADS-B RECEIVER (static/fr24.js, fr24.py): SETTINGS page, the F tag and the cyan aircraft of DECODERS › ADS-B ===== */
 .set-panel.fr24-panel { display: block; }
 .fr24-panel .sats-row { flex-wrap: wrap; align-items: center; }
 .fr24-panel #fr24Info.err, .fr24-stat .err { color: #ff6b5e; }
@@ -5567,7 +5577,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .cs-photo span { position: absolute; right: 4px; bottom: 3px; max-width: calc(100% - 8px); overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; padding: 0 5px; border-radius: 3px; background: rgba(0, 0, 0, .55); color: #e8eef4; font: 10px/1.5 system-ui, sans-serif; }
 
-/* ---------- DRM mode (static/drm.js): the DRM tab in blocks like SETTINGS › STATION, the tall DRM key ---------- */
+/* ---------- DRM mode (static/drm.js): the DRM tab in blocks like SETTINGS › RADIMCOM, the tall DRM key ---------- */
 /* MODE: DRM in the 6th column, upper row (FM WFM LSB AM SAM DRM / DAB DSD USB CW DSB –); the place under it stays free */
 .r-keys #modes [data-v="DRM"] { grid-column: 6; grid-row: 1; }
 /* blocks: SYNC SIGNAL MODE CODING CHANNEL SERVICE(2) / TEXT(5) SERVICES(2); the rows as high as their content: every block
@@ -5785,6 +5795,41 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 1.3em; }
 .rig-kv > span.err { color: var(--red); }
 @media (max-width: 900px) { .rig-top { grid-template-columns: 1fr; grid-template-areas: "cat" "radio" "ft8" "hunt" "mic"; grid-template-rows: none; } }
+/* BW TEST (static/bwtest.js): the measured TX passband, a low bar under the other blocks: curve | values | controls */
+.rig-top { grid-template-areas: "cat radio mic" "cat ft8 mic" "hunt ft8 mic" "bw bw bw" "mc mc mc"; grid-template-rows: auto auto 1fr auto auto; }
+#bwTestB { grid-area: bw; }
+#micChkB { grid-area: mc; }
+#micChkB canvas.bw-test { display: block; width: 100%; height: 84px; border-radius: 4px; background: rgba(8, 12, 16, .92); }
+/* the microphone's EQ as five vertical faders beside the graph (as tall as the graph) */
+.mc-graph { display: flex; gap: 6px; min-width: 0; }
+.mc-graph canvas.bw-test { flex: 1 1 auto; min-width: 0; }
+.mc-eq { display: flex; gap: 2px; flex: none; }
+.mc-eq label { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 28px; cursor: pointer;
+  font: 700 9px/11px system-ui, sans-serif; letter-spacing: .02em; color: var(--muted); }
+.mc-eq output { font: 700 10px/11px ui-monospace, Consolas, monospace; color: var(--ink, #dfe6ee); }
+.mc-eq.proposed output { color: #4fd1ff; }
+.mc-eq input[type=range] { writing-mode: vertical-lr; direction: rtl; width: 20px; height: 58px; margin: 0; cursor: pointer; }
+.mc-eq input[type=range]::-webkit-slider-runnable-track { width: 4px; height: 100%; border-radius: 4px;
+  background: linear-gradient(to top, transparent calc(50% - 1px), #8a96a3 calc(50% - 1px), #8a96a3 calc(50% + 1px), transparent calc(50% + 1px)), #1a2028;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .6); }
+.mc-eq input[type=range]::-moz-range-track { width: 4px; height: 100%; border-radius: 4px; background: #1a2028; }
+.mc-eq input[type=range]::-webkit-slider-thumb { width: 18px; height: 9px; margin: 0 0 0 -7px; border-radius: 2px;
+  background: linear-gradient(180deg, transparent 3px, #e8edf2 3px, #e8edf2 5px, transparent 5px),
+              linear-gradient(180deg, #4a525d, #262c34 50%, #171b21);
+  border: 1px solid #5a636f; border-bottom-color: #0b0d10; box-shadow: 0 1px 3px rgba(0, 0, 0, .7); }
+.mc-eq input[type=range]::-moz-range-thumb { width: 18px; height: 9px; border-radius: 2px; background: #3a414b; border: 1px solid #5a636f; }
+.mc-eq input[type=range]:disabled { opacity: .35; cursor: default; }
+.mic-chk-bar { height: 6px; border-radius: 3px; background: rgba(0, 0, 0, .42); overflow: hidden; }
+.mic-chk-bar > i { display: block; height: 100%; width: 0; background: var(--green, #4cff7a); transition: width .3s linear; }
+#micChkMsg.err, #micChkWarn.err { color: var(--red); }
+.bw-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.bw-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+#bwTestB canvas.bw-test { display: block; width: 100%; height: 84px; border-radius: 4px; background: rgba(8, 12, 16, .92); }
+#bwTestMsg.err { color: var(--red); }
+/* the keys of SETTINGS › FT-897 as the keys of the NEW RC head: 22 px high, at least 45 px wide, in their own bed */
+.rig-panel .rc-keys { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(45px, auto); grid-template-rows: 22px; gap: 3px; flex: none; }
+.rig-panel .rc-keys .key { min-width: 0; height: 22px; padding: 0 6px; font: 700 10px/1.2 system-ui, sans-serif; letter-spacing: .04em; white-space: nowrap; }
+@media (max-width: 900px) { .rig-top { grid-template-areas: "cat" "radio" "ft8" "hunt" "mic" "bw" "mc"; } .bw-row { grid-template-columns: 1fr; } }
 /* MIC TX (static/mictx.js): the settings block (sliders, the voice band dragged in the spectrum) and the bubble of the voice going out (red: transmitting) */
 #rigPpm { width: 66px; }
 .rig-form input.rig-khz { width: 72px; }

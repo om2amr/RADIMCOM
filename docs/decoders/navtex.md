@@ -16,7 +16,7 @@ forecasts. RADIMCOM has its own decoder (`navtex.py`) of the signal, SITOR-B (CC
   text** shows what is being received. **Filter** shows only the messages with a text, a station or a subject (e.g.
   `MA`, `B`, `ISTANBUL`). **LOG** writes a daily log (`data\logs\navtex\YYYY\MM\DD\navtex_YYYY-MM-DD.txt`), **CLR**
   clears the messages and the live text.
-- The decoder can be stored with a memory channel (MEMORIES) and shows in SETTINGS › STATION.
+- The decoder can be stored with a memory channel (MEMORIES) and shows in SETTINGS › RADIMCOM.
 
 ## How it works
 

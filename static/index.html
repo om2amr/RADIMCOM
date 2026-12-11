@@ -18,6 +18,7 @@
 <link rel="stylesheet" href="/static/afset.css"><!-- AF SETTINGS under TX CONTROL in B (afset.js) -->
 <link rel="stylesheet" href="/static/globe.css"><!-- the decoder maps as a globe (globe.js) -->
 <link rel="stylesheet" href="/static/ft8globe.css"><!-- DECODERS › FT8: the globe of the stations (ft8globe.js) -->
+<link rel="stylesheet" href="/static/mqttwx.css"><!-- SETTINGS › MQTT and the weather in the AD (mqttwx.js) -->
 <!-- SET → SKINS: the chosen finish is applied before the first paint (app.js keeps it up to date) -->
 <script>try { const d = document.documentElement, k = localStorage.getItem("skin"), c = localStorage.getItem("skinPaint");
   if (k) d.dataset.skin = k; if (c) d.style.setProperty("--paint", c);
@@ -86,6 +87,7 @@
       </div>
       <div class="ad-dsd" id="adDsd" hidden title="DSD: the calls on air now, one line per time slot"></div>
       <div class="ad-atc" id="adAtc" hidden title="ATC: the last transmission as text (local speech to text), callsigns coloured"></div>
+      <div class="ad-wx" id="adWx" hidden></div><!-- MQTT WEATHER (mqttwx.js): only when nothing else is shown and no RDS -->
       <div class="rds off" id="rds">
       <!-- simplified RDS logo (two interlaced rings and R·D·S); shown only while the station sends RDS -->
       <svg class="rds-logo" viewBox="0 0 100 100" aria-hidden="true">
@@ -191,6 +193,8 @@
         </svg>
         </a>
         <span class="r-tag">SDR COMMUNICATIONS SYSTEM</span>
+        <!-- the station's callsign (SETTINGS › STATION); the line keeps its height while it is empty -->
+        <span class="r-call" id="logoCall"></span>
         <!-- version under the logo (installer and update_check read it from .r-ver); a newer one blinks beside it, DONATE under it -->
         <span class="r-vers"><span class="r-ver">Ver. 1.4beta3</span><a class="r-upd" id="updLink" href="https://github.com/om2amr/RADIMCOM/releases" target="_blank" rel="noopener noreferrer" hidden></a></span>
         <button class="r-don" id="donBtn" type="button" title="Support RADIMCOM – buy us a coffee">☕ DONATE</button>
@@ -620,7 +624,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       <div class="ft8-table" id="packetStationsBox" hidden>
         <table>
           <colgroup><col class="c-utc"><col class="c-from"><col class="c-n"><col class="c-km"><col class="c-via"><col></colgroup>
-          <thead><tr><th title="Last heard">UTC</th><th>Station</th><th title="Number of APRS packets">N</th><th title="Distance and bearing from the station set in SETTINGS › GENERAL › LOCATION">km / °</th><th title="Digipeaters of the last packet">Via</th><th>Last report</th></tr></thead>
+          <thead><tr><th title="Last heard">UTC</th><th>Station</th><th title="Number of APRS packets">N</th><th title="Distance and bearing from the station set in SETTINGS › STATION">km / °</th><th title="Digipeaters of the last packet">Via</th><th>Last report</th></tr></thead>
           <tbody id="packetStRows"></tbody>
         </table>
         <div id="packetStEmpty" class="ft8-empty">No APRS stations yet.</div>
@@ -695,7 +699,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <span id="ft8Info" class="muted"></span>
         <span class="clk-chip" data-clk title="How far the PC clock is off (NTP); FT8 and WSPR need it within ±1 s">PC CLOCK …</span><button class="key small" data-clk-sync title="Set the PC clock by NTP (Windows asks for the administrator consent)">SYNC</button>
         <label class="wf-opt log-opt" title="Write to the daily log data\logs\ft8\YYYY\MM\DD\ft8_YYYY-MM-DD.txt (UTC, shared by all VFOs)"><input type="checkbox" data-log="ft8">LOG</label>
-        <label class="wf-opt spot-opt" title="Report the FT8 decodes to pskreporter.info with the callsign of SETTINGS › GENERAL › SPOTS (all VFOs)"><input type="checkbox" data-spot="pskreporter">PSK REPORTER</label><span class="spot-cnt" data-spot-cnt="pskreporter" title="Spots sent by this VFO since its start (failed ones in red, listed in the daily log logs\spots)"></span>
+        <label class="wf-opt spot-opt" title="Report the FT8 decodes to pskreporter.info with the callsign of SETTINGS › STATION (all VFOs)"><input type="checkbox" data-spot="pskreporter">PSK REPORTER</label><span class="spot-cnt" data-spot-cnt="pskreporter" title="Spots sent by this VFO since its start (failed ones in red, listed in the daily log logs\spots)"></span>
         <label class="wf-opt" title="NEEDED: each sending station compared with HAMLOG – NEW DXCC (country never worked), NEW BAND (country not on this band), NEW GRID (locator not on this band), NEW CALL (never worked); worked on this band = struck out"><input type="checkbox" id="ft8Need">NEEDED</label>
         <label class="wf-opt" title="ALERT: a short beep when a station calls CQ that would be a NEW DXCC or a NEW BAND (each station at most once in 15 min)"><input type="checkbox" id="ft8NeedAlert">ALERT</label>        <button id="ft8Clear" class="key small">CLR</button>
       </div>
@@ -710,7 +714,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <button class="key small" id="ft8TxAutoCq" title="AUTO CQ: CQ now and again after every QSO (complete or given up), for the time of SETTINGS › FT-897 › FT8 TX AUDIO › Auto CQ (5 min by default) instead of the TX watchdog; a station calling us is answered first. Keeps CQ or CQ DX as it runs (CQ / CQ DX key switches it). Off on HALT, ENABLE TX off or HUNT">AUTO CQ</button>
           <button class="key small" id="ft8TxTune" title="A steady tone at the TX audio frequency (at most 30 s): for the tuner and the DATA level (the ALC meter stays low)">TUNE</button>
           <span class="bands ft8tx-par" title="Our slot: EVEN = :00 / :30 (1st), ODD = :15 / :45 (2nd); answering a decode takes the other slot than the station's"><button class="key small" data-par="0">EVEN</button><button class="key small" data-par="1">ODD</button></span>
-          <label class="ft8tx-hz tx" title="TX: audio frequency of our signal, 200–2950 Hz (the radio transmits dial + this; below ~300 and above ~2650 Hz the radio's SSB TX filter weakens it). Click in the audio waterfall, or SHIFT + click a decode">TX <input id="ft8TxHz" type="number" min="200" max="2950" step="1"></label>
+          <label class="ft8tx-hz tx" title="TX: audio frequency of our signal, 200–2650 Hz (the radio transmits dial + this; the FT-897 sends the DATA audio flat 100–2600 Hz, −3.5 dB at 2700, measured). Click in the audio waterfall, or SHIFT + click a decode">TX <input id="ft8TxHz" type="number" min="200" max="2650" step="1"></label>
           <label class="ft8tx-hz rx" title="RX: where we listen (the station we answer; its decodes are marked in the table). Right click in the audio waterfall">RX <input id="ft8RxHz" type="number" min="200" max="2950" step="1"></label>
           <button class="key small" id="ft8TxSync" title="SYNC: TX and RX on one frequency, answering a station moves both to it (WSJT-X without Hold Tx Freq). SPLIT: set apart, answering moves only RX">SYNC</button>
           <button class="key small" id="ft8TxAutoHz" title="AUTO Hz (lit): HUNT calls from a clean TX frequency and a CQ or a call repeated without an answer moves TX to a quieter place when ours looks busy. Off: TX stays where you put it">AUTO Hz</button>
@@ -1095,7 +1099,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <span id="wsprInfo" class="muted"></span>
         <span class="clk-chip" data-clk title="How far the PC clock is off (NTP); FT8 and WSPR need it within ±1 s">PC CLOCK …</span><button class="key small" data-clk-sync title="Set the PC clock by NTP (Windows asks for the administrator consent)">SYNC</button>
         <label class="wf-opt log-opt" title="Write to the daily log data\logs\wspr\YYYY\MM\DD\wspr_YYYY-MM-DD.txt (UTC, shared by all VFOs)"><input type="checkbox" data-log="wspr">LOG</label>
-        <label class="wf-opt spot-opt" title="Report the WSPR decodes to wsprnet.org with the callsign of SETTINGS › GENERAL › SPOTS (all VFOs)"><input type="checkbox" data-spot="wsprnet">WSPRNET</label><span class="spot-cnt" data-spot-cnt="wsprnet" title="Spots sent by this VFO since its start (failed ones in red, listed in the daily log logs\spots)"></span>
+        <label class="wf-opt spot-opt" title="Report the WSPR decodes to wsprnet.org with the callsign of SETTINGS › STATION (all VFOs)"><input type="checkbox" data-spot="wsprnet">WSPRNET</label><span class="spot-cnt" data-spot-cnt="wsprnet" title="Spots sent by this VFO since its start (failed ones in red, listed in the daily log logs\spots)"></span>
         <button id="wsprClear" class="key small">CLR</button>
       </div>
       <div class="wspr-prog" id="wsprProg" hidden><div class="wp-bar"><span class="wp-fill"></span></div><span class="wp-txt"></span></div>
@@ -1107,7 +1111,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <colgroup><col class="c-utc"><col class="c-snr"><col class="c-dt"><col class="c-dr"><col class="c-f"><col class="c-call"><col class="c-cty"><col class="c-grid"><col class="c-pwr"><col></colgroup>
           <thead><tr><th>UTC</th><th title="Signal-to-noise ratio in 2.5 kHz">SNR dB</th><th class="num" title="Time offset from the PC clock">DT s</th>
             <th class="num" title="Frequency drift during the transmission">Drift Hz</th><th class="num">MHz</th><th>Call</th><th title="Country from the callsign prefix">Country</th><th>Locator</th>
-            <th class="num" title="Transmit power the station reports">Power</th><th class="num" title="Distance from the station location (SETTINGS › GENERAL › LOCATION)">km</th></tr></thead>
+            <th class="num" title="Transmit power the station reports">Power</th><th class="num" title="Distance from the station location (SETTINGS › STATION)">km</th></tr></thead>
           <tbody id="wsprRows"></tbody>
         </table>
         <div id="wsprEmpty" class="ft8-empty">No spots yet.</div>
@@ -1383,9 +1387,9 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <button class="key small" data-view="msgs" title="The newest decoded Mode S / ADS-B messages">MESSAGES</button>
         </div>
         <label class="wf-opt" id="adsbRangeOpt" title="Range map: the farthest position decoded in each 2° sector, for aircraft up to 10000, 20000, 30000 ft and at any altitude. Collected all the time ADS-B runs and kept in data\adsb_range.json (also after a restart)"><input type="checkbox" id="adsbRange">RANGE</label>
-        <label class="wf-opt" id="adsbFr24MapOpt" title="Map: the aircraft of the local FR24 receiver (SETTINGS › FR24 RECEIVER) as a cyan layer with their trails, those the decoder does not show. Only drawn: the list, range and log stay of the decoder (FR24 beside the filter joins them into the list too)"><input type="checkbox" id="adsbFr24Map">FR24 RECEIVER</label>
+        <label class="wf-opt" id="adsbFr24MapOpt" title="Map: the aircraft of the ADS-B RECEIVER (SETTINGS › ADS-B RECEIVER) as a cyan layer with their trails, those the decoder does not show. Only drawn: the list, range and log stay of the decoder (FR24 beside the filter joins them into the list too)"><input type="checkbox" id="adsbFr24Map">ADS-B RECEIVER</label>
         <button id="adsbRangeClr" class="key small" title="Start the range map again (click twice: the collected range is deleted)">CLR RANGE</button>
-        <label class="wf-opt" id="adsbFr24Opt" title="Local FR24 receiver (SETTINGS › FR24 RECEIVER): its aircraft join those decoded here, marked F; those only it hears are drawn cyan on the MAP. Not counted in the messages, the range or the log"><input type="checkbox" id="adsbFr24">FR24</label>
+        <label class="wf-opt" id="adsbFr24Opt" title="ADS-B RECEIVER (SETTINGS › ADS-B RECEIVER): its aircraft join those decoded here, marked F; those only it hears are drawn cyan on the MAP. Not counted in the messages, the range or the log"><input type="checkbox" id="adsbFr24">FR24</label>
         <input id="adsbFilter" class="pkt-filter" type="search" placeholder="filter" title="Show only aircraft / messages containing this text (ICAO address, flight, squawk, country, category)">
         <label class="wf-opt log-opt" title="Write to the daily log data\logs\adsb\YYYY\MM\DD\adsb_YYYY-MM-DD.txt (UTC, shared by all VFOs; one line per aircraft at most once a minute)"><input type="checkbox" data-log="adsb">LOG</label>
         <button id="adsbClear" class="key small" title="Clear the aircraft, the messages and the counters">CLR</button>
@@ -1397,7 +1401,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         Messages: <b>DF17 / DF18</b> ADS-B (flight, category, airborne and surface position, velocity, vertical rate, squawk and emergency,
         selected altitude and QNH), <b>DF11</b> all-call replies and the radar replies <b>DF0 / 4 / 5 / 16 / 20 / 21</b> (altitude, squawk) of the
         aircraft already heard. Positions are CPR-decoded from an even and an odd message (or from the last position); distance and azimuth
-        from the station location (SETTINGS › GENERAL › LOCATION). One or a few wrong bits of a known aircraft are corrected with the CRC (counted as "fixed").
+        from the station location (SETTINGS › STATION). One or a few wrong bits of a known aircraft are corrected with the CRC (counted as "fixed").
         Range: line of sight, 100–300 km with a 1090 MHz antenna outdoors; a short whip indoors hears the nearest aircraft only.
         Country from the ICAO address; a click on the ICAO address opens globe.adsb.fi, on the flight adsb.lol, in a new tab.
         An aircraft not heard for 1 min is grey, after 10 min it is removed.
@@ -1668,7 +1672,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 <label class="hl-f">NODE<input id="hlSpHost" autocomplete="off" spellcheck="false" placeholder="dxc.ve7cc.net" title="DX cluster node (DX Spider, CC Cluster, AR-Cluster) for telnet"></label>
                 <label class="hl-f hl-port">PORT<input id="hlSpPort" inputmode="numeric" autocomplete="off" title="Telnet port of the node (often 23, 7300, 7373, 8000)"></label></div>
               <div class="hl-spotrow">
-                <label class="hl-f">LOGIN<input id="hlSpLogin" autocomplete="off" spellcheck="false" title="Login callsign (empty = the callsign of SETTINGS › GENERAL › SPOTS)"></label>
+                <label class="hl-f">LOGIN<input id="hlSpLogin" autocomplete="off" spellcheck="false" title="Login callsign (empty = the callsign of SETTINGS › STATION)"></label>
                 <label class="hl-f">PASSWORD<input id="hlSpPass" type="password" autocomplete="new-password" title="Only when the node asks for one (kept in data\hamlog.json)"></label></div>
               <div class="chips"><button id="hlSpTest" class="key small" title="Log in to the node and out again, nothing is spotted">TEST LOGIN</button></div>
             </div>
@@ -2175,12 +2179,15 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       <div class="amsat-head">
         <div class="amsat-pages set-tabs" id="setTabs" role="tablist">
           <button class="key small on" data-set-tab="gen" role="tab" aria-selected="true">GENERAL</button>
-          <button class="key small" data-set-tab="sta" role="tab" aria-selected="false">STATION</button>
+          <button class="key small" data-set-tab="my" role="tab" aria-selected="false" title="Your station in one place: callsign, operator, QTH, locator and position, antenna; every part of RADIMCOM takes them from here">STATION</button>
+          <button class="key small" data-set-tab="sta" role="tab" aria-selected="false" title="RADIMCOM as a live scheme: where the signal goes, what runs">RADIMCOM</button>
+          <button class="key small" data-set-tab="wx" role="tab" aria-selected="false" title="Which weather the AD under the S-meter shows: your station over MQTT or Open-Meteo for the QTH">WEATHER</button>
           <button class="key small" data-set-tab="src" role="tab" aria-selected="false" title="Which source each VFO receives from: a local dongle, an rtl_tcp server, a SpyServer or the dongle of another VFO (the former SDR setup)">SDR SOURCES</button>
           <button class="key small" data-set-tab="vfo" role="tab" aria-selected="false">VFO</button>
           <button class="key small" data-set-tab="rtl" role="tab" aria-selected="false">RTL_TCP SERVER</button>
           <button class="key small" data-set-tab="spy" role="tab" aria-selected="false" title="Share the dongle of a VFO (or of all VFOs) with SDR#, SDR++ or SDR Console as a SpyServer">SPYSERVER</button>
-          <button class="key small" data-set-tab="fr24" role="tab" aria-selected="false" title="The local Flightradar24 receiver of the station: its aircraft on the COMPOSITE map and in the ADS-B decoder (FR24)">FR24 RECEIVER</button>
+          <button class="key small" data-set-tab="fr24" role="tab" aria-selected="false" title="The local ADS-B receiver of the station (a Flightradar24 box, a Raspberry Pi with dump1090 / readsb…): its aircraft on the COMPOSITE map and in the ADS-B decoder (FR24)">ADS-B RECEIVER</button>
+          <button class="key small" data-set-tab="mqtt" role="tab" aria-selected="false" title="One MQTT connection for the station; MQTT WEATHER: your weather station in the AD under the S-meter">MQTT</button>
           <button class="key small" data-set-tab="rig" role="tab" aria-selected="false" title="The Yaesu FT-897 follows the frequency and mode of a VFO over CAT">FT-897</button>
           <button class="key small" data-set-tab="logs" role="tab" aria-selected="false" title="Logs and data files: browse, read, delete, export, import; which logs run; the histories of the maps">DATA/LOG</button>
           <button class="key small" data-set-tab="dbg" role="tab" aria-selected="false" title="Where RADIMCOM spends its time (the page and the servers), to find the slow places">DEBUG</button>
@@ -2193,8 +2200,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             <button class="key small on" data-set-sub="gen:skins" role="tab" aria-selected="true">SKINS</button>
             <button class="key small" data-set-sub="gen:meter" role="tab" aria-selected="false">S-METER</button>
             <button class="key small" data-set-sub="gen:wheel" role="tab" aria-selected="false">TUNING</button>
-            <button class="key small" data-set-sub="gen:location" role="tab" aria-selected="false">LOCATION</button>
-            <button class="key small" data-set-sub="gen:spots" role="tab" aria-selected="false" title="Callsign for reporting the FT8 decodes to PSK Reporter and the WSPR decodes to WSPRnet (optional)">SPOTS</button>
+            <button class="key small" data-set-sub="gen:spots" role="tab" aria-selected="false" title="Reporting the FT8 decodes to PSK Reporter and the WSPR decodes to WSPRnet (optional, with the callsign of SETTINGS › STATION)">SPOTS</button>
             <button class="key small" data-set-sub="gen:ant" role="tab" aria-selected="false">ANTENNAS</button>
             <button class="key small" data-set-sub="gen:recs" role="tab" aria-selected="false">RECORDINGS</button>
             <button class="key small" data-set-sub="gen:backup" role="tab" aria-selected="false">BACKUP</button>
@@ -2241,41 +2247,20 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 Only on entering a band: a mode chosen by hand inside a band stays.</p>
             </div>
           </div>
-          <!-- ===== LOCATION: station locator / latitude, longitude (also on an OpenStreetMap map), altitude ===== -->
-          <div class="set-subpanel set-location" data-set-subpanel="gen:location" role="tabpanel" hidden>
-            <div class="setting">
-              <div class="row"><span>Station location</span><span class="value" id="locNow"></span></div>
-              <div class="sats-row"><label>Locator <input id="locLoc" maxlength="8" size="8" spellcheck="false"></label>
-                <span class="muted">or</span>
-                <label>Latitude <input id="locLat" type="number" step="0.0001" min="-90" max="90"></label>
-                <label>Longitude <input id="locLon" type="number" step="0.0001" min="-180" max="180"></label>
-                <label>Altitude <input id="locAlt" type="number" step="1" min="-500" max="9000"> m</label></div>
-              <div class="sats-row">
-                <button class="key small" id="locPickBtn" title="Choose the place on an OpenStreetMap map (needs internet)">CHOOSE ON MAP</button>
-                <button class="key small accent" id="locSave">SAVE</button>
-                <span class="note" id="locMsg"></span></div>
-              <div class="sats-pick" id="locPickMap" hidden></div>
-              <p class="note" id="locPickNote" hidden>Click the place of the antenna, then SAVE. Map tiles: OpenStreetMap, need internet.</p>
-              <p class="note">The location is used by the <b>satellites</b> (passes, Doppler, rotor tracking), the <b>packet decoder</b>
-                (APRS distances and map), <b>ACARS / VDL2</b>, <b>HFDL</b>, <b>AIS</b> and <b>ADS-B</b> (maps, distances). The same location is used on all VFOs.</p>
-              <p class="note">A locator gives the centre of its square (JN88WQ: about 2 km from any point in it; enough for tracking).
-                Latitude and longitude give an exact point. A new installation starts at 0.0 / 0.0: set your own place.</p>
-            </div>
-          </div>
           <!-- ===== SPOTS: the decodes reported to PSK Reporter (FT8) and WSPRnet (WSPR), spotting.py, data\spotting.json ===== -->
           <div class="set-subpanel set-spots" data-set-subpanel="gen:spots" role="tabpanel" hidden>
             <div class="setting">
               <div class="row"><span>Reporting to the networks</span><span class="value" id="spNow"></span></div>
-              <div class="sats-row"><label>Callsign <input id="spCall" maxlength="12" size="10" spellcheck="false" placeholder="optional"></label>
-                <label>Antenna <input id="spAnt" maxlength="60" size="26" spellcheck="false" placeholder="optional, e.g. EFHW 10 m high"></label></div>
+              <div class="sats-row"><span class="note" id="spStn"></span>
+                <button class="key small" id="spStnGo" title="SETTINGS › STATION: the callsign, the antenna and the locator sent with the spots">STATION</button></div>
               <label class="switch"><input id="spPsk" type="checkbox"><span></span> PSK Reporter: the FT8 decodes</label>
               <label class="switch"><input id="spWspr" type="checkbox"><span></span> WSPRnet: the WSPR decodes</label>
               <div class="sats-row"><button class="key small accent" id="spSave">SAVE</button><span class="note" id="spMsg"></span></div>
               <div class="row"><span>Sent by this VFO</span><span class="value" id="spStat"></span></div>
-              <p class="note">Optional: without a callsign nothing is sent anywhere. With it, every VFO with the <b>FT8</b> decoder on
+              <p class="note">Optional: without a callsign (SETTINGS › STATION) nothing is sent anywhere. With it, every VFO with the <b>FT8</b> decoder on
                 reports the stations it hears to <b>PSK Reporter</b> (pskreporter.info, collected and sent once per five minutes,
                 each station once per hour and band), and every VFO with the <b>WSPR</b> decoder on reports its spots to <b>WSPRnet</b>
-                (wsprnet.org, after each 2-minute cycle). The receiver locator is the station location (LOCATION); nothing is
+                (wsprnet.org, after each 2-minute cycle). The receiver locator and the antenna are those of SETTINGS › STATION; nothing is
                 sent while it is not set. Receive only: RADIMCOM never transmits. The same settings on all VFOs.</p>
             </div>
           </div>
@@ -3045,7 +3030,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               </div>
               <div class="sdg-b spy-dir">
                 <b><span>DIRECTORY · WHOLE STATION</span><a class="spy-st" href="https://airspy.com/directory/" target="_blank" rel="noopener" title="The Airspy SpyServer directory (also in SDR#: SpyServer › Directory)">airspy.com/directory</a></b>
-                <label>Owner <input id="spyOwner" maxlength="80" spellcheck="false" title="Shown in the directory (empty = the callsign of SETTINGS › GENERAL › SPOTS, else anonymous)"></label>
+                <label>Owner <input id="spyOwner" maxlength="80" spellcheck="false" title="Shown in the directory (empty = the callsign of SETTINGS › STATION, else anonymous)"></label>
                 <label>E-mail <input id="spyEmail" maxlength="80" spellcheck="false" placeholder="not published if empty" title="Sent to Airspy with the status (the official server sends it too); empty = none"></label>
                 <label>Location <input id="spyLoc" maxlength="40" spellcheck="false" title="Latitude, longitude of the antenna on the directory map (empty = the station QTH rounded to ~1 km)"></label>
                 <div class="spy-ctl"><button class="key small accent" id="spyStSave">SAVE</button><span class="note" id="spyStMsg"></span></div>
@@ -3067,10 +3052,10 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             </div>
           </div>
         </div>
-        <!-- ===== FR24 RECEIVER: the local Flightradar24 receiver, its BaseStation stream (fr24.py, static/fr24.js) ===== -->
+        <!-- ===== ADS-B RECEIVER: the local Flightradar24 receiver, its BaseStation stream (fr24.py, static/fr24.js) ===== -->
         <div class="set-panel fr24-panel" data-set-panel="fr24" role="tabpanel" hidden>
           <div class="setting">
-            <div class="row"><span>Local FR24 receiver</span><span class="muted" id="fr24Info"></span></div>
+            <div class="row"><span>ADS-B RECEIVER</span><span class="muted" id="fr24Info"></span></div>
             <div class="sats-row">
               <label>IP address <input id="fr24Host" size="18" spellcheck="false" placeholder="192.168.1.10"></label>
               <label>Port <input id="fr24Port" type="number" min="1" max="65535" step="1" value="30003" style="width: 6em"></label>
@@ -3079,11 +3064,133 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               <a id="fr24Web" class="muted" href="#" target="_blank" rel="noopener" hidden>web page of the receiver</a>
               <span class="note" id="fr24Msg"></span></div>
             <table class="fr24-stat" id="fr24Stat"></table>
-            <p class="note">The Flightradar24 receiver of the station (or any dump1090 box) decodes ADS-B on its own antenna and
+            <p class="note">The local ADS-B receiver of the station (a Flightradar24 box, a Raspberry Pi with dump1090 / readsb…) decodes ADS-B on its own antenna and
               sends every message as a line of the BaseStation (SBS-1) format on TCP port 30003. RADIMCOM reads it here:
               its aircraft are a source of the COMPOSITE map (FR24) and, with FR24 ticked in DECODERS › ADS-B, they join the
               aircraft decoded by the VFO. One setting for the whole station (<code>data\fr24.json</code>); the connection
               is held only while the map, the ADS-B decoder or this page wants the data.</p>
+          </div>
+        </div>
+        <!-- ===== STATION: callsign, operator, QTH, location, antenna in one place (station.py, static/station.js) ===== -->
+        <div class="set-panel mqtt-panel" data-set-panel="my" role="tabpanel" hidden>
+          <div class="setting">
+            <div class="mqtt-top stn-top">
+              <div class="sdg-b mqtt-b" id="stnOpB">
+                <b><span>OPERATOR · WHOLE STATION</span><span class="mqtt-st" id="stnSt"></span></b>
+                <div class="mqtt-form">
+                  <label title="Your callsign: under the logo, FT8 TX and HUNT, PSK Reporter and WSPRnet, HAMLOG, the SpyServer directory. Empty = nothing is reported anywhere">Callsign <input id="stnCall" maxlength="12" spellcheck="false" autocomplete="off" placeholder="OM0ABC"></label>
+                  <label title="The name of the operator">Operator <input id="stnName" maxlength="40" spellcheck="false" autocomplete="off" placeholder="name"></label>
+                  <label title="The place of the station (town, village)">QTH <input id="stnQth" maxlength="60" spellcheck="false" autocomplete="off" placeholder="town"></label>
+                  <label title="The antenna in a few words: sent with the PSK Reporter spots">Antenna <input id="stnAnt" maxlength="60" spellcheck="false" autocomplete="off" placeholder="e.g. EFHW 10 m high"></label>
+                </div>
+                <div class="mqtt-ctl"><button class="key small accent" id="locSave" title="Saves the whole station (both blocks)">SAVE</button><span class="note" id="locMsg"></span></div>
+              </div>
+              <div class="sdg-b mqtt-b" id="stnLocB">
+                <b><span>LOCATION · QTH</span><span class="mqtt-st" id="locNow"></span></b>
+                <div class="mqtt-form">
+                  <label title="Maidenhead locator (4, 6 or 8 characters): the centre of its square. Typed here, it wins over latitude and longitude">Locator <input id="locLoc" maxlength="8" spellcheck="false" autocomplete="off"></label>
+                  <label title="Latitude in degrees, north +">Latitude <input id="locLat" type="number" step="0.0001" min="-90" max="90"></label>
+                  <label title="Longitude in degrees, east +">Longitude <input id="locLon" type="number" step="0.0001" min="-180" max="180"></label>
+                  <label title="Altitude of the antenna above sea level in metres: satellites, pressure to sea level">Altitude m <input id="locAlt" type="number" step="1" min="-500" max="9000"></label>
+                </div>
+                <div class="mqtt-ctl"><button class="key small" id="locPickBtn" title="Choose the place on an OpenStreetMap map (needs internet)">CHOOSE ON MAP</button></div>
+              </div>
+              <div class="sdg-b mqtt-b" id="stnUseB">
+                <b><span>USED BY</span></b>
+                <div class="mqtt-kv stn-use">
+                  <span>Callsign</span><span title="The logo, FT8 TX and HUNT, PSK Reporter, WSPRnet, HAMLOG (QRZ, eQSL, DX cluster login), the SpyServer directory">logo · FT8 TX · spots · HAMLOG · SpyServer</span>
+                  <span>Locator</span><span title="FT8 TX (4 characters), PSK Reporter and WSPRnet, HAMLOG distances and beam headings">FT8 TX · spots · HAMLOG</span>
+                  <span>Position</span><span title="Satellites (passes, Doppler, rotor), the maps and distances of ADS-B, APRS, ACARS / VDL2, HFDL, AIS, sondes, the online weather">satellites · maps · distances · weather</span>
+                  <span>Altitude</span><span title="Satellites (elevation), the MQTT pressure recounted to sea level">satellites · pressure</span>
+                  <span>Antenna</span><span title="Sent with the PSK Reporter spots">PSK Reporter</span>
+                  <span>Operator · QTH</span><span title="Kept with the station for the log and the features to come">kept for the log</span>
+                </div>
+              </div>
+            </div>
+            <div class="sats-pick" id="locPickMap" hidden></div>
+            <p class="note" id="locPickNote" hidden>Click the place of the antenna, then SAVE. Map tiles: OpenStreetMap, need internet.</p>
+            <p class="note">One place for the whole station (<code>data\station.json</code>), the same on all VFOs: every part of
+              RADIMCOM takes the callsign, the locator and the position from here. A locator gives the centre of its square
+              (JN88WQ: about 2 km from any point in it; enough for tracking); latitude and longitude give an exact point.
+              A new installation starts at 0.0 / 0.0: set your own place.</p>
+          </div>
+        </div>
+        <!-- ===== WEATHER: which weather the AD shows, MQTT or Open-Meteo (wxsource.py, static/wxset.js) ===== -->
+        <div class="set-panel mqtt-panel" data-set-panel="wx" role="tabpanel" hidden>
+          <div class="setting">
+            <div class="mqtt-top">
+              <div class="sdg-b mqtt-b" id="wxSrcB">
+                <b><span>WEATHER IN THE AD · WHOLE STATION</span><span class="mqtt-st" id="wxSrcSt"></span></b>
+                <div class="wx-opts">
+                  <label title="The AD shows no weather"><input type="radio" name="wxSrc" value="off"> <b>OFF</b><span>no weather in the AD</span></label>
+                  <label title="Your own weather station over MQTT (SETTINGS › NETWORK › MQTT)"><input type="radio" name="wxSrc" value="mqtt"> <b>MQTT</b><span>your weather station (measured at the QTH)</span></label>
+                  <label title="Open-Meteo for the QTH of the station (model values, every 15 min)"><input type="radio" name="wxSrc" value="online"> <b>ONLINE</b><span>Open-Meteo for the QTH (model, 15 min)</span></label>
+                  <label title="MQTT while your station sends fresh values, else Open-Meteo"><input type="radio" name="wxSrc" value="auto"> <b>AUTO</b><span>MQTT, Open-Meteo when MQTT is silent</span></label>
+                </div>
+                <div class="mqtt-form">
+                  <label title="The unit of the wind speed of Open-Meteo (MQTT keeps the unit of your station)">Online wind in <select id="wxWindUnit"><option value="m/s">m/s</option><option value="km/h">km/h</option></select></label>
+                </div>
+                <div class="mqtt-ctl"><button class="key small accent" id="wxSave">SAVE</button><span class="note" id="wxMsg"></span></div>
+              </div>
+              <div class="sdg-b mqtt-b" id="wxMqttB">
+                <b><span>MQTT · YOUR STATION</span><span class="mqtt-st" id="wxMqttSt"></span></b>
+                <table class="mqtt-val" id="wxMqttVal"></table>
+                <div class="mqtt-ctl"><button class="key small" id="wxMqttGo" title="SETTINGS › NETWORK › MQTT: the server and the topics">MQTT SETTINGS</button></div>
+              </div>
+              <div class="sdg-b mqtt-b" id="wxNetB">
+                <b><span>ONLINE · OPEN-METEO</span><span class="mqtt-st" id="wxNetSt"></span></b>
+                <table class="mqtt-val" id="wxNetVal"></table>
+                <div class="mqtt-kv" id="wxNetKv"></div>
+              </div>
+            </div>
+            <p class="note">The AD under the S-meter shows the weather when nothing else is shown there and the station sends no
+              RDS. MQTT = what your own weather station measures; ONLINE = <a href="https://open-meteo.com/" target="_blank"
+              rel="noopener">Open-Meteo</a> (data CC-BY 4.0) for the QTH of SETTINGS › STATION: the best model for
+              the place, in Central Europe ICON-D2 of DWD (2 km grid, a new run every 3 h, 15-minute values); a model, not a
+              measurement. Only the position rounded to ~1 km goes out, one request every 15 min while a page is open. The
+              arrows are the trend of the last 30 min (MQTT) / 45 min (Open-Meteo). One setting for the station
+              (<code>data\weather.json</code>).</p>
+          </div>
+        </div>
+        <!-- ===== MQTT: one connection for the station, MQTT WEATHER (mqtt.py, mqttwx.py, static/mqttwx.js) ===== -->
+        <div class="set-panel mqtt-panel" data-set-panel="mqtt" role="tabpanel" hidden>
+          <div class="setting">
+            <div class="mqtt-top">
+              <div class="sdg-b mqtt-b" id="mqttConnB">
+                <b><span>MQTT · WHOLE STATION</span><span class="mqtt-st" id="mqttSt">…</span></b>
+                <div class="mqtt-form">
+                  <label title="The MQTT server (broker): a name or an IP address">Server <input id="mqttServer" spellcheck="false" placeholder="192.168.1.20"></label>
+                  <label title="1883 = plain MQTT, 8883 = MQTT over TLS">Port <input id="mqttPort" type="number" min="1" max="65535" step="1" placeholder="1883"></label>
+                  <label title="Empty = the server lets anybody in">User <input id="mqttUser" spellcheck="false" autocomplete="off"></label>
+                  <label title="Never shown again once saved; left empty = the stored password stays">Password <input id="mqttPass" type="password" autocomplete="new-password"></label>
+                  <label title="An encrypted connection (usually port 8883); the certificate of the server is checked against the CA certificates of Windows"><input id="mqttTls" type="checkbox"> TLS</label>
+                  <label title="Off = no connection (the settings stay)"><input id="mqttOn" type="checkbox" checked> Use it</label>
+                </div>
+                <div class="mqtt-kv" id="mqttKv"></div>
+                <div class="mqtt-ctl"><button class="key small accent" id="mqttSave">SAVE</button>
+                  <button class="key small" id="mqttTest" title="A short connection with the settings as typed (not saved): what arrives on each topic within 8 s">TEST</button>
+                  <span class="note" id="mqttMsg"></span></div>
+              </div>
+              <div class="sdg-b mqtt-b" id="mqttWxB">
+                <b><span>MQTT WEATHER · TOPICS</span><span class="mqtt-st" id="mqttWxSt"></span></b>
+                <div class="mqtt-topics" id="mqttTopics"></div>
+                <div class="mqtt-form">
+                  <label title="The unit of the wind speed as your station sends it (shown in the same unit)">Wind speed in <select id="mqttWindUnit"><option value="m/s">m/s</option><option value="km/h">km/h</option></select></label>
+                  <label title="Your sensor measures the pressure at the station (most do, e.g. BME280): recount it to sea level by the altitude of the QTH (SETTINGS › STATION) and the temperature, as weather services and Open-Meteo show it. Off when your station already sends the sea level pressure"><input id="mqttPressMsl" type="checkbox" checked> <span id="mqttPressMslT">Pressure to sea level</span></label>
+                </div>
+              </div>
+              <div class="sdg-b mqtt-b" id="mqttValB">
+                <b><span id="mqttValTitle">LAST VALUES</span><span class="mqtt-st" id="mqttValSt"></span></b>
+                <table class="mqtt-val" id="mqttVal"></table>
+              </div>
+            </div>
+            <p class="note">One MQTT connection for the whole station, held by the main server (<code>data\mqtt.json</code>);
+              other features of RADIMCOM will use it too. MQTT WEATHER: the topics of your weather station, each a plain
+              number or JSON. JSON key: the name of the value in the JSON (<code>sensor.temp</code> for a nested one); empty =
+              the usual names are tried (temperature / temp, humidity / hum, pressure, wind_speed / speed, wind_direction /
+              dir). Pressure in Pa becomes hPa. The weather shows in the AD under the S-meter when nothing else is shown there
+              and the station sends no RDS; the arrows are the trend of the last 30 min (one value a minute, kept over a
+              restart). Cost: nothing while no server is set; connected ~0 % CPU, ~2 MB.</p>
           </div>
         </div>
         <!-- ===== FT-897: the radio follows a VFO over CAT (rigfollow.py, static/rig.js) ===== -->
@@ -3105,7 +3212,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   <label title="Repeater shift 2 m (FM): a VFO on a repeater output 145.600–145.7875 MHz (IARU R1, RV48–RV63) transmits on output + shift (standard −600 kHz). The radio is retuned to the input just before PTT and back after"><input id="rigRpt2" type="checkbox"> RPT 2 m <input id="rigRpt2Khz" class="rig-khz" type="number" step="100"> kHz</label>
                   <label title="Repeater shift 70 cm (FM): a VFO on a repeater output 438.650–439.425 MHz (IARU R1, RU368–RU399) transmits on output + shift (standard −7600 kHz). The radio is retuned to the input just before PTT and back after"><input id="rigRpt70" type="checkbox"> RPT 70 cm <input id="rigRpt70Khz" class="rig-khz" type="number" step="100"> kHz</label>
                 </div>
-                <div class="rig-ctl"><button class="key small accent" id="rigSave">SAVE</button><span class="note" id="rigMsg"></span></div>
+                <div class="rig-ctl"><div class="keys rc-keys"><button class="key accent" id="rigSave">SAVE</button></div><span class="note" id="rigMsg"></span></div>
               </div>
               <div class="sdg-b rig-b" id="rigRadioB">
                 <b><span>RADIO</span><span class="rig-st" id="rigRadioSt"></span></b>
@@ -3129,10 +3236,10 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 <div class="rig-form">
                   <label title="Optimal Windows volume of this output: the lowest that still gives full PO with TONE (measured 2026-12-06: PO stops rising at −34 dB). Kept per output in data\outvol.json">Optimal <input id="outVolOpt" type="number" min="-96" max="0" step="0.5"> dB</label>
                 </div>
-                <div class="rig-ctl"><button class="key small accent" id="ft8TxSave">SAVE</button><button class="key small" id="outVolUse" title="Set the Windows volume of the output to the optimal value">SET OPTIMAL</button><span class="note" id="ft8TxSetMsg"></span><span class="note" id="outVolMsg"></span></div>
+                <div class="rig-ctl"><div class="keys rc-keys"><button class="key accent" id="ft8TxSave">SAVE</button><button class="key" id="outVolUse" title="Set the Windows volume of the output to the optimal value">SET OPTIMAL</button></div><span class="note" id="ft8TxSetMsg"></span><span class="note" id="outVolMsg"></span></div>
               </div>
               <div class="sdg-b rig-b" id="huntSetB">
-                <b><span>HUNT · WHOLE STATION</span><span class="rig-st" id="huntSetSt"></span></b>
+                <b><span>FT8 HUNT · WHOLE STATION</span><span class="rig-st" id="huntSetSt"></span></b>
                 <div class="hunt-ord" id="huntOrd"></div>
                 <div class="rig-form">
                   <label title="Which of the stations of one kind HUNT calls first. RARER: the country whose stations this station decoded least in the last 7 days (then the stronger). STRONGER: the best SNR (answers most likely). FARTHER: the longest distance (then the stronger)">Within a kind <select id="huntBy">
@@ -3140,18 +3247,20 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   <label title="HUNT goes off by itself after this time; press HUNT again to go on">Runs for <select id="huntH">
                     <option value="1">1 h</option><option value="2">2 h</option><option value="4">4 h</option></select></label>
                 </div>
-                <div class="rig-ctl"><span class="note" id="huntSkipN" title="Stations HUNT does not call: right click a station in the FT8 decode table or the QSO window › STOP CALLING IN HUNT (the same again: CALL IN HUNT AGAIN). Kept in data\ft8_hunt_skip.json">Not called: —</span><button class="key small" id="huntSkipClr" title="HUNT may call all of them again">CLEAR</button></div>
+                <div class="rig-ctl"><span class="note" id="huntSkipN" title="Stations HUNT does not call: right click a station in the FT8 decode table or the QSO window › STOP CALLING IN HUNT (the same again: CALL IN HUNT AGAIN). Kept in data\ft8_hunt_skip.json">Not called: —</span><div class="keys rc-keys"><button class="key" id="huntSkipClr" title="HUNT may call all of them again">CLEAR</button></div></div>
                 <div class="hunt-warn" title="HUNT transmits by itself, but it is not an unattended (automatic) station: the licensed operator must be at the station the whole time it runs, watching it and able to stop it at once (HALT, PTT off, the radio's power). The operator is responsible for every transmission">⚠ The operator must stay at the station while HUNT runs.</div>
-                <div class="rig-ctl"><button class="key small accent" id="huntSave">SAVE</button><span class="note" id="huntSetMsg"></span></div>
+                <div class="rig-ctl"><div class="keys rc-keys"><button class="key accent" id="huntSave">SAVE</button></div><span class="note" id="huntSetMsg"></span></div>
               </div>
               <div class="sdg-b rig-b" id="micTxSetB" title="MIC key (TX group): the microphone of this page through the radio's DATA input, on the output of FT8 TX AUDIO">
                 <b><span>MIC TX AUDIO · WHOLE STATION</span></b>
                 <div class="rig-form"><label title="The microphone of this page — kept by this browser (each PC its own); the levels below are for the whole station. The names show once the browser has allowed the microphone (TEST)">Input <select id="micTxDev"><option value="">Browser default</option></select></label></div>
                 <div class="mic-sl">
                   <span title="Gain of the microphone before the processing">Mic</span><input id="micTxMic" type="range" step="1"><output id="micTxMicV"></output>
-                  <span title="Compression: 0 = only the limiter; more = louder average, more background noise">Comp</span><input id="micTxComp" type="range" step="1"><output id="micTxCompV"></output>
+                  <span title="Compression in USB / LSB (FM: FM Comp): 0 = the envelope processor's own (threshold −14 dB); more = louder average, more background noise. MIC CHECK sets it">Comp</span><input id="micTxComp" type="range" step="1"><output id="micTxCompV"></output>
                   <span title="Clip (USB / LSB): how far the voice drives the envelope clipper. The envelope's peak (the PEP) stays at TONE's, the average power rises: 3 dB = +2.6 dB talk power with less distortion than before; 5 dB = +3.5 dB; over ~6 dB the voice gets rough. 0 = only the limiter">Clip</span><input id="micTxClip" type="range" step="0.5"><output id="micTxClipV"></output>
-                  <span title="Treble: the voice's highs rise from 800 Hz by this much (a bassy microphone loses the 1–3 kHz that carry the words; SSB needs them)">Treble</span><input id="micTxTreble" type="range" step="1"><output id="micTxTrebleV"></output>
+                  <span title="Treble in USB / LSB: a presence peak at 2.2 kHz by this much (+3.5 dB at 1.5 kHz with 10): the consonants that carry the words on HF SSB rise over the body of the voice. After the microphone's EQ (MIC CHECK makes it neutral), so the same for every microphone; MIC CHECK sets +6">Treble</span><input id="micTxTreble" type="range" step="1"><output id="micTxTrebleV"></output>
+                  <span title="Compression in FM: 0 = only the limiter; more = a louder, steadier deviation, more background noise. MIC CHECK sets it (the speech's mean ~14 dB under the peak deviation)">FM Comp</span><input id="micTxFmComp" type="range" step="1"><output id="micTxFmCompV"></output>
+                  <span title="Treble in FM: the same presence peak; 0 by MIC CHECK (FM's own pre-emphasis is the FM pre-emphasis switch)">FM Treble</span><input id="micTxFmTreble" type="range" step="1"><output id="micTxFmTrebleV"></output>
                   <span title="Level to the DATA input in USB / LSB (radio: DIG, menu 037 DIG GAIN): the ALC meter should stay low">SSB</span><input id="micTxSsb" type="range" step="0.5"><output id="micTxSsbV"></output>
                   <span title="Level to the DATA input in FM (radio: PKT, menu 073 PKT RATE = 1200, 071 PKT 1200): set for ±2.5 kHz deviation">FM</span><input id="micTxFm" type="range" step="0.5"><output id="micTxFmV"></output>
                 </div>
@@ -3161,7 +3270,53 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   <label title="FM pre-emphasis +6 dB/octave 300–3000 Hz, if the radio's PKT input does not add it (to be measured)"><input id="micTxPre" type="checkbox"> FM pre-emphasis</label>
                 </div>
                 <canvas id="micTestCanvas" class="mic-test" title="Voice band: drag the two lines — the high-pass (rumble, hum) and the low-pass (the SSB width, no splatter); the darkened sides are cut. TEST: the spectrum of the processed microphone.IN = the microphone itself (red at 0 dB: it clips in the browser, lower it in Windows), PK = the peak after the processing, GR = how much the compressor holds it down"></canvas>
-                <div class="rig-ctl"><button class="key small accent" id="micTxSave">SAVE</button><button class="key small" id="micTest" title="TEST: speak and watch the meter — the microphone goes through the same processing as on the air, but nothing is transmitted (no PTT, no sound card, the radio is not touched). Changes are saved at once while it runs">TEST</button><button class="key small" id="micTone" title="TONE: while MIC is armed, PTT / SPACE sends a steady 1 kHz tone at the voice's peak instead of the microphone. Set the levels with it: SSB — raise the radio's 037 DIG GAIN (or SSB here) until full PO with only a little ALC, and lower SSB here if the radio distorts first; FM — 071 PKT 1200 / FM here for ±2.5 kHz">TONE</button><span class="note" id="micTxSetMsg"></span></div>
+                <div class="rig-ctl"><div class="keys rc-keys"><button class="key accent" id="micTxSave">SAVE</button><button class="key" id="micTest"title="TEST: speak and watch the meter — the microphone goes through the same processing as on the air, but nothing is transmitted (no PTT, no sound card, the radio is not touched). Changes are saved at once while it runs">TEST</button><button class="key" id="micTone" title="TONE: while MIC is armed, PTT / SPACE sends a steady 1 kHz tone at the voice's peak instead of the microphone. Set the levels with it: SSB — raise the radio's 037 DIG GAIN (or SSB here) until full PO with only a little ALC, and lower SSB here if the radio distorts first; FM — 071 PKT 1200 / FM here for ±2.5 kHz">TONE</button></div><span class="note" id="micTxSetMsg"></span></div>
+              </div>
+              <div class="sdg-b rig-b" id="bwTestB" title="BW TEST: the radio's TX passband for the DATA audio, measured on the air: the radio transmits a sweep 100–3300 Hz for ~4 s on the VFO's frequency and a VFO receives it. The result sets the LSB shift of MIC TX, the FT8 TX range and the upper edge of the MIC TX band (data\bwtest.json)">
+                <b><span>BW TEST · TX PASSBAND · WHOLE STATION</span><span class="rig-st" id="bwTestSt"></span></b>
+                <div class="bw-row">
+                  <canvas id="bwTestCanvas" class="bw-test" title="The measured level of the DATA audio on the air, 0 dB = the best; the dashed line −3 dB, outside the passband darkened"></canvas>
+                  <div class="rig-kv">
+                    <span>Measured</span><span id="bwTestWhen">—</span>
+                    <span>Passband −3 dB</span><span id="bwTestBand">—</span>
+                    <span>LSB shift</span><span id="bwTestShift">—</span>
+                    <span>FT8 TX</span><span id="bwTestFt8">—</span>
+                  </div>
+                  <div class="bw-side">
+                    <div class="rig-form"><label title="The VFO that receives the sweep: its dongle must cover the radio's frequency (an antenna or the radio's RX tap; not overloaded)">Receiver <select id="bwTestRx"></select></label></div>
+                    <div class="hunt-warn" title="Before RUN: 1. a free frequency (the VFO the radio follows; the channel is listened to for 1 s and the test is refused when someone is there); 2. a dummy load on the radio and low power set on it (the sweep then does not go on the air and the receiver is not overloaded). It transmits ~4 s, at most 4.5 s. A receiver with a fixed gain is best; when the sweep overloads it (it clips more than before), the result is not applied">⚠ 1. a free frequency · 2. a dummy load, low power</div>
+                    <div class="rig-ctl"><div class="keys rc-keys"><button class="key accent" id="bwTestRun" title="RUN: listens to the channel for 1 s, then transmits the sweep (~4 s) and measures it">RUN</button><button class="key" id="bwTestStop" title="STOP: ends the test at once (PTT off)">STOP</button></div><span class="note" id="bwTestMsg"></span></div>
+                  </div>
+                </div>
+              </div>
+              <div class="sdg-b rig-b" id="micChkB" title="MIC CHECK: 20 s of speech set the whole MIC TX chain (nothing is transmitted). The microphone against the standard speech spectrum (ANSI S3.5-1997) gives its EQ (kept per microphone) and Mic; the recording run through the real chain with each Comp / Clip gives the most talk power without audible distortion or lifted noise (USB / LSB), the FM Comp for a steady deviation; Treble +6 (SSB) / 0 (FM). PLAY: hear the recording as it came and as receivers would. APPLY puts it all into MIC TX AUDIO">
+                <b><span>MIC CHECK · THE WHOLE MIC CHAIN FROM 20 s OF SPEECH</span><span class="rig-st" id="micChkSt"></span></b>
+                <div class="bw-row">
+                  <div class="mc-graph">
+                    <canvas id="micChkCanvas" class="bw-test" title="Grey: this microphone · amber dashed: the standard speech spectrum · cyan: this microphone with its EQ (0 dB at 1 kHz) · green: the EQ itself"></canvas>
+                    <div class="mc-eq" id="micChkSl" title="The EQ of the open microphone: drag a band up / down (±12 dB, saved at once and used while transmitting)">
+                      <label><output>0</output><input type="range" min="-12" max="12" step="1" value="0" data-i="0"><span>250</span></label>
+                      <label><output>0</output><input type="range" min="-12" max="12" step="1" value="0" data-i="1"><span>500</span></label>
+                      <label><output>0</output><input type="range" min="-12" max="12" step="1" value="0" data-i="2"><span>1k</span></label>
+                      <label><output>0</output><input type="range" min="-12" max="12" step="1" value="0" data-i="3"><span>2k</span></label>
+                      <label><output>0</output><input type="range" min="-12" max="12" step="1" value="0" data-i="4"><span>3.15k</span></label>
+                    </div>
+                  </div>
+                  <div class="rig-kv">
+                    <span>Microphone</span><span id="micChkMic">—</span>
+                    <span>Speech</span><span id="micChkLevel">—</span>
+                    <span>EQ</span><span id="micChkEq">—</span>
+                    <span title="Mic: the speech averages −20 dBFS. Band: the voice's Low / High — High at the radio's upper edge from BW TEST, Low 200 Hz (300 with mains hum); APPLY centres the LSB shift in the radio's passband again">Mic · band</span><span id="micChkGain">—</span>
+                    <span title="USB / LSB: Comp, Clip and Treble found on the recording; talk power = the speech's mean power against the PEP, and its gain against no processing">SSB</span><span id="micChkSsb">—</span>
+                    <span title="FM: Comp and Treble; level = the speech's mean square against the peak deviation">FM</span><span id="micChkFm">—</span>
+                  </div>
+                  <div class="bw-side">
+                    <div class="mic-chk-bar"><i id="micChkProg"></i></div>
+                    <div class="hunt-warn" id="micChkWarn" title="Speak for 20 s as on the air: the same distance, the same loudness. Nothing is transmitted">Speak 20 s as on the air · nothing is transmitted</div>
+                    <div class="rig-ctl"><div class="keys rc-keys"><button class="key" id="micChkRun" title="CHECK: opens the microphone (TEST) and measures 20 s of speech">CHECK</button><button class="key accent" id="micChkApply" title="APPLY: this microphone's EQ, Mic, and Comp / Clip / Treble for SSB and FM into MIC TX AUDIO">APPLY</button><button class="key" id="micChkReset" title="RESET: this microphone without EQ">RESET</button></div><span class="note" id="micChkMsg"></span></div>
+                    <div class="rig-ctl"><div class="keys rc-keys" id="micChkPlay"><button class="key" data-what="mic" title="PLAY the recording as it came from the microphone (at the same peak as the processed voice). Headphones, or the microphone hears it">▶ MIC</button><button class="key" data-what="usb" title="PLAY the recording through the SSB chain and the radio's passband (BW TEST), as a USB receiver hears it (the proposal until APPLY, then the settings in use)">▶ USB</button><button class="key" data-what="lsb" title="PLAY as an LSB receiver hears it: the voice turned over goes through the radio's passband at the LSB shift − f (BW TEST), so a band not centred in the radio is heard">▶ LSB</button><button class="key" data-what="fm" title="PLAY the recording through the FM chain, as an FM receiver hears it">▶ FM</button></div><span class="note" id="micChkPlayMsg"></span></div>
+                  </div>
+                </div>
               </div>
             </div>
             <p class="note">The radio follows the chosen VFO one way: tuning the VFO tunes the FT-897, its own knob does not
@@ -3218,7 +3373,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 <label class="wf-opt" title="THREADS: how many CPU threads Whisper uses (default 8). More = the text sooner, but while it transcribes it takes those cores from the receivers (the audio of a VFO may skip); fewer = slower text, the audio safe. A change loads the model again (a few seconds), on every VFO with ATC">THREADS <select id="atcSetThreads"></select></label>
                 <label class="wf-opt" title="FALLBACK: when the text at temperature 0 looks wrong (repeated words, low certainty), Whisper tries once more at temperature 0.4 (default; 0.2 … 1.0 until 1.2rc1 cost twice the CPU on the worst noisy transmissions and found no more callsigns). Off: one try only"><input type="checkbox" id="atcSetFallback">FALLBACK</label>
                 <label class="wf-opt" title="NO TIMESTAMPS: Whisper does not write the times of the segments (we do not use them): a little less CPU"><input type="checkbox" id="atcSetNoTs">NO TIMESTAMPS</label>
-                <label class="wf-opt" title="ADS-B PROMPT: the callsigns of the aircraft around (the nearest 40 within 300 km) go spoken into the prompt of Whisper (&quot;Ryanair four kilo papa&quot;), so it writes them right more often. Source: our own ADS-B and FR24 receiver of all VFOs; when none of them has any aircraft, adsb.fi. On by default"><input type="checkbox" id="atcSetAdsb">ADS-B PROMPT</label>
+                <label class="wf-opt" title="ADS-B PROMPT: the callsigns of the aircraft around (the nearest 40 within 300 km) go spoken into the prompt of Whisper (&quot;Ryanair four kilo papa&quot;), so it writes them right more often. Source: our own ADS-B and ADS-B RECEIVER of all VFOs; when none of them has any aircraft, adsb.fi. On by default"><input type="checkbox" id="atcSetAdsb">ADS-B PROMPT</label>
                 <label class="wf-opt atc-set-gap" title="GAP: how long the squelch must stay closed before the transmission is over and goes to Whisper (default 0.1 s). Shorter = the text sooner, but a pause inside a sentence may cut it in two; longer = whole sentences, the text later, and a quick reply may join the same transcript. Taken when you let go of the slider; double click = default">GAP<input type="range" id="atcSetGap" min="0.1" max="2" step="0.1" value="0.1"><span class="value" id="atcSetGapText">0.1 s</span></label>
                 <span class="atc-dbg-state"></span>
                 <button class="key small" id="atcSetDef" title="All Whisper settings back to the default (the prompt text too)">DEFAULT</button>
@@ -3380,7 +3535,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/vectormaps.js"></script><!-- vector maps of the decoder maps (before app.js) -->
 <script src="/static/mapmemo.js"></script><!-- COMPOSITE map: Map memory, the Maps bar (before app.js) -->
 <script src="/static/stca.js"></script><!-- COMPOSITE map: multiselect (Alt / Ctrl + click), STCA, the STCA bar (before app.js) -->
-<script src="/static/app.js"></script>
+<script src="/static/logocall.js"></script><!-- the callsign under the logo in the letters of the logo --><script src="/static/app.js"></script>
 <script src="/static/keyshide.js"></script><!-- experimental: fold the function keys away (keyshide.css) -->
 <script src="/static/deccat.js"></script><!-- DECODERS: the category blocks, the keys of one category -->
 <script src="/static/setcat.js"></script><!-- SETTINGS: the category blocks, the keys of one category -->
@@ -3396,6 +3551,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/rig.js"></script><!-- SETTINGS › FT-897 (rigfollow.py) -->
 <script src="/static/ft8tx.js"></script><!-- DECODERS › FT8 › TX, SETTINGS › FT-897 › FT8 TX (ft8qso.py) -->
 <script src="/static/mictx.js"></script><!-- the MIC key, SETTINGS › FT-897 › MIC TX (mictx.py) -->
+<script src="/static/bwtest.js"></script><!-- SETTINGS › FT-897 › BW TEST (bwtest.py) -->
+<script src="/static/miccheck.js"></script><!-- SETTINGS › FT-897 › MIC CHECK (miccheck.py) -->
 <script src="/static/outvol.js"></script><!-- SETTINGS › FT-897 › FT8 TX AUDIO › Volume: Windows volume of the radio's output (outvol.py) -->
 <script src="/static/catdbg.js"></script><!-- SETTINGS › DEBUG › CAT: the FT-897 CAT exchanges (catlog.py) -->
 <script src="/static/multiwatch.js"></script><!-- MULTIWATCH (multiwatch.py) -->
@@ -3409,7 +3566,10 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/decglobe.js"></script><!-- DECODERS › WSPR and HFDL › MAP: their maps as the globe -->
 <script src="/static/colorsedit.js"></script><!-- colour editor of the spectrum / waterfall schemes (double click on a scheme) -->
 <script src="/static/specphoto.js"></script><!-- SPECTRUM SETTINGS › Photo: own picture as the spectrum background -->
-<script src="/static/fr24.js"></script><!-- SETTINGS › FR24 RECEIVER, COMPOSITE source FR24, ADS-B FR24 (fr24.py) -->
+<script src="/static/fr24.js"></script><!-- SETTINGS › ADS-B RECEIVER, COMPOSITE source FR24, ADS-B FR24 (fr24.py) -->
+<script src="/static/mqttwx.js"></script><!-- SETTINGS › MQTT, the weather in the AD (mqtt.py, mqttwx.py) -->
+<script src="/static/wxset.js"></script><!-- SETTINGS › WEATHER: MQTT or Open-Meteo in the AD (wxsource.py) -->
+<script src="/static/station.js"></script><!-- SETTINGS › STATION: callsign, operator, QTH, location (station.py) -->
 <script src="/static/acphoto.js"></script><!-- COMPOSITE map: a small photo of the selected aircraft (Planespotters.net) -->
 <script src="/static/aurora.js"></script><!-- PROPAGATION › AURORA: OVATION oval on a polar map (spacewx.py) -->
 <script src="/static/meteor_rec.js"></script><!-- DECODERS › GRAVES › REC (meteor_rec.py) -->

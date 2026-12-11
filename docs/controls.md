@@ -168,7 +168,7 @@ a chained VFO first, then one of the same bank.
     both at once (BAUD) and independent of the mode and filter (FM is demodulated from the baseband; 9600 Bd needs at
     least 1.536 MS/s). SCRAMBLER Auto tries 9600 Bd with and without the G3RUH scrambler. AFC shows the tuning error of
     the last 9600 Bd frame. Views: FRAMES (APRS meaning in blue over the raw text, binary telemetry as hex),
-    STATIONS (APRS stations with the distance and bearing from the station set in SETTINGS › GENERAL › LOCATION) and MAP
+    STATIONS (APRS stations with the distance and bearing from the station set in SETTINGS › STATION) and MAP
     (OpenStreetMap; the □ key in its top right corner opens it alone in a new browser tab); the filter field narrows both. Frames with a wrong checksum are only counted.
     Graph on the right: SPECTRUM of the signal around the tuned frequency (averaged, MAX hold; S/N, 99 % bandwidth,
     live 9600 Bd AFC as a green line) or EYE, the eye diagram in real time (9600 / 1200 Bd), with the eye opening now
@@ -633,7 +633,7 @@ The memory editor was written by **Brano ([brjanicek](https://github.com/brjanic
   the star, and the **location** of the station on the channel: **LAT** / **LON** in decimal degrees (north and east
   positive, both or neither, empty = none; **CHOOSE ON MAP** opens an OpenStreetMap map in place of the table: a click
   fills LAT / LON, the note shows the azimuth and distance from the station (red dot), SAVE keeps it; the table shows LAT, LON and the **AZ**imuth and **Dist**ance from the
-  station location of SETTINGS › GENERAL › LOCATION, empty while that is not set). It warns when another channel is on the same frequency and mode. **＋ NEW** fills it from the tuner.
+  station location of SETTINGS › STATION, empty while that is not set). It warns when another channel is on the same frequency and mode. **＋ NEW** fills it from the tuner.
   Select or tick channels for the bar above the table (with none selected, it acts on the channel open in the form): pick a group in the list (or **＋ new group…** and type its name) and add them to it (**＋ TO GROUP**, they stay in their other groups),
   remove them from it (the group list and both keys are off with no channel selected and while the form is open: the groups of that channel are set in the form), star or unstar them, show or hide their tags, set or reset their
   colour (**SET** / **DEFAULT**), put them on the export list (**⇩ TO EXPORT**) or delete them.

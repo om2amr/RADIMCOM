@@ -1,10 +1,10 @@
-"""Local FR24 receiver (or any dump1090 style box) as a source of aircraft: its BaseStation (SBS-1) stream on TCP 30003.
+"""ADS-B RECEIVER (or any dump1090 style box) as a source of aircraft: its BaseStation (SBS-1) stream on TCP 30003.
 
 The Flightradar24 receiver of the station decodes ADS-B on its own antenna; its port 30003 sends one text line per
 message ("MSG,3,…,ICAO,…,callsign,altitude,speed,track,lat,lon,vrate,squawk,alert,emergency,spi,ground"). Here the
 lines become aircraft (like the ADS-B decoder makes them), with a trail of each one:
 
-    FR24 receiver :30003 --SBS lines--> Fr24Feed (aircraft, trails) --> /api/fr24 (COMPOSITE map, SETTINGS › FR24 RECEIVER)
+    ADS-B RECEIVER :30003 --SBS lines--> Fr24Feed (aircraft, trails) --> /api/fr24 (COMPOSITE map, SETTINGS › ADS-B RECEIVER)
                                                                     +-> on_update(icao, fields) (the ADS-B decoder, FR24 ticked)
 
 The SBS stream has no registration and type: they come from adsb.fi (net, _net_loop) – one area request around the
@@ -31,7 +31,7 @@ from adsb import bearing, distance_km, net_lookup
 from paths import data
 
 CFG_FILE = data("fr24.json")
-DEFAULT_PORT = 30003      # BaseStation (SBS-1) output of the FR24 receiver
+DEFAULT_PORT = 30003      # BaseStation (SBS-1) output of the ADS-B RECEIVER
 IDLE_S = 60               # without a request this long (and without keep()) the connection is closed
 RETRY_S = 5               # after a failed connection
 STALE_S = 900             # an aircraft not heard for 15 min is dropped
@@ -266,7 +266,7 @@ class Fr24Feed:
                 self.status = "idle"
 
     def _read_web(self, host):
-        """The status page of the FR24 receiver (http://host/): its table "<tr><th>name</th><td>value</td></tr>" gives
+        """The status page of the ADS-B RECEIVER (http://host/): its table "<tr><th>name</th><td>value</td></tr>" gives
         the radar code of the station (F-xxxx / T-xxxx) and a few lines of its state. Not the IPs and the MAC."""
         try:
             req = urllib.request.Request(f"http://{host}/", headers={"User-Agent": "RADIMCOM"})
@@ -421,7 +421,7 @@ class Fr24Feed:
 def register(app, feed):
     @app.route("/api/fr24", methods=["GET"])
     def api_fr24():
-        """State of the FR24 receiver; with ?ac=1 also its aircraft (trail points newer than ?since=). Every request
+        """State of the ADS-B RECEIVER; with ?ac=1 also its aircraft (trail points newer than ?since=). Every request
         keeps the connection up for IDLE_S, except ?peek=1 (the page asks only for the radar code)."""
         if not request.args.get("peek"):
             feed.want()
@@ -437,7 +437,7 @@ def register(app, feed):
 
     @app.route("/api/fr24", methods=["POST"])
     def api_fr24_set():
-        """SETTINGS › FR24 RECEIVER: {"host", "port", "on"} for the whole station (data\\fr24.json)."""
+        """SETTINGS › ADS-B RECEIVER: {"host", "port", "on"} for the whole station (data\\fr24.json)."""
         j = request.get_json(force=True) or {}
         try:
             feed.set_cfg(j.get("host", ""), j.get("port") or DEFAULT_PORT, j.get("on", True))

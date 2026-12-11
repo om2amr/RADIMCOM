@@ -14,7 +14,7 @@ and the rotor work on one VFO each and go on with the page closed.
 | **PASSES** | Timeline of the passes of the chosen satellites over the next 12, 24 or 48 hours, and a list of them. A click on a pass shows its track on a polar plot, the elevation over time, the nearest distance, the Doppler shift at 145.9 and 435 MHz, the position now while it is on, and the transmitters of the satellite. |
 | **MAP** | World map (Natural Earth, works offline) with the satellites switched on by the keys above it (up to 20): each with its footprint (yellow while it is above our horizon), the night side and the station. A click on a key or a dot chooses the satellite whose ground track is drawn (half an orbit behind, one ahead); beside the map are its position, altitude, azimuth and elevation from here, distance, Doppler shift, the next pass and its transmitters, and **TRACK** opens it on the TRACK page. Moves every second. |
 | **TRACK** | Doppler correction and the rotor for one satellite of the timeline, below. |
-| **SETUP** | The station location (shown here; it is set in **SETTINGS › GENERAL › LOCATION**: locator or latitude and longitude, CHOOSE ON MAP, altitude; **LOCATION…** opens it), the lowest highest-elevation of a pass shown, and the satellites on the timeline, chosen in tabs by CelesTrak group: Amateur Radio, Weather, CubeSats, Space & Earth Science, Galileo, GLONASS operational, GPS operational, Iridium NEXT (and Chosen). **SELECT ACTIVE** ticks the satellites of the AMSAT lists LINEAR, FM, IMAGE and MISC (matched by name; it lists those not in the orbital elements), **CLEAR** unticks all. |
+| **SETUP** | The station location (shown here; it is set in **SETTINGS › STATION**: locator or latitude and longitude, CHOOSE ON MAP, altitude; **LOCATION…** opens it), the lowest highest-elevation of a pass shown, and the satellites on the timeline, chosen in tabs by CelesTrak group: Amateur Radio, Weather, CubeSats, Space & Earth Science, Galileo, GLONASS operational, GPS operational, Iridium NEXT (and Chosen). **SELECT ACTIVE** ticks the satellites of the AMSAT lists LINEAR, FM, IMAGE and MISC (matched by name; it lists those not in the orbital elements), **CLEAR** unticks all. |
 | **SUN NOISE** | G/T of the station measured on the Sun with the rotor, see [Sun noise](#sun-noise-gt). |
 | **LINEAR**, **FM**, **IMAGE**, **MISC** | Lists of active satellites from [AMSAT](https://www.amsat.org/), kept for 12 hours in `data\satellites.json`. |
 
@@ -22,7 +22,7 @@ and the rotor work on one VFO each and go on with the page closed.
 
 ![MAP page: world map with the footprints of the satellites, the night side and the station, the ground track of AO-7, and beside it its position, distance, Doppler shift, next pass and transmitters](images/sat_map.png)
 
-![SETUP page: station JN88WQ from SETTINGS › GENERAL › LOCATION, minimum elevation, orbital elements from CelesTrak, and the satellites on the timeline with SELECT ACTIVE, CLEAR and the CelesTrak group tabs](images/sat_setup.png)
+![SETUP page: station JN88WQ from SETTINGS › STATION, minimum elevation, orbital elements from CelesTrak, and the satellites on the timeline with SELECT ACTIVE, CLEAR and the CelesTrak group tabs](images/sat_setup.png)
 
 ![LINEAR page: the AMSAT list of active linear satellites with uplink and downlink frequencies and comments](images/sat_info.png)
 
@@ -33,7 +33,7 @@ Downloaded data (internet needed only for the download; the last copy is used of
 | `sat_tle.txt`, `sat_groups.json` | orbital elements of the 8 CelesTrak groups above | once a day; elements older than 7 days are marked, older than 14 need a confirmation for tracking |
 | `sat_transmitters.json` | [SatNOGS DB](https://db.satnogs.org/): downlinks, modes, transponders | once a week |
 | `sat_setup.json` | the lowest elevation of a pass and the choice of satellites | saved by SETUP |
-| `location.json` | the station location (locator, latitude, longitude, altitude) | saved by SETTINGS › GENERAL › LOCATION |
+| `location.json` | the station location (locator, latitude, longitude, altitude) | saved by SETTINGS › STATION |
 
 ## Doppler correction (TRACK)
 
@@ -79,7 +79,7 @@ beside it. It is the number that says how well EME, weak satellites or meteor sc
 when a preamp, a cable or a feed got worse. Needs the rotor (with elevation) and the station location. The Moon is not offered: with Yagis its Y is about
 0.005 dB, measurable only with an EME array.
 
-The page is laid out in blocks like SETTINGS › STATION: **NOW** (SUN, RECEIVER, RF GAIN, ROTOR), **MEASUREMENT**
+The page is laid out in blocks like SETTINGS › RADIMCOM: **NOW** (SUN, RECEIVER, RF GAIN, ROTOR), **MEASUREMENT**
 (SETTINGS, RUN) and **RESULT** (Y FACTOR · G/T, LOG). A block that is ready is lit, one that needs attention is amber.
 The **ROTOR** block shows its position and the path **SAT TRACKER → ROTOR** of RCTRL › SETTINGS: SUN NOISE moves the
 rotor through it, so it must be **LINKED** (green chip; red **OPEN** = POINT and START are refused); **RCTRL SETTINGS**
@@ -165,7 +165,7 @@ broadcast transmitter or a repeater, taken from the channels of **MEMORIES** tha
 
 ![ROTOR CONTROL › MAP: map of Central Europe with the memory channels that have a location coloured by group, the green beam sector of the antenna turned to 95°, and beside it the GROUPS checkboxes and the channel list nearest first with azimuth and distance](images/rotor_map.png)
 
-- **MAP:** a dark OpenStreetMap map centred on the station (**SETTINGS › GENERAL › LOCATION**). A click anywhere on it, on a channel
+- **MAP:** a dark OpenStreetMap map centred on the station (**SETTINGS › STATION**). A click anywhere on it, on a channel
   point or on a row of the list beside it turns the rotor to the azimuth of that place from the QTH (great circle), elevation 0.
   The **dashed line** is the wanted azimuth: it goes to the target and stays there until **CLEAR** (remembered in the browser).
   The **green sector** of the antenna beam width (**BEAM**, default 30°) is where the antenna points now: it follows the position
@@ -182,9 +182,9 @@ broadcast transmitter or a repeater, taken from the channels of **MEMORIES** tha
 - **Recalling a channel with a location** (a row of **MEMORIES › CHANNELS**, a memory tag in the spectrum, RECALL in the editor, the memory
   step) opens the **ROTOR CONTROL** tab by itself (the RCTRL key goes on), centres the map on the channel and turns the rotor to it
   – unless **MEMORY RECALL** is disconnected on the SETTINGS page.
-- **SETTINGS** (top; the CONNECTION page until 1.0beta2): a block scheme like SETTINGS › STATION of the five sources of the wanted AZ / EL – **SAT TRACKER** (SATELLITES › TRACK), **MEMORY RECALL**
+- **SETTINGS** (top; the CONNECTION page until 1.0beta2): a block scheme like SETTINGS › RADIMCOM of the five sources of the wanted AZ / EL – **SAT TRACKER** (SATELLITES › TRACK), **MEMORY RECALL**
   (a recalled channel with a location), **RCTRL MAP** (a click on the map, a point or the list) and **SONDE TRACKER**
-  (since 1.0beta2, **disconnected by default**: the rotor follows the sonde chosen in DECODERS › SONDE. Only its GPS position and altitude are used: the azimuth and elevation are calculated from the QTH and its altitude (SETTINGS › GENERAL › LOCATION) on the WGS84 ellipsoid, so the curvature of the Earth is included; the elevation is held at 0–90°. The rotor moves at most every 5 s and only for a change of 2° or more. It works while the RADIMCOM page shows the VFO with the SONDE decoder (the frames come to the page) and the rotor takes commands (not while the satellite tracking holds it).) and **GRAVES** (since 1.1rc1: the POINT key of DECODERS › GRAVES turns the antenna to GRAVES). Each goes through a switch to one bus
+  (since 1.0beta2, **disconnected by default**: the rotor follows the sonde chosen in DECODERS › SONDE. Only its GPS position and altitude are used: the azimuth and elevation are calculated from the QTH and its altitude (SETTINGS › STATION) on the WGS84 ellipsoid, so the curvature of the Earth is included; the elevation is held at 0–90°. The rotor moves at most every 5 s and only for a change of 2° or more. It works while the RADIMCOM page shows the VFO with the SONDE decoder (the frames come to the page) and the rotor takes commands (not while the satellite tracking holds it).) and **GRAVES** (since 1.1rc1: the POINT key of DECODERS › GRAVES turns the antenna to GRAVES). Each goes through a switch to one bus
   and on to the **ROTOR** block (antenna, AZ / EL now, state). A click on a source or on its switch connects or disconnects it: connected =
   green, disconnected = grey with the switch open. The line into the rotor is **green** and the rotor block lit while at least one source is connected, **grey** when
   none is (no animation). A disconnected source does not move the rotor: the SAT TRACKER only calculates the pass (**CALC ONLY** on the TRACK page; the

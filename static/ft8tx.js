@@ -31,6 +31,13 @@ async function ft8TxCmd(body) {
 
 function ft8TxStatus(s) {
   ft8tx = s.ft8tx || null;
+  if (ft8tx && ft8tx.tx_hi && ft8tx.tx_hi !== FT8_TX_MAX) {   // the TX range as the server has it (BW TEST)
+    FT8_TX_MIN = ft8tx.tx_lo;
+    FT8_TX_MAX = ft8tx.tx_hi;
+    $("ft8TxHz").min = FT8_TX_MIN;
+    $("ft8TxHz").max = FT8_TX_MAX;
+    $("ft8TxHz").parentElement.title = $("ft8TxHz").parentElement.title.replace(/\d+–\d+ Hz/, `${FT8_TX_MIN}–${FT8_TX_MAX} Hz`);
+  }
   $("ft8Tx").hidden = !ft8tx;
   if (ft8tx) ft8TxRender(ft8tx);
   else ft8TxProgStop();
@@ -424,7 +431,7 @@ function ft8WfHz(e) {
   const r = $("ft8WfBox").getBoundingClientRect();
   return Math.round(Math.max(200, Math.min(2950, (e.clientX - r.left) / r.width * FT8WF_HZ - 25)));   // centre of the 50 Hz signal
 }
-const FT8_TX_MIN = 200, FT8_TX_MAX = 2950;   // TX in the whole audio range, as RX (ft8tx.TX_MIN / TX_MAX)
+var FT8_TX_MIN = 200, FT8_TX_MAX = 2650;   // TX inside the radio's TX passband (ft8tx.TX_MIN / TX_MAX; from the status)
 const ft8TxClamp = (hz) => Math.max(FT8_TX_MIN, Math.min(FT8_TX_MAX, hz));
 $("ft8WfBox").addEventListener("click", (e) => ft8TxCmd({ cmd: "audio_hz", hz: ft8TxClamp(ft8WfHz(e)), which: "tx" }));
 $("ft8WfBox").addEventListener("contextmenu", (e) => { e.preventDefault(); ft8TxCmd({ cmd: "audio_hz", hz: ft8WfHz(e), which: "rx" }); });

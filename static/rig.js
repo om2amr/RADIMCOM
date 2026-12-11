@@ -23,6 +23,8 @@ function rigSetStart() {
   if (typeof ft8TxSetLoad === "function") ft8TxSetLoad();   // FT8 TX sound card block (static/ft8tx.js)
   if (typeof huntSetLoad === "function") huntSetLoad();     // HUNT priority block (static/ft8huntset.js)
   if (typeof micTxSetLoad === "function") micTxSetLoad();   // MIC TX block (static/mictx.js)
+  if (typeof bwTestLoad === "function") bwTestLoad();       // BW TEST block (static/bwtest.js)
+  if (typeof micChkLoad === "function") micChkLoad();       // MIC CHECK block (static/miccheck.js)
   rigLoad(true);
   if (!rigTimer) rigTimer = setInterval(() => { if (rigPanelOpen()) rigLoad(false); else { clearInterval(rigTimer); rigTimer = null; } }, 1000);
 }

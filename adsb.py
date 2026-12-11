@@ -763,7 +763,7 @@ class AdsbDecoder:
         self._rate_t = time.monotonic()
         self._last_state = 0.0
         self._df11 = {}                   # icao -> time of a DF11 not yet confirmed (an aircraft needs two)
-        self.ext_on = False               # the local FR24 receiver joins its aircraft in (fr24.py, ext_update)
+        self.ext_on = False               # the ADS-B RECEIVER joins its aircraft in (fr24.py, ext_update)
         threading.Thread(target=self._worker, name="adsb-dsp", daemon=True).start()
         threading.Thread(target=self._net_worker, name="adsb-net", daemon=True).start()
 
@@ -813,14 +813,14 @@ class AdsbDecoder:
             self.count = self.fixed = self.dropped = 0
         self._emit_state(force=True)
 
-    # ---------- the local FR24 receiver (fr24.py): its aircraft joined with those decoded here ----------
+    # ---------- the ADS-B RECEIVER (fr24.py): its aircraft joined with those decoded here ----------
 
     def _ext_only(self):
         with self.lock:
             return sum(1 for a in self.aircraft.values() if not a["n"])
 
     def set_ext(self, on):
-        """FR24 ticked in the ADS-B card. Off: the aircraft only the FR24 receiver heard are dropped, the others lose
+        """FR24 ticked in the ADS-B card. Off: the aircraft only the ADS-B RECEIVER heard are dropped, the others lose
         the trail points and the position it gave (back to the last one decoded here); the page gets their new trails."""
         with self.lock:
             self.ext_on = bool(on)
@@ -849,7 +849,7 @@ class AdsbDecoder:
         self._emit_state(force=True)
 
     def ext_update(self, icao, f, now):
-        """One message of the FR24 receiver (fields already decoded there: flight, alt, gs, track, vrate, squawk,
+        """One message of the ADS-B RECEIVER (fields already decoded there: flight, alt, gs, track, vrate, squawk,
         emergency, ground, lat / lon). Not counted as a message decoded here (n, count, level, range map stay ours)."""
         if not (self.enabled and self.ext_on):
             return
@@ -1146,7 +1146,7 @@ class AdsbDecoder:
         best = None
         with self.lock:
             for a in self.aircraft.values():
-                if now - a["last"] > NET_RECENT_S or not a["n"]:   # not those only the FR24 receiver hears
+                if now - a["last"] > NET_RECENT_S or not a["n"]:   # not those only the ADS-B RECEIVER hears
                     continue
                 if a["_net_t"] == 0.0:
                     key = (0, a["first"])

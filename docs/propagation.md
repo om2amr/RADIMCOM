@@ -9,7 +9,7 @@ value (amber from Kp 4, R1, S1 or an M flare; red from Kp 5, G1, R3 or an X flar
 
 ## Blocks
 
-All parts are blocks in the style of SETTINGS › STATION:
+All parts are blocks in the style of SETTINGS › RADIMCOM:
 
 - **SOLAR FLUX** (SFI and its 90-day mean, sunspot number, flares of the last 30 days), **X-RAY** (GOES, the last flare),
   **SOLAR WIND** (speed, Bt, Bz), **GEOMAGNETIC** (Kp now and its estimate every minute, A index = mean ap of the last

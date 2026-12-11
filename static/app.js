@@ -3117,7 +3117,11 @@ function renderAd() {
       `<span class="ad-dsd-from">${escHtml(c.src || "-")}</span>${dsdAdCall(c)}<span class="ad-dsd-dur">${dsdDuration(c.duration)}</span></div>`).join("")
       : "";   // no call on air: the AD stays empty (in DSD mode, not the RDS)
   }
-  $("rds").hidden = err || sat || rot || atc || dab || dsd;
+  // MQTT WEATHER last: only when nothing else is shown and the station sends no RDS (mqttwx.js)
+  const wx = !err && !sat && !rot && !atc && !dab && !dsd && $("rds").classList.contains("off") && typeof wxAdOn === "function" && wxAdOn();
+  $("adWx").hidden = !wx;
+  if (wx) wxAdRender();
+  $("rds").hidden = err || sat || rot || atc || dab || dsd || wx;
 }
 
 $("adErrOk").addEventListener("click", () => { adErrors.shift(); renderAd(); });
@@ -4770,7 +4774,7 @@ function renderSatPasses() {
   satInfoLine();
   const body = $("amsatBody");
   body.classList.add("satp-on");
-  // blocks in the look of SETTINGS › STATION: TIMELINE over PASSES | PASS (the details of the chosen one)
+  // blocks in the look of SETTINGS › RADIMCOM: TIMELINE over PASSES | PASS (the details of the chosen one)
   const ico = (k) => `<i class="sdg-ico"><svg viewBox="0 0 16 16">${SATT_ICO[k] || SDG_ICO[k]}</svg></i>`;
   body.innerHTML = `<div class="satp sat-blk">
     <div class="sdg-b k-pass sat-span" id="satTlB"><b>TIMELINE</b>${ico("tl")}
@@ -5175,7 +5179,7 @@ async function renderSatTrack() {
   if (!sats.some((s) => s.norad === satTrackNorad)) satTrackNorad = (satSel && satSel.norad) || (sats[0] && sats[0].norad) || null;
   const body = $("amsatBody");
   body.classList.add("satp-on");
-  // blocks in the look of SETTINGS › STATION: SATELLITE | ROTOR over DOPPLER | PASS, each row as high as its taller block
+  // blocks in the look of SETTINGS › RADIMCOM: SATELLITE | ROTOR over DOPPLER | PASS, each row as high as its taller block
   const ico = (k) => `<i class="sdg-ico"><svg viewBox="0 0 16 16">${SATT_ICO[k] || SDG_ICO[k]}</svg></i>`;
   body.innerHTML = `<div class="satt satt-grid">
     <div class="sdg-b k-sat" id="sattSatB"><b>SATELLITE</b>${ico("sat")}
@@ -5454,17 +5458,17 @@ function renderSatSetup() {
   const body = $("amsatBody");
   body.classList.add("satp-on");
   const chosen = new Set(s.sats);
-  // blocks in the look of SETTINGS › STATION: STATION | ORBITAL ELEMENTS over SATELLITES ON THE TIMELINE
+  // blocks in the look of SETTINGS › RADIMCOM: STATION | ORBITAL ELEMENTS over SATELLITES ON THE TIMELINE
   const ico = (k) => `<i class="sdg-ico"><svg viewBox="0 0 16 16">${SATT_ICO[k] || SDG_ICO[k]}</svg></i>`;
   const noQth = s.lat === 0 && s.lon === 0;
   body.innerHTML = `<div class="sats-setup sat-blk">
     <section class="sdg-b k-qth${noQth ? " bad" : " lit"}"><b>STATION</b>${ico("qth")}
       <div class="sats-row"><span class="v">${escHtml(s.locator)} · ${s.lat.toFixed(4)}°, ${s.lon.toFixed(4)}° · ${Math.round(s.alt_m)} m</span>
-        <button class="key small" id="satLocGo" title="Open SETTINGS › GENERAL › LOCATION">LOCATION…</button></div>
+        <button class="key small" id="satLocGo" title="Open SETTINGS › STATION">LOCATION…</button></div>
       ${noQth ? `<p class="error small">The station location is not set yet (0.0 / 0.0): passes and Doppler are computed for that point.</p>` : ""}
       <div class="sats-row"><label>Passes from <input id="satMinEl" type="number" min="0" max="60" step="1" value="${s.min_el}">° of elevation</label>
         <button class="key small" id="satSaveQth">SAVE</button></div>
-      <small>Set in SETTINGS › GENERAL › LOCATION (shared with packet, HFDL and AIS).</small></section>
+      <small>Set in SETTINGS › STATION (shared with packet, HFDL and AIS).</small></section>
     <section class="sdg-b k-tle${d.tle.error ? " bad" : !d.tle.fetched ? " warn" : " lit"}"><b>ORBITAL ELEMENTS</b>${ico("tle")}
       <div class="sats-row"><span class="v">${d.sats.length} satellites${d.tle.fetched ? ` · ${new Date(d.tle.fetched * 1000).toLocaleString()}` : ""}</span>
         <button class="key small" id="satTleNow">DOWNLOAD NOW</button></div>
@@ -5681,7 +5685,7 @@ function renderSatMap() {
   amsatInfo(`${s.locator} · ${satMapData.tle.fetched ? `orbital elements from ${new Date(satMapData.tle.fetched * 1000).toLocaleString()}` : "no orbital elements"}`, !satMapData.tle.fetched);
   const body = $("amsatBody");
   body.classList.add("satp-on");
-  // blocks in the look of SETTINGS › STATION: ON THE MAP over the map | SATELLITE and TRANSMITTERS beside it
+  // blocks in the look of SETTINGS › RADIMCOM: ON THE MAP over the map | SATELLITE and TRANSMITTERS beside it
   const ico = (k) => `<i class="sdg-ico"><svg viewBox="0 0 16 16">${SATT_ICO[k] || SDG_ICO[k]}</svg></i>`;
   body.innerHTML = `<div class="satm sat-blk">
       <div class="sdg-b k-map"><b>ON THE MAP</b>${ico("map")}<div class="satm-chips" id="satMapChips"></div></div>
@@ -5970,7 +5974,7 @@ window.addEventListener("resize", () => {
   if (bodyTab === "sat" && amsatPage === "map" && satMapData) satMapDraw();
 });
 
-// ---------- SETTINGS › GENERAL › LOCATION: station locator / latitude, longitude, altitude (location.py), shared by all VFOs ----------
+// ---------- SETTINGS › STATION › LOCATION: station locator / latitude, longitude, altitude (station.py), shared by all VFOs ----------
 
 let locPick = null;          // Leaflet map of CHOOSE ON MAP
 let locMode = "latlon";      // which fields SAVE uses: "loc" after typing a locator, else latitude and longitude
@@ -5989,31 +5993,13 @@ function locFill(s) {
   locMode = "latlon";
 }
 
-async function locLoad(body) {
-  try {
-    const s = await satFetch("/api/location", body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {});
-    locFill(s);
-    if (body) satData = satMapData = satSetupData = null;    // passes, map and SETUP of the satellites depend on the place
-    locMsg(s.lat === 0 && s.lon === 0 ? "Not set yet: enter your locator or choose the place on the map." : "", s.lat === 0 && s.lon === 0);
-    return true;
-  } catch (e) {
-    locMsg(e.message, true);
-    return false;
-  }
-}
-
-/** Opens SETTINGS › GENERAL › LOCATION (from the SATELLITES › SETUP page). */
+/** Opens SETTINGS › STATION (from the SATELLITES › SETUP page). */
 function openLocationSetup() {
   setBodyTab("set");
   openSetPage("location");
 }
 
-$("locSave").addEventListener("click", async () => {
-  const loc = $("locLoc").value.trim().toUpperCase(), body = { alt_m: Number($("locAlt").value) };
-  if (locMode === "loc" && loc) body.locator = loc;
-  else { body.lat = Number($("locLat").value); body.lon = Number($("locLon").value); }
-  if (await locLoad(body)) locMsg("Saved");
-});
+// SAVE of the location is the SAVE of SETTINGS › STATION (station.js)
 $("locPickBtn").addEventListener("click", () => locPickOpen());
 $("locLoc").addEventListener("input", () => { locMode = "loc"; });
 for (const id of ["locLat", "locLon"]) $(id).addEventListener("input", () => { locMode = "latlon"; });
@@ -7630,7 +7616,7 @@ async function pktMapOpen() {
     return;
   }
   if (!pktMap) {
-    let qth = [48.6, 17.9], loc = null;   // until the station of SETTINGS › GENERAL › LOCATION is known
+    let qth = [48.6, 17.9], loc = null;   // until the station of SETTINGS › STATION is known
     try {
       const s = await satFetch("/api/location");
       if (s && Number.isFinite(s.lat) && Number.isFinite(s.lon)) { qth = [s.lat, s.lon]; loc = s; }
@@ -7903,7 +7889,7 @@ function sondeUpdate(f) {
 
 // SONDE TRACKER (rotor source, RCTRL › SETTINGS, disconnected by default): the rotor follows the chosen sonde. Only
 // its GPS position and altitude are used; the azimuth and elevation are calculated here from the QTH (with its
-// altitude, SETTINGS › GENERAL › LOCATION) on the WGS84 ellipsoid. At most every SONDE_ROT_S, and only a change of
+// altitude, SETTINGS › STATION) on the WGS84 ellipsoid. At most every SONDE_ROT_S, and only a change of
 // SONDE_ROT_STEP° moves the rotor (it would otherwise step after every frame).
 const SONDE_ROT_S = 5, SONDE_ROT_STEP = 2;
 const sondeRot = { busy: false, t: 0, last: null };
@@ -11587,7 +11573,7 @@ async function renderAdsbMap() {
     adsbMapFitted = true;
     adsbMap.fitBounds(L.featureGroup([...lay.marks.values()]).getBounds().pad(0.3), { maxZoom: 10 });
   }
-  const nFr24 = await fr24MapDraw();   // FR24 RECEIVER layer (fr24.js)
+  const nFr24 = await fr24MapDraw();   // ADS-B RECEIVER layer (fr24.js)
   const nNet = list.filter((a) => adsbPos(a).net).length;
   $("adsbMapList").innerHTML = `<div class="ais-ml-head">${list.length} aircraft with a position${nNet ? `, <span class="ext">${nNet} from adsb.fi</span>` : ""}${adsbAc.size > list.length ? ` (${adsbAc.size - list.length} without)` : ""}</div>` +
     list.map((a) => {
@@ -11596,8 +11582,8 @@ async function renderAdsbMap() {
         `${c && c.cc ? `<img src="${flagUrl(c.cc)}" alt="" title="${escHtml(c.name)}">` : "<span></span>"}` +
         `<b>${escHtml(adsbLabel(a))}</b><span class="mmsi">${a.icao}</span><span class="stype">${adsbAlt(a)}</span>` +
         `<span${p.net ? ' class="ext"' : ""}>${p.dist == null ? "" : `${Math.round(p.dist)} km`}</span><span class="age">${adsbAge(a.last)}</span></div>`;
-    }).join("") + fr24MapListHtml();   // FR24 RECEIVER layer (fr24.js)
-  $("adsbMapNote").textContent = `${list.length} with a position · yellow = aircraft turned to its track · blue = position from adsb.fi (not received here)${adsbLast.fr24 ? " · cyan = only the local FR24 receiver hears it" : ""} · red = selected · grey = not heard for 1 min · white trail = decoded positions${adsbQth ? " · blue rings 50 / 100 / 200 / 300 km" : ""}${fr24MapNote(nFr24)}${adsbRangeNote()} · map © OpenStreetMap`;
+    }).join("") + fr24MapListHtml();   // ADS-B RECEIVER layer (fr24.js)
+  $("adsbMapNote").textContent = `${list.length} with a position · yellow = aircraft turned to its track · blue = position from adsb.fi (not received here)${adsbLast.fr24 ? " · cyan = only the ADS-B RECEIVER hears it" : ""} · red = selected · grey = not heard for 1 min · white trail = decoded positions${adsbQth ? " · blue rings 50 / 100 / 200 / 300 km" : ""}${fr24MapNote(nFr24)}${adsbRangeNote()} · map © OpenStreetMap`;
 }
 
 // ----- RANGE: the farthest decoded position per 2° sector and altitude band (adsb.py RangeMap, data\adsb_range.json) -----
@@ -12446,7 +12432,7 @@ $("wefaxSave").addEventListener("click", () => {
 
 // ---------- clock, CW row ----------
 
-// Pages of the SETTINGS tab: GENERAL (gen:skins, gen:meter, gen:wheel, gen:location, gen:rotor, gen:recs – the whole station)
+// Pages of the SETTINGS tab: GENERAL (gen:skins, gen:meter, gen:wheel, gen:spots, gen:ant, gen:recs – the whole station)
 // and VFO (vfo:dongle, vfo:audio, vfo:tx – the VFO chosen by the keys on its left).
 // The open ones are remembered in the browser.
 function showSetTab(name) {
@@ -12467,7 +12453,6 @@ function openSetSub(page) {
 /** A sub-page was opened: the ones that load something fill at once. */
 function setSubOpened(name) {
   if (bodyTab !== "set") return;      // setBodyTab("set") calls it again
-  if (name === "gen:location") setTimeout(() => locLoad());
   if (name === "gen:spots") setTimeout(() => spLoad());                    // SETTINGS › GENERAL › SPOTS (declared further down)
   if (name === "gen:ant") setTimeout(() => antLoad(true));
   if (name === "gen:recs") setTimeout(() => recDirLoad());
@@ -12475,9 +12460,12 @@ function setSubOpened(name) {
   if (name.startsWith("logs:")) setTimeout(() => lgOpened(name));          // SETTINGS › LOGS (declared further down)
   if (name === "dbg:atc") setTimeout(() => atcDbgOpened());                // SETTINGS › DEBUG › ATC-AI (atc.js)
   if (name === "dbg:cat") setTimeout(() => catDbgOpened());                // SETTINGS › DEBUG › CAT (catdbg.js)
-  if (name === "" && !document.querySelector('[data-set-panel="sta"]').hidden) setTimeout(sdgStart);   // STATION: no sub-pages
+  if (name === "" && !document.querySelector('[data-set-panel="my"]').hidden) setTimeout(stnStart);   // STATION (station.js)
+  if (name === "" && !document.querySelector('[data-set-panel="sta"]').hidden) setTimeout(sdgStart);   // RADIMCOM: no sub-pages
   if (name === "" && !document.querySelector('[data-set-panel="rtl"]').hidden) setTimeout(rtlStart);   // RTL_TCP: no sub-pages
-  if (name === "" && !document.querySelector('[data-set-panel="fr24"]').hidden) setTimeout(fr24SetStart);   // FR24 RECEIVER (fr24.js)
+  if (name === "" && !document.querySelector('[data-set-panel="fr24"]').hidden) setTimeout(fr24SetStart);   // ADS-B RECEIVER (fr24.js)
+  if (name === "" && !document.querySelector('[data-set-panel="mqtt"]').hidden) setTimeout(mqttSetStart);   // MQTT (mqttwx.js)
+  if (name === "" && !document.querySelector('[data-set-panel="wx"]').hidden) setTimeout(wxSetStart);   // WEATHER (wxset.js)
   if (name === "" && !document.querySelector('[data-set-panel="spy"]').hidden) setTimeout(spyStart);   // SPYSERVER (spyshare.js)
   if (name === "" && !document.querySelector('[data-set-panel="rig"]').hidden) setTimeout(rigSetStart);   // FT-897 (rig.js)
   if (name === "" && !document.querySelector('[data-set-panel="src"]').hidden) setTimeout(srcsStart);  // SDR SOURCES
@@ -12495,6 +12483,11 @@ function openSetPage(name) {
     rctrlOpened();
     return;
   }
+  if (name === "location" || name === "station") {   // SETTINGS › STATION: a page without sub-pages
+    showSetTab("my");
+    store("setTab", "my");
+    return;
+  }
   const sub = SET_PAGE_OF[name];
   if (!sub) return;
   const page = sub.split(":")[0];
@@ -12503,7 +12496,7 @@ function openSetPage(name) {
   showSetTab(page);
   store("setTab", page);
 }
-const SET_PAGE_OF = { ui: "gen:skins", display: "gen:skins", skins: "gen:skins", meter: "gen:meter", wheel: "gen:wheel", location: "gen:location", spots: "gen:spots", ant: "gen:ant", antennas: "gen:ant", recs: "gen:recs", backup: "gen:backup",
+const SET_PAGE_OF = { ui: "gen:skins", display: "gen:skins", skins: "gen:skins", meter: "gen:meter", wheel: "gen:wheel", spots: "gen:spots", ant: "gen:ant", antennas: "gen:ant", recs: "gen:recs", backup: "gen:backup",
   dongle: "vfo:dongle", adv: "vfo:dongle", audio: "vfo:audio", tx: "vfo:tx" };
 
 // SETTINGS › VFO: one key per VFO window, like the VFO keys beside the S-meter; the lit one (= the active VFO)
@@ -12593,7 +12586,7 @@ for (const b of document.querySelectorAll("[data-set-sub]")) {
   if (logsSub && document.querySelector(`[data-set-sub="${logsSub}"]`)) showSetSub(logsSub);
   const dbgSub = recall("setSub_dbg");
   if (dbgSub && document.querySelector(`[data-set-sub="${dbgSub}"]`)) showSetSub(dbgSub);
-  showSetTab(t === "vfo" || (oldTab && oldTab.startsWith("vfo:")) ? "vfo" : t === "sta" || t === "rtl" || t === "logs" || t === "src" || t === "dbg" ? t
+  showSetTab(t === "vfo" || (oldTab && oldTab.startsWith("vfo:")) ? "vfo" : t === "my" || t === "sta" || t === "rtl" || t === "logs" || t === "src" || t === "dbg" ? t
     : !t || t === "home" ? "home" : "gen");   // "home" = the category panels (setcat.js)
 }
 
@@ -12889,7 +12882,7 @@ async function rcLoadQth() {
   } catch { /* server unreachable: keep the last one */ }
 }
 
-/** The tab opened (RCTRL key, tab, page switch): the QTH may have changed in SETTINGS › GENERAL › LOCATION, read it again. */
+/** The tab opened (RCTRL key, tab, page switch): the QTH may have changed in SETTINGS › STATION, read it again. */
 async function rctrlOpened() {
   rcShowPage();
   if (rcPage === "set") {        // the switches need the links now, not at the next poll
@@ -12936,7 +12929,7 @@ async function rcMapOpen() {
 /** Aim at a place: draws the target and sends the rotor there (when it can take a hand command and the source
  *  – "map" or "mem" – is connected in RCTRL › SETTINGS). */
 function rcAim(t, source = "map") {
-  if (!rcQth) { rcSay("Set the station location first (SETTINGS › GENERAL › LOCATION)", true); return; }
+  if (!rcQth) { rcSay("Set the station location first (SETTINGS › STATION)", true); return; }
   const [az, km] = rcBearing(rcQth, t);
   rcTarget = { lat: t.lat, lon: t.lon, name: t.name || "", az, km };
   rcMemPick = t.id || null;
@@ -13032,7 +13025,7 @@ function rctrlRotor(info) {
 
 function rcRenderInfo() {
   const i = rotorInfo, parts = [];
-  if (!rcQth) parts.push("QTH not set (SETTINGS › GENERAL › LOCATION)");
+  if (!rcQth) parts.push("QTH not set (SETTINGS › STATION)");
   if (rcTarget && rcTarget.az != null) parts.push(`target ${rcTarget.name ? `${rcTarget.name} ` : ""}AZ ${Math.round(rcTarget.az)}° · ${rcKm(rcTarget.km)}`);
   parts.push(!i ? "rotor: no answer yet" : i.error && !i.on ? `rotor: ${i.error}` : !i.on ? "rotor off (RCTRL › SETTINGS)" : !i.connected ? "rotor connecting…"
     : i.fault ? `rotor fault: ${i.fault}`
@@ -13766,7 +13759,7 @@ const MED_COLS = [   // [key, header, class of the column (its fixed width), com
   ["note", "Note", "c-note", (a, b) => (a.note || "~").localeCompare(b.note || "~", "en", { sensitivity: "base" })],
 ];
 const RECORD_ORDER = ["on", "sq", "asq", "off"];
-// Azimuth and distance of a channel from the station location of SETTINGS › GENERAL › LOCATION (/api/location,
+// Azimuth and distance of a channel from the station location of SETTINGS › STATION (/api/location,
 // data\location.json), not from the browser. medQth: {lat, lon}, null = not set (0 / 0), undefined = not read yet.
 let medQth;
 const medNum = (v) => (v == null || v === "" ? Infinity : Number(v));   // channels without a value sort last
@@ -13887,7 +13880,7 @@ function medLocCells(m) {
   const has = m.lat != null && m.lon != null;
   const ak = medAzKm(m);
   const azT = ak ? `${Math.round(ak[0])}°` : "", kmT = ak ? rcKm(ak[1]) : "";
-  const why = has && !medQth ? ` title="Set the station location in SETTINGS › GENERAL › LOCATION"` : "";
+  const why = has && !medQth ? ` title="Set the station location in SETTINGS › STATION"` : "";
   return `<td class="num mono">${has ? m.lat.toFixed(4) : ""}</td><td class="num mono">${has ? m.lon.toFixed(4) : ""}</td>` +
     `<td class="num mono"${why}>${azT}</td><td class="num mono"${why}>${kmT}</td>`;
 }
@@ -14006,7 +13999,7 @@ $("medBulk").addEventListener("click", async (e) => {
   await memChanged();
 });
 
-// CHOOSE ON MAP of the channel form: an OpenStreetMap map in place of the table (as in SETTINGS › GENERAL › LOCATION);
+// CHOOSE ON MAP of the channel form: an OpenStreetMap map in place of the table (as in SETTINGS › STATION);
 // a click puts its place into LAT / LON of the form, SAVE keeps it. Red = the station location, yellow = the channel.
 let medMap = null, medMapMark = null, medMapQth = null;
 async function medMapOpen() {
@@ -14055,7 +14048,7 @@ function medMapShow(center = true) {
   }
   const ak = ok && medQth ? rcBearing(medQth, { lat, lon }) : null;
   $("medMapNote").textContent = (ok ? `${lat.toFixed(6)}, ${lon.toFixed(6)}` + (ak ? ` · AZ ${Math.round(ak[0])}° · ${rcKm(ak[1])} from the station` : "") +
-    " · SAVE keeps it" : "Click the place of the station on the channel") + (medQth ? "" : " · station location not set (SETTINGS › GENERAL › LOCATION)");
+    " · SAVE keeps it" : "Click the place of the station on the channel") + (medQth ? "" : " · station location not set (SETTINGS › STATION)");
 }
 function medMapClose() {
   if ($("medMapBox").hidden) return;
@@ -17745,7 +17738,7 @@ const COM_SRC = {   // source key → name and colour
   adsb: ["ADS-B", "#ffd84a"], acars: ["ACARS", "#6cb8ff"], vdl2: ["VDL2", "#6cb8ff"], hfdl: ["HFDL", "#ff9a3c"],
   ais: ["AIS", "#6cff9c"], sonde: ["SONDE", "#ff6cd2"], adsbfi: ["adsb.fi", "#9ad0ff"],
   aisstream: ["aisstream", "#7affd0"], sondehub: ["SondeHub", "#ffa0e6"],
-  fr24: ["FR24", "#5ee6e6"],   // the local FR24 receiver (fr24.js): a feed of its own, "~fr24"
+  fr24: ["FR24", "#5ee6e6"],   // the ADS-B RECEIVER (fr24.js): a feed of its own, "~fr24"
 };
 const COM_SHARED = new Set(["adsbfi", "aisstream", "sondehub"]);
 let comShareSh = { sondes: [], t: 0, err: "", got: 0, shown: 0 }, comShareShAt = 0;   // sources from other stations (Sharing)
@@ -17897,7 +17890,7 @@ async function comPoll() {
   }));
   const got = await (comFeeds.size ? all : busy("com", all));   // the first read (6 h history) takes a while
   comFeeds = new Map(got.filter(([, d]) => d));
-  const f24 = await fr24ComFeed();   // the local FR24 receiver (fr24.js), when set up
+  const f24 = await fr24ComFeed();   // the ADS-B RECEIVER (fr24.js), when set up
   if (f24) comFeeds.set("~fr24", f24);
   await comShareLoad();
   renderComSrcs();
@@ -20559,7 +20552,7 @@ init();
   }
 })();
 
-// ---------- SETTINGS › STATION: a simplified scheme of the whole receiver, live ----------
+// ---------- SETTINGS › RADIMCOM: a simplified scheme of the whole receiver, live ----------
 // The station on top (QTH, rotor, satellite Doppler, audio), below one lane per VFO from the antenna to the speaker
 // and the decoders. The VFO states come from their event streams (vfos[].st); the rotor, the Doppler of each VFO and
 // the QTH are read while the page is open. Redrawn once a second, only when something changed.
@@ -20623,7 +20616,7 @@ async function sdgPoll() {
   await Promise.all(jobs);
 }
 
-/** SETTINGS › STATION: the FT-897 the station controls (CAT follow, PTT, PO / SWR) and FT8 TX on the VFO holding it. */
+/** SETTINGS › RADIMCOM: the FT-897 the station controls (CAT follow, PTT, PO / SWR) and FT8 TX on the VFO holding it. */
 function sdgRig() {
   const d = sdg.rig, c = (d && d.cfg) || {};
   if (!d || !c.vfo || d.status === "off") return sdgBlk("FT-897", "<span>off</span>", "off k-rig", "SETTINGS › FT-897: the radio follows a VFO over CAT");
@@ -20684,7 +20677,7 @@ function sdgShared() {
   const q = sdg.qth, r = sdg.rotor;
   const out = [];
   out.push(sdgBlk("QTH", q && q.locator ? `<span class="v">${escHtml(q.locator)}</span><span>${(+q.lat).toFixed(3)}° ${(+q.lon).toFixed(3)}°</span>` : "<span>not set</span>",
-    q && q.locator ? "lit k-qth" : "off k-qth", "SETTINGS › GENERAL › LOCATION"));
+    q && q.locator ? "lit k-qth" : "off k-qth", "SETTINGS › STATION"));
   if (!r || (!r.on && !r.connected)) out.push(sdgBlk("ROTOR", "<span>off</span>", "off k-rot", "RCTRL › SETTINGS"));
   else {
     const err = r.error || r.fault;
@@ -21571,7 +21564,7 @@ function propHfBlocks(d) {
     : `<span>set the location</span>`, (p ? "lit" : "off") + " k-muf",
     "Estimate over the station: foF2 from the solar flux (mean of today and the 90-day mean), the height of the sun, the season and Kp; " +
     "MUF(3000) = 3 × foF2 (one F2 hop of about 3000 km). Corrected by the ionosondes up to 1000 km away (their measured MUF over the model " +
-    "at their place and time, the nearer the more); the correction fades into the model over the next hours. Location: SETTINGS › GENERAL › LOCATION."));
+    "at their place and time, the nearer the more); the correction fades into the model over the next hours. Location: SETTINGS › STATION."));
   // sporadic E: foEs of the near ionosondes and what the FT8 decoders hear in one Es hop
   const ft = propFt8ByBand(d), esB = Object.entries(ft).filter(([, o]) => o.es.length);
   const ion = (d.iono || []).filter((s) => s.km <= 1000 && s.foes);
@@ -21700,7 +21693,7 @@ function propChartsRender(d) {
 
 function propBandsHtml(d) {
   const p = d.prop;
-  if (!p) return `<div class="muted">The band estimate needs the location of the station: SETTINGS › GENERAL › LOCATION.</div>`;
+  if (!p) return `<div class="muted">The band estimate needs the location of the station: SETTINGS › STATION.</div>`;
   const R = ["poor", "fair", "good"], ft = propFt8ByBand(d), NL = String.fromCharCode(10);
   let h = `<div class="pb-row pb-head"><span>UTC</span><span>NOW</span>${p.hours.map((x, i) => `<span title="${x.t.slice(0, 13).replace("T", " ")} UTC · ${x.day ? "day" : "night"} at the station · MUF ≈ ${x.muf} MHz${x.kp != null ? ` · Kp ${x.kp.toFixed(1)}` : ""}">${i === 0 || +x.t.slice(11, 13) % 3 === 0 ? x.t.slice(11, 13) : ""}</span>`).join("")}</div>`;
   h += `<div class="pb-row pb-sun"><span>SUN</span><span></span>${p.hours.map((x) => `<span class="${x.day ? "d" : "n"}" title="${x.day ? "day" : "night"} at the station"></span>`).join("")}</div>`;
@@ -23031,7 +23024,7 @@ const DX_POLL_MS = 60000, DX_MARK = "#ffb84d";   // the yellow of the lit DX key
 function dxTabShown() { return recall("dxOn") === "1"; }
 function setDxOn(on) {
   store("dxOn", on ? "1" : "0");
-  if (on) { setBodyTab("dx"); dxPoll(true); }
+  if (on) { renderDxKey(); dxPoll(true); }   // the DX CLUSTER tab appears, the shown tab (waterfall) stays
   else if (bodyTab === "dx") setBodyTab("scope");
   else renderDxKey();
   drawOverlays();   // the marks in the spectrum go with the key
@@ -23707,7 +23700,7 @@ function snRenderLive() {
   const sunLow = i.sun.el < 0 ? "the Sun is below the horizon" : i.sun.el < 15 ? "the Sun is under 15°: the ground noise gets in" : "";
   $("snSunWarn").textContent = sunLow;
   $("snSunWarn").hidden = !sunLow;
-  $("snHead").textContent = i.located ? "" : "station location not set (SETTINGS › GENERAL › LOCATION): the positions are wrong";
+  $("snHead").textContent = i.located ? "" : "station location not set (SETTINGS › STATION): the positions are wrong";
   $("snHead").classList.toggle("error", !i.located);
 }
 
@@ -25188,7 +25181,7 @@ $("mtReset").addEventListener("click", () => {
 });
 setInterval(() => { const v = mtShown() ? mtTarget() : null; if (v) mtLoad(v); }, 1000);
 
-// ===== SETTINGS › GENERAL › SPOTS: callsign for PSK Reporter (FT8) and WSPRnet (WSPR), spotting.py =====
+// ===== SETTINGS › GENERAL › SPOTS: PSK Reporter (FT8) and WSPRnet (WSPR) with the callsign of SETTINGS › STATION, spotting.py =====
 function spMsg(text, err) {
   $("spMsg").textContent = text || "";
   $("spMsg").classList.toggle("error", !!err);
@@ -25208,8 +25201,9 @@ function spNet(name, st, on) {
 function spFill(s, form) {
   spDecRender(s);
   if (form) {
-    $("spCall").value = s.callsign;
-    $("spAnt").value = s.antenna;
+    $("spStn").textContent = s.callsign ? `Callsign ${s.callsign}${s.antenna ? `, antenna ${s.antenna}` : ""}: from SETTINGS › STATION`
+      : "No callsign yet: enter it in SETTINGS › STATION";
+    $("spStn").classList.toggle("error", !s.callsign);
     $("spPsk").checked = s.pskreporter;
     $("spWspr").checked = s.wsprnet;
   }
@@ -25230,14 +25224,16 @@ async function spLoad(body) {
 }
 $("spSave").addEventListener("click", async () => {
   spMsg("");
-  const ok = await spLoad({ callsign: $("spCall").value.trim().toUpperCase(), antenna: $("spAnt").value,
-    pskreporter: $("spPsk").checked, wsprnet: $("spWspr").checked });
+  const ok = await spLoad({ pskreporter: $("spPsk").checked, wsprnet: $("spWspr").checked });
   if (ok && !$("spMsg").textContent) spMsg("Saved");
 });
+$("spStnGo").addEventListener("click", () => openSetPage("station"));
 // the switch and the counter in the heads of DECODERS › FT8 (PSK Reporter) and WSPR (WSPRnet)
 let spCfg = null;
 function spDecRender(s) {
   spCfg = s;
+  const lc = $("logoCall");                    // the callsign under the logo
+  if (lc) { logoCallDraw(lc, s.callsign); lc.title = s.callsign ? `Station ${s.callsign} (SETTINGS › STATION)` : ""; }
   for (const el of document.querySelectorAll("[data-spot]")) {
     el.checked = !!(s.callsign && s[el.dataset.spot]);
     el.closest("label").classList.toggle("on", el.checked);
@@ -25258,10 +25254,10 @@ function spDecShown() {
 for (const el of document.querySelectorAll("[data-spot]")) {
   el.addEventListener("change", async () => {
     const net = el.dataset.spot;
-    if (el.checked && !(spCfg && spCfg.callsign)) {    // no callsign yet: it is entered in SETTINGS › GENERAL › SPOTS
+    if (el.checked && !(spCfg && spCfg.callsign)) {    // no callsign yet: it is entered in SETTINGS › STATION
       el.checked = false;
-      openSetPage("spots");
-      spMsg("Enter your callsign first, switch the network on and SAVE.", true);
+      openSetPage("station");
+      locMsg("Enter your callsign first and SAVE; then switch the network on.", true);
       return;
     }
     try {

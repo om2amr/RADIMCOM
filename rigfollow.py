@@ -11,7 +11,7 @@ radio's knob does not move the VFO. The radio's own frequency, mode and S-meter 
 Mode map: USB, LSB, CW, AM, FM as they are; DSD -> FM; WFM and DRM leave the radio's mode alone. USB becomes DIG
 (the DATA jack's audio is used for TX only in DIG and PKT; menu 038 DIG MODE = USER-U, 036 / 039 at 0 Hz):
 "on" always, "auto" while an FT8 / WSPR / MSK144 / Q65 / RTTY decoder runs on the VFO, "off" never.
-While MIC TX is armed (voice, mictx.py) VOICE_MAP wins: USB -> DIG, LSB -> DIG 3 kHz lower, FM -> PKT; PTT is refused
+While MIC TX is armed (voice, mictx.py) VOICE_MAP wins: USB -> DIG, LSB -> DIG LSB_SHIFT_HZ lower, FM -> PKT; PTT is refused
 in other modes and until the radio has the voice mode.
 
 PTT ("ptt": "off" by default, or "cat" = CAT 08/88, "rts" / "dtr" = a line of the port): the PTT key and SPACE of the
@@ -65,7 +65,9 @@ MODE_MAP = {"USB": "USB", "LSB": "LSB", "CW": "CW", "AM": "AM", "FM": "FM", "DSD
 # MIC TX (mictx.py): the voice goes in through the DATA jack, which the radio uses only in DIG and PKT. USB = DIG
 # (USER-U); LSB = DIG too, with the audio's spectrum turned over (a -> LSB_SHIFT_HZ - a) and the radio LSB_SHIFT_HZ
 # lower, so the signal on the air is LSB at the VFO's frequency; FM = PKT (menu 073 PKT RATE = 1200).
-LSB_SHIFT_HZ = 3000
+# 2900: the FT-897 sends the DATA audio 100-2750 Hz flat (±1.5 dB, measured with a sweep 2026-12-11), so the voice
+# 150-2800 Hz lands as 2750-100 Hz inside it (3000 put the voice's 250-300 Hz on the radio's upper edge, -4 to -10 dB)
+LSB_SHIFT_HZ = 2900
 VOICE_MAP = {"USB": ("DIG", 0), "LSB": ("DIG", -LSB_SHIFT_HZ), "FM": ("PKT", 0)}
 
 

@@ -81,8 +81,8 @@ class TestOccupancy(unittest.TestCase):
     def test_choose(self):
         now = [0.0]
         o = ft8hunt.Occupancy(lambda: now[0])
-        busy = [b for f0 in range(int(ft8hunt.TX_LO_HZ), int(ft8hunt.TX_HI_HZ), 100)
-                for b in range(int(f0 / 6.25), int(f0 / 6.25) + 8)]
+        busy = [b for f0 in range(int(ft8hunt.ft8tx.TX_AUTO_MIN), int(ft8hunt.ft8tx.TX_AUTO_MAX) - 150, 100)   # the top 150 Hz never
+                for b in range(int(f0 / 6.25), int(f0 / 6.25) + 8)]                            # busy: a place to move to
         busy = [b for b in busy if not 1580 <= b * 6.25 <= 1700]        # 1500..1700 Hz: only one slot ago ...
         for k in range(8):                                                # 4 slots of each parity
             row = bytearray(ft8hunt.NBINS)

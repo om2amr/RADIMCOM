@@ -52,7 +52,7 @@ DEFAULTS = {"beam": 5, "prompt_on": False, "prompt": DEFAULT_PROMPT, "hotwords_o
             "fallback": True, "no_ts": False, "gap": GAP_S, "adsb_prompt": True, "threads": THREADS}
 CPUS = os.cpu_count() or 4         # THREADS of DEBUG › ATC-AI: 1 … this
 # ADS-B prompt (on by default since 1.2rc1: clearly more callsigns found, A/B test of 2026-12-01): the callsigns of the
-# aircraft our own ADS-B / FR24 receiver sees now (adsb.fi when no VFO has any), spoken ("Ryanair four kilo papa"), at
+# aircraft our own ADS-B / ADS-B RECEIVER sees now (adsb.fi when no VFO has any), spoken ("Ryanair four kilo papa"), at
 # the end of the initial prompt of each transmission
 ADSB_EVERY_S = 15                  # the aircraft are gathered this often (only while ATC and the switch are on)
 ADSB_MAX_KM = 300                  # farther ones are not in the prompt
@@ -431,7 +431,7 @@ class AtcStt:
         self.next_id = 1
         self.settings = load_settings()
         self._smtime = self._mtime()
-        self.local_aircraft = lambda: []   # set_sources: the aircraft of this VFO (its ADS-B, the FR24 receiver)
+        self.local_aircraft = lambda: []   # set_sources: the aircraft of this VFO (its ADS-B, the ADS-B RECEIVER)
         self.peers = []                    # the ports of the other VFOs (their /api/atc/aircraft)
         self.near = []                     # ADS-B prompt: the spoken callsigns around, nearest first
         self._wake = threading.Event()     # gather the aircraft at once (ATC or the switch just turned on)
@@ -688,7 +688,7 @@ def register(app, stt, on_change):
 
     @app.route("/api/atc/aircraft", methods=["GET"])
     def api_atc_aircraft():
-        """The aircraft of this VFO (its ADS-B, the FR24 receiver) for the ADS-B prompt of the VFO running ATC."""
+        """The aircraft of this VFO (its ADS-B, the ADS-B RECEIVER) for the ADS-B prompt of the VFO running ATC."""
         try:
             acs = stt.local_aircraft()
         except Exception:

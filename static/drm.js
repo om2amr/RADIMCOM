@@ -1,8 +1,8 @@
 // ---------- DRM mode: Digital Radio Mondiale with Dream (drm.py, lib\drm\dream.exe) – the DRM tab ----------
 // Loaded after app.js and uses its globals ($, st, active, vbase, escHtml, fmtMHz, sdgBlk, setBodyTab, renderAd,
 // adDabInfo, tune). app.js calls drmStatus / drmAdd / drmReset / drmLoad from its state, events and VFO switch, and
-// drmSdgBlock for the DRM block of SETTINGS › STATION.
-// The tab: blocks like SETTINGS › STATION (SYNC SIGNAL MODE CODING CHANNEL SERVICE / TEXT SERVICES), the stations heard.
+// drmSdgBlock for the DRM block of SETTINGS › RADIMCOM.
+// The tab: blocks like SETTINGS › RADIMCOM (SYNC SIGNAL MODE CODING CHANNEL SERVICE / TEXT SERVICES), the stations heard.
 // The AD shows the station like a DAB station (its window: tag, name, SNR, running text).
 
 var drmModeWas = null;     // DRM mode of this VFO in the last state: selecting DRM opens the DRM tab, a restored state does not
@@ -101,7 +101,7 @@ function drmServiceBlock(i, svc) {
     "The station played: name, audio codec and bit rate, language, country, programme type");
 }
 
-/** The DRM block of SETTINGS › STATION (between DEMOD and AUDIO, like DSD). */
+/** The DRM block of SETTINGS › RADIMCOM (between DEMOD and AUDIO, like DSD). */
 function drmSdgBlock(s) {
   const i = s.drm || {};
   const [phase, pcls] = drmPhase(i);

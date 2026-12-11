@@ -16,7 +16,7 @@ double click on a CQ DX not meant for us is refused once (ft8hunt.dx_refusal). P
 holder VFO is silent while transmitting.
 
 Settings for the whole station (data\\ft8tx.json): {"device": sound card name, "gain_db": level, "audio_hz": TX
-offset, "retries": 3, "sync": true, "skip_grid": false (Tx1 = "DX MYCALL -07" instead of the grid), "auto_answer": true}. The callsign is the one of SETTINGS › GENERAL › SPOTS, the grid the first 4
+offset, "retries": 3, "sync": true, "skip_grid": false (Tx1 = "DX MYCALL -07" instead of the grid), "auto_answer": true}. The callsign is the one of SETTINGS › STATION, the grid the first 4
 characters of the station locator.
 
 TX and RX audio frequency: RX is where we listen (the station we answer: its decodes are marked on the page), TX where
@@ -37,7 +37,7 @@ from flask import jsonify, request
 
 import ft8tx
 import location
-import spotting
+import station
 
 SETTINGS_FILE = "ft8tx.json"
 ADIF_FILE = os.path.join("logs", "ft8_qso.adi")
@@ -167,10 +167,9 @@ def adif_records(path):
 
 
 def my_station():
-    """(callsign, 4-character grid); the callsign of SETTINGS › GENERAL › SPOTS, the grid of the station locator."""
-    call = (spotting.load().get("callsign") or "").strip().upper()
-    grid = (location.load().get("locator") or "")[:4].upper()
-    return call, grid
+    """(callsign, 4-character grid) of SETTINGS › STATION (station.py)."""
+    s = station.load()
+    return s["callsign"], s["locator"][:4].upper()
 
 
 def slot_parity_of(time_text):
@@ -329,7 +328,7 @@ class Ft8Station:
             return ft8tx.IMPORT_ERROR
         call, grid = self._me()
         if not call:
-            return "no callsign (SETTINGS › GENERAL › SPOTS)"
+            return "no callsign (SETTINGS › STATION)"
         try:
             ft8tx.check_message(f"CQ {call} {grid}")
         except ft8tx.MessageError:
@@ -995,7 +994,8 @@ class Ft8Station:
              "watchdog_left": max(0, round(self.watchdog_s() - (self.clock() - self.last_action))) if self.armed else None,
              "history": self.history[-12:], "logged": self.logged, "n_logged": self.n_logged,
              "band": ft8tx.band_of(self.follow.radio_hz() or 0) or "",   # the QSO window strikes out calls worked on it
-             "device": self.cfg["device"], "gain_db": self.cfg["gain_db"], "retries": self.cfg["retries"]}
+             "device": self.cfg["device"], "gain_db": self.cfg["gain_db"], "retries": self.cfg["retries"],
+             "tx_lo": ft8tx.TX_MIN, "tx_hi": ft8tx.TX_MAX}   # the TX range (BW TEST may change it)
         if self.hunter is not None:
             d["hunt"] = self.hunter.status()
         with self.lock:
