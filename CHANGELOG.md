@@ -1,5 +1,9 @@
 # Changelog
 
+## Ver. 1.4beta4
+
+Test beta (GitHub branch `1.4beta4`; continues 1.4beta3).
+
 ## Ver. 1.4beta3
 
 Test beta (GitHub branch `1.4beta3`; continues 1.4beta2).

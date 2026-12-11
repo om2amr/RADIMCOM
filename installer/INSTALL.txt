@@ -90,6 +90,9 @@ Change log
 ----------
 (also in CHANGELOG.md)
 
+Ver. 1.4beta4
+(test beta, GitHub branch 1.4beta4; continues 1.4beta3)
+
 Ver. 1.4beta3
 (test beta, GitHub branch 1.4beta3; continues 1.4beta2)
 Audio
