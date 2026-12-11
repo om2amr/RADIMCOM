@@ -527,6 +527,9 @@ def rig_tx_state(d):
     mt = globals().get("mic_tx")
     if mt is not None:
         d["mictx"] = mt.status()          # the MIC key (mictx.py)
+    ct = globals().get("cw_tx")
+    if ct is not None:
+        d["cwtx"] = ct.status()           # DECODERS › CW › TX (cwtx.py)
     tt = rf.tx_target()
     d["rig_rpt_hz"] = tt[0] if tt else None     # PTT goes to this repeater input / satellite uplink (rigfollow.tx_target)
     d["rig_tx_what"] = tt[2] if tt else ""
@@ -1275,12 +1278,12 @@ ft8_station = ft8qso.Ft8Station(   # DECODERS › FT8 › TX: FT8 contacts throu
     data(ft8qso.SETTINGS_FILE), data(ft8qso.ADIF_FILE), rig_follow, ft8, lambda: hub.event("status", state()))
 _ft8_on_decode = ft8.on_decode
 ft8.on_decode = lambda d: (_ft8_on_decode(d), ft8_station.on_decode(d))
-# the audio waterfall of the TX block, only by the VFO holding the radio: HUNT's rows (6.25 Hz, 2 per second) and the
-# page's finer ones (3.125 Hz, 4 per second)
+# the audio waterfall: HUNT's rows (6.25 Hz, 2 per second) only by the VFO holding the radio, the page's finer ones
+# (3.125 Hz, 4 per second) on every VFO decoding FT8
 ft8.on_row = lambda row, edge, parity: (rig_follow.holds() and not rig_follow.transmitting()   # TX: RX muted, not quiet
                                         and ft8_station.hunter.on_row(row, edge, parity))
 ft8.on_page_row = lambda row, edge, parity: hub.event("ft8wf", {"row": base64.b64encode(row).decode(), "edge": edge, "p": parity})
-ft8.page_rows_wanted = lambda: rig_follow.holds() and hub.wants("ft8wf")   # not computed for nobody (~0.7 % of a core)
+ft8.page_rows_wanted = lambda: hub.wants("ft8wf")   # also without the radio (RX only); not for nobody (~0.7 % of a core)
 import ft8hunt  # noqa: E402
 ft8_station.hunter = ft8hunt.Hunter(ft8_station, data("hamlog.sqlite"),   # FT8 TX › HUNT, CQ DX check of a double click
                                     rarity_path=data("ft8_rarity.json"),   # how rarely we hear each country
@@ -1291,6 +1294,13 @@ mic_tx = mictx.MicTx(   # MIC key: the page's microphone through the FT-897's DA
     data(mictx.SETTINGS_FILE), rig_follow, lambda: ft8_station.cfg["device"], lambda: hub.event("status", state()),
     vfo_cfg=lambda: receiver.cfg)   # TSQ-C / TSQ-D of this VFO: sent under the FM voice
 mictx.register(app, mic_tx, same_host)   # /api/mictx
+import cwtx  # noqa: E402
+cw_tx = cwtx.CwTx(   # DECODERS › CW › TX (experimental): text as Morse, a keyed tone through the DATA input (DIG)
+    data(cwtx.SETTINGS_FILE), rig_follow, lambda: ft8_station.cfg["device"], lambda: ft8_station.cfg["gain_db"],
+    lambda: hub.event("status", state()),
+    busy_fn=lambda: ("MIC TX is on" if mic_tx.armed else "FT8 TX is on (HALT it first)" if ft8_station.armed
+                     or (ft8_station.sender is not None and ft8_station.sender.busy) else ""))
+cwtx.register(app, cw_tx, same_host)   # /api/cwtx
 import miccheck  # noqa: E402
 miccheck.register(app, mic_tx, same_host)   # /api/miccheck: MIC CHECK, the EQ of each microphone
 bw_test = bwtest.BwTest(data(bwtest.RESULT_FILE), rig_follow, mic_tx, bw_capture, VFO["name"] if VFO else "A",

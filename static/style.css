@@ -5864,19 +5864,22 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 #ft8TxSync.on, #ft8TxSkip.on, #ft8TxAuto.on, #ft8TxAutoHz.on { color: var(--amber); }
 /* the QSO window as wide as its lines (time, SNR, a message up to ~28 characters), the rest for the waterfall */
 .ft8tx-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 390px); gap: 6px; height: 112px; }
-/* with FT8 TX: waterfall + QSO above the decode table (as wide as it), the map beside both up to the top */
-#ft8Tx[hidden] + .ft8-split > .ft8tx-main { display: none; }
-.dec-pane #ft8Tx:not([hidden]) + .ft8-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+/* waterfall (+ QSO with FT8 TX) above the decode table (as wide as it), the map beside both up to the top; without
+   FT8 TX (no radio on this VFO) only the waterfall, for receiving */
+#ft8Tx[hidden] + .ft8-split > .ft8tx-main { grid-template-columns: minmax(0, 1fr); }
+#ft8Tx[hidden] + .ft8-split .ft8tx-qso, #ft8Tx[hidden] + .ft8-split .ft8tx-prog { display: none; }
+#ft8Tx[hidden] + .ft8-split .ft8tx-wf { cursor: default; }
+.dec-pane #ft8Tx + .ft8-split { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   grid-template-rows: auto minmax(0, 1fr); gap: 6px 10px; }
-#ft8Tx:not([hidden]) + .ft8-split > .ft8tx-main { grid-column: 1; grid-row: 1; }
-#ft8Tx:not([hidden]) + .ft8-split > .ft8-table { grid-column: 1; grid-row: 2; }
-#ft8Tx:not([hidden]) + .ft8-split > .ft8-map { grid-column: 2; grid-row: 1 / span 2; }
-#ft8Tx:not([hidden]) + .ft8-split .ft8-map-bar { flex-wrap: nowrap; column-gap: 5px; }
-#ft8Tx:not([hidden]) + .ft8-split .ft8-map-bar > * { flex: none; }
-#ft8Tx:not([hidden]) + .ft8-split #ft8MapInfo { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+#ft8Tx + .ft8-split > .ft8tx-main { grid-column: 1; grid-row: 1; }
+#ft8Tx + .ft8-split > .ft8-table { grid-column: 1; grid-row: 2; }
+#ft8Tx + .ft8-split > .ft8-map { grid-column: 2; grid-row: 1 / span 2; }
+#ft8Tx + .ft8-split .ft8-map-bar { flex-wrap: nowrap; column-gap: 5px; }
+#ft8Tx + .ft8-split .ft8-map-bar > * { flex: none; }
+#ft8Tx + .ft8-split #ft8MapInfo { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; text-align: right; }
 @media (max-width: 1000px) {
-  .dec-pane #ft8Tx:not([hidden]) + .ft8-split { display: flex; }
+  .dec-pane #ft8Tx + .ft8-split { display: flex; }
 }
 .ft8tx-main > .sdg-b { min-height: 0; overflow: hidden; gap: 4px; padding: 5px 8px; }
 .ft8tx-main .sdg-b > b { display: flex; gap: 8px; min-width: 0; white-space: nowrap; }
@@ -5948,7 +5951,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .ft8-map.heard-us #ft8MapInfo, .ft8-map.heard-us #ft8MapList, .ft8-map.heard-us #ft8MapNote, .ft8-map.heard-us #ft8ListKey,
 .ft8-map.heard-us #ft8MapOpts, .ft8-map.heard-us #ft8MapClr { display: none !important; }
 .ft8-map:not(.heard-us) #ft8HeardInfo { display: none; }
-#ft8HeardInfo, #ft8Tx:not([hidden]) + .ft8-split #ft8HeardInfo { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+#ft8HeardInfo, #ft8Tx + .ft8-split #ft8HeardInfo { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   white-space: nowrap; text-align: right; }
 #ft8HeardInfo.err { color: var(--red); }
 
@@ -6172,3 +6175,19 @@ body.map-only .hl-mapbox.map-only-box { flex-direction: column; gap: 4px; }
 /* PO row (txmeter.js txpRow): the ADC row while the FT-897 transmits, the bar = PO meter, red with HIGH SWR */
 .vfo-foot.txp .vfo-lbl { color: var(--red, #ff4b3e); text-shadow: 0 0 6px rgba(255, 75, 62, .8); }
 .vfo-foot.txp .vfo-adcv { text-overflow: ellipsis; }
+/* DECODERS › CW › CW TX (experimental, static/cwtx.js): one block between the head and the station table */
+.cwtx { flex: none; gap: 4px; padding: 5px 8px; margin-bottom: 6px; }
+.cwtx > b { display: flex; gap: 8px; min-width: 0; white-space: nowrap; }
+.cwtx-exp { color: var(--amber); letter-spacing: .04em; font-weight: 600; }
+.cwtx-info { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; color: var(--text);
+  font-weight: 600; letter-spacing: 0; }
+.cwtx-info.err { color: var(--red); }
+.cwtx-row { display: flex; align-items: center; gap: 5px 6px; min-width: 0; }
+.cwtx-row > .key { flex: none; min-width: 0; padding: 3px 8px; font-size: 11px; }
+.cwtx-row > .wf-opt { flex: none; white-space: nowrap; }
+#cwTxWpm { width: 46px; }
+.cwtx-text { flex: 1 1 0; min-width: 120px; font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace;
+  text-transform: uppercase; }
+.cwtx-prog { height: 18px; overflow: hidden; white-space: pre; text-overflow: ellipsis; color: var(--dim);
+  font: 600 13px/18px ui-monospace, "Cascadia Mono", Consolas, monospace; }
+.cwtx-prog .sent { color: #ffb547; }

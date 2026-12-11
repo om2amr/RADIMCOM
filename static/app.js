@@ -14737,6 +14737,7 @@ function onStatus(s) {
   renderFt8Info();
   if (typeof ft8TxStatus === "function") ft8TxStatus(s);   // DECODERS › FT8 › TX (static/ft8tx.js)
   if (typeof micTxStatus === "function") micTxStatus(s);   // the MIC key (static/mictx.js)
+  if (typeof cwTxStatus === "function") cwTxStatus(s);     // DECODERS › CW › CW TX (static/cwtx.js)
   wsprStatus(s);
   mskStatus(s);
   q65Status(s);

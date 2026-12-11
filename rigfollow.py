@@ -12,7 +12,8 @@ Mode map: USB, LSB, CW, AM, FM as they are; DSD -> FM; WFM and DRM leave the rad
 (the DATA jack's audio is used for TX only in DIG and PKT; menu 038 DIG MODE = USER-U, 036 / 039 at 0 Hz):
 "on" always, "auto" while an FT8 / WSPR / MSK144 / Q65 / RTTY decoder runs on the VFO, "off" never.
 While MIC TX is armed (voice, mictx.py) VOICE_MAP wins: USB -> DIG, LSB -> DIG LSB_SHIFT_HZ lower, FM -> PKT; PTT is refused
-in other modes and until the radio has the voice mode.
+in other modes and until the radio has the voice mode. While CW TX is armed (cwtx.py) CW_TX_MAP: CW -> DIG
+CW_TX_DIAL_HZ lower, USB -> DIG.
 
 PTT ("ptt": "off" by default, or "cat" = CAT 08/88, "rts" / "dtr" = a line of the port): the PTT key and SPACE of the
 page, through /api/tx of the VFO holding the radio (app.py). Keyed only inside the TX bands of app.tx_band (the radio's
@@ -58,7 +59,9 @@ STEP_S = 0.1          # holder: how often the VFO is compared with what was sent
 RELOAD_S = 1.0        # every VFO: how often the settings file is looked at
 POLL_S = 1.0          # holder: the radio's frequency, mode and S-meter
 SWR_POLL_S = 0.2      # holder, while transmitting: the TX status (HIGH SWR ends TX within ~0.25 s; ~3 ms CAT each)
-RETRY_S = 3.0         # after an error the port is opened again this much later
+SWR_CONFIRM = 3       # HIGH SWR ends TX only when seen in this many sane reads in a row (garbled bytes in keyed CW)
+SWR_CONFIRM_GAP_S = 0.03
+RETRY_S = 3.0        # after an error the port is opened again this much later
 # Receive ranges of the FT-897 (Operating Manual, specifications); the WFM broadcast band 76-108 MHz is receive-only.
 RX_RANGES = ((100_000, 56_000_000), (76_000_000, 108_000_000), (118_000_000, 164_000_000), (420_000_000, 470_000_000))
 MODE_MAP = {"USB": "USB", "LSB": "LSB", "CW": "CW", "AM": "AM", "FM": "FM", "DSD": "FM"}
@@ -69,6 +72,10 @@ MODE_MAP = {"USB": "USB", "LSB": "LSB", "CW": "CW", "AM": "AM", "FM": "FM", "DSD
 # 150-2800 Hz lands as 2750-100 Hz inside it (3000 put the voice's 250-300 Hz on the radio's upper edge, -4 to -10 dB)
 LSB_SHIFT_HZ = 2900
 VOICE_MAP = {"USB": ("DIG", 0), "LSB": ("DIG", -LSB_SHIFT_HZ), "FM": ("PKT", 0)}
+# CW TX (cwtx.py, experimental): keyed audio tone through the DATA jack, so DIG too. A CW VFO's carrier is then reached
+# with the tone CW_TX_DIAL_HZ (the middle of the flat DATA passband): the radio CW_TX_DIAL_HZ lower.
+CW_TX_DIAL_HZ = 1400
+CW_TX_MAP = {"CW": ("DIG", -CW_TX_DIAL_HZ), "USB": ("DIG", 0)}
 
 
 BAND_JUMP_HZ = 1_000_000  # a retune this far is a band change: the mode is sent again (the radio's band memory)
@@ -159,6 +166,7 @@ class RigFollow:
         self.cat = catlog.CatLog()        # SETTINGS › DEBUG › CAT: every exchange with the radio (decoded on request)
         self.tx_req = False               # the page holds PTT (from the first press to the release)
         self.voice = False                # MIC TX armed (mictx.py): USB / LSB / FM go to the radio as VOICE_MAP
+        self.cw_tx = False                # CW TX armed (cwtx.py): CW / USB go to the radio as CW_TX_MAP
         self.rpt_tx = None                # the repeater input of the transmission now (None = simplex)
         self.back_hz = None               # after a repeater TX: the output the radio must be back on (checked by reads)
         self.notified = (False, None)     # (transmitting, TX band) last reported by on_change
@@ -298,6 +306,16 @@ class RigFollow:
         self.radio.update(tx=True, po=tx["po"], high_swr=tx["high_swr"])
         if not tx["high_swr"] or self.tune_hold:
             return
+        # Keyed CW (cwtx.py) gets single garbled F7 bytes (seen 2026-12-11 on 20 m, SWR fine): HIGH SWR, "split on"
+        # with split off and "not keyed" while keyed, each in one read only. So the flag counts only in a byte that is
+        # sane (keyed, split off) and again in SWR_CONFIRM - 1 quick re-reads; a real high SWR stays and is confirmed.
+        for i in range(SWR_CONFIRM):
+            if i:
+                time.sleep(SWR_CONFIRM_GAP_S)
+                tx = self.rig.tx_status()
+            if not tx or not tx["ptt"] or not tx["high_swr"] or tx["split"]:
+                self.cat.note(f"HIGH SWR flag not confirmed (read {i + 1} of {SWR_CONFIRM}): ignored", None)
+                return
         self.rig.stop_tx("HIGH SWR")
         hz = self.radio.get("hz")
         msg = f"HIGH SWR{f' on {hz / 1e6:.3f} MHz' if hz else ''} at {time.strftime('%H:%M:%S', time.gmtime())} UTC: " \
@@ -319,6 +337,8 @@ class RigFollow:
         want_mode, shift = radio_mode(mode, dig), 0
         if self.voice and mode in VOICE_MAP:
             want_mode, shift = VOICE_MAP[mode]
+        elif self.cw_tx and mode in CW_TX_MAP:
+            want_mode, shift = CW_TX_MAP[mode]
         return self.radio_freq(hz + shift), want_mode
 
     def tx_target(self):
@@ -395,6 +415,12 @@ class RigFollow:
                 return f"MIC TX: USB, LSB or FM only (the VFO is {mode})"
             if self.sent[1] != VOICE_MAP[mode][0]:
                 return f"MIC TX: the radio is being switched to {VOICE_MAP[mode][0]}"
+        elif self.cw_tx:
+            mode = self.get_vfo()[1]
+            if mode not in CW_TX_MAP:
+                return f"CW TX: CW or USB only (the VFO is {mode})"
+            if self.sent[1] != CW_TX_MAP[mode][0]:
+                return f"CW TX: the radio is being switched to {CW_TX_MAP[mode][0]}"
         tt = None if self.transmitting() else self.tx_target()
         if tt:                            # it transmits on the uplink / repeater input, not where it listens
             if not (self.allowed and self.allowed(tt[0])):

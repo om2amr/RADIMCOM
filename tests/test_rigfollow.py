@@ -410,6 +410,21 @@ class TestHighSwr(Base):
         f.ptt(True)
         self.assertTrue(self.radio.ptt)
 
+    def test_single_garbled_flag_ignored(self):
+        """Keyed CW: HIGH SWR in one read only, or in a byte with split on / not keyed (seen 2026-12-11) is no fault."""
+        f = self.keyed()
+        reads = iter([0x40 | 0x0A, 0x0A, 0x0A])               # the flag once, then gone
+        orig = f.rig.tx_status
+        f.rig.tx_status = lambda: rig897.parse_tx_status(next(reads, 0x0A))
+        f._swr_check()
+        self.assertTrue(self.radio.ptt)
+        self.assertIsNone(f.swr_fault)
+        f.rig.tx_status = lambda: rig897.parse_tx_status(0x40 | 0x20 | 0x0A)   # with "split on": garbled
+        f._swr_check()
+        self.assertTrue(self.radio.ptt)
+        self.assertIsNone(f.swr_fault)
+        f.rig.tx_status = orig
+
     def test_not_during_tune(self):
         f = self.keyed()
         f.tune_hold = True

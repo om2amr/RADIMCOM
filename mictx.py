@@ -343,6 +343,8 @@ class MicTx:
         PTT gave a burst of noise on the air); MIC off: it is closed."""
         with self.lock:
             self.error = ""
+            if on and getattr(self.follow, "cw_tx", False):
+                raise ValueError("CW TX is on (DECODERS › CW)")
             if on:
                 self.capture_rate()
                 try:

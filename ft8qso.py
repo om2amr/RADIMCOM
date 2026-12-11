@@ -338,6 +338,8 @@ class Ft8Station:
         if not self.decoder.enabled:
             return "the FT8 decoder is off"
         transmitting = self.sender is not None and self.sender.busy
+        if not transmitting and getattr(self.follow, "cw_tx", False):
+            return "CW TX is on (DECODERS › CW)"
         why = "" if transmitting else self.follow.why_no_tx()
         if why:
             return why

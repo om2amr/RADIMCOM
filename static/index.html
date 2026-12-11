@@ -534,6 +534,19 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <button id="cwTune" class="key small" title="Switches to CW and tunes exactly to the followed station (amber row)">TUNE</button>
         <button id="cwClear" class="key small" title="Empty the table; stations still on the air come back within half a second with empty text">CLR</button>
       </div>
+      <!-- CW TX (experimental, cwtx.py / static/cwtx.js): only on the VFO holding the FT-897 -->
+      <div class="sdg-b cwtx" id="cwTx" hidden>
+        <b>CW TX<span class="cwtx-exp" title="Experimental: a keyed audio tone through the radio's DATA input in DIG (on the air a single keyed carrier, as from the key jack; PTT held for the whole text, no QSK)">EXPERIMENTAL</span><span class="cwtx-info" id="cwTxInfo"></span></b>
+        <div class="cwtx-row">
+          <button id="cwTxArm" class="key small" title="CW TX on: the radio goes to DIG (a CW VFO 1.4 kHz lower, so the carrier is reached by the tone) and the FT8 TX AUDIO card opens. Off: the radio follows the VFO as before">CW TX</button>
+          <label class="wf-opt" title="Speed, words per minute (PARIS: dot = 1.2 / WPM s)">WPM <input id="cwTxWpm" type="number" min="5" max="45" step="1" value="20"></label>
+          <label class="wf-opt" title="The carrier: VFO = the VFO's frequency (zero beat with what it is tuned to; TUNE puts it on the followed station), STATION = the followed station (amber row) wherever it is within the radio's TX passband">AT <select id="cwTxAt"><option value="vfo">VFO</option><option value="station">STATION</option></select></label>
+          <input id="cwTxText" class="cwtx-text" maxlength="400" spellcheck="false" autocomplete="off" placeholder="CQ CQ DE OM0ABC OM0ABC K" title="Text to send (letters, digits, . , ? / = + - and prosigns as &lt;AR&gt; &lt;SK&gt; &lt;BT&gt; &lt;KN&gt;). Enter = SEND, Esc = STOP">
+          <button id="cwTxSend" class="key small" title="Send the text once (PTT for the whole text, at most 110 s)">SEND</button>
+          <button id="cwTxStop" class="key small" title="Stop: the mark on the air ends with its normal fall, PTT off">STOP</button>
+        </div>
+        <div class="cwtx-prog" id="cwTxProg"></div>
+      </div>
       <div class="cw-list" id="cwList">
         <table class="cw-st">
           <colgroup><col class="c-f"><col class="c-call"><col class="c-cty"><col class="c-n"><col class="c-n"><col></colgroup>
@@ -3581,6 +3594,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/layoutb.js"></script><!-- LAYOUT B of the head (A/B test): SETTINGS › GENERAL › SKINS › LAYOUT -->
 <script src="/static/afset.js"></script><!-- AF SETTINGS under TX CONTROL in B: right click on HPF / LPF (afset.css) -->
 <script src="/static/spectrum3d.js"></script><!-- 3D SPECTRUM: SPECTRUM SETTINGS › 3D SPECTRUM (WebGL2) -->
+<script src="/static/cwtx.js"></script><!-- DECODERS › CW › CW TX (experimental, cwtx.py) -->
 <script src="/static/hoverline.js"></script><!-- the green line of the frequency bubble over the waterfall and spectrum -->
 </body>
 </html>

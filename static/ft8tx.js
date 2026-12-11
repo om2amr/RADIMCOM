@@ -40,7 +40,7 @@ function ft8TxStatus(s) {
   }
   $("ft8Tx").hidden = !ft8tx;
   if (ft8tx) ft8TxRender(ft8tx);
-  else ft8TxProgStop();
+  else { ft8TxProgStop(); ft8WfMarks(); }
   // the map draws the path to the station we call: again when it changes or the QSO ends
   const dx = ft8tx && ft8tx.dx && !["done", "idle"].includes(ft8tx.state) ? ft8tx.dx : null;
   if (dx !== ft8TxDxDrawn) {
@@ -348,7 +348,7 @@ for (const [id, key] of [["ft8WfGain", "ft8WfGain"], ["ft8WfZero", "ft8WfZero"]]
 
 function ft8WfRow(b64, edge, parity) {
   const box = $("ft8WfBox");
-  if (!ft8tx || box.offsetParent === null) return;      // hidden: nothing drawn
+  if (box.offsetParent === null) return;                // hidden: nothing drawn
   const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
   if (!ft8WfMap) ft8WfMapMake();
   if (!ft8WfOff || ft8WfOff.width !== bin.length) {
@@ -363,7 +363,7 @@ function ft8WfRow(b64, edge, parity) {
   let e = 0;
   if (edge) {
     const now = Date.now() / 1000;
-    e = (ft8tx.history || []).some((h) => h.dir === "tx" && now - h.t < 16) ? "tx" : "rx";
+    e = ((ft8tx && ft8tx.history) || []).some((h) => h.dir === "tx" && now - h.t < 16) ? "tx" : "rx";
   }
   const r = { bin, edge: e, p: parity };
   ft8WfRows.unshift(r);
@@ -388,7 +388,7 @@ function ft8WfRedraw() {
 function ft8WfFrame() {
   ft8WfRaf = 0;
   const box = $("ft8WfBox");
-  if (!ft8tx || !ft8WfOff || box.offsetParent === null || document.hidden) return;   // again with the next row
+  if (!ft8WfOff || box.offsetParent === null || document.hidden) return;   // again with the next row
   // the canvas in real screen pixels (page zoom, display scaling): one row = one pixel on the screen, as in WSJT-X
   const cv = $("ft8Wf"), [w, h] = ft8WfDevSize(cv);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
@@ -403,6 +403,7 @@ function ft8WfDraw(ctx, w, h) {
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, w, h);
   ctx.drawImage(ft8WfOff, 0, 0, ft8WfOff.width, n, 0, 0, w, n);
+  if (!ft8tx) return;
   ctx.fillStyle = "#ffd84a";
   for (let i = 0; i < Math.min(n, ft8WfRows.length); i++) {
     if (ft8WfRows[i].p === ft8tx.parity) ctx.fillRect(0, i, 3, 1);
@@ -417,6 +418,8 @@ function ft8WfMarks() {
       `<span style="left:${f / FT8WF_HZ * 100}%">${f}</span>`).join("")}</div><i class="ft8wf-m rx"></i><i class="ft8wf-m tx"></i>`);
   }
   const t = ft8tx;
+  box.title = t ? "Click: TX frequency (SYNC: RX too) · right click: RX frequency" : "";
+  for (const m of box.querySelectorAll(".ft8wf-m")) m.hidden = !t;   // no radio on this VFO: no TX / RX bands
   if (!t) return;
   for (const [cls, hz] of [["tx", t.audio_hz], ["rx", t.rx_hz]]) {
     const m = box.querySelector(`.ft8wf-m.${cls}`);
@@ -433,8 +436,8 @@ function ft8WfHz(e) {
 }
 var FT8_TX_MIN = 200, FT8_TX_MAX = 2650;   // TX inside the radio's TX passband (ft8tx.TX_MIN / TX_MAX; from the status)
 const ft8TxClamp = (hz) => Math.max(FT8_TX_MIN, Math.min(FT8_TX_MAX, hz));
-$("ft8WfBox").addEventListener("click", (e) => ft8TxCmd({ cmd: "audio_hz", hz: ft8TxClamp(ft8WfHz(e)), which: "tx" }));
-$("ft8WfBox").addEventListener("contextmenu", (e) => { e.preventDefault(); ft8TxCmd({ cmd: "audio_hz", hz: ft8WfHz(e), which: "rx" }); });
+$("ft8WfBox").addEventListener("click", (e) => ft8tx && ft8TxCmd({ cmd: "audio_hz", hz: ft8TxClamp(ft8WfHz(e)), which: "tx" }));
+$("ft8WfBox").addEventListener("contextmenu", (e) => { e.preventDefault(); if (ft8tx) ft8TxCmd({ cmd: "audio_hz", hz: ft8WfHz(e), which: "rx" }); });
 $("ft8WfBox").addEventListener("mousemove", (e) => {
   const c = $("ft8WfCur"), r = $("ft8WfBox").getBoundingClientRect(), hz = ft8WfHz(e);
   c.hidden = false;
@@ -465,8 +468,8 @@ function ft8WfZoomHzAt(e) {
 ft8WfZoomBox.addEventListener("mouseenter", () => clearTimeout(ft8WfZoomT));
 ft8WfZoomBox.addEventListener("mousemove", (e) => { ft8WfZoomHz = ft8WfZoomHzAt(e); ft8WfRedraw(); });
 ft8WfZoomBox.addEventListener("mouseleave", () => { ft8WfZoomHz = null; ft8WfZoomT = setTimeout(ft8WfZoomHide, FT8WF_ZOOM_LEAVE_MS); });
-ft8WfZoomBox.addEventListener("click", (e) => ft8TxCmd({ cmd: "audio_hz", hz: ft8TxClamp(ft8WfZoomHzAt(e)), which: "tx" }));
-ft8WfZoomBox.addEventListener("contextmenu", (e) => { e.preventDefault(); ft8TxCmd({ cmd: "audio_hz", hz: ft8WfZoomHzAt(e), which: "rx" }); });
+ft8WfZoomBox.addEventListener("click", (e) => ft8tx && ft8TxCmd({ cmd: "audio_hz", hz: ft8TxClamp(ft8WfZoomHzAt(e)), which: "tx" }));
+ft8WfZoomBox.addEventListener("contextmenu", (e) => { e.preventDefault(); if (ft8tx) ft8TxCmd({ cmd: "audio_hz", hz: ft8WfZoomHzAt(e), which: "rx" }); });
 
 function ft8WfZoomShow() {
   const r = $("ft8WfBox").getBoundingClientRect(), vw = innerWidth, vh = innerHeight;
