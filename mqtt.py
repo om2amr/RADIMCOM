@@ -5,7 +5,7 @@ Other modules of the launcher use it through a small API, so they all share the 
     import mqtt
     mqtt.subscribe("home/wx/#", callback)     # callback(topic, payload_bytes, retained); the topic may have + / #
     mqtt.unsubscribe("home/wx/#", callback)
-    mqtt.publish("radimcom/om2amr/x", "text", retain=False)   # False while not connected
+    mqtt.publish("radimcom/om0abc/x", "text", retain=False)   # False while not connected
     mqtt.state()                              # {"status", "error", "since", ...} for the pages
 
 The settings are one for the station (data\\mqtt.json: server, port, user, password, tls, on); other modules keep their
