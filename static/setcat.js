@@ -13,7 +13,7 @@ const SET_CATS = [
   { id: "net", title: "NETWORK", note: "Share the dongles, take in other receivers", color: "#8c8cff", ico: "net", groups: [
     ["SHARE", ["rtl", "spy"]], ["FEED", ["fr24"]], ["COMMUNITY", ["mqtt"]]] },
   { id: "trx", title: "TRANSCEIVER", note: "The FT-897 over CAT, TX", color: "#ff6b6b", ico: "trx", groups: [
-    ["CAT · TX", ["rig"]]] },
+    ["CAT · TX", ["rig"]], ["VOICE", ["dvk"]]] },
   { id: "sys", title: "SYSTEM", note: "Logs, data files, profiler", color: "#ffb547", ico: "sys", groups: [
     ["DATA", ["logs"]], ["PROFILER", ["dbg"]]] },
 ];
@@ -26,6 +26,7 @@ const SET_INFO = {
   src: "Dongle / rtl_tcp / SpyServer of each VFO", vfo: "Dongle, audio and TX of one VFO",
   rtl: "Dongles to other programs over rtl_tcp", spy: "Dongles to SDR#, SDR++ as a SpyServer",
   fr24: "Local ADS-B receiver (SBS)", mqtt: "MQTT server, your weather in the AD", rig: "Frequency follow, FT8 TX, HUNT, MIC TX",
+  dvk: "Digital voice keyer: recorded messages",
   logs: "Browse, export, import; which logs run", dbg: "Where the time goes: page and servers",
 };
 const SET_CAT_ICO = {

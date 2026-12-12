@@ -95,6 +95,7 @@ from ais import AisDecoder
 import adsb as adsb_mod
 from adsb import RATE as ADSB_RATE, AdsbDecoder
 import fr24 as fr24_mod
+import noisecancel
 from tonesq import norm_ctcss, norm_dcs
 from sdr import (WF_FFT, DSD_BW, DSD_FILTERS, SAM_SIDEBANDS, HUM_BASES, HUM_WIDTH_MIN_HZ, HUM_WIDTH_MAX_HZ, AFI_MAX_HZ, AFI_MIN_HZ, DNR_LEVEL_MAX, DNR_LEVEL_MIN, NB_LEVEL_MAX, NB_LEVEL_MIN, NB_WIDTH_MAX_US, NB_WIDTH_MIN_US, EXP_DEPTH_MAX_DB, EXP_DEPTH_MIN_DB, EXP_SENS_MAX, EXP_SENS_MIN, EXP_HOLD_MAX_MS, EXP_HOLD_MIN_MS, ALC_HANG_MIN_MS, ALC_HANG_MAX_MS, ALC_DECAY_MIN_MS, ALC_DECAY_MAX_MS, ASQ_MAX_DB, ASQ_MIN_DB, DECIM, DSD_MODE, HPF_MAX_HZ, HPF_MIN_HZ, LPF_MAX_HZ, LPF_MIN_HZ, MODES, SQUELCH_OFF,
                  SAGC_PARAMS, UPCONV_MAX_HZ, ZOOMS, Receiver, list_devices, lowpass, sagc_params)
@@ -509,6 +510,7 @@ def state():
                 sstv=sstv.enabled, acars=acars.enabled, vdl2=vdl2.enabled, vdl2_error=vdl2.error, vdl2_region=vdl2.region, cpdlc=acars.cpdlc_on,
                 dsd=dsd.info(), dab=dab.enabled, dab_error=dab.error, dab_channel=dab.channel, dab_sids=cfg.get("dab_sids") or {}, ism=ism.enabled, ism_error=ism.error, ism_raw=ism.raw, hfdl=hfdl.enabled, hfdl_error=hfdl.error, ais=ais.enabled, ais_error=ais.error, adsb=adsb.enabled, adsb_error=adsb.error, ism_hz=cfg.get("ism_hz", ISM_DEFAULT), audio_muted=audio_muted(), recording=recorder.state(), iq_rec=iq_recorder.state(), retro=retro.state(), **q65_dec.status(), **bpsk_dec.status(), **navtex_dec.status(), **atc_stt.status(), **drm_dec.status(),logs={k: log_on(k) for k in LOG_KEYS},
                 **doppler_trsp(), antenna=cfg.get("antenna", ""),
+                **(globals()["nc_session"].state() if "nc_session" in globals() else {}),   # NC (noisecancel.py)
                 spy=receiver.spy_server.brief() if receiver.spy_server else None,   # SpyServer clients: VFO display icon (spyshare.py)
                 tx_capable=capable, tx_enabled=bool(cfg.get("tx_enabled", False)),
                 can_tx=capable and bool(cfg.get("tx_enabled", False)) and hasattr(receiver.sdr, "tx_start")))
@@ -1303,6 +1305,8 @@ cw_tx = cwtx.CwTx(   # DECODERS › CW › TX (experimental): text as Morse, a k
 cwtx.register(app, cw_tx, same_host)   # /api/cwtx
 import miccheck  # noqa: E402
 miccheck.register(app, mic_tx, same_host)   # /api/miccheck: MIC CHECK, the EQ of each microphone
+import dvk  # noqa: E402
+dvk.register(app, dvk.Dvk(data(), mic_tx), same_host)   # /api/dvk: DVK key, SETTINGS › TRANSCEIVER › DVK
 bw_test = bwtest.BwTest(data(bwtest.RESULT_FILE), rig_follow, mic_tx, bw_capture, VFO["name"] if VFO else "A",
                         {v["name"]: v.get("port") for v in ALL_VFOS})
 bwtest.register(app, bw_test, bw_capture, same_host)   # /api/bwtest, /api/bwtest/rx
@@ -3170,6 +3174,8 @@ def forward_to_owner(changes):
 # the decoders of the DECODERS tab: at most one runs on a VFO (switching one on switches the others off)
 ONE_DECODER = ("cw", "ft8", "packet", "pocsag", "rtty", "sstv", "wefax", "wspr", "msk144", "meteor", "q65", "bpsk", "acars", "adsb", "hfdl", "vdl2", "ais",
                "sonde", "ism", "navtex")
+# NC noise canceller: another VFO's antenna as the noise reference (noisecancel.py)
+nc_session = receiver.nc = noisecancel.Session(receiver, VFO, ALL_VFOS, cfg, save_config_later, ONE_DECODER + ("dab",))
 
 
 @app.route("/api/set", methods=["POST"])
@@ -3238,7 +3244,7 @@ def api_set():
             changes["notch_tau_s"] = min(max(float(body["notch_tau_s"]), NOTCH_TAU_MIN_S), NOTCH_TAU_MAX_S)
         if "audio_agc" in body:
             changes["audio_agc"] = bool(body["audio_agc"])
-        for k in ("dyn", "dyn_lim", "dyn_exp", "dyn_exp_auto", "dyn_exp_fast", "alc_fast", "agc_smooth", "dnr", "nb", "sam", "hum",
+        for k in ("dyn", "dyn_lim", "dyn_exp", "dyn_exp_auto", "dyn_exp_fast", "alc_fast", "alc_link", "alc_plus", "agc_smooth", "dnr", "nb", "nb_wf", "sam", "hum",
                   "tnf", "tnf_clear", "apf", "bin"):
             if k in body:
                 changes[k] = bool(body[k])
@@ -3623,6 +3629,15 @@ def api_set():
         return jsonify({"error": str(e)}), 400
     if "rec_iq" in body:
         iq_recorder.set(bool(body["rec_iq"]))
+    if any(k in body for k in ("nc", "nc_ref", "nc_deep", "nc_deep_khz", "nc_deep_db", "nc_ref_gain")):   # NC (noisecancel.py)
+        err = nc_session.set(body.get("nc"), body.get("nc_ref"), body.get("nc_deep"), body.get("nc_deep_khz"),
+                             body.get("nc_deep_db"), body.get("nc_ref_gain"))
+        if err:
+            return jsonify({"error": err}), 400
+        hub.event("status", state())
+    if body.get("iq_share") and receiver.iq_server is None and VFO:   # this VFO lent as the NC reference of another
+        import iqshare
+        receiver.iq_server = iqshare.IqServer(iqshare.iq_port(VFO))
     if "retro" in body or "retro_s" in body:
         retro.set(on=bool(body["retro"]) if "retro" in body else None,
                   seconds=body.get("retro_s"))

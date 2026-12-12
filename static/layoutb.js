@@ -53,8 +53,8 @@ function lbPlace(b) {
     // MEM and SCAN of MENU: a group of their own under DECODERS
     lbMemKeys.append($("memKey"), $("scanKey"));
     lbPCol.append(lbMem);
-    // TX: its keys into the master column under RECORD, as TX CONTROL (MIC | TUNE, PTT wide under them)
-    $("retroBtn").after(lbTxGh, $("micKey"), $("tuneKey"), $("pttKey"));
+    // TX: its keys into the master column under RECORD, as TX CONTROL (MIC | TUNE, DVK and PTT wide under them)
+    $("retroBtn").after(lbTxGh, $("micKey"), $("tuneKey"), $("dvkKey"), $("pttKey"));
     // LOG and the settings key of MENU, COM and COD of DECODE: between RECORD and TX CONTROL, as the group TOOLS,
     // HAMLOG | settings, COM | COD
     lbTxGh.before(lbMenuGh, $("hlKey"), $("setKey"), $("comKey"), $("codKey"));
@@ -77,7 +77,7 @@ function lbPlace(b) {
     $("decKey").after($("comKey"), $("codKey"), $("atcKey"));
     $("hlKey").textContent = "LOG";
     lbTxGh.remove();
-    document.querySelector('.r-keys > .kgroup[data-g="TX"] > .keys').append($("pttKey"), $("micKey"), $("tuneKey"));
+    document.querySelector('.r-keys > .kgroup[data-g="TX"] > .keys').append($("dvkKey"), $("pttKey"), $("micKey"), $("tuneKey"));
     $("setKey").after($("memKey"), $("scanKey"));
     document.querySelector('.r-keys > .kgroup[data-g="TX"]').before(lbDec, lbTrack, lbProp);
     lbProp.querySelector(".klabel").textContent = "PROP";

@@ -4,6 +4,56 @@
 
 Test beta (GitHub branch `1.4beta4`; continues 1.4beta3).
 
+### Main Features
+
+- **QRM – local interference remover** (QRM key in AUDIO, card SETTINGS › VFO › RX CHAIN, quick group on right click
+  in layout B): a second antenna on another VFO is the reference. The interference that both antennas hear (the comb of a
+  switching supply, its lines f0 + n·Δ) is subtracted from the **whole I/Q band** of the VFO (2.048 MHz). Each 1 kHz bin
+  has its own adaptive weight (Wiener, STFT 2048), before the spectrum, AGC, squelch, the audio and every decoder.
+  The comb is found by itself every second (coherent and steady bins fitted to a grid), so a new interference source is taken the
+  next day without any setting. Stations stay (0.0 dB on FT8 3573 kHz and AM 3855 / 3955 kHz).
+  Two unsynchronised dongles: QRM finds the time offset (GCC-PHAT ±64 ms) and the frequency offset (whitened spectra, ±5 kHz; no
+  calibration on RWM needed) by itself and follows the drift of both crystals. The reference VFO is borrowed while QRM is on (tuned
+  here, its decoders and AGC+ off, its gain set by QRM itself from its A/D peak, REF gain AUTO, or by hand, with its A/D peak shown)
+  and given back as it was, also after a restart. **DEEP** 0–30 dB (default 30) and width ±1–15 kHz
+  (default 2) turn down what the subtraction leaves of the lines and their humps, never under the noise floor (noise
+  of the floor fills in, no hole). Measured on 80 m with the 47 kHz comb:
+  - V/UHF yagi as the reference: −8 … −11 dB;
+  - keychain RTL-SDR behind a 100 MHz upconverter as the reference: −13.5 … −15 dB (on 14 MHz, where it hears the comb
+    weakly, ~−7 dB); its smooth clock drift (0.9 ppm) is followed by a 2nd-order delay loop;
+  - with DEEP: lines −13 … −30 dB.
+
+  Cost: ~16–19 % of one core while on, DEEP ~5 % more, +11 MB; nothing while off. Works after the A/D converter: it does
+  not relieve the converter, it cleans everything after it. See [QRM](docs/qrm.md).
+
+### Changes
+
+#### Audio
+
+- **BPF key in place of the HPF and LPF keys:** one key for the audio band-pass. Click = both on / off, lit while either is
+  on; mouse wheel over its left half sets the HPF cutoff, over the right half the LPF cutoff. Right click (layout B) =
+  AF SETTINGS, where the HPF / LPF labels switch each side alone. Frees a place in the AUDIO group (now QRM). No cost.
+- **ALC+ – the ALC follows QSB** (SETTINGS › VFO › AUDIO › ALC, switch ALC+, default on; the ALC chip of the
+  SETTINGS › RADIMCOM scheme reads ALC+). AM: the carrier is the reference of the fading – the audio is put back at once
+  against the carrier's level of the last ~3 s (at most 15 dB), and the carrier is also the DC, so a fade does not thump.
+  SSB / CW: while the peaks of the last 0.3 s stay 6 dB over the noise ceiling, a lower level is a fade, not a pause,
+  and the gain comes up within ~0.15 s without the hold; in a pause (noise only) the hold works as before, so the noise
+  is not pumped up. Off = the plain ALC. Synthetic QSB of 15 dB: SSB syllables spread 11.4 → 6.0 dB (0.5 Hz fading),
+  AM level spread 8.8 → 2.4 dB and the fade thump −10.5 dB (2 Hz fading); the noise in a pause unchanged. Cost: +0.04 %
+  of one core per VFO in SSB / CW, +0.11 % in AM. The parameters will be tuned on the air.
+- **AGC+ LINK – the ALC follows the RF gain steps of AGC+** (same card, switch AGC+ LINK, default on; the line
+  AGC+ → ALC in the SETTINGS › RADIMCOM scheme). A lower RF gain used to make the sound quieter until the ALC hold ran
+  out (SLOW ~1.6 s), and fooled its noise floor for ~2 s. The step is now found in the raw samples where it lands
+  (to 128 samples) and the ALC, its noise floor, DNR, NTH and the AM carrier move by it at that very sample. A 10 dB
+  step: the sound −10 dB → ±0.1 dB (USB), AM −12.6 → −1.3 dB, with DNR −1.7 dB in one 10 ms window. Live steps of AGC+
+  are found (e.g. 28.0 → 29.7 dB measured +2.2 dB). Cost: 0.18 % of one core per VFO while AGC+ runs in AM / SSB / CW,
+  nothing otherwise.
+
+#### Fixes
+
+- SETTINGS › RADIMCOM: the AGC+ block of the scheme was empty (its on / off and headroom were lost in the code); it
+  shows them again.
+
 ## Ver. 1.4beta3
 
 Test beta (GitHub branch `1.4beta3`; continues 1.4beta2).

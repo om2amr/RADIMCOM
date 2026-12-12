@@ -13,12 +13,15 @@ import time
 
 import numpy as np
 import scipy.fft as scipy_fft
+from scipy.ndimage import uniform_filter1d
+from scipy.signal import lfilter as _lfilter
 from collections import deque
 
 import audiofx
 import multiwatch
 import nrx
 import wfcomp
+import alclink
 from autotune import AutoTune
 from gainctl import (SAGC_PARAMS, SAGC_SETTLE, SmartAgc, Target, analyse, kind_for, sagc_params,  # noqa: F401
                      warning)
@@ -128,6 +131,13 @@ ALC_DECAY_MIN_MS, ALC_DECAY_MAX_MS = 100, 5000
 # channel filter rings ~8 ms after it) within ALC_IMPULSE_MS turns the gain down only while it lasts; then the level and
 # the hold go back to where they were (no hold after every crash). A syllable is longer.
 ALC_IMPULSE_MS, ALC_IMPULSE_DB, ALC_IMPULSE_END_DB = 15.0, 6.0, 1.5
+# ALC+ (SETTINGS › AUDIO › ALC, default on): follows QSB. AM: the carrier, low-passed at ALCP_AM_HZ, against its level
+# over ALCP_AM_SLOW_S puts a fade back at once (at most ALCP_AM_MAX_DB), and is the DC too. SSB / CW: while the peak
+# of the last ALCP_WIN_MS stays ALCP_SNR_DB over the gain ceiling of the noise, a lower level is a fade, not a pause:
+# the level comes down to that peak with ALCP_RISE_MS, without the hold; in a pause the hold works as without ALC+.
+ALCP_AM_HZ, ALCP_AM_SLOW_S, ALCP_AM_MAX_DB = 10.0, 3.0, 15.0
+ALCP_WIN_MS, ALCP_RISE_MS, ALCP_SNR_DB = 300.0, 150.0, 6.0
+ALCP_MODES = ("LSB", "USB", "CW")
 # Gain ceiling: the gain rises at most until the noise floor (minimum block RMS of the last ALC_NF_SEGS ×
 # ALC_NF_SEG_S, its block peaks ~ALC_NF_CREST × the RMS) is ALC_NOISE_DB under the target, so the noise between overs
 # does not come up to the speech level (pumping).
@@ -696,30 +706,41 @@ class NoiseBlanker:
             return iq
         mag = np.abs(iq)
         m = max(3, int(round(self.ENV_US * 1e-6 * fs)) | 1)     # envelope: centred moving average
-        c = np.cumsum(np.concatenate((np.zeros(m // 2 + 1, np.float32), mag, np.full(m // 2, mag[-1], np.float32))),
-                      dtype=np.float64)
-        env = (c[m:] - c[:-m]) / m
-        dev = np.abs(mag - env[:len(mag)]).astype(np.float32)
+        # float32 running mean in C (a quarter of the time of a float64 cumsum + its copies), the edges repeated
+        dev = uniform_filter1d(mag, m, mode="nearest")
+        dev -= mag
+        np.abs(dev, out=dev)
         ref = dev[:n].reshape(-1, self.SEG).mean(axis=1, keepdims=True) + 1e-9
         over = (dev[:n].reshape(-1, self.SEG) > self.k() * ref).ravel()
         if len(iq) > n:                                  # a tail shorter than SEG: against the last reference
             over = np.concatenate((over, dev[n:] > self.k() * ref[-1, 0]))
         pulses = 0
         if over.any():
-            d = np.diff(np.concatenate(([0], over.view(np.int8), [0])))
-            starts, ends = np.flatnonzero(d == 1), np.flatnonzero(d == -1)
+            # runs of `over`: the edges from an int8 diff (no int64 copy of the block), a run at the block edge closed there
+            edges = np.flatnonzero(np.diff(over.view(np.int8))) + 1
+            if over[0]:
+                edges = np.concatenate(([0], edges))
+            if over[-1]:
+                edges = np.concatenate((edges, [len(over)]))
+            starts, ends = edges[0::2], edges[1::2]
             short = (ends - starts) <= self.MAX_RUN_US * 1e-6 * fs
             starts, ends = starts[short], ends[short]
             pulses = len(starts)
             if pulses:
                 w = int(round(self.width_us * 1e-6 * fs))
-                mark = np.zeros(len(iq) + 1, np.int32)   # +1 at each start, −1 after each end, widened; cumsum > 0 = blank
-                np.add.at(mark, np.maximum(starts - w, 0), 1)
-                np.add.at(mark, np.minimum(ends + w, len(iq)), -1)
-                blank = np.cumsum(mark[:-1]) > 0
+                lo, hi = np.maximum(starts - w, 0), np.minimum(ends + w, len(iq))
+                blank = np.zeros(len(iq), bool)
+                if pulses <= 4000:                       # usually a few: each run set directly (no pass over the block)
+                    for a, b in zip(lo.tolist(), hi.tolist()):
+                        blank[a:b] = True
+                else:                                    # very many: +1 at each start, −1 after each end, cumsum > 0
+                    mark = np.zeros(len(iq) + 1, np.int32)
+                    np.add.at(mark, lo, 1)
+                    np.add.at(mark, hi, -1)
+                    blank = np.cumsum(mark[:-1]) > 0
                 out = iq.copy()
                 out[blank] = 0
-                self._count(pulses, int(blank.sum()), len(iq), fs)
+                self._count(pulses, int(np.count_nonzero(blank)), len(iq), fs)
                 return out
         self._count(0, 0, len(iq), fs)
         return iq
@@ -786,6 +807,7 @@ class SpectralNR:
         self.gp = np.ones(nb)
         self.gain = np.ones(nb, np.float32)
         self.reduction_db = 0.0                # how much the noise is lowered now (shown in SETTINGS)
+        self.link_step = None                  # AGC+ LINK: [input sample, power factor] to move the noise at
 
     def _params(self):
         lv = min(max(float(self.level), DNR_LEVEL_MIN), DNR_LEVEL_MAX)
@@ -816,17 +838,29 @@ class SpectralNR:
         self.gain = g.astype(np.float32)
         return X * self.gain
 
+    def scale(self, k2):
+        """AGC+ LINK: the input power steps by k2 (a tuner gain step): the noise statistics with it."""
+        if self.S is not None:
+            self.S, self.cur, self.mins, self.noise = self.S * k2, self.cur * k2, self.mins * k2, self.noise * k2
+
     def process(self, x):
         N, H, w = self.N, self.H, self.win
+        l0 = len(self.inp)
         buf = np.concatenate((self.inp, np.asarray(x, np.float32)))
         nf = (len(buf) - N) // H + 1
         out = np.empty(max(nf, 0) * H, np.float32)
         for k in range(max(nf, 0)):
+            st = getattr(self, "link_step", None)            # AGC+ LINK (Channel): at the frame whose middle
+            if st is not None and k * H + N // 2 - l0 >= st[0]:   # is past the step
+                self.scale(st[1])
+                self.link_step = None
             Y = self._frame(np.fft.rfft(buf[k * H:k * H + N] * w))
             self.ola += np.fft.irfft(Y, N).astype(np.float32) * w / 1.5   # Hann² at 75 % = 1.5
             out[k * H:(k + 1) * H] = self.ola[:H]
             self.ola = np.concatenate((self.ola[H:], np.zeros(H, np.float32)))
         self.inp = buf[max(nf, 0) * H:]
+        if getattr(self, "link_step", None) is not None:
+            self.link_step[0] -= len(x)
         if self.noise is not None:             # mean gain over the noise: the reduction where there is no signal
             quiet = self.gp < 2.0
             if np.any(quiet):
@@ -1412,6 +1446,44 @@ class Channel:
         self.ea_depth = EXP_DEPTH_DEFAULT_DB
         self.ea_snr = None
         self._ea_reset()
+        self.gain_steps = []     # AGC+ LINK (alclink.py): [index in the next process() input, linear factor]
+        self.link_s = None       # … the step response of the channel filter (configure)
+        self.alc_plus = True     # ALC+ (ALCP_*): follows QSB
+        self.qsb_a = float(np.exp(-2 * np.pi * ALCP_AM_HZ / fs))
+        self.qsb_c, self.qsb_slow = 0.0, None   # ALC+ AM: the fast carrier (last sample), its slow level
+
+    def gain_step(self, pos, db):
+        """AGC+ LINK: the input steps by db from its sample pos (index in the next process() input; may be later)."""
+        self.gain_steps.append([float(pos), 10 ** (db / 20), False, False, False])
+
+    def _pre_alc_delay(self):
+        """Samples between the input of process() and the input of the ALC: the channel FIR and the STFT stages."""
+        d = (self.taps - 1) / 2
+        if self.notch_on and self.mode in NOTCH_MODES:
+            d += self.notch.N
+        if self.nr_on and self.mode in DNR_MODES:
+            d += self.nr_now().N
+        return d
+
+    def _scale_state(self, k, pos):
+        """The level-dependent state of the stages before and around the ALC, by the factor k (AGC+ LINK); pos: the
+        step in this block's input. DNR moves its noise at its frame (link_step), the ALC its state at its sample in
+        agc()."""
+        k2 = k * k
+        live = self.nr_now() if self.nr_on and self.mode in DNR_MODES else None
+        for nr in (self.nr, self.nr4):
+            if nr.link_step is not None:          # one still waiting: at once
+                nr.scale(nr.link_step[1])
+                nr.link_step = None
+            if nr is live:
+                d = (self.taps - 1) / 2 + (self.notch.N if self.notch_on and self.mode in NOTCH_MODES else 0)
+                nr.link_step = [pos + d, k2]
+            else:
+                nr.scale(k2)
+        if getattr(self, "exp_s", None) is not None:
+            self.exp_s, self.exp_nfb = self.exp_s * k2, self.exp_nfb * k2
+        if self.fixed_level is not None:          # ALC off: the fixed gain follows too (the level heard stays)
+            self.fixed_level *= k
 
     def nr_now(self):
         """The noise reduction of the chosen DNR algorithm."""
@@ -1438,8 +1510,11 @@ class Channel:
         else:
             h = lowpass((filt or bw) / 2, self.fs, self.taps)
         self.h = h.astype(np.complex64)
+        a = np.abs(self.h)
+        self.link_s = np.cumsum(a) / a.sum()       # AGC+ LINK: how a gain step comes out of the filter (0 → 1)
         self.level = 1e-4
         self.alc_reset()
+        self.gain_steps = []
         self.last_gain = None
         self.exp_gain, self.exp_hold = 1.0, 0
         self.exp_key = None
@@ -1453,6 +1528,9 @@ class Channel:
 
     def process(self, x):
         """Returns (audio float32 in ±1, channel power in dBFS)."""
+        am_cut, alc_steps = None, []
+        if self.gain_steps:                       # AGC+ LINK: a tuner gain step reaches this block
+            am_cut, alc_steps = self._steps_now(len(x))
         buf = np.concatenate((self.hist, x))
         self.hist = buf[-(self.taps - 1):]
         ch = np.convolve(buf, self.h, mode="valid").astype(np.complex64)
@@ -1469,14 +1547,38 @@ class Channel:
             audio = np.angle(ch * np.conj(prev)) * (self.fs / (2 * np.pi * fm_deviation(self.bw)))
             return np.clip(audio * 0.5, -1, 1).astype(np.float32), smeter
 
-        if self.mode == "AM" and self.sam_on:
-            audio = self.sam.process(ch, self.bw, self.sam_sb)
-        elif self.mode == "AM":
+        if self.mode == "AM":
             env = np.abs(ch)
-            # Carrier = DC component of the envelope; the first block sets it at once, then it is tracked.
-            m = float(env.mean())
-            self.dc = m if self.dc == 0.0 else 0.6 * self.dc + 0.4 * m
-            audio = env - self.dc
+            gv, k = None, 1.0
+            if am_cut is not None:                # AGC+ LINK: the carrier steps with the gain at its sample, no thump
+                i, k = am_cut                     # (i: the middle of the step, spread over the filter length)
+                s = self.link_s if self.link_s is not None else np.ones(1)
+                gv = np.ones(len(env), np.float32)
+                a = i - len(s) // 2
+                gv[max(a, 0):] = k
+                lo, hi = max(a, 0), min(a + len(s), len(env))
+                if hi > lo:
+                    gv[lo:hi] = 1 + (k - 1) * s[lo - a:hi - a]
+            en = env if gv is None else env / gv  # the envelope in the gain before the step
+            if self.alc_plus and self.agc_on:     # ALC+: the carrier is the reference of the fading
+                c, ratio = self._am_qsb(en)
+                if self.sam_on:
+                    audio = self.sam.process(ch, self.bw, self.sam_sb) * ratio
+                else:                             # the fast carrier is also the DC: a fade does not thump
+                    audio = (en - c) * ratio * (1.0 if gv is None else gv)
+                self.dc = float(c[-1])
+            elif self.sam_on:
+                audio = self.sam.process(ch, self.bw, self.sam_sb)
+            else:
+                # Carrier = DC component of the envelope; the first block sets it at once, then it is tracked.
+                m = float(en.mean())
+                self.dc = m if self.dc == 0.0 else 0.6 * self.dc + 0.4 * m
+                audio = env - self.dc * (1.0 if gv is None else gv)
+            if gv is not None:
+                self.dc *= k
+                self.qsb_c *= k
+                if self.qsb_slow is not None:
+                    self.qsb_slow *= k
         elif self.mode == "CW":
             # BFO: the signal on the tuned frequency (0 Hz) is shifted to CW_PITCH so it is heard as a tone.
             step = 2 * np.pi * CW_PITCH / self.fs
@@ -1502,7 +1604,7 @@ class Channel:
             audio = self.apf.process(audio, self.fs, CW_PITCH, self.apf_width)
         if self.agc_on:
             self.fixed_level = None
-            out = self.agc(audio)
+            out = self.agc(audio, steps=alc_steps)
             drive = LIM_DRIVE
         else:
             # Without AGC: gain from the last AGC level (at most 40 dB, so it does not roar after starting with AGC off).
@@ -1536,8 +1638,68 @@ class Channel:
         self.nf_min, self.nf_n, self.nf_pw, self.nf_cr = (np.inf, 0.0), 0, 0.0, 0.0   # nf_min: (power, crest)
         self.nf_hist = deque(maxlen=ALC_NF_SEGS)
         self.nf = 0.0                    # noise floor RMS (0 = not known yet)
+        self.alc_carry = []              # AGC+ LINK: steps to move the ALC state by at the next block start
+        self.alcp_win = deque(maxlen=max(1, round(ALCP_WIN_MS / 1000 * self.fs / AGC_BLOCK)))   # ALC+: last peaks
+        self.qsb_c, self.qsb_slow = 0.0, None
 
-    def agc(self, x, target=AGC_TARGET):
+    def _steps_now(self, n):
+        """AGC+ LINK: of the gain steps waiting, what reaches this block of n samples: the state of DNR / NTH moved
+        now, (sample, factor) of the AM carrier step, [(ALC input sample the step starts at, factor)] for agc() (it
+        comes out of the channel filter over its length, link_s). The rest waits."""
+        fir, delay = (self.taps - 1) / 2, self._pre_alc_delay()
+        am_cut, alc, keep = None, [], []
+        for st in self.gain_steps:               # [pos, k, state moved, AM carrier moved, ALC told]
+            pos, k = st[0], st[1]
+            if not st[2] and pos < n:
+                self._scale_state(k, pos)
+                st[2] = True
+            if not st[3] and pos + fir < n:
+                if self.mode == "AM":
+                    am_cut = (int(max(0, pos + fir)), k)
+                st[3] = True
+            if not st[4] and pos + delay - fir < n:   # (the filter spreads the step over ±fir samples)
+                alc.append((int(round(pos + delay - fir)), k))
+                st[4] = True
+            if not all(st[2:]):
+                st[0] -= n
+                keep.append(st)
+        self.gain_steps = keep
+        return am_cut, alc
+
+    def _am_qsb(self, en):
+        """ALC+ in AM: the carrier (the envelope low-passed at ALCP_AM_HZ, below the audio) against its slow level
+        (ALCP_AM_SLOW_S); the audio times slow / fast puts a fade back at once, at most ALCP_AM_MAX_DB either way.
+        Returns (the carrier per sample, the ratio)."""
+        a = self.qsb_a
+        if self.qsb_c == 0.0:
+            self.qsb_c = float(en[:64].mean())
+        c, _ = _lfilter([1 - a], [1, -a], en, zi=[a * self.qsb_c])
+        self.qsb_c = float(c[-1])
+        m = float(c.mean())
+        if self.qsb_slow is None:
+            self.qsb_slow = m
+        else:
+            self.qsb_slow += (1 - np.exp(-len(en) / self.fs / ALCP_AM_SLOW_S)) * (m - self.qsb_slow)
+        lim = 10 ** (ALCP_AM_MAX_DB / 20)
+        ratio = self.qsb_slow / np.clip(c, self.qsb_slow / lim, self.qsb_slow * lim)
+        return c, ratio.astype(np.float32)
+
+    def _alc_shift(self, k):
+        """AGC+ LINK: the ALC state (level, noise floor, click detector) moved by the input step k."""
+        k2 = k * k
+        self.level *= k
+        if self.alc_pre is not None:
+            self.alc_pre = (self.alc_pre[0] * k, *self.alc_pre[1:])
+        if self.alc_rise is not None:
+            self.alc_rise = (self.alc_rise[0] * k, self.alc_rise[1])
+        self.nf *= k
+        self.nf_pw *= k2
+        if np.isfinite(self.nf_min[0]):
+            self.nf_min = (self.nf_min[0] * k2, self.nf_min[1])
+        self.nf_hist = deque(((p * k2, c) for p, c in self.nf_hist), maxlen=ALC_NF_SEGS)
+        self.alcp_win = deque((p * k for p in self.alcp_win), maxlen=self.alcp_win.maxlen)
+
+    def agc(self, x, target=AGC_TARGET, steps=()):
         """Block AGC with fast attack, hold and slow decay. The gain rises smoothly (a linear ramp over the block) and
         falls at once at the block start (the loud onset masks the step). A short click does not leave the gain down
         (ALC_IMPULSE_*), and the gain stops rising at the noise floor (ALC_NOISE_DB)."""
@@ -1545,6 +1707,31 @@ class Channel:
         nb = len(x) // block
         if nb == 0:
             return x
+        # AGC+ LINK: from where a gain step comes out of the filter to the next block start after it the input is put
+        # back to the level before it (along the filter's step response, to the sample), and at that block start the
+        # ALC state moves by the step (_alc_shift). Past the end of this block it goes on in the next one.
+        shift, frozen = {}, set()
+        if self.alc_carry or steps:
+            x = x.copy()
+            s = self.link_s if self.link_s is not None else np.ones(1)
+            pend = self.alc_carry + [[idx, 1 / (1 + (k - 1) * s), k] for idx, k in steps]   # [start, multipliers, k]
+            self.alc_carry = []
+            for start, m, k in pend:
+                end = start + len(m)
+                b = max(0, -(-end // block))
+                stop = b * block if b < nb else max(len(x), end)
+                if stop > end:
+                    m = np.concatenate((m, np.full(stop - end, 1 / k)))
+                lo, hi = max(start, 0), min(stop, len(x))
+                if hi > lo:
+                    x[lo:hi] *= m[lo - start:hi - start].astype(np.float32)
+                    # through the step the ALC does not attack: the put-back level is not exact over the filter's
+                    # length (noise peaks, the shape of the step), and a peak there would hold the gain down
+                    frozen.update(range(lo // block, min(-(-hi // block), nb)))
+                if b < nb:
+                    shift[b] = shift.get(b, 1.0) * k
+                else:
+                    self.alc_carry.append([start - len(x), m, k])
         blocks = x[:nb * block].reshape(nb, block)
         peaks = np.abs(blocks).max(axis=1)
         rms = np.sqrt(np.mean(blocks.astype(np.float64) ** 2, axis=1))
@@ -1560,7 +1747,17 @@ class Channel:
         floor_k = ALC_NF_CREST * 10 ** (ALC_NOISE_DB / 20)
         gains = np.empty(len(peaks), np.float32)
         level, pre, rise = self.level, self.alc_pre, self.alc_rise
+        plus = self.alc_plus and self.mode in ALCP_MODES      # ALC+ in SSB / CW (AM: by the carrier, _am_qsb)
+        plus_k = 10 ** (ALCP_SNR_DB / 20)
+        plus_rise = np.exp(-block / self.fs / (ALCP_RISE_MS / 1000))
         for i, p in enumerate(peaks):
+            if i in shift:
+                self.level, self.alc_pre, self.alc_rise = level, pre, rise
+                self._alc_shift(shift[i])
+                level, pre, rise = self.level, self.alc_pre, self.alc_rise
+            if i in frozen and p < level * imp_k:        # AGC+ LINK: through a gain step the state holds
+                gains[i] = target / max(level, self.nf * floor_k)   # (a real onset 6 dB over it is still caught)
+                continue
             # noise floor: minimum statistics of the power smoothed over ~8 blocks (one block alone dips too deep)
             # and its crest factor: noise has ~2.2–2.5, a steady tone (carrier, FT8, RTTY) 1.4 and is not a floor
             r2 = rms[i] * rms[i]
@@ -1578,6 +1775,8 @@ class Channel:
                 self.nf_min, self.nf_n = (np.inf, 0.0), 0
                 noise = [m for m, c in self.nf_hist if c >= ALC_NF_NOISE_CREST]
                 self.nf = float(np.sqrt(min(noise))) if noise else 0.0
+            if plus:
+                self.alcp_win.append(p)
             if pre is not None:
                 if p < pre[0] * imp_end:                 # down again soon: a click, as if it had not come
                     level, self.hang = pre[0], max(pre[1] - pre[2], 0)
@@ -1595,7 +1794,11 @@ class Channel:
                 self.hang = hang_blocks
             else:
                 rise = None
-                if self.hang > 0:
+                if plus:
+                    m = max(self.alcp_win)
+                if plus and m < level and self.nf and m > self.nf * floor_k * plus_k:
+                    level = max(level * plus_rise, m)     # ALC+: a fade (the signal is still there), no hold
+                elif self.hang > 0:
                     self.hang -= 1
                 else:
                     level = max(level * decay, 1e-6)
@@ -1828,6 +2031,7 @@ def channel_setup(chan, c, mode, bw, dsd=False):
     chan.exp_fast = bool(c.get("dyn_exp_fast", True))
     chan.alc_norm = (float(c.get("alc_hang_ms", ALC_HANG_MS)), float(c.get("alc_decay_ms", ALC_DECAY_MS)))
     chan.alc_fast_on = bool(c.get("alc_fast", False))
+    chan.alc_plus = bool(c.get("alc_plus", True))
     chan.alc_fast = (float(c.get("alc_fast_hang_ms", ALC_FAST_HANG_MS)),
                      float(c.get("alc_fast_decay_ms", ALC_FAST_DECAY_MS)))
     chan.smooth_on = bool(c.get("agc_smooth", True))
@@ -1889,6 +2093,7 @@ class Receiver:
         self._agc_spec_t = 0.0
         self.gain_glitch = 0                    # blocks left that may carry the transient of a tuner gain step (WFM: mono)
         self.wf_comp = wfcomp.GainComp()        # WF GAIN COMP: the rows corrected for the tuner gain
+        self.alc_link = alclink.GainStepLink()  # AGC+ LINK: the audio ALC follows the gain steps of AGC+
         self.sq_open, self.sq_hang, self.sq_gain = True, 0, 1.0
         self.tsq = ToneSquelch()                 # TSQ-C / TSQ-D: CTCSS / DCS detector (tonesq.py)
         self.tsq_hpf = PassFilter("highpass")    # with a tone squelch on, the tone is not heard
@@ -1906,6 +2111,8 @@ class Receiver:
         # VFO chaining (iqshare.py): the owner of the dongle sends its blocks to iq_server (set by app.py);
         # a chained VFO (cfg["chain"]) follows the owner's centre, LO and sample rate.
         self.iq_server = None
+        self.share_seq = 0          # block number sent with the blocks (NC of another VFO sees a lost block)
+        self.nc = None              # NC noise canceller of this VFO (noisecancel.Session, set by app.py)
         self.spy_server = None      # SpyServer of this VFO for SDR# / SDR++ (spyshare.py, set by app.py)
         self.shared_lo = None
         self.out_of_band = False
@@ -2264,8 +2471,8 @@ class Receiver:
                 c[k] = changes[k]
         if "audio_agc" in changes:
             c["audio_agc"] = changes["audio_agc"]
-        for k in ("dyn", "dyn_lim", "dyn_exp", "dyn_exp_auto", "dyn_exp_fast", "alc_fast", "alc_hang_ms", "alc_decay_ms", "alc_fast_hang_ms", "alc_fast_decay_ms", "dyn_exp_db", "dyn_exp_sens", "dyn_exp_hold_ms", "agc_smooth",
-                  "dnr", "dnr_level", "nb", "nb_level", "nb_width_us", "sam", "sam_sb", "hum", "hum_base", "hum_width",
+        for k in ("dyn", "dyn_lim", "dyn_exp", "dyn_exp_auto", "dyn_exp_fast", "alc_fast", "alc_link", "alc_plus", "alc_hang_ms", "alc_decay_ms", "alc_fast_hang_ms", "alc_fast_decay_ms", "dyn_exp_db", "dyn_exp_sens", "dyn_exp_hold_ms", "agc_smooth",
+                  "dnr", "dnr_level", "nb", "nb_wf", "nb_level", "nb_width_us", "sam", "sam_sb", "hum", "hum_base", "hum_width",
                   "tnf", "tnf_width", "apf", "apf_width", "bin", "dnr_algo"):
             if k in changes:
                 c[k] = changes[k]
@@ -2701,7 +2908,18 @@ class Receiver:
                 iq -= np.complex64(127.5 + 127.5j)
                 iq *= np.float32(1 / 127.5)
             iq = self._remove_dc(iq)
+            if self.nc is not None:                 # NC: the noise of the reference VFO subtracted (noisecancel.py)
+                iq = self.nc.process(iq, not blank, blocks.qsize())
 
+            c = self.cfg
+            nb_on = c.get("nb") and c["mode"] not in NB_OFF_MODES
+            if nb_on:                               # NB: pulses blanked in the wideband samples, before the channel
+                self.nb.level = int(c.get("nb_level", NB_LEVEL_DEFAULT))
+                self.nb.width_us = float(c.get("nb_width_us", NB_WIDTH_DEFAULT_US))
+                if c.get("nb_wf"):                  # AUDIO › NB › WATERFALL: the waterfall shows the band blanked too
+                    iq = self.nb.process(iq, self.fs)
+            else:
+                self.nb.rate = self.nb.frac = 0.0
             self._waterfall(iq)
             if not blank:
                 self._agc_block(sdr, blocks.qsize(), blk_s)
@@ -2729,12 +2947,8 @@ class Receiver:
                     last_status = now
                     self.on_status()
                 continue
-            if c.get("nb") and c["mode"] not in NB_OFF_MODES:   # NB: pulses blanked in the wideband samples (after the
-                self.nb.level = int(c.get("nb_level", NB_LEVEL_DEFAULT))   # waterfall: it shows the band as it is)
-                self.nb.width_us = float(c.get("nb_width_us", NB_WIDTH_DEFAULT_US))
+            if nb_on and not c.get("nb_wf"):        # after the waterfall: it shows the band as it is
                 iq = self.nb.process(iq, self.fs)
-            else:
-                self.nb.rate = self.nb.frac = 0.0
             step = -2 * np.pi * offset / self.fs
             # the rotation over a block is the same while the offset stays: computed once (np.exp of a whole block
             # took ~12 ms, a third of the VFO's CPU), each block only turns it by its starting phase
@@ -2744,10 +2958,12 @@ class Receiver:
             shifted *= np.complex64(np.exp(1j * self.phase))
             self.phase = (self.phase + step * n) % (2 * np.pi)
             base = self.dec.process(shifted)
-            if c.get("spur_on") and c.get("spur_lines"):
+            spur_on = bool(c.get("spur_on") and c.get("spur_lines"))
+            if spur_on:
                 base = self.spur.process(base, c["tune_hz"], self.spur_depth, *self.spur_grid, self.spur_version)
             elif self.spur.active:
                 self.spur.reset()
+            self._alc_link(iq, spur_on)             # AGC+ LINK (alclink.py): the ALC told where a gain step landed
             if self.on_baseband:
                 self.on_baseband(base, self.fs / DECIM, c["tune_hz"])
             if self.atune.active:
@@ -2836,6 +3052,21 @@ class Receiver:
     def tx_blanked(self):
         return self.tx_blank or time.monotonic() < self.tx_blank_until
 
+    def _alc_link(self, iq, spur_on):
+        """AGC+ LINK: while AGC+ sets the gain and the mode has an ALC, the gain step is found in the raw samples of
+        this block and handed to the channel at its sample (decimator ÷ DECIM and its delay, SP's STFT delay)."""
+        c = self.cfg
+        on = (c.get("alc_link", True) and c.get("smart_agc") and c.get("gain", "auto") != "auto"
+              and c["mode"] in AGC_MODES and not self.out_of_band)
+        hit = self.alc_link.block(iq, float(c["gain"]) * getattr(self.sdr, "gain_db_per_unit", 1.0) if on else None)
+        if hit is None:
+            return
+        pos, db = hit
+        d, t = self.dec.d, self.dec.t
+        base = pos / d + (t - 1) - (t * d - 1) / (2 * d) + (self.spur.N if spur_on else 0)
+        self.chan.gain_step(base, db)           # the ALC input steps by db: its level moves with it
+        self.alc_link.last = (round(db, 1), time.monotonic())
+
     def _set_gain_now(self, sdr, gain, backlog):
         self.cfg["gain"] = gain
         sdr.set_gain(gain)
@@ -2895,7 +3126,8 @@ class Receiver:
     def _share_meta(self):
         """Dongle state sent with every block to the chained VFOs."""
         c = self.cfg
-        return {"center_hz": c["center_hz"], "lo": self.lo, "fs": c["sample_rate"], "gain": c.get("gain", "auto"),
+        self.share_seq += 1
+        return {"seq": self.share_seq, "center_hz": c["center_hz"], "lo": self.lo, "fs": c["sample_rate"], "gain": c.get("gain", "auto"),
                 "gains": self.gains, "rtl_agc": bool(c.get("rtl_agc", False)), "smart_agc": bool(c.get("smart_agc", False)),
                 "sagc": sagc_params(c), "bias_tee": bool(c.get("bias_tee", False)),
                 "ppm": c.get("ppm", 0), "has_bias_tee": self.has_bias_tee, "has_rtl_agc": self.has_rtl_agc,
@@ -3137,6 +3369,7 @@ class Receiver:
             "sam_offset_hz": round(self.chan.sam.f, 1) if getattr(self, "chan", None) is not None else 0.0,
             "sam_locked": bool(self.chan.sam.locked) if getattr(self, "chan", None) is not None else False,
             "nb": bool(c.get("nb", False)),
+            "nb_wf": bool(c.get("nb_wf", False)),
             "nb_level": int(c.get("nb_level", NB_LEVEL_DEFAULT)),
             "nb_width_us": float(c.get("nb_width_us", NB_WIDTH_DEFAULT_US)),
             "nb_rate": round(self.nb.rate, 1) if getattr(self, "nb", None) is not None else 0.0,
@@ -3156,6 +3389,10 @@ class Receiver:
             "dyn_exp_auto": bool(c.get("dyn_exp_auto", True)),
             "dyn_exp_fast": bool(c.get("dyn_exp_fast", True)),
             "alc_fast": bool(c.get("alc_fast", False)),
+            "alc_link": bool(c.get("alc_link", True)),
+            "alc_plus": bool(c.get("alc_plus", True)),
+            "alc_link_last": (lambda l: None if l is None else {"db": l[0], "ago_s": round(time.monotonic() - l[1], 1)})(
+                self.alc_link.last),
             "alc_hang_ms": c.get("alc_hang_ms", ALC_HANG_MS), "alc_decay_ms": c.get("alc_decay_ms", ALC_DECAY_MS),
             "alc_fast_hang_ms": c.get("alc_fast_hang_ms", ALC_FAST_HANG_MS),
             "alc_fast_decay_ms": c.get("alc_fast_decay_ms", ALC_FAST_DECAY_MS),

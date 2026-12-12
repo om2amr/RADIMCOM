@@ -1,0 +1,43 @@
+/* DVK – digital voice keyer: the DVK key over PTT and SETTINGS › TRANSCEIVER › DVK (static/dvk.js, dvk.py) */
+
+/* layout A, TX group: DVK over PTT on the left (PTT one key high now), MIC over TUNE beside them */
+.r-keys .keys > #dvkKey { grid-column: 1; grid-row: 1; min-width: 63px; }   /* wide enough for DVK LOOP: nothing jumps */
+.r-keys .keys > #pttKey { grid-row: 2; }
+/* layout B, TX CONTROL: MIC | TUNE, then DVK and PTT each whole wide */
+html[data-layout="b"] .rig > .r-master .vol > #dvkKey { grid-column: 1 / -1; font-size: 11px; letter-spacing: .04em; }
+#dvkKey { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* the pause of DVK LOOP: the key blinks in its colour */
+#dvkKey.dvk-wait { animation: dvk-blink 1s steps(2, jump-none) infinite; }
+@keyframes dvk-blink { 0% { color: var(--kc, #ff4b3e); } 100% { color: inherit; } }
+
+/* SETTINGS › TRANSCEIVER › DVK: the messages left, RECORD · PLAY right, the same height */
+.set-panel.dvk-panel { display: block; }
+/* flex-wrap, not a viewport media query: the panel is narrow also in a wide window (SETTINGS tree beside it); RECORD · PLAY wraps under the list */
+.dvk-panel { container-type: inline-size; }
+.dvk-top { display: flex; gap: 10px; align-items: stretch; margin: 8px 0; }
+#dvkListB { flex: 1 1 0; min-width: 0; }
+#dvkRecB { flex: 0 0 330px; min-width: 0; }
+/* narrow panel: RECORD · PLAY under the list, both as wide as the panel */
+@container (max-width: 760px) { .dvk-top { flex-direction: column; } #dvkRecB { flex: none; } }
+.dvk-tab .dvk-empty td { white-space: normal; }
+.dvk-tab { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
+.dvk-tab col.dvk-c-sel { width: 40px; }
+.dvk-tab col.dvk-c-name { width: 170px; }
+.dvk-tab col.dvk-c-len { width: 46px; }
+.dvk-tab col.dvk-c-del { width: 36px; }
+.dvk-tab th { font: 700 10px system-ui, sans-serif; letter-spacing: .08em; color: var(--muted); text-align: left; padding: 0 4px 3px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dvk-tab td { padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-top: 1px solid rgba(255, 255, 255, .06); }
+.dvk-tab tr[data-id] { cursor: pointer; }
+.dvk-tab tr.mark td { background: rgba(255, 107, 107, .10); }
+.dvk-tab td:first-child, .dvk-tab th:first-child { text-align: center; }
+.dvk-tab input:not([type=radio]) { width: 100%; box-sizing: border-box; min-width: 0; text-overflow: ellipsis; }
+.dvk-tab .dvk-len { font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; text-align: right; }
+.dvk-tab .dvk-del { min-width: 0; width: 100%; padding: 0; }
+.dvk-tab .dvk-empty td { color: var(--muted); padding: 8px 4px; }
+#dvkRecB .rc-keys .key { min-width: 0; }
+.dvk-meter { flex: 1 1 auto; min-width: 40px; height: 8px; border-radius: 2px; background: rgba(255, 255, 255, .08); overflow: hidden; }
+.dvk-meter i { display: block; height: 100%; width: 0; background: #3ecf6e; }
+.dvk-meter i.clip { background: var(--red); }
+.dvk-time { flex: none; min-width: 6ch; text-align: right; font-variant-numeric: tabular-nums; }
+#dvkRecB .rig-form input { width: 56px; }

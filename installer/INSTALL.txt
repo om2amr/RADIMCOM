@@ -92,6 +92,28 @@ Change log
 
 Ver. 1.4beta4
 (test beta, GitHub branch 1.4beta4; continues 1.4beta3)
+Main Features
+- QRM - local interference remover (QRM key in AUDIO, card SETTINGS > VFO > RX CHAIN, right click in layout B):
+  a second antenna on another VFO is the reference; the interference both hear (the comb of a switching supply) is
+  subtracted from the whole I/Q band of the VFO, an adaptive weight for every 1 kHz bin, before the spectrum, AGC,
+  the audio and all decoders. The comb is found by itself every second, so a new source needs no setting; stations
+  stay. Two unsynchronised dongles: time and frequency offset found and followed by itself (no RWM calibration).
+  The reference VFO is borrowed while on (AGC+ off, REF gain AUTO from its A/D peak or by hand) and given back. DEEP 0-30 dB (width 1-15 kHz) turns down the rest of the
+  lines, never under the floor. 80 m, 47 kHz comb: yagi reference -8 to -11 dB, keychain RTL-SDR + upconverter
+  -13.5 to -15 dB (14 MHz ~-7 dB), with DEEP lines -13 to -30 dB. ~16-19 % of one core, DEEP ~5 % more, +11 MB; nothing while off.
+  It works after the A/D converter (cleans everything after it, does not relieve the converter). See docs/qrm.md.
+Audio
+- BPF key in place of HPF and LPF: click = both on / off; wheel over the left half = HPF, right half = LPF; right
+  click (layout B) = AF SETTINGS, each side on / off there. No cost.
+- ALC+ - the ALC follows QSB (SETTINGS > VFO > AUDIO > ALC, default on): AM by the carrier (a fade put back at once,
+  up to 15 dB, no thump); SSB / CW: while the peaks of the last 0.3 s stay over the noise, a fade is followed within
+  ~0.15 s without the hold; in a pause the noise is not pumped up. Synthetic 15 dB QSB: SSB 11.4 -> 6.0 dB spread,
+  AM 8.8 -> 2.4 dB. +0.04 % CPU per VFO (AM +0.11 %). Parameters to be tuned on the air.
+- AGC+ LINK (same card, default on; line AGC+ -> ALC in the SETTINGS > RADIMCOM scheme): an RF gain step of AGC+ is
+  found in the samples where it lands and the ALC, DNR, NTH and the AM carrier move by it at that sample, so the
+  sound keeps its level (10 dB step: -10 dB -> +-0.1 dB). 0.18 % CPU per VFO while AGC+ runs.
+Fixes
+- SETTINGS > RADIMCOM: the AGC+ block of the scheme shows on / off and the headroom again.
 
 Ver. 1.4beta3
 (test beta, GitHub branch 1.4beta3; continues 1.4beta2)

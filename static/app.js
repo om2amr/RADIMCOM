@@ -2906,6 +2906,8 @@ function renderRds() {
   $("nbKey").classList.toggle("on", nbMode && !!st.nb);
   if (st.nb_level != null && document.activeElement !== $("nbLevel")) $("nbLevel").value = st.nb_level;
   if (st.nb_width_us != null && document.activeElement !== $("nbWidth")) $("nbWidth").value = st.nb_width_us;
+  $("nbWf").checked = !!st.nb_wf;
+  $("nbWf").disabled = !nbMode;
   $("nbInfo").textContent = !st.nb ? "NB off" : !nbMode ? "not in " + st.mode : `${(st.nb_rate || 0).toFixed(0)} pulses/s · ${(st.nb_frac || 0).toFixed(2)} % blanked`;
   const humMode = ["AM", "LSB", "USB"].includes(st.mode);
   $("humKey").disabled = !humMode;
@@ -2937,12 +2939,18 @@ function renderRds() {
   const alcSel = st.alc_fast === true;    // the switch, SLOW by default
   const alcByNth = !!st.dyn && expOn && !!st.dyn_exp_fast, alcFast = alcSel || alcByNth;
   $("alcInfo").textContent = !alcMode ? "not in " + st.mode : st.audio_agc === false ? "ALC off"
-    : alcSel ? "FAST" : alcByNth ? "FAST (NTH EXP FAST)" : "SLOW";
+    : (alcSel ? "FAST" : alcByNth ? "FAST (NTH EXP FAST)" : "SLOW") + (st.alc_plus !== false ? " · ALC+" : "");
   for (const b of document.querySelectorAll("#alcMode [data-alc]")) {
     const on = (b.dataset.alc === "fast") === alcSel;
     b.classList.toggle("on", on);
     b.setAttribute("aria-checked", on ? "true" : "false");
   }
+  $("alcPlus").checked = st.alc_plus !== false;
+  $("alcLink").checked = st.alc_link !== false;
+  const lk = st.alc_link_last, agcOn = !!st.smart_agc && st.gain !== "auto";
+  $("alcLinkInfo").textContent = st.alc_link === false ? "off" : !alcMode ? "not in " + st.mode : !agcOn ? "waits for AGC+"
+    : lk ? `last step ${lk.db > 0 ? "+" : "−"}${Math.abs(lk.db).toFixed(1)} dB, ${lk.ago_s < 60 ? `${Math.round(lk.ago_s)} s` : `${Math.round(lk.ago_s / 60)} min`} ago`
+    : "no gain step yet";
   const alcLit = alcMode && st.audio_agc !== false;
   $("alcKey").title = "Audio ALC (automatic audio level) in AM/LSB/USB/CW; off = fixed gain, set the level with MAIN" +
     (!alcLit ? "" : alcFast ? `. Now FAST${alcSel ? "" : " (by NTH › EXP › FAST)"}: the level comes back up soon after a loud part`
@@ -2989,7 +2997,7 @@ function renderRds() {
 // the channel and its baseband decoders, so they stay usable while such a decoder (FT8, CW, …) runs beside.
 const RAW_DEC_NAMES = { vdl2: "VDL2", ism: "ISM", hfdl: "HFDL", ais: "AIS", adsb: "ADS-B", acars: "ACARS", sonde: "SONDE" };
 const BASEBAND_DECS = ["ft8", "wefax", "cw", "rtty", "packet", "pocsag", "sstv", "wspr", "msk144", "meteor", "q65", "bpsk", "navtex"];
-const BYPASS_KEYS = ["stereoKey", "notchKey", "hpfKey", "lpfKey", "alcKey", "dynKey", "afiKey", "asqKey", "tsqcKey", "tsqdKey", "dnrKey", "humKey", "tnfKey", "apfKey", "binKey"];
+const BYPASS_KEYS = ["stereoKey", "notchKey", "bpfKey", "alcKey", "dynKey", "afiKey", "asqKey", "tsqcKey", "tsqdKey", "dnrKey", "humKey", "tnfKey", "apfKey", "binKey"];
 function audioBypassWhy(s) {
   if (s.dab) return "DAB is on: welle-cli decodes the ensemble from the raw IQ and plays the station";
   if (!s.audio_muted) return "";
@@ -3391,6 +3399,7 @@ $("nbKey").addEventListener("click", () => {
   renderRds();
   send({ nb: st.nb });
 });
+$("nbWf").addEventListener("change", () => { if (st) { st.nb_wf = $("nbWf").checked; send({ nb_wf: st.nb_wf }); } });
 for (const [id, key, lo, hi, def] of [["nbLevel", "nb_level", 1, 10, 5], ["nbWidth", "nb_width_us", 1, 50, 5]]) {
   $(id).addEventListener("change", () => {
     const v = Math.min(hi, Math.max(lo, Math.round(Number($(id).value)) || def));
@@ -3466,7 +3475,7 @@ for (const [id, key, lo, hi, def] of [["alcHang", "alc_hang_ms", 0, 2000, 600], 
     send({ [key]: v });
   });
 }
-for (const [id, key] of [["dynLim", "dyn_lim"], ["dynExp", "dyn_exp"], ["dynExpAuto", "dyn_exp_auto"], ["dynExpFast", "dyn_exp_fast"]]) {
+for (const [id, key] of [["dynLim", "dyn_lim"], ["dynExp", "dyn_exp"], ["dynExpAuto", "dyn_exp_auto"], ["dynExpFast", "dyn_exp_fast"], ["alcLink", "alc_link"], ["alcPlus", "alc_plus"]]) {
   $(id).addEventListener("change", () => {
     if (!st) return;
     st[key] = $(id).checked;
@@ -3592,7 +3601,9 @@ $("afiHz").addEventListener("change", () => {
   send({ afi_hz: hz });
 });
 
-// LPF / HPF keys: click = on/off, mouse wheel over the key = cutoff; the same cutoffs can be typed in SET.
+// BPF key (the audio HPF + LPF in one): click = both on / off, mouse wheel over its left half = HPF cutoff, over its
+// right half = LPF cutoff; right click = AF SETTINGS in layout B (afset.js: each side on / off there). The cutoffs
+// can be typed in SETTINGS too.
 const PASS = {
   lpf: { min: 100, max: 15000, def: 3000, text: "LPF: audio low-pass, passes below" },
   hpf: { min: 20, max: 5000, def: 300, text: "HPF: audio high-pass, passes above" },
@@ -3603,15 +3614,25 @@ const passHz = (kind) => st[kind + "_hz"] ?? PASS[kind].def;
 const passText = (hz) => (hz >= 1000 ? `${(hz / 1000).toFixed(hz % 100 && hz < 10000 ? 2 : 1)}k` : `${hz}`);
 
 function renderPassKeys() {
+  const key = $("bpfKey");
+  key.disabled = !!st.dab;        // DAB audio comes from welle-cli, past the receiver's audio chain
+  key.classList.toggle("on", !st.dab && (!!st.hpf || !!st.lpf));
+  const side = (kind) => `${kind.toUpperCase()} ${passHz(kind)} Hz ${st[kind] ? "on" : "off"}`;
+  key.title = `BPF – audio band-pass: ${side("hpf")}, ${side("lpf")}. Click = both on / off; mouse wheel over the ` +
+    "left half = HPF, over the right half = LPF; right click (layout B) = AF SETTINGS, each side on / off there " +
+    "(cutoffs also in SETTINGS › VFO › AUDIO)";
   for (const kind of Object.keys(PASS)) {
-    const hz = passHz(kind), key = $(kind + "Key"), input = $(kind + "Hz");
-    key.disabled = !!st.dab;      // DAB audio comes from welle-cli, past the receiver's audio chain
-    key.classList.toggle("on", !st.dab && !!st[kind]);
-    key.title = `${PASS[kind].text} ${hz} Hz. Click = on/off, mouse wheel = frequency (also in SETTINGS)`;
-    $(kind + "Val").textContent = passText(hz);
-    if (document.activeElement !== input) input.value = hz;
+    const input = $(kind + "Hz");
+    if (document.activeElement !== input) input.value = passHz(kind);
   }
   if (typeof renderAfSet === "function") renderAfSet();   // AF SETTINGS graph (afset.js)
+}
+
+/** One side of the band-pass on / off (AF SETTINGS); the BPF key switches both. */
+function setPassOn(kind, on) {
+  st[kind] = on;
+  renderPassKeys();
+  send({ [kind]: on });
 }
 
 /** New cutoff. HPF stays below LPF even when one of them is off, so turning a key on can never silence the audio. */
@@ -3636,18 +3657,20 @@ function passWheelStep(hz, up) {
   return up ? (Math.floor(hz / step) + 1) * step : (Math.ceil(hz / step) - 1) * step;
 }
 
+$("bpfKey").addEventListener("click", () => {
+  if (!st) return;
+  const on = !(st.hpf && st.lpf);
+  st.hpf = st.lpf = on;
+  renderPassKeys();
+  send({ hpf: on, lpf: on });
+});
+$("bpfKey").addEventListener("wheel", (e) => {
+  e.preventDefault();
+  const dir = wheelStep(e), r = $("bpfKey").getBoundingClientRect();
+  const kind = e.clientX < r.left + r.width / 2 ? "hpf" : "lpf";
+  if (st && !st.dab && dir) setPassHz(kind, passWheelStep(passHz(kind), dir > 0));
+}, { passive: false });
 for (const kind of Object.keys(PASS)) {
-  $(kind + "Key").addEventListener("click", () => {
-    if (!st) return;
-    st[kind] = !st[kind];
-    renderPassKeys();
-    send({ [kind]: st[kind] });
-  });
-  $(kind + "Key").addEventListener("wheel", (e) => {
-    e.preventDefault();
-    const dir = wheelStep(e);
-    if (st && !st.dab && dir) setPassHz(kind, passWheelStep(passHz(kind), dir > 0));
-  }, { passive: false });
   $(kind + "Hz").addEventListener("change", () => {
     const v = Number($(kind + "Hz").value);
     if (st && $(kind + "Hz").value !== "" && Number.isFinite(v)) setPassHz(kind, v);
@@ -14738,7 +14761,9 @@ function onStatus(s) {
   renderFt8Info();
   if (typeof ft8TxStatus === "function") ft8TxStatus(s);   // DECODERS › FT8 › TX (static/ft8tx.js)
   if (typeof micTxStatus === "function") micTxStatus(s);   // the MIC key (static/mictx.js)
+  if (typeof dvkRender === "function") dvkRender();        // the DVK key (static/dvk.js)
   if (typeof cwTxStatus === "function") cwTxStatus(s);     // DECODERS › CW › CW TX (static/cwtx.js)
+  if (typeof ncStatus === "function") ncStatus(s);         // NC key + RX CHAIN card (static/nc.js)
   wsprStatus(s);
   mskStatus(s);
   q65Status(s);
@@ -15539,6 +15564,7 @@ function pttUp() {
   pttSend(ptt.v, false);
   if (typeof micTxPtt === "function") micTxPtt(ptt.v, false);
   if (ptt.tune && typeof tuneEnd === "function") tuneEnd(ptt);   // TUNE key (static/mictx.js)
+  if (ptt.dvk && typeof dvkEnd === "function") dvkEnd(ptt);     // DVK key (static/dvk.js)
   ptt = null;
   renderTx();
 }
@@ -20815,7 +20841,7 @@ function sdgLane(v) {
     sdgOn(s.hum, "HUM", s.hum ? `mains hum filter, ${s.hum_hz ?? s.hum_base} Hz` : "mains hum filter"),
     sdgOn(s.notch, "NF", "notch filter (whistles)"), sdgOn(s.dnr, "DNR", `noise reduction${s.dnr ? `, level ${s.dnr_level}` : ""}`),
     sdgOn(apfOn, "APF", apfOn ? `CW peak filter, ${s.apf_width || 100} Hz at 700 Hz` : s.apf ? `APF: not in ${s.mode}` : "CW peak filter off"),
-    sdgOn(s.audio_agc !== false, "ALC", "audio level control"), sdgOn(s.dyn, "NTH", "noise threshold: expander and limiter"),
+    sdgOn(s.audio_agc !== false, s.alc_plus !== false ? "ALC+" : "ALC", s.alc_plus !== false ? "audio level control, ALC+: follows QSB" : "audio level control"), sdgOn(s.dyn, "NTH", "noise threshold: expander and limiter"),
     sdgOn(s.afi, "AFI", s.afi ? `voice inversion, ${s.afi_hz} Hz` : "voice inversion"), lpfC, hpfC,
     sdgOn(sqlOn, sqlTxt, sqlOn ? (s.squelch_open ? "squelch open" : "squelch closed") : "squelch off", sqlOn && !s.squelch_open),
     sdgOn(binOn, "BIN", binOn ? "binaural: pseudo-stereo, after the squelch" : s.bin ? `BIN: not in ${s.mode}` : "binaural off")];
@@ -20939,8 +20965,10 @@ function sdgLane(v) {
   // AGC+ (in RADIMCOM, not in the dongle): reads the A/D peak and sets the tuner gain – a loop under the dongle;
   // on a shared dongle the owner VFO runs it; with the squelch set it also switches ASQ on
   const ag = s.agc || {};
-  const agcTxt = owner ? `by ${owner}` : smart ? `headroom ${ag.head ?? "–"} / ${ag.target ?? "–"} dB` : auto ? "AGC (tuner)" : "manual gain";
-  const agc = owner || s.iq_play ? "" : sdgBlk("AGC+",   // (IQ PLAYER: no tuner to set, the file has its levels) `<span class="v">${smart ? "on" : "off"}</span><span>${agcTxt}</span>` +
+  const agcTxt = owner ? `by ${owner}` : smart ? `headroom</span><span title="A/D headroom now / its target">${ag.head ?? "–"} / ${ag.target ?? "–"} dB`
+    : auto ? "AGC (tuner)" : "manual gain";
+  // (IQ PLAYER: no tuner to set, the file has its levels)
+  const agc = owner || s.iq_play ? "" : sdgBlk("AGC+", `<span class="v">${smart ? "on" : "off"}</span><span>${agcTxt}</span>` +
     (smart && s.auto_sql_on && !s.auto_sql ? `<span class="chips">${sdgChip("→ ASQ", "on", "AGC+ switched the auto squelch on")}</span>` : ""),
     `sdg-agc k-agc ${smart ? "lit" : "off"}`, "AGC+: keeps the A/D headroom of the signal kind and band – measures the A/D peak and the noise floor of the band, " +
     "sets the TUNER gain (SETTINGS › VFO › RX CHAIN, AGC+ key). Runs in RADIMCOM on the PC" +
@@ -20955,8 +20983,15 @@ function sdgLane(v) {
   // AGC+ -> ASQ: along the bottom of the row up into the ASQ chip in AUDIO (placed by sdgPlace)
   const asqL = !hasSq ? "" : `<i class="sdg-asql${agcAsq ? " on" : ""}" title="AGC+ ${agcAsq ? "switches the auto squelch (ASQ) on" : "does not switch ASQ on now"}">` +
     `<i class="up"></i><em>AGC+ → ASQ ${agcAsq ? "ON" : "OFF"}</em></i>`;
+  // AGC+ -> ALC (AGC+ LINK, alclink.py): a gain step of AGC+ moves the ALC (with DNR, NTH and the AM carrier) at the
+  // very sample it lands at; under AGC+ -> ASQ along the bottom of the row, up into AUDIO under the ALC chip
+  const alcIn = ["AM", "LSB", "USB", "CW"].includes(s.mode) && !s.dab;
+  const linkOn = smart && alcIn && s.alc_link !== false;
+  const alcL = !agc || !alcIn ? "" : `<i class="sdg-alcl${linkOn ? " on" : ""}" title="AGC+ LINK ${linkOn ? "on: when AGC+ changes the RF gain, " +
+      "the ALC moves by the same step at the sample it lands at, so the sound keeps its level" : s.alc_link === false ? "off (SETTINGS › VFO › AUDIO › ALC)" :
+      "waits for AGC+"}"><i class="up"></i><em>AGC+ → ALC ${linkOn ? "LINK" : "OFF"}</em></i>`;
   return head + [ant, sdr, meterOnly(iq, why && !keepIq), meterOnly(mixer, why && !keepIq), meterOnly(spB, why && !keepIq), meterOnly(filt, why), idle(demod, why), dsdOn || drmOn ? `<div class="sdg-pair">${dsdB || drmB}${idle(audio, why)}</div>` : idle(audio, why),
-    dec, `<i class="sdg-busc"></i>`].join("") + out + bbl + wfB + agc + (why ? smB.replace('class="sdg-sml', 'class="sdg-sml nouse') : smB) + raw + recB + atcB + ctl + dop + asqL +
+    dec, `<i class="sdg-busc"></i>`].join("") + out + bbl + wfB + agc + (why ? smB.replace('class="sdg-sml', 'class="sdg-sml nouse') : smB) + raw + recB + atcB + ctl + dop + asqL + alcL +
     // DAB: the sound comes from the DAB decoder on the raw IQ – a line from IQ DECODERS along the bottom up into OUTPUT
     (s.dab ? `<i class="sdg-dabl" title="DAB: the audio of the station comes from the DAB decoder (welle-cli) on the raw IQ samples">` +
       `<i class="up"></i><em>DAB AUDIO → ${outTo === "cue" ? "CUE" : "OUT"}</em></i>` : "");
@@ -21108,11 +21143,28 @@ function sdgPlaceDop() {
     const x0 = box.offsetLeft + box.offsetWidth / 2, y0 = box.offsetTop + box.offsetHeight;
     const x1 = aud.offsetLeft + chip.offsetLeft + chip.offsetWidth / 2;   // the chip is laid out in the AUDIO block
     const y1 = aud.offsetTop + aud.offsetHeight;
-    let yb = lane.clientHeight - (lane.querySelector(".sdg-dop") ? 26 : 9);
+    let yb = lane.clientHeight - (lane.querySelector(".sdg-dop") ? 26 : 9) - (lane.querySelector(".sdg-alcl") ? 17 : 0);
     // AI · ATC in row 3 (and no raw-IQ branch there): through row 3, a little under its top (beside the ATC block, which
     // is right of the line's end) instead of along the bottom of the lane
     const atc = lane.querySelector(".sdg-atc");
     if (atc && !lane.querySelector(".sdg-raw")) yb = Math.max(y0, atc.offsetTop + 14);
+    Object.assign(el.style, { left: `${x0}px`, top: `${y0}px`, width: `${x1 - x0}px`, height: `${yb - y0}px` });
+    el.style.setProperty("--up-h", `${yb - y1}px`);
+  }
+  // AGC+ -> ALC: from the bottom of AGC+ (left of the ASQ line) down, along the bottom of the row under the ASQ line
+  // (above the Doppler one), up into AUDIO under the ALC chip; beside the S-meter level line if that rises there
+  for (const el of $("sdgLanes").querySelectorAll(".sdg-alcl")) {
+    const lane = el.parentElement, box = lane.querySelector(".sdg-agc"), aud = lane.querySelector(".sdg-aud");
+    const chip = aud && [...aud.querySelectorAll(".sdg-chain .sdg-c")].find((c) => /^ALC\+?$/.test(c.textContent));
+    if (!box || !chip) { el.hidden = true; continue; }
+    el.hidden = false;
+    const x0 = box.offsetLeft + Math.round(box.offsetWidth * 0.3), y0 = box.offsetTop + box.offsetHeight;
+    let x1 = aud.offsetLeft + chip.offsetLeft + chip.offsetWidth / 2;
+    const em = lane.querySelector(".sdg-sml:not(.nosq)") && aud.querySelector(".sdg-sq > em");
+    const xs = em ? aud.offsetLeft + em.offsetLeft + Math.min(em.offsetWidth / 2, 30) : null;   // the S-meter riser
+    if (xs != null && Math.abs(x1 - xs) < 14) x1 = xs + 14;
+    const y1 = aud.offsetTop + aud.offsetHeight;
+    const yb = lane.clientHeight - (lane.querySelector(".sdg-dop") ? 26 : 9);
     Object.assign(el.style, { left: `${x0}px`, top: `${y0}px`, width: `${x1 - x0}px`, height: `${yb - y0}px` });
     el.style.setProperty("--up-h", `${yb - y1}px`);
   }

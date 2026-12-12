@@ -71,6 +71,6 @@ html[data-layout="b"] .rig > .r-master .vol > .afs { grid-column: 1 / -1; --kc: 
 .afs .afs-edge.off { stroke-dasharray: 2 2; opacity: .45; stroke-width: 1; }
 .afs .afs-vals { display: flex; justify-content: space-between; gap: 4px; margin-top: 2px;
   font: 700 9px/1.2 system-ui, sans-serif; color: var(--kc); white-space: nowrap; }
-.afs .afs-vals > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.afs .afs-vals > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; cursor: pointer; }
 .afs .afs-vals > .off { color: #6b7480; }
 .afs.dis { opacity: .45; pointer-events: none; }

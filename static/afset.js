@@ -1,6 +1,6 @@
 // AF groups of the master column (layout B), stacked under TX CONTROL in the order they were opened; each closes with
 // its red ×. When the column has no room for one more, it is not opened and a short note says so beside the key.
-//   AF SETTINGS (right click on HPF / LPF): the passband as a small graph with sloped edges; dragging an edge (or the
+//   AF SETTINGS (right click on BPF): the passband as a small graph with sloped edges; dragging an edge (or the
 //     mouse wheel over the graph) moves the nearer cutoff.
 //   AF FFT (AFFT key of AUDIO): the audio spectrum of the active VFO, as the bubble over the passband label.
 //   DNR (right click on DNR): algorithm, level 1–10 (click / wheel), the noise taken out now.
@@ -69,9 +69,16 @@ function renderAfPass() {
     const v = box.querySelector(`.afs-vals [data-k="${k}"]`);
     v.textContent = `${k.toUpperCase()} ${passHz(k)} Hz`;
     v.classList.toggle("off", !on[k]);
+    v.title = `${k.toUpperCase()} ${on[k] ? "on" : "off"}: click = on / off (the BPF key switches both)`;
   }
   box.classList.toggle("dis", !!st.dab);
 }
+
+// a click on HPF … / LPF … under the graph: that side on / off
+afsPass.box.querySelector(".afs-vals").addEventListener("click", (e) => {
+  const v = e.target.closest("[data-k]");
+  if (v && st && !st.dab) setPassOn(v.dataset.k, !st[v.dataset.k]);
+});
 
 // drag: the nearer edge follows the mouse (an edge that is off is switched on); sent at most every 80 ms
 let afsDrag = null;
@@ -333,7 +340,7 @@ for (const row of afsNth.box.querySelectorAll(".afs-sl")) {
 
 // ---------- the stack under TX CONTROL ----------
 const AFS_GROUPS = {
-  pass: { g: afsPass, key: "hpfKey", render: renderAfPass, start: renderAfPass, stop: () => {} },
+  pass: { g: afsPass, key: "bpfKey", render: renderAfPass, start: renderAfPass, stop: () => {} },
   fft: { g: afsFft, key: "afftKey", render: () => {},
     start: () => { cancelAnimationFrame(afsFftRaf); afsFftRaf = requestAnimationFrame(afsFftDraw); },
     stop: () => cancelAnimationFrame(afsFftRaf) },
@@ -391,8 +398,8 @@ function afsNoRoom(key) {
   afsNoteT = setTimeout(() => { n.hidden = true; }, 3000);
 }
 
-// right click on HPF or LPF: AF SETTINGS; the AFFT key: AF FFT on / off
-for (const [k, id] of [["hpfKey", "pass"], ["lpfKey", "pass"], ["dnrKey", "dnr"], ["dynKey", "nth"]]) {
+// right click on BPF: AF SETTINGS; the AFFT key: AF FFT on / off
+for (const [k, id] of [["bpfKey", "pass"], ["dnrKey", "dnr"], ["dynKey", "nth"]]) {
   $(k).addEventListener("contextmenu", (e) => {
     if (!afsIsB()) return;
     e.preventDefault();

@@ -20,6 +20,8 @@
 <link rel="stylesheet" href="/static/globe.css"><!-- the decoder maps as a globe (globe.js) -->
 <link rel="stylesheet" href="/static/ft8globe.css"><!-- DECODERS › FT8: the globe of the stations (ft8globe.js) -->
 <link rel="stylesheet" href="/static/mqttwx.css"><!-- SETTINGS › MQTT and the weather in the AD (mqttwx.js) -->
+<link rel="stylesheet" href="/static/dvk.css"><!-- DVK key + SETTINGS › TRANSCEIVER › DVK (dvk.js) -->
+<link rel="stylesheet" href="/static/nc.css"><!-- QRM local interference remover: key + RX CHAIN card (nc.js) -->
 <!-- SET → SKINS: the chosen finish is applied before the first paint (app.js keeps it up to date) -->
 <script>try { const d = document.documentElement, k = localStorage.getItem("skin"), c = localStorage.getItem("skinPaint");
   if (k) d.dataset.skin = k; if (c) d.style.setProperty("--paint", c);
@@ -253,8 +255,8 @@
       <button id="stereoKey" class="key" title="S/M: WFM stereo / mono (mono = less noise on weak stations)">S/M</button>
       <button id="notchKey" class="key" title="NF: automatic notch filter, removes steady tones (whistles, carriers) in AM/LSB/USB. Level and response in SETTINGS › VFO › AUDIO">NF</button>
       <button id="spurKey" class="key" title="SP: remove spurs from local sources, such as a switching power supply. A press forgets the stored spurs, learns the band received now (blinking red) and switches the removal on; while on it learns the band again every 10 min (the lines drift, new ones come); another press switches it off. Band-stop settings in SETTINGS › VFO › RX CHAIN">SP</button>
-      <button id="hpfKey" class="key pass-key" aria-label="HPF"><svg class="pass-icon" viewBox="60 180 680 440" aria-hidden="true"><path d="M100 576H150Q190 576 215 535L390 265Q415 228 460 228H695"/></svg><span id="hpfVal" class="pass-val"></span></button>
-      <button id="lpfKey" class="key pass-key" aria-label="LPF"><svg class="pass-icon" viewBox="60 180 680 440" aria-hidden="true"><path d="M100 228H340Q390 228 415 270L580 540Q610 576 650 576H695"/></svg><span id="lpfVal" class="pass-val"></span></button>
+      <button id="ncKey" class="key" title="QRM – local interference remover (SETTINGS › VFO › RX CHAIN › QRM)">QRM</button>
+      <button id="bpfKey" class="key">BPF</button>
       <button id="alcKey" class="key" title="Audio ALC (automatic audio level) in AM/LSB/USB/CW; off = fixed gain, set the level with MAIN">ALC</button>
       <button id="dynKey" class="key" title="NTH – Noise Threshold in AM/LSB/USB/CW: expander (EXP, the noise between words turned down, speech at full level) + soft limiter (LIM, rounded peaks, +4 dB with ALC). Parts and levels in SETTINGS › VFO › AUDIO">NTH</button>
       <button id="afiKey" class="key" title="AFI: audio frequency inversion – voice inversion scrambler / descrambler (all modes except WFM); the inversion frequency is set in SETTINGS">AFI</button>
@@ -288,6 +290,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       <button id="dxKey" class="key" aria-controls="dxPane" title="DX: the DX CLUSTER tab – the spots of the last 30 minutes (HamQTH DX cluster) split into HF / VHF / UHF; a click on a row tunes this VFO there with the mode; the spots are marked in the spectrum">DX</button>
     </div></div>
     <div class="kgroup" data-g="TX"><span class="klabel">TX</span><div class="keys">
+      <button id="dvkKey" class="key idle" aria-pressed="false" title="DVK: digital voice keyer (static/dvk.js)">DVK</button>
       <button id="pttKey" class="key idle" aria-disabled="true" title="PTT: hold to transmit (or hold SPACE)">PTT</button>
       <button id="micKey" class="key idle" aria-pressed="false" title="MIC: transmit the microphone through the FT-897">MIC</button>
       <button id="tuneKey" class="key idle" aria-pressed="false" title="TUNE: key the FT-897 for an antenna tuner">TUNE</button>
@@ -2206,6 +2209,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <button class="key small" data-set-tab="fr24" role="tab" aria-selected="false" title="The local ADS-B receiver of the station (a Flightradar24 box, a Raspberry Pi with dump1090 / readsb…): its aircraft on the COMPOSITE map and in the ADS-B decoder (FR24)">ADS-B RECEIVER</button>
           <button class="key small" data-set-tab="mqtt" role="tab" aria-selected="false" title="One MQTT connection for the station; MQTT WEATHER: your weather station in the AD under the S-meter">MQTT</button>
           <button class="key small" data-set-tab="rig" role="tab" aria-selected="false" title="The Yaesu FT-897 follows the frequency and mode of a VFO over CAT">FT-897</button>
+          <button class="key small" data-set-tab="dvk" role="tab" aria-selected="false" title="DVK – digital voice keyer: the recorded messages the DVK key transmits">DVK</button>
           <button class="key small" data-set-tab="logs" role="tab" aria-selected="false" title="Logs and data files: browse, read, delete, export, import; which logs run; the histories of the maps">DATA/LOG</button>
           <button class="key small" data-set-tab="dbg" role="tab" aria-selected="false" title="Where RADIMCOM spends its time (the page and the servers), to find the slow places">DEBUG</button>
         </div>
@@ -2466,6 +2470,31 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 <p class="note">Removes the peak of the dongle in the centre of the band. Far left only the peak itself, wider also its
                   skirts (LimeSDR needs this). Suppression = how deep.</p>
               </div>
+              <!-- QRM – local interference remover (noisecancel.py, nc.js / nc.css; inside called NC): after DC, before the waterfall -->
+              <div class="setting" id="ncSetting">
+                <label class="switch" title="QRM – local interference remover (a second antenna as the reference)"><input id="ncOn" type="checkbox"><span></span> QRM – Remover</label>
+                <div class="nc-ref"><span>Reference</span><select id="ncRef" title="The VFO whose antenna is the interference reference (borrowed while QRM is on)"></select></div>
+                <label class="nc-auto" title="REF gain AUTO (default): QRM sets the RF gain of the reference VFO itself, as high as its A/D converter takes without clipping (peak −10 … −3 dBFS), one step a second. Off = the gain set by the slider"><input id="ncRefAuto" type="checkbox"> REF gain AUTO</label>
+                <div class="nc-ref nc-width" title="RF gain of the reference VFO while borrowed (its AGC+ / RTL AGC off), kept for each reference VFO. In AUTO it shows what QRM set; moving it sets the gain by hand (AUTO off). As high as the interference lines are well above its noise floor, but not so high that its A/D converter clips (REF ADC under the numbers, keep it below about −1 dBFS)"><span>REF gain</span><input id="ncRefGain" type="range" min="0" max="28" step="1" value="16"><b id="ncRefGainV"></b></div>
+                <div class="nc-ref nc-width" title="DEEP depth: what the subtraction leaves of the comb lines and their humps (± Width) is turned down this much, 0 … 30 dB (0 = off), never under the floor (noise of the floor fills in). 30 dB = a notch, a station in those places is lost too; less deep, it stays partly. About 5 % of one CPU core more while above 0"><span>DEEP</span><input id="ncDeepCut" type="range" min="0" max="30" step="1" value="30"><b id="ncDeepCutV"></b></div>
+                <div class="nc-ref nc-width" title="DEEP width: how far from each comb line (its hump) the rest is notched, 1 … 15 kHz (default 2: the line itself). Wider = more of the hump, but a third of the band at ±8 kHz, two thirds at ±15 kHz"><span>Width ±</span><input id="ncDeepKhz" type="range" min="1" max="15" step="1" value="2"><b id="ncDeepKhzV"></b></div>
+                <div class="nc-nums">
+                  <span class="k">STATE</span><b class="nc-state" id="ncState"></b>
+                  <span class="k">COMB</span><b class="nc-comb" id="ncComb"></b>
+                  <span class="k">DEEP</span><b class="nc-comb" id="ncDeepDb"></b>
+                  <span class="k">CUT</span><b id="ncDb"></b><span class="k">BINS</span><b id="ncBins"></b>
+                  <span class="k">LAG</span><b id="ncLag"></b><span class="k">LO</span><b id="ncLo"></b>
+                  <span class="k">STEPS</span><b id="ncSteps"></b><span class="k">CPU</span><b id="ncCpu"></b>
+                  <span class="k">REF ADC</span><b class="nc-comb" id="ncRefAdc"></b>
+                </div>
+                <p class="note">The antenna of another VFO (e.g. the V/UHF yagi) hears the local interference of the station too
+                  (switching supplies, PLC, LED hash). Its samples are matched in time and phase and subtracted from this VFO over the
+                  whole band, so the waterfall, the audio, MULTIWATCH and the decoders are clean. Only the lines of a comb (a switching
+                  supply: lines every Δ kHz, found by QRM) heard steadily on both antennas are taken out; stations between them stay.
+                  DEEP turns down what is left of the lines (± Width), never under the floor. While QRM is on, the reference VFO is
+                  borrowed: its decoders and AGC+ off, tuned to this band, its gain set by REF gain; QRM off gives it back as it was. The audio is 64 ms later while on.
+                  About 16 % of one CPU core (DEEP about 5 % more).</p>
+              </div>
               <div class="setting" id="spurSetting" data-blk="10">
                 <label class="switch"><input id="spurOn" type="checkbox"><span></span> SP – Spurs removal</label>
                 <div class="row"><button id="spurLearn" class="key small" title="Learn the spurs in the band received now (5 s) and set Width, Edge, Depth and Shift to fit them">LEARN</button><span id="spurInfo" class="value"></span><button id="spurClear" class="key small" title="Forget all learned spurs of this VFO">CLEAR</button></div>
@@ -2710,6 +2739,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   <label class="set-field"><span>Width (µs)</span><input id="nbWidth" data-def="5" type="number" step="1" min="1" max="50" value="5"></label>
                 </div>
                 <div class="dyn-now"><span>Now</span><span id="nbInfo" class="value"></span></div>
+                <label class="switch dyn-sub" title="NB on: the waterfall and spectrum of this VFO show the band with the pulses blanked (no extra CPU); off: the band as it is"><input id="nbWf" type="checkbox"><span></span> WATERFALL – blanked too</label>
                 <div class="def-row"><button class="key small def-btn" data-def-for="nbLevel nbWidth" title="Level 5, width 5 µs (default)">DEFAULT</button></div>
                 <p class="note">The NB key (AUDIO, beside NTH; all modes except WFM and DAB) blanks pulses of ignition, electric
                   fences, switching supplies or radar in the wideband samples of the dongle, before the channel filter, where a
@@ -2717,7 +2747,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   envelope of the band (13 µs average); only short ones (up to 100 µs) are blanked, so a strong station is never
                   touched. <i>Level</i> 1–10: 1 only strong pulses, 10 also weak ones (above 8 an occasional noise peak is
                   blanked too). <i>Width</i>: blanked on each side of the pulse (longer for ringing pulses). <i>Now</i>: pulses
-                  a second and the share of the samples blanked. The waterfall shows the band unblanked.</p>
+                  a second and the share of the samples blanked. <i>WATERFALL</i>: off, the waterfall shows the band unblanked
+                  (the pulses stay visible); on, it shows what the VFO hears.</p>
               </div>
               <div class="setting set-hum" data-keys="humKey">
                 <div class="row"><span>HUM – mains hum filter (HUM key)</span></div>
@@ -2828,10 +2859,21 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   <label class="set-field"><span>FAST rise (ms)</span><input id="alcFastDecay" data-def="100" type="number" step="50" min="100" max="5000" value="100"></label>
                 </div>
                 <div class="def-row"><button class="key small def-btn" data-def-for="alcHang alcDecay alcFastHang alcFastDecay" title="SLOW: hold 600 ms, rise 1000 ms; FAST: hold 400 ms, rise 100 ms (default)">DEFAULT</button></div>
+                <label class="switch"><input id="alcPlus" type="checkbox"><span></span> ALC+ – follows QSB (fading)</label>
+                <label class="switch"><input id="alcLink" type="checkbox"><span></span> AGC+ LINK – follows the RF gain steps of AGC+</label>
+                <div class="dyn-now"><span>Now</span><span id="alcLinkInfo" class="value"></span></div>
                 <p class="note">The ALC lowers the audio gain at once on a louder signal; after it the gain <i>holds</i> and then
                   comes back up with the <i>rise</i> time constant (−10 dB back in ~hold + 1.15× rise). <b>FAST</b> (default) uses the FAST times,
                   <b>SLOW</b> the SLOW ones; while NTH › EXP › FAST is on, FAST is used by itself: weak speech after a loud part (a strong station, a crash) is loud again sooner, and the noise
-                  lifted between words is turned down by the expander. For this VFO.</p>
+                  lifted between words is turned down by the expander. For this VFO.
+                  <b>ALC+</b> (default on) follows QSB: in AM the carrier is the reference, so a fade is put back at once
+                  (up to 15 dB) and does not thump; in SSB / CW, while the peaks of the last 0.3 s stay over the noise, a
+                  lower level is taken as a fade and the gain comes up within ~0.15 s without the hold; in a pause (only
+                  noise) the hold works as before, so the noise is not pumped up. Off = the plain ALC.
+                  <b>AGC+ LINK</b> (default on): when AGC+ changes the RF gain, the sound would jump by the step until the
+                  ALC finds it out (a lower gain: quieter for hold + rise). With the link the step is found in the samples
+                  where it lands and the ALC (with DNR, NTH and the AM carrier) moves by it at that very sample, so the
+                  level heard stays.</p>
               </div>
               <div class="setting set-dyn" data-keys="dynKey">
                 <div class="row"><span>NTH – Noise Threshold (NTH key)</span></div>
@@ -2868,13 +2910,13 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 <p class="note">Audio frequency inversion (AFI key): the audio spectrum is mirrored around this frequency
                   (f → 2·F − f, band 0 … 2·F). The same setting scrambles and descrambles. Default 1750 Hz (band up to 3500 Hz). 500–4000 Hz.</p>
               </div>
-              <div class="setting" data-keys="hpfKey lpfKey">
+              <div class="setting" data-keys="bpfKey">
                 <div class="set-cols">
                   <label class="set-field"><span>HPF – passes audio above (Hz)</span><input id="hpfHz" data-def="300" type="number" step="10" min="20" max="5000" value="300"></label>
                   <label class="set-field"><span>LPF – passes audio below (Hz)</span><input id="lpfHz" data-def="3000" type="number" step="50" min="100" max="15000" value="3000"></label>
                 </div>
                 <div class="def-row"><button class="key small def-btn" data-def-for="lpfHz hpfHz" title="HPF 300 Hz, LPF 3000 Hz (default)">DEFAULT</button></div>
-                <p class="note">Audio filters of the HPF and LPF keys, for this VFO. Faster: turn the mouse wheel over the key.
+                <p class="note">Audio filters of the BPF key, for this VFO. Faster: turn the mouse wheel over the key (left half HPF, right half LPF).
                   HPF 20–5000 Hz (36 dB per octave), LPF 100–15000 Hz (steep like the filter width: −6 dB at the cutoff, −80 dB 100 Hz above). Together they make a band-pass, so HPF always stays below LPF.
                   What you hear and REC are filtered, decoders are not. Not for DAB.</p>
               </div>
@@ -3350,6 +3392,36 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               second, one more every 300 ms while PTT is held.</p>
           </div>
         </div>
+        <!-- ===== DVK – digital voice keyer (dvk.py, static/dvk.js / dvk.css): the messages the DVK key sends ===== -->
+        <div class="set-panel rig-panel dvk-panel" data-set-panel="dvk" role="tabpanel" hidden>
+          <div class="setting">
+            <div class="dvk-top">
+              <div class="sdg-b rig-b" id="dvkListB" title="The recorded messages. The DVK key (TX group, over PTT) sends the one marked in KEY through MIC TX (the same processing, level and card as the microphone; USB, LSB, FM). A click on a row marks it for PLAY">
+                <b><span>MESSAGES · WHOLE STATION</span><span class="rig-st" id="dvkSt"></span></b>
+                <table class="dvk-tab">
+                  <colgroup><col class="dvk-c-sel"><col class="dvk-c-name"><col class="dvk-c-len"><col class="dvk-c-desc"><col class="dvk-c-del"></colgroup>
+                  <thead><tr><th title="The message the DVK key sends">KEY</th><th>NAME</th><th title="Length in seconds">LEN</th><th title="What is said in the recording (typed by hand)">DESCRIPTION</th><th></th></tr></thead>
+                  <tbody id="dvkList"></tbody>
+                </table>
+              </div>
+              <div class="sdg-b rig-b" id="dvkRecB" title="Record a message from the microphone of this page (SETTINGS › FT-897 › MIC TX AUDIO › Input) and listen to it. Nothing is transmitted here">
+                <b><span>RECORD · PLAY</span><span class="rig-st" id="dvkRecSt"></span></b>
+                <div class="rig-ctl"><div class="keys rc-keys"><button class="key" id="dvkRec" title="REC: record a new message; click again to stop (at most 60 s). Speak as on the air: the same distance and loudness">● REC</button></div>
+                  <div class="dvk-meter" title="The microphone's peak while recording (red: it clips, lower the microphone in Windows)"><i id="dvkLvl"></i></div>
+                  <span class="note dvk-time" id="dvkTime">0.0 s</span></div>
+                <div class="rig-ctl"><div class="keys rc-keys" id="dvkPlay"><button class="key" data-what="mic" title="PLAY the marked row as it was recorded">▶ MIC</button><button class="key" data-what="am" title="PLAY as an AM receiver would hear it: the voice through the compressor and limiter only (DVK does not transmit AM: the radio's DATA input works only in DIG / PKT)">▶ AM</button><button class="key" data-what="usb" title="PLAY through the SSB processor and the radio's passband (BW TEST), as a USB receiver hears it">▶ USB</button><button class="key" data-what="lsb" title="PLAY as an LSB receiver hears it (the voice turned over, at the LSB shift in the radio's passband)">▶ LSB</button><button class="key" data-what="fm" title="PLAY through the FM chain, as an FM receiver hears it">▶ FM</button></div></div>
+                <div class="rig-form"><label title="DVK LOOP (right click on the DVK key): the pause between the messages, listening">Loop pause <input id="dvkPause" type="number" min="1" max="120" step="1"> s</label></div>
+                <div class="rig-ctl"><span class="note" id="dvkMsg"></span></div>
+              </div>
+            </div>
+            <p class="note">DVK key (TX group, over PTT): a click sends the message marked in KEY, another click, PTT or SPACE
+              stops it. A right click switches DVK / DVK LOOP: LOOP sends it again after the pause until stopped, at most
+              10 min (the operator stays at the station). It goes out as MIC TX: the radio held by the selected VFO in USB,
+              LSB (DIG) or FM (PKT), MIC armed for the message when it is not. While it goes out, this page plays it as a
+              receiver in that mode hears it (the monitor). Cost: nothing while idle; sending 2.8 % of one
+              core with the MIC TX chain, the message in memory only while it goes out; PLAY 0.2 s of CPU per 10 s. Files in <code>data\dvk\</code>.</p>
+          </div>
+        </div>
         <!-- ===== DEBUG: where RADIMCOM spends its time (static/debug.js, dbgstats.py) ===== -->
         <div class="set-panel dbg-panel has-sub" data-set-panel="dbg" role="tabpanel" hidden>
           <div class="set-subtabs" role="tablist">
@@ -3570,12 +3642,14 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/mictx.js"></script><!-- the MIC key, SETTINGS › FT-897 › MIC TX (mictx.py) -->
 <script src="/static/bwtest.js"></script><!-- SETTINGS › FT-897 › BW TEST (bwtest.py) -->
 <script src="/static/miccheck.js"></script><!-- SETTINGS › FT-897 › MIC CHECK (miccheck.py) -->
+<script src="/static/dvk.js"></script><!-- DVK key, SETTINGS › TRANSCEIVER › DVK (dvk.py) -->
 <script src="/static/outvol.js"></script><!-- SETTINGS › FT-897 › FT8 TX AUDIO › Volume: Windows volume of the radio's output (outvol.py) -->
 <script src="/static/catdbg.js"></script><!-- SETTINGS › DEBUG › CAT: the FT-897 CAT exchanges (catlog.py) -->
 <script src="/static/multiwatch.js"></script><!-- MULTIWATCH (multiwatch.py) -->
 <script src="/static/hamlog.js"></script><!-- HAMLOG tab, LOG key (hamlog.py) -->
 <script src="/static/hlstats.js"></script><!-- HAMLOG › LOG › STATS: detailed statistics (hamlogstats.py) -->
 <script src="/static/cod.js"></script><!-- COMPOSITE DECODER tab, COD key (cod.css) -->
+<script src="/static/nc.js"></script><!-- QRM local interference remover: key + RX CHAIN card + quick group (noisecancel.py) -->
 <script src="/static/ft8huntset.js"></script><!-- SETTINGS › FT-897 › HUNT: the calling priority (ft8hunt.py) -->
 <script src="/static/ft8logged.js"></script><!-- FT8: the QSO LOGGED bubble over the map (HAMLOG card look) -->
 <script src="/static/pskheard.js"></script><!-- DECODERS › FT8 › FT8 TX › HEARD: who heard us, PSK Reporter (pskheard.py) -->
@@ -3597,7 +3671,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/snfast.js"></script><!-- SUN NOISE › SUN SCAN · FAST: continuous sweeps there and back -->
 <script src="/static/txmeter.js"></script><!-- VFO window: the RF GAIN row turns into TX with the modulation while transmitting -->
 <script src="/static/layoutb.js"></script><!-- LAYOUT B of the head (A/B test): SETTINGS › GENERAL › SKINS › LAYOUT -->
-<script src="/static/afset.js"></script><!-- AF SETTINGS under TX CONTROL in B: right click on HPF / LPF (afset.css) -->
+<script src="/static/afset.js"></script><!-- AF SETTINGS under TX CONTROL in B: right click on BPF (afset.css) -->
 <script src="/static/spectrum3d.js"></script><!-- 3D SPECTRUM: SPECTRUM SETTINGS › 3D SPECTRUM (WebGL2) -->
 <script src="/static/cwtx.js"></script><!-- DECODERS › CW › CW TX (experimental, cwtx.py) -->
 <script src="/static/hoverline.js"></script><!-- the green line of the frequency bubble over the waterfall and spectrum -->

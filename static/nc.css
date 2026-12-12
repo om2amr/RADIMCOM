@@ -1,0 +1,27 @@
+/* QRM – local interference remover (nc.js, noisecancel.py): the QRM key and its card in SETTINGS › VFO › RX CHAIN */
+/* QRM key: blinking amber while it looks for the lines (steady yellow when locked) */
+#ncKey.on.nc-wait { color: var(--amber); box-shadow: inset 0 -2px 0 var(--amber), inset 0 1px 0 rgba(255, 255, 255, .12);
+  animation: nc-wait-blink .5s steps(1) infinite; }
+@keyframes nc-wait-blink {
+  50% { color: #6e5420; box-shadow: inset 0 -2px 0 #6e5420, inset 0 1px 0 rgba(255, 255, 255, .12); }
+}
+/* the card: border lit when locked, amber while it locks */
+#ncSetting.nc-lit { border-color: var(--green); }
+#ncSetting.nc-amber { border-color: var(--amber); }
+.nc-ref { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.nc-ref select { flex: 1 1 auto; min-width: 0; }
+/* the numbers: label | value, two pairs a line, fixed widths (tabular digits): the card keeps its size */
+.nc-nums { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 1px 8px;
+  align-items: baseline; font-size: 11px; color: var(--muted); line-height: 1.45; }
+.nc-nums .k { font: 700 9.5px system-ui, sans-serif; letter-spacing: .08em; white-space: nowrap; }
+.nc-nums b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nc-nums .nc-state { grid-column: 2 / -1; text-align: left; }
+.nc-nums .nc-comb { grid-column: 2 / -1; text-align: left; }
+.nc-width input { flex: 1 1 auto; min-width: 0; }
+.nc-nums b.nc-warn { color: var(--amber); }      /* REF ADC near full scale */
+.nc-nums b.nc-bad, .afs .afs-sl > b.nc-bad { color: var(--red, #ff4b3e); }   /* REF ADC clips */
+.nc-auto { display: flex; align-items: center; gap: 6px; margin: 2px 0 0; font-size: 11px; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+.nc-width > span { flex: 0 0 52px; white-space: nowrap; }   /* DEEP and Width ±: the two sliders start in line */
+.nc-width b { flex: 0 0 42px; text-align: right; font: 600 11px system-ui, sans-serif; font-variant-numeric: tabular-nums; }

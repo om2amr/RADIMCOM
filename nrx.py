@@ -49,6 +49,7 @@ class SpecBleach:
         self.gain = np.ones(nb)
         self.frames = 0
         self.reduction_db = 0.0
+        self.link_step = None    # AGC+ LINK: [input sample, power factor] to move the noise at
 
     def _frame(self, X):
         p = X.real ** 2 + X.imag ** 2 + 1e-20
@@ -72,17 +73,29 @@ class SpecBleach:
         self.g2p, self.gp, self.gain = g * g, gamma, g
         return X * g.astype(np.float32)
 
+    def scale(self, k2):
+        """AGC+ LINK: the input power steps by k2 (a tuner gain step): the noise estimate with it."""
+        if self.noise is not None:
+            self.noise = self.noise * k2
+
     def process(self, x):
         N, H, w = self.N, self.H, self.win
+        l0 = len(self.inp)
         buf = np.concatenate((self.inp, np.asarray(x, np.float32)))
         nf = max((len(buf) - N) // H + 1, 0)
         out = np.empty(nf * H, np.float32)
         for k in range(nf):
+            st = getattr(self, "link_step", None)            # AGC+ LINK (sdr.Channel): at the frame whose middle
+            if st is not None and k * H + N // 2 - l0 >= st[0]:   # is past the step
+                self.scale(st[1])
+                self.link_step = None
             Y = self._frame(np.fft.rfft(buf[k * H:k * H + N] * w))
             self.ola += np.fft.irfft(Y, N).astype(np.float32) * w / 1.5
             out[k * H:(k + 1) * H] = self.ola[:H]
             self.ola = np.concatenate((self.ola[H:], np.zeros(H, np.float32)))
         self.inp = buf[nf * H:]
+        if getattr(self, "link_step", None) is not None:
+            self.link_step[0] -= len(x)
         if self.noise is not None:
             quiet = self.gp < 2.0
             if np.any(quiet):

@@ -203,8 +203,14 @@ a chained VFO first, then one of the same bank.
     the inversion frequency (SET, AUDIO tab, 500–4000 Hz, default 1750 Hz); the same setting scrambles and descrambles. REC and the decoders get the descrambled audio.
   - NF: automatic notch filter for AM/LSB/USB, finds and removes steady tones (whistles, carriers) by ~40 dB and
     leaves speech. It also feeds the SSTV decoder, so turn it off for SSTV.
-  - LPF / HPF (keys with the filter curve icon): audio low-pass and high-pass filter in all modes except DAB (LPF as steep as
-    the channel filter: −6 dB at the cutoff, −80 dB 100 Hz above; HPF 36 dB per octave; both on = band-pass). The key shows the cutoff; change it with the mouse wheel over the key or type it in SET.
+  - BPF: audio high-pass (HPF) and low-pass (LPF) filter in all modes except DAB (LPF as steep as
+    the channel filter: −6 dB at the cutoff, −80 dB 100 Hz above; HPF 36 dB per octave; together a band-pass). One key for both
+    (until 1.4beta4 two keys, HPF and LPF): click = both on / off, lit while either is on; mouse wheel over the left half = HPF
+    cutoff, over the right half = LPF cutoff; right click (layout B) = AF SETTINGS, where the HPF / LPF labels switch each side
+    alone. The cutoffs are also typed in SET.
+  - QRM: local interference remover. A second antenna (another VFO) is the reference, and the comb of switching supplies
+    is taken out of the whole I/Q band of the VFO. Right click (layout B) = QRM quick group (DEEP depth and width). See
+    [QRM](qrm.md).
     The audio spectrum bubble darkens what they cut off. You hear and REC the filtered audio, decoders still get the full audio.
   - SP: remove spurs from local sources. A press forgets all stored spur lines of the VFO, learns the band received now
     (LEARN, ~5 s, the key blinks red) and switches the removal on (steady yellow); another press switches it off.
@@ -226,7 +232,20 @@ a chained VFO first, then one of the same bank.
     the *rise* time constant (−10 dB back in about hold + 1.15 × rise). **FAST** (default: hold 400 ms, rise 100 ms) or
     **SLOW** (hold 600 ms, rise 1000 ms), each with its own times (hold 0–2000 ms, rise 100–5000 ms, DEFAULT). While NTH ›
     EXP › FAST is on, FAST is used even with SLOW chosen. The value beside the title and the tooltip of the ALC key say
-    which one runs now (*SLOW*, *FAST*, *FAST (NTH EXP FAST)*).
+    which one runs now (*SLOW*, *FAST*, *FAST (NTH EXP FAST)*, with *· ALC+* while ALC+ is on).
+    **ALC+** (switch in the same card, default on) follows QSB. In AM the carrier is the reference: the carrier, low-passed
+    at 10 Hz, against its level of the last ~3 s puts a fade back at once (at most 15 dB either way); it is also the DC,
+    so a fade does not thump (with SAM only the level). In SSB / CW the ALC keeps the peaks of the last 0.3 s: while they
+    stay 6 dB over the gain ceiling of the noise, a lower level is a fade, not a pause, and the gain comes up within
+    ~0.15 s without the hold; in a pause (only noise) the hold works as without ALC+, so the noise is not pumped up. Off =
+    the plain ALC. Cost: +0.04 % of one core per VFO (AM +0.11 %).
+    **AGC+ LINK** (switch, default on): when AGC+ changes the RF gain, the sound would step with it until the ALC finds out
+    (a lower gain: quieter for hold + rise, the noise floor of the ALC wrong for ~2 s). With the link the step is found in
+    the raw samples where it lands (the power of the whole band jumps, to 128 samples), carried through the delays of the
+    decimator, SP, the filter, NF and DNR, and the ALC (its level, noise floor, click detector, ALC+ peaks), the noise of
+    DNR (at its frame), NTH and the AM carrier move by it at that very sample, along the step response of the filter. A
+    10 dB step leaves the sound within ±0.1 dB (USB). *Now* shows the last step and how long ago. Also on a chained VFO
+    (it follows the owner's AGC+). Cost: 0.18 % of one core per VFO while AGC+ runs in AM / SSB / CW, nothing otherwise.
   - NTH – Noise Threshold (beside ALC; called DNR before 1.0beta1, config key `dyn`): weak voices out of the noise in AM/LSB/USB/CW – the noise between words is turned down, the speech
     stays at full level. Switches on the parts ticked in SETTINGS › AUDIO (both by default):
     **EXP** – expander (soft noise gate) with a voice detector: between words the audio is turned down by the depth
@@ -482,7 +501,9 @@ a chained VFO first, then one of the same bank.
     – both fed by **S-METER** under FILTER / DEMOD (the power in the channel after the filter, S units and dBFS; an arrow from
     the filter into it and a **level** line from it up into AUDIO) – and the **ASQ** line (auto squelch)
     with the channel power / the opening level in dBFS, a blue dashed line **AGC+ → ASQ ON / OFF** into the ASQ chip
-    from the AGC+ block – ON when AGC+ with the squelch set switches the auto squelch on; with **DSD** a block **DSD** (the voice decoder, protocol, errors)
+    from the AGC+ block – ON when AGC+ with the squelch set switches the auto squelch on; under it a second one,
+    **AGC+ → ALC LINK / OFF**, up into AUDIO under the ALC chip (in AM / SSB / CW; LINK while AGC+ runs and AGC+ LINK is
+    on; the chip reads **ALC+** while ALC+ is on); with **DSD** a block **DSD** (the voice decoder, protocol, errors)
     stands between DEMOD and AUDIO, AUDIO is then only LPF → HPF and its output carries the decoded voice; with **DAB** a line DAB AUDIO → OUT (or → CUE while the VFO is heard on CUE) goes from the right side of IQ DECODERS
     to the right and up into the start of the two output wires) and **DECODERS** (the ones on the baseband of the channel or the audio, red with an error, the RX
     Doppler). Out of AUDIO go two wires into two vertical **buses** over all the rows, with the speaker heads on top

@@ -6,6 +6,7 @@
 |---|---|
 | [Installation and running](installation.md) | the setup and RADIMCOM.exe (app window, tray), requirements, drivers (Zadig, D3XX), running from the sources, third-party DLLs |
 | [Features](features.md) | the complete feature list |
+| [QRM – local interference remover](qrm.md) | a second antenna as the reference: the comb of switching supplies taken out of the whole I/Q band, DEEP, the reference antenna, limits, cost |
 | [Shortwave (HF) with an upconverter](hf-upconverter.md) | LO of common upconverters, CONV / BYPASS, setup |
 | [Controls](controls.md) | tuning, VFO window, frequency display, function keys, SETTINGS, MEM |
 | [Configuration](configuration.md) | `vfos.json`, SDR SOURCES, network sources (rtl_tcp, SpyServer), VFO chaining, `setup_sdr.py`, TX with LimeSDR, `eeprom_tool.py`, import from SDR#, HTTP API |

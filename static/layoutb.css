@@ -170,8 +170,8 @@ html[data-layout="b"] .lb-acol #afiKey { grid-area: 5 / 1; }
 html[data-layout="b"] .lb-acol #binKey { grid-area: 5 / 2; }
 html[data-layout="b"] .lb-acol #apfKey { grid-area: 5 / 3; }
 html[data-layout="b"] .lb-acol #tnfKey { grid-area: 6 / 1; }
-html[data-layout="b"] .lb-acol #hpfKey { grid-area: 6 / 2; }
-html[data-layout="b"] .lb-acol #lpfKey { grid-area: 6 / 3; }
+html[data-layout="b"] .lb-acol #bpfKey { grid-area: 6 / 2; }
+html[data-layout="b"] .lb-acol #ncKey { grid-area: 6 / 3; }
 /* PROPAGATION, TRACKING, DECODERS (layoutb.js) right of AUDIO, 16 px from it, the first legend level with the top of the
    glass; each group one row of keys; their colours as in A */
 /* 4 groups: spread over the height of the glass, the last bed level with its bottom */
@@ -185,7 +185,7 @@ html[data-layout="b"] .lb-pcol > .kgroup[data-g="TRACKING"] { --kc: #6db3ff; }
 html[data-layout="b"] .lb-pcol > .kgroup[data-g="DECODE"] { --kc: #e45cff; }
 html[data-layout="b"] .lb-pcol > .kgroup[data-g="LBMEM"] { --kc: #2fe0c0; }   /* the colour of MENU, where the keys come from */
 html[data-layout="b"] .lb-pcol .lb-sat { width: 15px; height: 13px; margin: 0; stroke-width: 1.6; }
-/* HPF / LPF: the icon and the value as small as in the 22 px keys of A (style.css), so both fit in the key */
+/* BPF: the icon and the label as small as in the 22 px keys of A (style.css), so both fit in the key */
 html[data-layout="b"] .lb-acol .keys button.pass-key { gap: 1px; padding-top: 1px; padding-bottom: 0; }
 html[data-layout="b"] .lb-acol .pass-icon { height: 7px; }
 html[data-layout="b"] .lb-acol .pass-val { line-height: 8px; font-size: 8px; }

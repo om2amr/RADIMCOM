@@ -84,7 +84,7 @@ Main fields:
 | `ppm`, `rtl_agc`, `dc_remove`, `dc_hz`, `dc_db`, `spur_on`, `spur_hz`, `spur_edge`, `spur_shift`, `spur_db`, `spur_count`, `spur_learning`, `spur_found`, `audio_agc`, `notch`, `notch_active`, `bias_tee`, `stereo_on`, `stereo` (L−R decoded), `pilot` (19 kHz pilot locked), `rds` | receiver options and WFM stereo / RDS |
 | `afi`, `afi_hz` | audio frequency inversion (voice scrambler / descrambler) on/off and its inversion frequency in Hz |
 | `autotune`, `autotune_info` | ATU on/off; last autotune job `{id, state: "listen" \| "done" \| "none" \| "", shift_hz, how: "carrier" \| "comb" \| "edge", mode}` |
-| `lpf`, `lpf_hz`, `hpf`, `hpf_hz` | audio low-pass and high-pass filter on/off and their cutoff frequencies in Hz |
+| `lpf`, `lpf_hz`, `hpf`, `hpf_hz` | audio low-pass and high-pass filter on/off and their cutoff frequencies in Hz (the BPF key switches both) |
 | `status`, `error`, `opened`, `dropped`, `hw` | device status, last error, open flag, dropped blocks, LimeSDR stream info |
 | `ft8`, `cw`, `rtty`, `wefax`, `sstv`, `packet`, `pocsag`, `sonde`, `acars`, `vdl2`, `cpdlc` | decoders on/off |
 | `ft8_error`, `vdl2_error` | decoder errors |
@@ -145,6 +145,12 @@ Send any combination of these keys:
 | `spur_on` | use the learned spurs, true / false (default false) |
 | `spur_hz`, `spur_edge`, `spur_db` | band-stop on each spur: stopband 100 – 10000 Hz (default 3000), width of each side 0 – 3000 Hz (default 1000), depth at most 0 – 60 dB (default 40; each point goes down to the noise around the band-stop and no further) |
 | `spur_shift` | moves all spur band-stops, -1000 – 1000 Hz (default 0) |
+| `nc`, `nc_ref` | QRM key (local interference remover, `noisecancel.py`; the API keeps the old name NC) on / off; `nc_ref` = the name of the reference VFO (another VFO with its own dongle; default C). While on, the reference VFO is borrowed (its decoders off, tuned to this VFO's centre and sample rate) and given back as it was when QRM goes off. State: `nc`, `nc_ref`, `nc_refs` (the possible references) and, while on, `nc_info` = `state`, `locked`, `bins` (adapted 1 kHz bins), `db` (expected suppression of them), `lag_ms`, `lo_hz`, `steps` (timing steps followed), `late`, `comb_khz` (spacing of the comb found; only its lines are subtracted), `deep_db`, `cpu` (% of one core), `ref_peak_db` |
+| `nc_deep_khz` | QRM DEEP width, 1 … 15 kHz (default 2, kept in the config): how far from each comb line DEEP notches |
+| `nc_deep_db` | QRM DEEP depth, 0 … 30 dB (default 30, kept in the config; 0 = off): what the subtraction leaves of the comb lines and their humps (± `nc_deep_khz`) is turned down this much, never under the local floor (noise of the floor fills in). 30 = a notch (a station there is lost too); `nc_info.deep_db` = how much of that rest it takes now. About 5 % of one core more while above 0 |
+| `nc_ref_gain` | `"auto"` (default: QRM sets it from the A/D peak of the reference, −10 … −3 dBFS) or the RF gain (dB) of the reference VFO while QRM borrows it, kept per reference VFO; the status has `nc_ref_gain` (the gain now) and `nc_ref_gain_auto`; its AGC+ and RTL AGC are off while borrowed and come back with QRM off. The status has `nc_ref_gains` (the gain steps of that dongle) and `nc_info.ref_peak_db` (its A/D peak over 1 s, dBFS; above −1 it clips) |
+| `nc_deep` | the older DEEP switch, still accepted: true = `nc_deep_db` 30, false = 0; in the status: depth above 0 |
+| `iq_share` | true: this VFO starts its IqServer (VFO port + 100) if it has none, so that the NC of another VFO gets its samples |
 | `spur_learn`, `spur_clear` | `true`: learn the spurs of the band received now (5 s; `spur_learning` while running, `spur_found` = lines found); forget all learned spurs |
 | `afi_hz` | AFI inversion frequency, 500 – 4000 Hz (default 1750; audio is mirrored f → 2·afi_hz − f) |
 | `lpf_hz` | LPF cutoff, 100 – 15000 Hz (default 3000) |

@@ -603,7 +603,7 @@ class MicTx:
         sub = sub_tone(1000, self.vfo_cfg()) if self.follow.get_vfo()[1] == "FM" else None
         return {"armed": self.armed, "in_rate": self.rate_in, "on_air": self.session is not None, "error": self.error,
                 "tone": self.tone, "sub": sub.label if sub else "", "tune": self.tuning,
-                "tune_armed": self._tune_armed}
+                "tune_armed": self._tune_armed or getattr(self, "dvk_armed", False)}   # armed by TUNE / DVK: no microphone
 
 
 def register(app, mic, same_host):
