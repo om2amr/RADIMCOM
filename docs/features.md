@@ -92,7 +92,9 @@
   TRANSMIT row of SETTINGS › RADIMCOM. See [Yaesu FT-897](ft897.md).
 - **HAMLOG** (LOG key): one log of the station for every QSO (FT8 by itself, typed-in QSOs, imports of Swisslog,
   N1MM, WSJT-X / JTDX / JS8Call / fldigi and ADIF), ADIF export, QRZ.com lookup, QSL from LoTW / eQSL / QRZ.com,
-  **eQSL AUTO UPLOAD**, DX cluster spot, a map of the grids; FT8 marks NEEDED stations against it. See [HAMLOG](hamlog.md).
+  **eQSL AUTO UPLOAD**, DX cluster spot, a map of the grids; FT8 marks NEEDED stations against it. **CONTEST**: a contest
+  log (serial numbers, also per band on VHF; dupes, multipliers, score, rate, F-keys over CW TX / DVK, X-QSO, Cabrillo
+  and EDI export). **SPEC + WF**: the spectrum and waterfall over the log. See [HAMLOG](hamlog.md).
 - **Mobile page** (`/m` on the launcher's port): one VFO at a time with a narrow waterfall and MP3 audio, about 1/10 of
   the data of the full page, for a phone. See [Mobile page](mobile.md).
 - **HTTP API:** everything the page does can be done from scripts, see [API/API.md](../API/API.md).

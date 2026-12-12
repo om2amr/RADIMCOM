@@ -12,7 +12,7 @@
 | [Configuration](configuration.md) | `vfos.json`, SDR SOURCES, network sources (rtl_tcp, SpyServer), VFO chaining, `setup_sdr.py`, TX with LimeSDR, `eeprom_tool.py`, import from SDR#, HTTP API |
 | [Propagation (PROP)](propagation.md) | space weather, HF bands at the station for the next 24 h, ionosondes, magnetogram, aurora oval, FT8 BAND TEST |
 | [Yaesu FT-897](ft897.md) | CAT follow of a VFO, PTT, HIGH SWR guard, MIC (voice from the page), TUNE, FT8 TX like WSJT-X, HUNT, repeater shift, CTCSS / DCS, CAT log |
-| [HAMLOG](hamlog.md) | the station log: FT8 QSOs by themselves, typed-in QSOs, imports, ADIF export, QRZ.com, QSL (LoTW, eQSL, QRZ.com), eQSL AUTO UPLOAD, DX spot |
+| [HAMLOG](hamlog.md) | the station log: FT8 QSOs by themselves, typed-in QSOs, imports, ADIF export, QRZ.com, QSL (LoTW, eQSL, QRZ.com), eQSL AUTO UPLOAD, DX spot, CONTEST log (Cabrillo / EDI), SPEC + WF |
 | [Mobile page (/m)](mobile.md) | a light page for a phone: one VFO, waterfall, audio as MP3, memories |
 | [Satellite tracking](satellites.md) | passes, map, Doppler correction, K3NG rotor, rotor control map (RCTRL) |
 | [Development](development.md) | block diagram, files, the `data\` folder, backup and upgrade |

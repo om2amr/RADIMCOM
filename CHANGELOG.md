@@ -25,8 +25,24 @@ Test beta (GitHub branch `1.4beta4`; continues 1.4beta3).
 
   Cost: ~16–19 % of one core while on, DEEP ~5 % more, +11 MB; nothing while off. Works after the A/D converter: it does
   not relieve the converter, it cleans everything after it. See [QRM](docs/qrm.md).
+- **HAMLOG › CONTEST – a contest log** (CONTEST key in the LIST / MAP / STATS row of HAMLOG): contests from templates
+  (General HF, CQ WW DX SSB / CW, CQ WPX SSB / CW, IARU HF, OK-OM DX CW by the 2025 rules, VHF / UHF IARU Region 1; own
+  ones in `data\contests.json`). Serial numbers given when a QSO is logged, one counter or **one per band** (VHF);
+  DUPE and what would be new (zone, country, prefix, district) while the call is typed, the received zone / locator
+  filled in; FREQ and MODE follow the VFO. SCORE (QSOs, points, multipliers, claimed score, per band) and RATE (10 /
+  60 min, ODX on VHF). **F1–F8**: CW text through CW TX, or a DVK message in SSB / FM, with `{MYCALL} {CALL} {EXCH} {NR}`.
+  A row is never deleted: **× = X-QSO** (not scored, its number stays, Cabrillo `X-QSO:`, out of HAMLOG; ↺ back).
+  Export **Cabrillo 3.0** and **EDI** (REG1TEST) per band. Every valid QSO is also in HAMLOG. Countries / zones from
+  cty.dat (AD1C, CTY ⟳ downloads it). Cost: nothing in the background; the score 30 ms after a change at 2 000 QSOs
+  (0.6 ms cached), 4 ms per typed call, cty.dat ~1 MB. F-keys not tried on the air yet. See [HAMLOG](docs/hamlog.md).
 
 ### Changes
+
+#### HAMLOG
+
+- **SPEC + WF** (HAMLOG and CONTEST, each remembers its own): the frequency scale, spectrum and waterfall in the top
+  third of the tab (heights 2 : 3), the log in the rest; there without memory tags and without the spectrum / waterfall
+  settings. No extra cost.
 
 #### Audio
 
@@ -53,6 +69,8 @@ Test beta (GitHub branch `1.4beta4`; continues 1.4beta3).
 
 - SETTINGS › RADIMCOM: the AGC+ block of the scheme was empty (its on / off and headroom were lost in the code); it
   shows them again.
+- Waterfall: an error while drawing one row stopped its drawing queue for good, so the waterfall froze on every tab
+  until the page was reloaded; the queue now goes on.
 
 ## Ver. 1.4beta3
 

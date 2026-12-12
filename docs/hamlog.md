@@ -61,6 +61,45 @@ A spot of the QSO (kHz, call, a comment of at most 30 characters) to a DX cluste
 AR-Cluster) over telnet with your callsign as the login (and a password when the node asks). **TEST LOGIN** logs in and out
 without spotting. A node that does not know us gets our name and QTH (from QRZ.com) and our locator once.
 
+## SPEC + WF
+
+The **SPEC + WF** key (in the LIST / MAP / STATS row, and in the QSOs block of CONTEST) shows the frequency scale, the
+spectrum and the waterfall in the top third of the tab (heights 2 : 3); the log gets the rest and only its QSO list
+scrolls. There the spectrum shows no memory tags and the spectrum / waterfall settings (gears, dB and speed bars) are
+hidden; on the SPECTRUM tab everything is as before. The HAMLOG blocks and CONTEST remember the key each for itself.
+No extra cost: the spectrum and waterfall are drawn as always.
+
+## CONTEST
+
+The **CONTEST** key turns the tab into a contest log (contest.py, static/contest.js). The QSOs of a contest are kept with
+it and every valid QSO is also written into HAMLOG (with CONTEST_ID, STX_STRING, SRX_STRING).
+
+- **The contest** (block CONTEST): choose one or start a new one in **SETUP › NEW CONTEST** from a template. The line under
+  it shows the template's rules (exchange, serial numbers, dupes, export) and what you send. **CTY ⟳** downloads the
+  newest cty.dat (AD1C, [country-files.com](https://www.country-files.com/)) into `data\cty.dat`: the countries,
+  continents and CQ / ITU zones of the calls. Without it a copy another program left on the PC is used.
+- **Templates:** General HF (RST + serial, DXCC per band), CQ WW DX SSB / CW (CQ zone), CQ WPX SSB / CW (prefixes),
+  IARU HF (ITU zone / HQ), OK-OM DX CW (OK / OM send their district, the rest a serial; rules of 2025) and VHF / UHF
+  IARU Region 1 (RST + serial + locator, one point per km, serial numbers **per band**). More templates can be added
+  in `data\contests.json` (a list of objects with the fields of `contest.TEMPLATES`).
+- **The QSO line:** FREQ and MODE follow the VFO (FOLLOW) until you type them. While the call is typed: **DUPE** (red),
+  what would be new (zone, country, prefix, district), the country with continent and zones, the bands worked before;
+  the received zone / locator is filled in when known. The serial number is given by the server when the QSO is logged.
+  Keys: **SPACE** in CALL = to the exchange, **Enter** = LOG (first to an empty exchange), a dupe needs a second Enter,
+  **Esc** = clear and stop TX.
+- **F1–F8:** in CW the CW text goes out through CW TX (DECODERS › CW › CW TX must be armed), in SSB / FM the DVK
+  message chosen for the key. Texts and messages in SETUP › F-KEYS; `{MYCALL} {CALL} {EXCH} {NR} {RST} {LOC}` are filled
+  in. STOP TX (or Esc) stops it.
+- **SCORE / RATE:** QSOs, points, multipliers, claimed score, a line per band; QSOs per hour over the last 10 and 60
+  minutes, X-QSOs and dupes, ODX on VHF.
+- **The list:** a click on a row opens it for editing (SAVE). **×** marks an **X-QSO**: not scored, its serial number
+  stays (nothing is renumbered), it goes to Cabrillo as `X-QSO:` and leaves HAMLOG; **↺** makes it valid again.
+- **Export:** **EXPORT CABRILLO** (Cabrillo 3.0, header from SETUP › THIS CONTEST) or, for VHF, **EDI** per band
+  (REG1TEST, IARU Region 1).
+
+Cost: nothing in the background; the score is counted once after each change (2 000 QSOs: 30 ms, then 0.6 ms from the
+cache), the check while typing a call 4 ms, cty.dat ~1 MB while the server runs.
+
 ## Backup
 
 SETTINGS › GENERAL › BACKUP has the item **HAMLOG** (the log and its settings, including the passwords of the

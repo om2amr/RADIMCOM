@@ -90,6 +90,8 @@ def main():
     dxcluster.register(app)                 # /api/dxcluster: DX cluster spots for the DX tab
     import hamlog
     hamlog.register(app)                    # /api/hamlog: the HAMLOG tab (LOG key), one log for the station
+    import contest
+    contest.register(app)                   # /api/contest: HAMLOG › CONTEST, contest log (Cabrillo / EDI)
     import pskheard
     pskheard.register(app)                  # /api/pskheard: who heard our signal (PSK Reporter), FT8 TX › HEARD
     import mqtt

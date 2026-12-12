@@ -1815,9 +1815,11 @@ function wfQDrain(all) {
   while (wfQ.length && (all || wfQ[0].due <= now)) onRow(...wfQ.shift().args);
 }
 function wfQTick() {
-  wfQDrain(false);
-  if (wfQ.length) requestAnimationFrame(wfQTick);
-  else wfQRun = false;
+  // an error while drawing a row must not stop the queue for good (wfQRun stayed true: the waterfall froze everywhere)
+  try { wfQDrain(false); } finally {
+    if (wfQ.length) requestAnimationFrame(wfQTick);
+    else wfQRun = false;
+  }
 }
 function onRows(ev, replay = false) {
   const n = ev.n || 1;
@@ -2195,6 +2197,7 @@ let memTagBoxes = [];
 function drawMemTags(ctx, w, modeLabel) {
   memTagBoxes = [];
   if (!mems.length || !specShowMems) return;
+  if (typeof hlScopeSplit !== "undefined" && hlScopeSplit) return;   // HAMLOG › SPEC + WF: no memory tags (contest.js)
   const v = viewNow();
   const f0 = v.c - v.span / 2, f1 = v.c + v.span / 2;
   const list = mems.filter((m) => m.tag !== false && m.freq_hz >= f0 && m.freq_hz <= f1)
