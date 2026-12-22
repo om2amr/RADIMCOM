@@ -125,6 +125,23 @@ class Control(Base):
         c.set_center_freq(435e6)
         self.assertTrue(wait(lambda: self.rx.cfg["center_hz"] == 435e6))
 
+    def test_dongle_follows_the_display_of_a_radimcom(self):
+        """The dongle goes to the centre of the client's display; a channel inside the band is only shifted digitally; the
+        display dragged away from a channel at the edge leaves the dongle where the channel is still inside the band."""
+        c = self.client()
+        half = FS / 2
+        f = int(CENTER + 0.5 * half)
+        c.set_center_freq(f)                                                    # the display moved: the dongle with it
+        self.assertTrue(wait(lambda: self.rx.cfg["center_hz"] == f))
+        ch = int(f - 0.7 * half)                                                # a channel at 0.7 of the half band: no move
+        c.c.setting(spyserver.SET_IQ_FREQUENCY, ch)
+        self.assertTrue(wait(lambda: self.share.clients[0].iq_hz == ch))
+        self.assertEqual(self.rx.cfg["center_hz"], f)
+        far = int(ch + 1.6 * half)                                              # the display dragged far from the channel
+        c.c.setting(spyserver.SET_FFT_FREQUENCY, far)
+        edge = int(ch + half * spyshare.FOLLOW_EDGE)
+        self.assertTrue(wait(lambda: abs(self.rx.cfg["center_hz"] - edge) < 2))  # the channel stays inside the band
+
     def test_held_vfo_is_not_tuned(self):
         self.why = "FT-897"
         c = self.client()

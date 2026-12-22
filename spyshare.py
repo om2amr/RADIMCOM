@@ -121,6 +121,9 @@ PENDING = 4                  # connections before HELLO let in besides the clien
 KICK_S, LIMIT_S = 600, 300   # no new ticket for so long after DISCONNECT by the user / after the time limit
 DEFAULT_LIMIT = 60           # minutes of "cm_limit"
 TICKET_RE = re.compile(r"(RADIMCOM) ([0-9a-f]{32})")
+FOLLOW_EDGE = 0.75         # the dongle moves to the controlling client's channel once it is this x half the band from the centre
+                           # (the RTL-SDR passband is flat only to about +-0.4 fs: farther out the signal is damped / mirrored)
+FOLLOW_STEP = 1000.0       # Hz: a smaller move of the display is not followed
 TUNE_LOG_S = 3.0           # a client's frequency goes to the log when it stayed there this long (scrolling is not logged)
 
 
@@ -474,6 +477,9 @@ class _Client:
                 sh.set_gain(value)
         elif setting == SET_FFT_FREQUENCY:
             self.fft_hz = sh.clamp_hz(value)
+            sh.check_hold()
+            if self.can_control:
+                sh.follow(self)                    # the dongle follows the display centre of a RADIMCOM
             self.sync_due = True
         elif setting == SET_FFT_DECIMATION:
             self.fft_decim = min(self.base + int(value), sh.decim_stages())     # relative to the device the client sees
@@ -1228,20 +1234,34 @@ class SpyShare:
         c.sync_due = False
 
     def follow(self, c):
-        """The controlling client tuned: the dongle moves only when its channel leaves the band (as RADIMCOM tunes)."""
+        """The controlling client tuned. A RADIMCOM keeps its display (the FFT centre) inside the band: the dongle goes to the
+        centre of its display and the channel is shifted digitally, but never so far that the channel is farther than
+        FOLLOW_EDGE of the half band from the centre (then the dongle stays as near the display as that allows). Any other
+        client (SDR# ...): the dongle moves when its channel leaves FOLLOW_EDGE of the band."""
         fs = self._fs()
         center = float(self.rx.cfg.get("center_hz") or 0)
-        if abs(c.iq_hz - center) > c.half(fs) * 0.95:
-            fmin, fmax = self.freq_range()
-            if not fmin - 1 <= c.iq_hz <= (fmax or 4.0e9) + 1:
-                return                         # outside the coverage offered: the dongle stays
-            hz = max(float(c.iq_hz), fs / 2)
-            ch = {"center_hz": hz}
-            if abs(float(self.rx.cfg.get("tune_hz") or 0) - hz) > fs / 2:
-                ch["tune_hz"] = hz             # the VFO cannot stay on its frequency, the dongle leaves it
-            self.rx.update(ch)
-            self.on_change()
-            self.log_line(f"CONTROL {c.addr} dongle centre {hz / 1e6:.6f} MHz")
+        half = c.half(fs)
+        disp = c.name.startswith("RADIMCOM") and c.fft_hz is not None
+        if disp:
+            want = float(c.fft_hz)
+            if c.iq_hz is not None:            # as near the display as the channel allows: the channel stays inside the band
+                want = min(max(want, c.iq_hz - half * FOLLOW_EDGE), c.iq_hz + half * FOLLOW_EDGE)
+            if abs(want - center) <= FOLLOW_STEP:
+                return
+        elif c.iq_hz is not None and abs(c.iq_hz - center) > half * FOLLOW_EDGE:
+            want = float(c.iq_hz)              # the new centre is the channel: distance 0 afterwards (no flipping at the edge)
+        else:
+            return
+        fmin, fmax = self.freq_range()
+        if not fmin - 1 <= want <= (fmax or 4.0e9) + 1:
+            return                             # outside the coverage offered: the dongle stays
+        hz = max(want, fs / 2)
+        ch = {"center_hz": hz}
+        if abs(float(self.rx.cfg.get("tune_hz") or 0) - hz) > fs / 2:
+            ch["tune_hz"] = hz                 # the VFO cannot stay on its frequency, the dongle leaves it
+        self.rx.update(ch)
+        self.on_change()
+        self.log_line(f"CONTROL {c.addr} dongle centre {hz / 1e6:.6f} MHz")
 
     def set_gain(self, idx):
         gains = self._gains()                  # empty while "gain" is off: the request is ignored
