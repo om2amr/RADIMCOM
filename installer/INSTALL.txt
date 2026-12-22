@@ -96,6 +96,8 @@ Changes
 - HFDL globe: aircraft with a flight level from ADS-B are drawn above the globe (height x 40, not to scale) with a stem
   to the ground.
 - FT8: the country columns follow the message: To first, then From.
+- SATELLITES > MAP: opened while the rotor or the Doppler tracks a satellite, only that satellite stays on the map.
+- SATELLITES > MAP: ON THE MAP over the whole tab, VIEW beside the map above SATELLITE and TRANSMITTERS.
 - COMMUNITY: the decoders ADS-B, SONDE and ISM have a switch COMMUNITY beside ON. It sends what the VFOs decode there to
   the community (the same as SETTINGS > COMMUNITY > I send); greyed without an active account, off by default (by Brano,
   brjanicek).

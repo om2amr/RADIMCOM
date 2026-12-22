@@ -1,7 +1,8 @@
 /* SATELLITES › MAP: the VIEW block (MAP / GLOBE, FOLLOW, ALT) and the globe in the place of the flat map (satglobe.js) */
 .satm-top { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
 .satm-top > .sdg-b.k-map { flex: 1 1 360px; min-width: 0; }
-.satm-top > .sdg-b.satg-view { flex: 0 1 auto; }
+/* TRANSMITTERS: framed in the orange of its icon */
+.satm .satm-side > .sdg-b.k-dop { border-color: color-mix(in srgb, var(--bc) 55%, transparent); }
 .satg-row { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
 .satg-row label { display: flex; gap: 6px; align-items: center; margin-left: 6px; font-size: 11px; color: var(--dim); white-space: nowrap; }
 .satg-row input[type="range"] { width: 80px; min-width: 0; }

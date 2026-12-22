@@ -4869,7 +4869,28 @@ $("amsatPages").addEventListener("click", (e) => {
   satTrackPicked = false;     // back on TRACK: the satellite of a running Doppler or rotor again
   store("amsatPage", amsatPage);
   renderSatTab();
+  if (amsatPage === "map") satMapOnlyTracked();
 });
+
+/** MAP opened while the rotor or the Doppler tracks a satellite: only that satellite stays on the map (saved, the earlier choice is not kept). */
+async function satMapOnlyTracked() {
+  const [rot, dop] = await Promise.all([
+    satFetch("/api/sat/rotor", undefined, rotorBase()).catch(() => null),
+    satFetch("/api/sat/doppler").catch(() => null),
+  ]);
+  const norad = rot && rot.on ? rot.norad : dop && dop.on ? dop.norad : null;
+  if (norad == null || amsatPage !== "map") return;
+  satMapSel = norad;
+  store("satMapSel", norad);
+  const cur = satMapData && satMapData.setup.map_sats;
+  if (cur && cur.length === 1 && cur[0] === norad) { renderSatMapChips(); satMapDraw(); return; }
+  if (satMapData) { satMapData.setup.map_sats = [norad]; renderSatMapChips(); }
+  try {
+    await satFetch("/api/sat/setup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ map_sats: [norad] }) });
+    while (satMapBusy) await new Promise((r) => setTimeout(r, 100));     // a first load started by renderSatMap has the old list
+    satMapLoad();
+  } catch (err) { amsatInfo(err.message, true); }
+}
 
 // ---------- SATELLITES tab: own pass prediction (sattrack.py), pages PASSES and SETUP ----------
 
@@ -5857,13 +5878,14 @@ function renderSatMap() {
   amsatInfo(`${s.locator} · ${satMapData.tle.fetched ? `orbital elements from ${new Date(satMapData.tle.fetched * 1000).toLocaleString()}` : "no orbital elements"}`, !satMapData.tle.fetched);
   const body = $("amsatBody");
   body.classList.add("satp-on");
-  // blocks in the look of SETTINGS › RADIMCOM: ON THE MAP over the map | SATELLITE and TRANSMITTERS beside it
+  // blocks in the look of SETTINGS › RADIMCOM: ON THE MAP over the whole tab | VIEW, SATELLITE and TRANSMITTERS beside the map
   const ico = (k) => `<i class="sdg-ico"><svg viewBox="0 0 16 16">${SATT_ICO[k] || SDG_ICO[k]}</svg></i>`;
   body.innerHTML = `<div class="satm sat-blk">
-      <div class="satm-top"><div class="sdg-b k-map"><b>ON THE MAP</b>${ico("map")}<div class="satm-chips" id="satMapChips"></div></div>${satgBlock(ico("map"))}</div>
+      <div class="satm-top"><div class="sdg-b k-map"><b>ON THE MAP</b>${ico("map")}<div class="satm-chips" id="satMapChips"></div></div></div>
       <div class="satm-main">
         <div class="satm-wrap" id="satMapWrap"><canvas id="satMapCanvas"></canvas><div class="satp-tip" id="satMapTip" hidden></div></div>
         <div class="satm-side">
+          ${satgBlock(ico("map"))}
           <div class="sdg-b k-sat" id="satMapInfoB"><b>SATELLITE</b>${ico("sat")}<div class="satm-info" id="satMapInfo"></div></div>
           <div class="sdg-b k-dop"><b>TRANSMITTERS</b>${ico("dop")}<div id="satMapTx"></div></div>
         </div>

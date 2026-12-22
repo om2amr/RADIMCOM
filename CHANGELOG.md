@@ -11,6 +11,11 @@ Test beta (GitHub branch `1.5beta5`; continues 1.5beta4).
   track), as the satellites; one on the ground or without a known height stays on the ground. No measurable cost.
 - **FT8: the country columns follow the message,** To (the called station) first, then From (the sender), so they read
   in the same order as the two calls of the message.
+- **SATELLITES › MAP: only the tracked satellite.** Opening MAP while the rotor or the Doppler tracks a satellite leaves
+  only that satellite on the map (rotor first, then Doppler) and saves it; the earlier choice is not kept. No measurable
+  cost (two small requests when MAP is opened).
+- **SATELLITES › MAP: blocks laid out again.** ON THE MAP spans the whole tab, VIEW sits beside the map above SATELLITE
+  and TRANSMITTERS (the same width), TRANSMITTERS is framed in the orange of its icon. No cost.
 
 ### Fixes
 
