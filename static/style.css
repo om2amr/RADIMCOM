@@ -852,7 +852,7 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .amsat-body tbody tr:nth-child(even) { background: #0b0e12; }
 .amsat-source { margin-top: 10px; color: var(--muted); font-size: 12px; }
 .amsat-pages .gap { margin-left: 10px; }
-/* own pass prediction (PASSES, SETUP); pass colour by the highest elevation, one hue: brighter = higher */
+/* own pass prediction (PASSES, SETUP); --pass-* = ground track / chip colours (pass bars: .tl-pass.e0…e6) */
 .amsat-body.satp-on { --pass-lo: #33669e; --pass-mid: #5d9bff; --pass-hi: #b8d8ff; padding: 8px; }
 .amsat-body .small, .amsat-body p.small { font-size: 12px; }
 .amsat-body.satp-on table { width: auto; margin: 0; }
@@ -863,9 +863,7 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .satp-hours { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .satp-legend { color: var(--muted); font-size: 12px; }
 .satp-legend .dot, .satp-list .dot { display: inline-block; width: 8px; height: 8px; margin: 0 4px 0 8px; border-radius: 2px; }
-.satp-legend .dot.lo { background: var(--pass-lo); }
-.satp-legend .dot.mid { background: var(--pass-mid); }
-.satp-legend .dot.hi { background: var(--pass-hi); }
+.satp-legend .dot { margin-left: 6px; }
 .satp-tl { overflow-x: hidden; }
 .satp-svg { display: block; }
 .satp-svg text, .satp-polar text { font: 11px system-ui, sans-serif; }
@@ -878,11 +876,16 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .tl-name { fill: var(--text); }
 .tl-name.old { fill: var(--amber); }
 .tl-pass { cursor: pointer; stroke: #000; stroke-width: 1; }
-.tl-pass.lo, .satp-list .dot.lo { fill: var(--pass-lo); background: var(--pass-lo); }
-.tl-pass.mid, .satp-list .dot.mid { fill: var(--pass-mid); background: var(--pass-mid); }
-.tl-pass.hi, .satp-list .dot.hi { fill: var(--pass-hi); background: var(--pass-hi); }
+/* pass colour by the highest elevation: under 10° dark red, 12° steps over orange and yellow, 70°+ green */
+.tl-pass.e0, .satp .dot.e0 { fill: #8b0000; background: #8b0000; }
+.tl-pass.e1, .satp .dot.e1 { fill: #e02a2a; background: #e02a2a; }
+.tl-pass.e2, .satp .dot.e2 { fill: #f06a1c; background: #f06a1c; }
+.tl-pass.e3, .satp .dot.e3 { fill: #f5a623; background: #f5a623; }
+.tl-pass.e4, .satp .dot.e4 { fill: #f2dc2e; background: #f2dc2e; }
+.tl-pass.e5, .satp .dot.e5 { fill: #a6d63a; background: #a6d63a; }
+.tl-pass.e6, .satp .dot.e6 { fill: #14c814; background: #14c814; }
 .tl-pass:hover { stroke: var(--text); }
-.tl-pass.sel { stroke: var(--yellow); stroke-width: 2; }
+.tl-pass.sel { stroke: #fff; stroke-width: 2; }
 .satp-lower { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
 .satp-list-wrap { flex: 1 1 380px; max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
 .amsat-body.satp-on .satp-list { width: 100%; border-collapse: collapse; font-size: 12px; }

@@ -16,6 +16,9 @@ Test beta (GitHub branch `1.5beta5`; continues 1.5beta4).
   cost (two small requests when MAP is opened).
 - **SATELLITES › MAP: blocks laid out again.** ON THE MAP spans the whole tab, VIEW sits beside the map above SATELLITE
   and TRANSMITTERS (the same width), TRANSMITTERS is framed in the orange of its icon. No cost.
+- **SATELLITES › PASSES: pass colours by the highest elevation in 7 steps,** under 10° dark red, then 12° steps from
+  red over orange and yellow, 70° and more saturated green (timeline, list and legend); the chosen pass is framed white.
+  No cost.
 
 ### Fixes
 
@@ -35,6 +38,9 @@ Test beta (GitHub branch `1.5beta5`; continues 1.5beta4).
   cost (a few more rectangles per frame).
 - **SATELLITES: the TLE download waits up to 45 s** (was 15 s). CelesTrak often takes 12–20 s before it sends the first
   byte (measured 2026-12-21), so the download failed and the next try came only 15 minutes later.
+- **AF FFT: no more blinking in WFM while the mouse is over the spectrum.** Each mouse move closed the audio bubble of
+  the passband label even when it was not open, and cleared the MPX spectrum that the AF FFT draws as well. Now only an
+  open bubble closes, and the MPX spectrum stays while the AF FFT is open. No cost.
 
 ### COMMUNITY: switch in the decoders, VFOs of members as SDR sources (by Brano, [brjanicek](https://github.com/brjanicek), PR #36)
 

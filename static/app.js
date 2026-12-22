@@ -2560,8 +2560,9 @@ function cwBubbleTick() {
   }
 }
 function audioBubbleHide() {
+  if (!audioBubblePos) return;   // called on every move over the spectrum: only a bubble that is open closes
   audioBubblePos = null;
-  mpxSpec = null;
+  if (!(typeof afsOrder !== "undefined" && afsOrder.includes("fft"))) mpxSpec = null;   // the AF FFT draws it too
   cwBubbleStop();
   cancelAnimationFrame(audioBubbleRaf);
   $("audioBubble").hidden = true;
@@ -4922,7 +4923,8 @@ function satShort(name) {
 
 /** Bar colour by the highest elevation: one hue, brighter = higher pass. */
 function satElClass(el) {
-  return el >= 45 ? "hi" : el >= 20 ? "mid" : "lo";
+  // 7 colours: under 10° dark red, 5 steps of 12° (red → orange → yellow), 70° and more green
+  return "e" + (el < 10 ? 0 : el >= 70 ? 6 : 1 + Math.floor((el - 10) / 12));
 }
 
 function satUntil(t) {
@@ -4976,7 +4978,7 @@ function renderSatPasses() {
   body.innerHTML = `<div class="satp sat-blk">
     <div class="sdg-b k-pass sat-span" id="satTlB"><b>TIMELINE</b>${ico("tl")}
       <div class="satp-hours"><span id="satHours">${SAT_HOURS.map((h) => `<button class="key small${h === satHours ? " on" : ""}" data-hours="${h}">${h} h</button>`).join(" ")}</span>
-        <span class="satp-legend">Highest elevation: <span class="dot lo"></span>under 20° <span class="dot mid"></span>20–45° <span class="dot hi"></span>over 45°</span></div>
+        <span class="satp-legend">Highest elevation: ${["&lt;10", "10", "22", "34", "46", "58", "70+"].map((t, i) => `<span class="dot e${i}"></span>${t}°`).join(" ")}</span></div>
       <div class="satp-tl" id="satTl"></div></div>
     <div class="sdg-b k-sat" id="satListB"><b>PASSES</b>${ico("sat")}
       <div class="satp-list-wrap"><table class="satp-list" id="satList"></table></div></div>

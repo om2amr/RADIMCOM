@@ -98,6 +98,7 @@ Changes
 - FT8: the country columns follow the message: To first, then From.
 - SATELLITES > MAP: opened while the rotor or the Doppler tracks a satellite, only that satellite stays on the map.
 - SATELLITES > MAP: ON THE MAP over the whole tab, VIEW beside the map above SATELLITE and TRANSMITTERS.
+- SATELLITES > PASSES: pass colours by the highest elevation, under 10° dark red ... 70° and more green, 7 steps.
 - COMMUNITY: the decoders ADS-B, SONDE and ISM have a switch COMMUNITY beside ON. It sends what the VFOs decode there to
   the community (the same as SETTINGS > COMMUNITY > I send); greyed without an active account, off by default (by Brano,
   brjanicek).
@@ -110,6 +111,7 @@ Fixes
 - Spectrum: memory tags near the passband label are no longer hidden, they move down into rows under it (as many as fit);
   the CW skimmer and DX cluster calls share the rows of the lower half, so many calls close together are all shown.
 - SATELLITES: the TLE download waits up to 45 s (CelesTrak often needs 12-20 s before it answers).
+- AF FFT (layout B): in WFM it no longer blinks while the mouse moves over the spectrum.
 
 Ver. 1.5beta4
 (test beta, GitHub branch 1.5beta4; continues 1.5beta3)
