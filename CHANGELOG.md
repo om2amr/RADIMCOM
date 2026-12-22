@@ -31,6 +31,10 @@ Test beta (GitHub branch `1.5beta5`; continues 1.5beta4).
 
 ### Fixes
 
+- **HAMLOG: no satellite on HF.** The satellite of the rotor tracking (used when the Doppler is off) fills SATELLITE
+  only while the VFO is in a satellite segment (29.3–29.55, 145.8–146, 435–438, 1260–1270, 2400–2450,
+  10450–10500 MHz); a VFO tuned away to HF while the rotor still followed a pass got it back every 2 s, also after
+  CLEAR. No cost.
 - **Audio: the chunks join sample by sample.** The browser resampled each 64 ms chunk of the receiver's sound
   (32 kHz) to the sound card (48 kHz) on its own, and played a staying surplus faster by `playbackRate`; the joins fell
   between two samples of the card and could click (as the dongle's clock drifts to the card's, e.g. every ~1.35 s). The

@@ -114,7 +114,7 @@ async function hlFromRig(quiet = false, freqOnly = false) {
   let sat = null;
   if (hz) {
     hlRigBusy = true;
-    try { sat = await hlSatNow(); } finally { hlRigBusy = false; }
+    try { sat = await hlSatNow(hz); } finally { hlRigBusy = false; }
   }
   if (sat && sat.up) { hz = sat.up; from = `${from}, uplink of ${sat.name}`; }   // a satellite QSO: FREQ = the uplink
   if (!hz) { if (!quiet) hlMsg("no frequency: no radio and no VFO", true); return; }
@@ -136,11 +136,14 @@ async function hlFromRig(quiet = false, freqOnly = false) {
 const HL_SAT_LETTER = { "15m": "H", "10m": "A", "2m": "V", "70cm": "U", "23cm": "L", "13cm": "S", "6cm": "C", "3cm": "X" };
 const HL_SAT_LOTW = { ISS: "ARISS" };      // short names (satShort) that LoTW knows by another name
 let hlSatTyped = false;                    // the SAT row typed by hand: no longer filled
-/** {name, rx, up} (Hz in the satellite's frame) of the satellite followed now, null without one. */
-async function hlSatNow() {
+// amateur satellite segments (Hz): the rotor tracking counts only when the VFO is in one (not on HF beside a pass)
+const HL_SAT_SEGS = [[29.3e6, 29.55e6], [145.8e6, 146e6], [435e6, 438e6], [1260e6, 1270e6], [2400e6, 2450e6], [10450e6, 10500e6]];
+/** {name, rx, up} (Hz in the satellite's frame) of the satellite followed now, null without one. hz: the VFO frequency. */
+async function hlSatNow(hz) {
   const name = (n) => { const s = satShort(n || "").toUpperCase(); return HL_SAT_LOTW[s] || s; };
   const d = await satFetch("/api/sat/doppler").catch(() => null);
   if (d && d.on && d.f_sat) return { name: name(d.name), rx: d.f_sat, up: d.f_up_sat || null };
+  if (!HL_SAT_SEGS.some(([lo, hi]) => hz >= lo && hz <= hi)) return null;
   const r = typeof rotorBase === "function" ? await satFetch("/api/sat/rotor", undefined, rotorBase()).catch(() => null) : null;
   return r && r.on && r.name ? { name: name(r.name), rx: null, up: null } : null;
 }

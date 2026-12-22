@@ -112,6 +112,8 @@ Changes
 Fixes
 - Audio: the 64 ms chunks of the sound join sample by sample (resampled in the page to the sound card's rate), so their
   joins no longer click (live VFO in CW: 77 clicks in 25 s before, none after; 0.08 % of one core).
+- HAMLOG: the satellite of the rotor tracking fills SATELLITE only while the VFO is in a satellite segment, so a VFO on
+  HF beside a pass no longer gets it back after CLEAR.
 - Spectrum: memory tags near the passband label are no longer hidden, they move down into rows under it (as many as fit);
   the CW skimmer and DX cluster calls share the rows of the lower half, so many calls close together are all shown.
 - SATELLITES: the TLE download waits up to 45 s (CelesTrak often needs 12-20 s before it answers).
