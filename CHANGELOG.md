@@ -41,6 +41,10 @@ Test beta (GitHub branch `1.5beta5`; continues 1.5beta4).
 - **AF FFT: no more blinking in WFM while the mouse is over the spectrum.** Each mouse move closed the audio bubble of
   the passband label even when it was not open, and cleared the MPX spectrum that the AF FFT draws as well. Now only an
   open bubble closes, and the MPX spectrum stays while the AF FFT is open. No cost.
+- **SpyServer: the signal no longer drops near the edge of the spectrum** (SETTINGS › SPYSERVER and a Raspberry Pi
+  SpyServer). The dongle follows the display centre of the RADIMCOM that controls it, and the channel stays within 75 %
+  of the half band; other clients (SDR#, SDR++ …) move the dongle at 75 % (was 95 %) of the half band. No measurable
+  cost *(by Brano, [brjanicek](https://github.com/brjanicek), PR #37)*.
 
 ### COMMUNITY: switch in the decoders, VFOs of members as SDR sources (by Brano, [brjanicek](https://github.com/brjanicek), PR #36)
 

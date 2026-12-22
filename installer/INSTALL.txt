@@ -112,6 +112,8 @@ Fixes
   the CW skimmer and DX cluster calls share the rows of the lower half, so many calls close together are all shown.
 - SATELLITES: the TLE download waits up to 45 s (CelesTrak often needs 12-20 s before it answers).
 - AF FFT (layout B): in WFM it no longer blinks while the mouse moves over the spectrum.
+- SpyServer: the dongle follows the display centre of the RADIMCOM that controls it, the channel stays within 75 % of
+  the half band; the signal no longer drops near the edge of the spectrum (by Brano, brjanicek).
 
 Ver. 1.5beta4
 (test beta, GitHub branch 1.5beta4; continues 1.5beta3)
