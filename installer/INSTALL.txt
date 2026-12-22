@@ -99,6 +99,10 @@ Changes
 - SATELLITES > MAP: opened while the rotor or the Doppler tracks a satellite, only that satellite stays on the map.
 - SATELLITES > MAP: ON THE MAP over the whole tab, VIEW beside the map above SATELLITE and TRANSMITTERS.
 - SATELLITES > PASSES: pass colours by the highest elevation, under 10° dark red ... 70° and more green, 7 steps.
+- New decoder GPS (DECODERS > UTILITY > GPS): satellites, sky plot, position fix with locator, GPS time against the PC
+  clock, clock error of the dongle; SYNC PC sets the PC clock to GPS time. Needs an active GPS antenna and the bias tee
+  (tested on an RTL-SDR Blog V4). Receiver pocket_trk of PocketSDR (T. Takasu). First fix 1-3 min; about 32 % of one
+  core and 35 MB while on.
 - COMMUNITY: the decoders ADS-B, SONDE and ISM have a switch COMMUNITY beside ON. It sends what the VFOs decode there to
   the community (the same as SETTINGS > COMMUNITY > I send); greyed without an active account, off by default (by Brano,
   brjanicek).

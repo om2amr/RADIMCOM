@@ -36,6 +36,7 @@
 <link rel="stylesheet" href="/static/mthist.css"><!-- GRAVES: LIVE over the whole width, HISTORY = echoes | detail (mthist.js) -->
 <link rel="stylesheet" href="/static/amsatstat.css"><!-- SATELLITES: AMSAT status, HEARD (amsatstat.js) -->
 <link rel="stylesheet" href="/static/audiolat.css"><!-- SETTINGS › RADIMCOM › AUDIO LATENCY (audiolat.js) -->
+<link rel="stylesheet" href="/static/gnss.css"><!-- DECODERS › GPS (gnss.js) -->
 <!-- SET → SKINS: the chosen finish is applied before the first paint (app.js keeps it up to date) -->
 <script>try { const d = document.documentElement, k = localStorage.getItem("skin"), c = localStorage.getItem("skinPaint");
   if (k) d.dataset.skin = k; if (c) d.style.setProperty("--paint", c);
@@ -924,6 +925,28 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <tbody id="cellscanRows"></tbody>
         </table>
         <div id="cellscanEmpty" class="ft8-empty">No cells yet. Press a SWEEP key, or tune the VFO into a mobile band.</div>
+      </div>
+    </section>
+
+    <!-- GPS (gnss.py + lib\gnss\pocket_trk.exe of PocketSDR: position, time, satellites); static/gnss.js, gnss.css -->
+    <section class="card ft8 gnss" id="gnssCard" data-dec="gnss" hidden>
+      <div class="ft8-head">
+        <label class="key small toggle" data-dec-on="gnss" title="GPS on/off: tunes the VFO to 1575.42 MHz when it is not there and starts the receiver (an active GPS antenna needs the bias tee)"><input id="gnssOn" type="checkbox">ON</label>
+      </div>
+      <div class="gnss-grid">
+        <div class="sdg-b gnss-b off" id="gnssFix"><b>FIX</b><span class="v" id="gnssLat">–</span><span class="v" id="gnssLon">–</span><span id="gnssLoc">–</span><span class="muted" id="gnssAcc">–</span></div>
+        <div class="sdg-b gnss-b off" id="gnssTimeB"><b>GPS TIME</b><span class="v gnss-utc" id="gnssUtc">–</span><span class="v" id="gnssPc" title="The clock of this PC minus the GPS time (UTC): the PC time a sample came minus its GPS time (the USB delay of the dongle, some ms, is left in)">–</span><span class="gnss-sync"><button class="key small" id="gnssSync" title="Set the clock of this PC to GPS time (Windows asks for the administrator consent once, unless RADIMCOM runs as administrator)" disabled>SYNC PC</button><span class="muted" id="gnssSyncInfo"></span></span></div>
+        <div class="sdg-b gnss-b off" id="gnssRcv"><b>RECEIVER</b><span class="v" id="gnssPhase">off</span><span id="gnssErr">–</span><span id="gnssPpm" title="The error of the dongle's clock from the drift of the receiver clock (+ = fast): the PPM correction of this dongle is the opposite">dongle clock –</span><span class="muted" id="gnssDrop"></span></div>
+        <div class="sdg-b gnss-b off gnss-sky" id="gnssSkyB"><b>SKY</b><canvas id="gnssSky" title="The satellites over the horizon (rings 0°, 30°, 60° elevation, north up); filled = used in the fix, the colour = C/N0"></canvas></div>
+        <div class="sdg-b gnss-b off gnss-sats" id="gnssSatB"><b>SATELLITES</b>
+          <div class="gnss-table"><table class="ft8-tbl gnss-tbl">
+            <colgroup><col class="c-prn"><col class="c-cn0"><col class="c-fd"><col class="c-el"><col class="c-az"><col class="c-lock"><col class="c-nav"><col class="c-used"></colgroup>
+            <thead><tr><th class="num">PRN</th><th title="Carrier to noise density (dB-Hz): 35 and more is a good signal">C/N0</th><th class="num" title="Doppler as received (Hz): the satellite's motion and the dongle's clock error">Doppler</th>
+              <th class="num" title="Elevation">El</th><th class="num" title="Azimuth">Az</th><th class="num" title="Seconds in lock">Lock</th><th title="Navigation data: the time of week decoded">NAV</th><th title="Used in the position fix">FIX</th></tr></thead>
+            <tbody id="gnssRows"></tbody>
+          </table>
+          <div id="gnssEmpty" class="ft8-empty">No satellites yet. Switch GPS ON: the first ones come in seconds, the first fix in 1–3 minutes.</div></div>
+        </div>
       </div>
     </section>
 
@@ -4104,6 +4127,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/q65.js"></script><!-- DECODERS › Q65 / JT65 (q65.py) -->
 <script src="/static/bpsk.js"></script><!-- DECODERS › BPSK (bpsk.py, funcube.py) -->
 <script src="/static/cellscan.js"></script><!-- DECODERS › CELLS (cellscan.py) -->
+<script src="/static/gnss.js"></script><!-- DECODERS › GPS (gnss.py) -->
 <script src="/static/navtex.js"></script><!-- DECODERS › NAVTEX (navtex.py) -->
 <script src="/static/iqplay.js"></script><!-- IQ PLAYER (iqplay.py) -->
 <script src="/static/atc.js"></script><!-- AUDIO › ATC: airband speech to text, subtitle in the AD (atc.py) -->

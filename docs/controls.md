@@ -181,6 +181,8 @@ a chained VFO first, then one of the same bank.
   - ISM: see [ISM decoder](decoders/ism.md).
   - CELLS (GSM, LTE and NB-IoT cells): ON sweeps all the mobile bands of the VFO once and tunes it back, then the band it
     receives is watched; SWEEP keys for one band or all. A click on a cell opens its details. See [CELLS](decoders/cells.md).
+  - GPS (1575.42 MHz, needs an active antenna and the bias tee): ON tunes the VFO to L1; FIX, GPS TIME with SYNC PC,
+    RECEIVER, SKY and SATELLITES blocks. See [GPS](decoders/gps.md).
   - HFDL (aircraft data link on HF, 2.9–22 MHz): band buttons centre the VFO on an HFDL band; all HFDL channels
     inside the band of the VFO are decoded at once and the audio of the VFO is muted. See [HFDL decoder](decoders/hfdl.md).
   - AIS (ships, 161.975 / 162.025 MHz): the 162.000 button centres the VFO between the two channels, both are decoded
@@ -191,7 +193,7 @@ a chained VFO first, then one of the same bank.
     RTL-SDR only, not supported on LimeSDR or Airspy.
 
 - **AUDIO**:
-  - One decoder on the IQ of a VFO: DAB, ACARS, VDL2, ISM, AIS, ADS-B, HFDL, SONDE and CELLS exclude each other (switching one on
+  - One decoder on the IQ of a VFO: DAB, ACARS, VDL2, ISM, AIS, ADS-B, HFDL, SONDE, CELLS and GPS exclude each other (switching one on
     switches the others off; their sample rate, centre and gain come back).
   - While a decoder works on the raw IQ samples (VDL2, ISM, HFDL, AIS, ADS-B, ACARS, SONDE; the VFO has no audio then) or DAB
     plays, the keys that act only on the audio (S/M, NF, HPF, LPF, ALC, NTH, AFI, ASQ, TSQ-C, TSQ-D, DNR, HUM) are inactive, with

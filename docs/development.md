@@ -30,6 +30,7 @@ All components and how the signals flow between them, from the hardware at the b
 | `ism.py` | ISM decoder: runs `lib\ism\rtl_433.exe`, gives it the raw samples through a local rtl_tcp server, reads its messages |
 | `cellscan.py` | CELLS decoder: captures of the raw samples, the scan in its own thread, SWEEP, `/api/cellscan` |
 | `cell_gsm.py`, `cell_lte.py`, `cell_nbiot.py` | CELLS: GSM (FCCH, SCH, BCCH, System Information), LTE (PSS, SSS, MIB) and NB-IoT (NPSS, NSSS, MIB-NB, SIB1-NB) |
+| `gnss.py` | GPS decoder: runs `lib\gnss\pocket_trk.exe`, gives it the raw samples (CS8) and reads its log over local TCP ports, the PC clock offset and SYNC PC (`clocksync.adjust`), `/api/gnss` |
 | `recorder.py` | audio recording to MP3 files in `data\recordings` (REC, REC SQ) |
 | `rotor.py` | antenna rotor (K3NG, GS-232): position checks, azimuth calibration, the K3NG 0–450 azimuth |
 | `satellites.py` | SATELLITES tab: the lists of active satellites from amsat.org, cleaned and cached |

@@ -4496,7 +4496,7 @@ function setBodyTab(tab, save = true) {
 // order of the page keys; "|" = a vertical separator between the groups (HF digital, aircraft, ships, radiosondes, ISM)
 const DEC_LAYOUT = [
   { key: "cw", title: "CW" }, { key: "ft8", title: "FT8" }, { key: "packet", title: "PACKET" }, { key: "pocsag", title: "POCSAG" }, { key: "rtty", title: "RTTY" },
-  { key: "sstv", title: "SSTV" }, { key: "wefax", title: "WEFAX" }, { key: "wspr", title: "WSPR" }, { key: "msk144", title: "MSK144" }, { key: "q65", title: "Q65/JT65" }, { key: "meteor", title: "GRAVES" }, { key: "bpsk", title: "BPSK" }, { key: "navtex", title: "NAVTEX" }, { key: "cellscan", title: "CELLS" }, "|",
+  { key: "sstv", title: "SSTV" }, { key: "wefax", title: "WEFAX" }, { key: "wspr", title: "WSPR" }, { key: "msk144", title: "MSK144" }, { key: "q65", title: "Q65/JT65" }, { key: "meteor", title: "GRAVES" }, { key: "bpsk", title: "BPSK" }, { key: "navtex", title: "NAVTEX" }, { key: "cellscan", title: "CELLS" }, { key: "gnss", title: "GPS" }, "|",
   { key: "acars", title: "ACARS" }, { key: "adsb", title: "ADS-B" }, { key: "hfdl", title: "HFDL" }, { key: "vdl2", title: "VDL2" }, "|",
   { key: "ais", title: "AIS" }, "|",
   { key: "sonde", title: "SONDE" }, "|",
@@ -4588,7 +4588,7 @@ const DEC_RTL_ONLY = { vdl2: "VDL2", ism: "ISM" };
 
 /** Why the decoder of the page cannot run on the receiver of the active VFO ("" = it can). */
 function decUnavailable(key) {
-  if ((key === "hfdl" || key === "ais" || key === "adsb" || key === "cellscan") && st && st.chain_owner) return `${key === "adsb" ? "ADS-B" : key === "cellscan" ? "CELLS" : key.toUpperCase()} needs its own dongle: ${active ? `VFO ${active.name}` : "this VFO"} shares the dongle of VFO ${st.chain_owner}.`;
+  if ((key === "hfdl" || key === "ais" || key === "adsb" || key === "cellscan" || key === "gnss") && st && st.chain_owner) return `${key === "adsb" ? "ADS-B" : key === "cellscan" ? "CELLS" : key === "gnss" ? "GPS" : key.toUpperCase()} needs its own dongle: ${active ? `VFO ${active.name}` : "this VFO"} shares the dongle of VFO ${st.chain_owner}.`;
   const name = DEC_RTL_ONLY[key];
   if (!name || !st) return "";
   const vfo = active ? `VFO ${active.name}` : "this VFO";
@@ -4754,7 +4754,7 @@ function decOnlyThis(key) {
   }
   if (key !== "ism" && st) st.ism = false;
 }
-for (const id of ["ft8On", "wefaxOn", "cwOn", "rttyOn", "sstvOn", "packetOn", "pocsagOn", "sondeOn", "acarsOn", "vdl2On", "hfdlOn", "aisOn", "adsbOn", "wsprOn", "msk144On", "meteorOn", "q65On", "bpskOn", "navtexOn", "cellscanOn"]) {
+for (const id of ["ft8On", "wefaxOn", "cwOn", "rttyOn", "sstvOn", "packetOn", "pocsagOn", "sondeOn", "acarsOn", "vdl2On", "hfdlOn", "aisOn", "adsbOn", "wsprOn", "msk144On", "meteorOn", "q65On", "bpskOn", "navtexOn", "cellscanOn", "gnssOn"]) {
   $(id).addEventListener("change", (e) => {
     if (e.target.checked) decOnlyThis(id.slice(0, -2));
     renderDecTab();
@@ -13848,7 +13848,7 @@ $("medSaveCur").addEventListener("click", () => {   // the tuned frequency, mode
 
 const RECORD_NAMES = { off: "OFF", on: "ON", sq: "SQ", asq: "ASQ" };   // RECORD of a memory: recording at recall
 const DECODER_NAMES = { "": "—", ft8: "FT8", wefax: "WEFAX", cw: "CW", rtty: "RTTY", sstv: "SSTV", packet: "PACKET", pocsag: "POCSAG", sonde: "SONDE",
-  acars: "ACARS", vdl2: "VDL2", hfdl: "HFDL", ais: "AIS", adsb: "ADS-B", ism: "ISM", navtex: "NAVTEX", cellscan: "CELLS" };
+  acars: "ACARS", vdl2: "VDL2", hfdl: "HFDL", ais: "AIS", adsb: "ADS-B", ism: "ISM", navtex: "NAVTEX", cellscan: "CELLS", gnss: "GPS" };
 const NO_GROUP = "\u0000none";   // value of "(no group)" in the group filters
 let memGroupList = [];           // [{name, note, count}] from /api/memory_groups
 let medTab = recall("medTab") || "channels";
@@ -15012,6 +15012,7 @@ function onStatus(s) {
   bpskStatus(s);
   navtexStatus(s);
   cellscanStatus(s);
+  gnssStatus(s);     // DECODERS › GPS (static/gnss.js)
   atcStatus(s);      // AUDIO › ATC key (static/atc.js)
   drmStatus(s);      // DRM mode: the DRM tab and the AD (static/drm.js)
   mtStatus(s);
@@ -15225,6 +15226,7 @@ function connectEvents(v) {
   on("navtexstate", (i) => navtexState(i));
   on("cellscan", (c) => { cellscanAdd(c); decActivity("cellscan"); });
   on("cellscanstate", (i) => cellscanState(i));
+  on("gnss", (i) => gnssState(i));   // DECODERS › GPS: the state once a second (gnss.js)
   on("atc", (d) => atcText(d));   // ATC speech to text (atc.js)
   on("meteor", (d) => { mtEvent(d); if (d.kind !== "plane") decActivity("meteor"); });
   on("wsprcycle", (d) => { wsprInfo(st, d.info); wsprProg = { ...wsprProg, ...d }; renderWsprProg(); });
@@ -15897,6 +15899,7 @@ async function selectVfo(v, keepTab) {
   bpskReset();
   navtexReset();
   cellscanReset();
+  gnssReset();
   mtTarget();        // GRAVES: a reset only when the page shows another VFO now (it stays on the VFO where GRAVES runs)
   cwReset(); rttyOut.clear();
   packetReset();
@@ -15969,6 +15972,7 @@ async function loadDecoders() {
   await bpskLoad(v);
   await navtexLoad(v);
   await cellscanLoad(v);
+  await gnssLoad(v);
   mtLoad(mtTarget());
   const ac = await fetch(vbase + "/api/acars").then((r) => r.json());
   const cp = await fetch(vbase + "/api/cpdlc").then((r) => r.json());
@@ -21020,10 +21024,10 @@ var sdg = { rotor: null, dop: {}, qth: null, at: 0, timer: null, html: "" };   /
 const SDG_DEC = [["ft8", "FT8"], ["cw", "CW"], ["rtty", "RTTY"], ["packet", "PACKET"], ["pocsag", "POCSAG"], ["sstv", "SSTV"],
   ["wefax", "WEFAX"], ["acars", "ACARS"], ["vdl2", "VDL2"], ["hfdl", "HFDL"], ["adsb", "ADS-B"], ["ais", "AIS"], ["ism", "ISM"],
   ["sonde", "SONDE"], ["dab", "DAB"], ["wspr", "WSPR"], ["msk144", "MSK144"], ["q65", "Q65/JT65"], ["meteor", "GRAVES"],
-  ["bpsk", "BPSK"], ["navtex", "NAVTEX"], ["cellscan", "CELLS"]];     // every new decoder goes here too (state key, chip text); SDG_RAW when it takes the raw IQ
+  ["bpsk", "BPSK"], ["navtex", "NAVTEX"], ["cellscan", "CELLS"], ["gnss", "GPS"]];     // every new decoder goes here too (state key, chip text); SDG_RAW when it takes the raw IQ
 // where a decoder takes its samples: the raw A/D samples of the whole band (IQ, before DC, NB and the channel filter),
 // otherwise the baseband of the channel or the demodulated audio (SSTV, DSD); SONDE MULTI works on the raw samples
-const SDG_RAW = new Set(["vdl2", "dab", "ism", "hfdl", "ais", "adsb", "cellscan"]);
+const SDG_RAW = new Set(["vdl2", "dab", "ism", "hfdl", "ais", "adsb", "cellscan", "gnss"]);
 const sdgIsRaw = (k, s) => SDG_RAW.has(k) || (k === "sonde" && s.sonde_multi !== false);
 // the rest take the baseband after MIXER and SP, before the filter (app.py on_baseband); only these the demodulated audio
 const SDG_AUDIO_DEC = new Set(["sstv"]);

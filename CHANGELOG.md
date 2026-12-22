@@ -19,6 +19,15 @@ Test beta (GitHub branch `1.5beta5`; continues 1.5beta4).
 - **SATELLITES › PASSES: pass colours by the highest elevation in 7 steps,** under 10° dark red, then 12° steps from
   red over orange and yellow, 70° and more saturated green (timeline, list and legend); the chosen pass is framed white.
   No cost.
+- **New decoder: GPS** (DECODERS › UTILITY › GPS). The GPS satellites on 1575.42 MHz (L1 C/A) out of the raw samples
+  of a VFO: the satellites with C/N0, Doppler, elevation and azimuth, a sky plot, the position fix with the locator,
+  GPS time against the clock of this PC and the clock error of the dongle in ppm. **SYNC PC** sets the clock of this PC
+  to GPS time (Windows asks for the administrator consent unless RADIMCOM runs as administrator). ON tunes the VFO to
+  L1. Needs an active GPS antenna and the bias tee of the dongle; the receiver is pocket_trk of PocketSDR (T. Takasu,
+  BSD 2-clause, `lib\gnss`, built by `installer/build_gnss.sh`). Measured live on an RTL-SDR Blog V4 at 2.048 MS/s:
+  6–8 satellites, first fix in 1–3 min, ±13 m, PC offset GPS −0.76 s vs NTP −0.77 s, after SYNC PC NTP −0.007 s.
+  Cost: pocket_trk about 32 % of one core and 35 MB, `gnss.py` 0.6 %; nothing runs while GPS is off. See
+  [GPS](docs/decoders/gps.md).
 
 ### Fixes
 

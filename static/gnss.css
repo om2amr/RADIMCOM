@@ -1,0 +1,42 @@
+/* ===== DECODERS › GPS (static/gnss.js, gnss.py): FIX, GPS TIME, RECEIVER, SKY and SATELLITES in the STATION style ===== */
+#gnssCard { container-type: inline-size; container-name: gnss; }
+.gnss-grid { display: grid; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)) 236px;
+  grid-template-rows: 92px minmax(236px, auto); margin-top: 6px; }
+.gnss-b { min-height: 0; }
+.gnss-b > span { line-height: 16px; }
+.gnss-b .v.err { color: var(--red); }
+.gnss-b .err { color: var(--red); }
+.gnss-utc { font-variant-numeric: tabular-nums; }
+.gnss-sky { grid-column: 4; grid-row: 1 / 3; }
+.gnss-sky canvas { flex: 1 1 auto; width: 100%; min-height: 200px; display: block; }
+.gnss-sats { grid-column: 1 / 4; grid-row: 2; }
+.gnss-table { overflow: auto; min-height: 0; }
+.gnss-tbl { width: 100%; table-layout: fixed; }
+#gnssCard .gnss-tbl th, #gnssCard .gnss-tbl td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 4px; }
+.gnss-tbl .c-prn { width: 44px; } .gnss-tbl .c-cn0 { width: auto; } .gnss-tbl .c-fd { width: 64px; }
+.gnss-tbl .c-el, .gnss-tbl .c-az { width: 50px; } .gnss-tbl .c-lock { width: 46px; }
+.gnss-tbl .c-nav, .gnss-tbl .c-used { width: 34px; }
+.gnss-tbl tr.muted td { color: var(--muted); }
+.gnss-bar { display: inline-block; width: calc(100% - 40px); max-width: 160px; height: 7px; margin-right: 6px;
+  vertical-align: middle; border-radius: 3px; background: rgba(138, 146, 156, .18); overflow: hidden; }
+.gnss-bar i { display: block; height: 100%; }
+#gnssEmpty { padding: 10px 4px; }
+
+/* narrow: the sky under the three blocks, the table under it; very narrow: one column */
+@container gnss (max-width: 760px) {
+  .gnss-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: auto 236px auto; }
+  .gnss-sky { grid-column: 1 / -1; grid-row: 2; }
+  .gnss-sats { grid-column: 1 / -1; grid-row: 3; }
+}
+@container gnss (max-width: 470px) {
+  .gnss-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; }
+  .gnss-sky, .gnss-sats { grid-column: 1; grid-row: auto; }
+  .gnss-sky { height: 236px; }
+  .gnss-tbl .c-lock, .gnss-tbl .c-nav { width: 0; }      /* LOCK and NAV left out, C/N0 as a number only */
+  #gnssCard .gnss-tbl th:nth-child(6), #gnssCard .gnss-tbl td:nth-child(6), #gnssCard .gnss-tbl th:nth-child(7), #gnssCard .gnss-tbl td:nth-child(7) { padding: 0; font-size: 0; }
+  .gnss-bar { display: none; }
+  .gnss-tbl .c-prn { width: 42px; } .gnss-tbl .c-fd { width: 60px; } .gnss-tbl .c-el { width: 40px; } .gnss-tbl .c-az { width: 46px; }
+  .gnss-tbl .c-used { width: 32px; }
+}
+.gnss-sync { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.gnss-sync .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

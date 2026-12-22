@@ -15,8 +15,8 @@ const DEC_CATS = [
     ["POSITION", ["ais"]], ["SAFETY", ["navtex"]]] },
   { id: "wx", title: "WEATHER", note: "Radiosondes and weather charts", color: "#d4e157", ico: "wx", groups: [
     ["SONDES", ["sonde"]], ["CHARTS", ["wefax"]]] },
-  { id: "util", title: "UTILITY", note: "Pagers, sensors, radar, mobile cells", color: "#ff8a65", ico: "util", groups: [
-    ["PAGING", ["pocsag"]], ["SENSORS", ["ism"]], ["RADAR", ["meteor"]], ["MOBILE", ["cellscan"]]] },
+  { id: "util", title: "UTILITY", note: "Pagers, sensors, radar, mobile cells, GPS", color: "#ff8a65", ico: "util", groups: [
+    ["PAGING", ["pocsag"]], ["SENSORS", ["ism"]], ["RADAR", ["meteor"]], ["MOBILE", ["cellscan"]], ["GNSS", ["gnss"]]] },
 ];
 for (const c of DEC_CATS) c.keys = c.groups.flatMap(([, k]) => k);
 // the tile of a decoder: where it is heard, what it gives
@@ -33,6 +33,7 @@ const DEC_INFO = {
   pocsag: ["VHF · UHF", "Pager messages"], ism: ["433 · 868 MHz", "Weather stations, sensors"],
   meteor: ["143.050 MHz", "Meteor echoes of GRAVES"],
   cellscan: ["700 – 960 MHz", "GSM, LTE, NB-IoT: cell info"],
+  gnss: ["1575.42 MHz", "GPS: position, time, satellites"],
 };
 // line icons of the category panels (16 × 16, as SDG_ICO)
 const DEC_CAT_ICO = {
