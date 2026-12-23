@@ -1,4 +1,4 @@
-// AF groups of the master column (layout B), stacked under TX CONTROL in the order they were opened; each closes with
+// AF groups of the master column, stacked under TX CONTROL in the order they were opened; each closes with
 // its red ×. When the column has no room for one more, it is not opened and a short note says so beside the key.
 //   AF SETTINGS (right click on BPF): the passband as a small graph with sloped edges; dragging an edge (or the
 //     mouse wheel over the graph) moves the nearer cutoff.
@@ -17,7 +17,6 @@ const afsX = (hz) => Math.log(hz / AFS_FMIN) / Math.log(AFS_FMAX / AFS_FMIN) * A
 const afsHz = (x) => AFS_FMIN * Math.pow(AFS_FMAX / AFS_FMIN, Math.min(1, Math.max(0, x / AFS_W)));
 /** A dragged cutoff on the grid of the wheel: 10 Hz under 100 Hz, 50 Hz under 1 kHz, then 100 Hz. */
 const afsSnap = (hz) => { const s = hz < 100 ? 10 : hz < 1000 ? 50 : 100; return Math.round(hz / s) * s; };
-const afsIsB = () => document.documentElement.dataset.layout === "b";
 
 /** One AF group: its heading with the red × and its box. */
 function afsGroup(id, title, html) {
@@ -364,7 +363,7 @@ function afsFits() {
 /** Opens a group under the last open one (under PTT when none). False when the column has no room for it. */
 function afsOpen(id, keep) {
   if (afsOrder.includes(id)) return true;
-  if (!afsIsB() || !$("pttKey").parentElement.classList.contains("vol")) return false;
+  if (!$("pttKey").parentElement.classList.contains("vol")) return false;
   const { g, start } = AFS_GROUPS[id];
   const last = afsOrder.length ? AFS_GROUPS[afsOrder[afsOrder.length - 1]].g.box : $("pttKey");
   last.after(g.gh, g.box);
@@ -401,7 +400,6 @@ function afsNoRoom(key) {
 // right click on BPF: AF SETTINGS; the AFFT key: AF FFT on / off
 for (const [k, id] of [["bpfKey", "pass"], ["dnrKey", "dnr"], ["dynKey", "nth"]]) {
   $(k).addEventListener("contextmenu", (e) => {
-    if (!afsIsB()) return;
     e.preventDefault();
     if (!afsOpen(id)) afsNoRoom($(k));
   });
@@ -411,20 +409,18 @@ $("afftKey").addEventListener("click", () => {
   else if (!afsOpen("fft")) afsNoRoom($("afftKey"));
 });
 
-// the layout: in A there is no column, all close (and come back with B, in the same order)
+// the groups left open last time, in their order
 function afsRestore() {
   for (const id of [...afsOrder].reverse()) afsClose(id, true);
-  if (!afsIsB()) return;
   for (const id of (recall("afsetOrder") || "").split(",")) if (AFS_GROUPS[id]) afsOpen(id, true);
 }
-new MutationObserver(afsRestore).observe(document.documentElement, { attributes: true, attributeFilter: ["data-layout"] });
 // first after the page has loaded and laid out (the column is scaled late); once more a little later if a stored
 // group did not fit yet
 function afsFirstRestore() {
   requestAnimationFrame(() => requestAnimationFrame(() => {
     afsRestore();
     const want = (recall("afsetOrder") || "").split(",").filter((id) => AFS_GROUPS[id]);
-    if (afsIsB() && afsOrder.length < want.length) setTimeout(afsRestore, 1500);
+    if (afsOrder.length < want.length) setTimeout(afsRestore, 1500);
   }));
 }
 if (document.readyState === "complete") afsFirstRestore(); else window.addEventListener("load", afsFirstRestore, { once: true });

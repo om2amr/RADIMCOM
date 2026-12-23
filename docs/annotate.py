@@ -37,7 +37,7 @@ def boxes(n, W, y):
     return [(row(i, n, W)[0], y, row(i, n, W)[1]) for i in range(n)]
 
 
-# ---------------------------------------------------------------- main screen (layout B)
+# ---------------------------------------------------------------- main screen
 # screenshot 1914 x 1012 (main_annotated_base.png), placed at (OX, OY); each callout on the side nearest its part
 MAIN_OX, MAIN_OY = 420, 340
 MW = MAIN_OX + 1914 + 30 + 370 + 20
@@ -51,7 +51,7 @@ MAIN = {
     "out": "main_annotated.png",
     "size": (MW, None),
     "origin": (MAIN_OX, MAIN_OY),
-    "title": "RADIMCOM – main screen (layout B)",
+    "title": "RADIMCOM – main screen",
     "subtitle": "The head with the VFO window and the key groups, the right column with monitor, recording, tools and "
                 "TX, and the lower part with the tabs (here SPECTRUM in 3D). Details in docs/controls.md.",
     "callouts": [
@@ -131,7 +131,7 @@ MAIN = {
           (45, 970, 610, 16)),
         C("TABS", "SPECTRUM and the tabs the keys open: DECODERS, DX CLUSTER, HAMLOG, MEMORIES, SETTINGS …; "
           "× closes a tab.", mb[2], (40, 234, 700, 20)),
-        C("PASSBAND LABEL", "Tuned frequency, mode, filter width and SNR. Hover = audio spectrum of the VFO.",
+        C("PASSBAND LABEL", "Tuned frequency, mode, filter width and SNR.",
           mb[1], (420, 300, 95, 46)),
         C("MEMORY TAGS", "The memories in view as tags above the spectrum (here the FM stations).", mb[3],
           (40, 301, 1560, 72)),

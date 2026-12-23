@@ -12,7 +12,7 @@ interference both antennas hear and subtracts it. Stations that only the main an
 Local interference does not stay the same: today it is one supply, tomorrow a new charger next door. So QRM has no settings
 for one particular interference source. It finds the interference again every second and follows it as it changes.
 
-- Key: **QRM** in the AUDIO group (layout B: beside the BPF key). Click = on / off; right click (layout B) = the QRM
+- Key: **QRM** in the AUDIO group (beside the BPF key). Click = on / off; right click = the QRM
   quick group under TX CONTROL.
 - Card: **SETTINGS › VFO › RX CHAIN › QRM – Remover**: on / off, the reference VFO, DEEP depth and width, the live numbers.
 - Off by default. **Nothing runs while it is off.**
@@ -107,7 +107,7 @@ Live numbers in the card: STATE (starting, acquire, tracking, locked, and why it
 much of the rest it takes now), CUT (expected suppression by the subtraction, from the coherence), BINS (bins subtracted),
 LAG (time offset of the reference), LO (frequency offset), STEPS (timing steps followed), CPU, REF ADC (the A/D peak of the
 reference over 1 s: amber from −3 dBFS, red CLIP above −1 dBFS).
-The quick group (layout B) has QRM, AUTO (REF gain), REF gain, the DEEP depth and width (mouse wheel one gain step / 1 dB / 1 kHz), COMB
+The quick group has QRM, AUTO (REF gain), REF gain, the DEEP depth and width (mouse wheel one gain step / 1 dB / 1 kHz), COMB
 and the SUB and DEEP bars.
 
 ## The reference antenna

@@ -1,4 +1,4 @@
-// ---------- COMPOSITE DECODER tab (COD key: group TOOLS in layout B, DECODE in A) ----------
+// ---------- COMPOSITE DECODER tab (COD key: group TOOLS) ----------
 // One tab for decoders that join the data of all VFOs (as the COMPOSITE MAP does for positions): a tree of pages on the
 // left (tabtree.js, as DECODERS), one page on the right. The pages are placeholders for now (ISM, ADS-B).
 // Loaded after app.js and tabtree.js; uses their globals ($, store, recall, setBodyTab, bodyTab, tabKey, MAP_ONLY,

@@ -5,8 +5,9 @@
 ## Receiver features
 
 - **Up to eight VFOs, A–H.** Each VFO has its own SDR (RTL-SDR, LimeSDR Mini or Airspy R2, selected by serial number)
-  and its own settings. More than four are shown in two banks of four windows, switched by **BANK A–D / BANK E–H** under
-  the S-meter (see [VFO window](controls.md#vfo-window)).
+  and its own settings. The head shows the selected one, the keys **A–H** beside it select; a right click on them shows the
+  spectrum and waterfall of up to 4 VFOs at once (MULTI VFO)
+  (see [VFO window](controls.md#vfo-window)).
 - **Network sources:** an RTL-SDR dongle of an rtl_tcp server or an **Airspy SpyServer** (own client; a narrow band such as
   the 228 kHz of an HF+ upsampled), the public SpyServers to pick from the Airspy directory, a SpyServer VFO paused
   (disconnected) by a click on its network icon. Like SDR#, a SpyServer VFO receives only a **narrow I/Q of the channel**
@@ -113,7 +114,7 @@
 | **BPSK** | Telemetry of BPSK satellites at 1200–9600 Bd: AO-40 FEC of the FUNcube family (with the FUNcube-1 telemetry) and AX.25 (plain or G3RUH) | own decoder, finds the carrier within ±3 / 6 / 12 kHz and follows its Doppler, satellite keys, bytes of each frame, log | all | [BPSK](decoders/bpsk.md) |
 | **WSPR** | WSPR beacons on 160 m – 6 m (2-minute cycles, down to about −28 dB); next to the table a **station map** like FT8 | via wsprd of WSJT-X 2.7.0; band keys, recording progress, PC clock offset with SYNC; stations also in PROPAGATION | all | [WSPR](decoders/wspr.md) |
 | **WEFAX** | radio fax (DWD, Northwood…) | automatic format detection (LPM / IOC), slant correction (SLANT, ALIGN), AFC that retunes the VFO onto the signal, gallery of saved images | all | [DECODE](controls.md#function-keys) |
-| **CW** | Morse skimmer: up to 16 stations in the passband (or ±3.4 kHz) decoded at once, or up to 64 in the **whole spectrum shown on the waterfall** (SPAN Visible) | soft decoder: matched filter, Kalman fading tracker, Viterbi keying, beam search over the readings; learns the operator's timing (paddle / bug / straight key, Farnsworth); table of the stations with calls, their country (flag, from the prefix) and their text (a click opens the whole text and the operator profile), text coloured by confidence, stations in the spectrum; text also in the audio spectrum bubble | all | [CW](decoders/cw.md) |
+| **CW** | Morse skimmer: up to 16 stations in the passband (or ±3.4 kHz) decoded at once, or up to 64 in the **whole spectrum shown on the waterfall** (SPAN Visible) | soft decoder: matched filter, Kalman fading tracker, Viterbi keying, beam search over the readings; learns the operator's timing (paddle / bug / straight key, Farnsworth); table of the stations with calls, their country (flag, from the prefix) and their text (a click opens the whole text and the operator profile), text coloured by confidence, stations in the spectrum | all | [CW](decoders/cw.md) |
 | **RTTY** | Baudot | automatic shift 90–1000 Hz, speed 45.45 / 50 / 75 / 100 Bd and polarity; teletype-style terminal, tuning indicators CROSS / WF (click = tune) / BARS / EYE, known stations | all | [DECODE](controls.md#function-keys) |
 | **NAVTEX** | maritime safety information (navigational and weather warnings, ice, SAR, forecasts) on **518 / 490 / 4209.5 kHz** and the HF MSI frequencies | own SITOR-B decoder (CCIR 476 FEC mode B) from the baseband in any mode: AFC on the 170 Hz tone pair within ±3 kHz, each character from its DX or RX copy; messages ZCZC … NNNN, frequency keys, filter, live text, LOG | all | [NAVTEX](decoders/navtex.md) |
 | **SSTV** | colour images | 14 modes (Martin, Scottie, Robot, PD), VIS, automatic AFC and slant, gallery of saved images | all | [DECODE](controls.md#function-keys) |
@@ -178,7 +179,6 @@ look of the map). See [COMPOSITE map](composite.md).
   **RF GAIN, ADC and SQL segment bars** (RF GAIN and SQL: drag, click or mouse wheel; at a manual RF gain the RF bar and its value turn red while the A/D converter clips; ADC: the A/D level in dBFS on a scale in the AGC+ colours – green at the headroom target, amber too hot, red clipping, blue too quiet). See [VFO window](controls.md#vfo-window).
 - **Spectrum and waterfall** with 1×–1024× zoom (smooth with Ctrl + wheel; above 64× a deep zoom from the channel with ~3 Hz points; the waterfall keeps the history of the whole band, so after zooming out the hidden parts are shown at once) and a waterfall speed bar (1/8 – 4×) and waterfall settings under a gear (colour scheme, range, offset), the same gear and bar by the spectrum (zero level −20 … +20 dB, colour schemes background / curve); tuning by a click, dragging the passband (dragging the band moves the view, the tuned frequency stays until it reaches the edge), the mouse wheel or the wheel over a digit of the display. See [Tuning](controls.md#tuning).
 - **Band plan on the frequency axis** (Europe / ITU Region 1: ham, broadcast, aviation, marine, satellites, mobile networks, ISM…); hover it for the descriptions of all bands at that frequency.
-- **Audio spectrum bubble:** hovering over the passband label shows the audio spectrum of the active VFO (in WFM the MPX signal with the stereo pilot, in CW also the decoded text).
 - **Frequency memories** (MEMORIES tab) with groups, favourites, import from SDR# (`frequencies.xml`), JSON and CSV, export to JSON and CSV; memories in view show as tags in the spectrum,
   ↑ ↓ arrow keys recall the next one. A memory can also be a DAB channel (mode DAB) or a DSD (digital voice) channel.
 - **Memory editor** (pages of the MEMORIES tab; by Brano, [brjanicek](https://github.com/brjanicek)): channels in several groups, with a decoder and a recording (REC, REC SQ or REC SQ with ASQ) started at recall, a note and their own tag colour
@@ -192,7 +192,7 @@ look of the map). See [COMPOSITE map](composite.md).
 - **Audio** starts automatically when the page opens and comes from the active VFO.
 - **CUE:** keep listening to other VFOs at a separate CUE level while one VFO is selected;
   MAIN and CUE volume faders with a dB scale, stereo level meter with peak hold and CLIP LEDs, MUTE; a MUTE key of each VFO
-  (red LED, between its VFO and CUE keys) silences just that VFO in the browser.
+  (AUDIO, red) silences just that VFO in the browser.
 - **DECODERS tab** in categories: it opens with one panel per category (HAM, AIR, SEA, WEATHER, UTILITY) in the
   STATION look, each decoder a tile (band, what it gives, a green LED while it runs); a decoder page shows the keys of
   its category and **◀ DECODERS** back. And the **SATELLITES** tab (also the **SAT** key), which shows the active linear, FM, image and other satellites from AMSAT, with clickable links.
@@ -210,10 +210,8 @@ MIC → TX AUDIO → FT-897). Since 1.4beta2 SETTINGS is navigated by a **tree**
   IMPORT, EXPORT; SCAN: what to scan with counts and the result pages; DX: HF / VHF / UHF › bands with the number of
   spots (a band filters the list); RCTRL: MAP › show / hide all and the overlay groups, SETTINGS. The page takes the
   frame and colour of its tree.
-- **Two heads:** **NEW RC** (default: the S-meter with the clock, one VFO window with the keys A–H beside it, AF groups
-  under TX CONTROL) and **OLD RC** (the original head with all VFO windows side by side), chosen in SETTINGS › GENERAL
-  › SKINS and remembered in the browser. The VFO key of a recording VFO has a red frame and blinks red while it writes.
-- **Clock** in local time or UTC (a click switches), with the date under it.
+- **Head:** the S-meter, one VFO window with the keys A–H beside it, AF groups under TX CONTROL. The VFO key of a recording VFO has a red frame and blinks red while it writes.
+- **Clock** in local time or UTC (a click switches).
 - **The page scales with the browser window** (laid out for at least 1920 × 820 px), so the layout does not reflow in small windows.
 
 ![WFM broadcast on VFO C: stereo (ST), RDS station name and RadioText, 200 kHz filter](images/fm_with_rds.png)

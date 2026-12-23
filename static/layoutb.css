@@ -1,29 +1,22 @@
-/* LAYOUT B of the head (redesign, A/B test; layoutb.js). Everything here is under html[data-layout="b"], so layout A
- * stays exactly as it was. Only the picker of the layout (SETTINGS › GENERAL › SKINS) and the DEBUG block are shown in A too. */
+/* The head of the page (layoutb.js puts its elements in their places). The rules hang on html[data-layout="b"], fixed in
+ * index.html: it keeps them stronger than the general rules of style.css. */
 
-/* ---------- SETTINGS › GENERAL › SKINS: A / B; DEBUG › GLOBAL: the ADC list and CPU / MEM ---------- */
-.lb-picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 6px; }
-.lb-picks .key { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* ---------- SETTINGS › DEBUG › GLOBAL: the ADC list and CPU / MEM ---------- */
 .lb-adc { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 4px 18px; font-size: 11px; }
 .lb-adc .vfo-foot { grid-template-columns: 4.7em minmax(0, 1fr) 7.2em; }
 .lb-sys { margin-top: 6px; }
-.lb-sys:empty { display: none; }
 .lb-sys .sys-load { display: flex; align-items: center; gap: 6px 10px; font-size: 11px; }
 .lb-sys .sys-load .sys-bar { width: 220px; }
 
 /* ---------- the glass: S-meter with the clock | one VFO window | the keys A–H ---------- */
-/* the VFO window as large as one of the four in A (A: glass − S-meter 256 px − AD 246 px − lines, shared by 4 windows);
-   .r-top is the container, so the size follows the width of the page as in A */
+/* the VFO window as large as a quarter of the glass left beside the S-meter (256 px) and 246 px, less the lines;
+   .r-top is the container, so the size follows the width of the page */
 html[data-layout="b"] .r-top { container-type: inline-size; }
 html[data-layout="b"] .r-glass { --glass-cols: 256px calc((100cqw - 504px) / 4) auto; align-self: flex-start; }
 html[data-layout="b"] .r-glass > .r-aux { display: none; }              /* the AD: messages go to a window (below) */
-html[data-layout="b"] .r-sel { display: none; }                          /* VFO keys, MUTE, CUE, BANK A–D / E–H */
-html[data-layout="b"] .meter-info { display: none; }                     /* S, dBFS, SFI / Kp, CPU / MEM */
 html[data-layout="b"] .r-glass > .meter-box { align-self: stretch; display: flex; flex-direction: column; }
-/* the AD under the S-meter (layoutb.js): RDS, DAB, DSD, ATC, rotor in the space the clock had; the satellite (Doppler)
-   does not fit there and is not shown in B */
+/* the AD under the S-meter (layoutb.js): RDS, DAB, DSD, ATC, rotor */
 html[data-layout="b"] .meter-box > .mfd { flex: 1; min-height: 0; margin: 0; }
-html[data-layout="b"] .meter-box > .mfd > #adSat { display: none !important; }
 /* RDS under the S-meter: the logo on top beside the station name (a header like a car radio), PI · PTY · TP in a line
    under them, the radio text over the whole width in up to two lines (… and the whole text in the tooltip of app.js) */
 html[data-layout="b"] .meter-box .rds { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr;
@@ -37,7 +30,7 @@ html[data-layout="b"] .meter-box .rds-meta { grid-area: 2 / 1 / 3 / -1; font-siz
 html[data-layout="b"] .meter-box .rds-rt { grid-area: 3 / 1 / 4 / -1; align-self: start; height: auto; font-size: 11.5px; line-height: 1.3;
   white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* the clock under the logo (layoutb.js moves it into the logo frame): small dot-matrix digits with seconds in the colour
-   of the logo letters, unlit dots faintly visible, LOC / UTC beside them (a click switches as in A), no date */
+   of the logo letters, unlit dots faintly visible, LOC / UTC beside them (a click switches), no date */
 .lb-dot { display: none; }
 html[data-layout="b"] .r-brandline .r-clock { flex-direction: row; align-items: center; justify-content: center; gap: 7px;
   padding: 2px 0; margin: 2px 0; border: 0; background: none; box-shadow: none; }
@@ -58,8 +51,7 @@ html[data-layout="b"] .r-brandline .clock-zone :is(#zoneLoc, #zoneUtc).on { colo
    even), the glows small; the white digits as bright to the eye as the green ones (white is brighter by itself) */
 html[data-layout="b"] .r-glass .vfo-row.active { filter: brightness(.9); }
 /* ~20 changes a second, so in its own layer: else the logo and the glow of every dot of the clock are painted again with
-   it, about half of the work of the GPU process (SETTINGS › DEBUG › GPU TEST). Not in A: no dot clock there, the layer
-   only costs */
+   it, about half of the work of the GPU process (SETTINGS › DEBUG › GPU TEST). */
 html[data-layout="b"] #vfoList { will-change: transform; }
 /* the same for the logo, the callsign and the dot clock: else their glows are painted again with each move of the S-meter
    needle. Each in its own small layer: one layer for the whole .r-brandline costs more than none (measured) */
@@ -73,7 +65,7 @@ html[data-layout="b"] .vfo-row.active:not(.tx) .vfo-key { opacity: .9; }
 /* one VFO window: the selected VFO; the others (and the free ones) are not drawn */
 html[data-layout="b"] .vfo-row:not(.active) { display: none; }
 html[data-layout="b"] .r-glass .vfo-row.active { background: none; box-shadow: none; }
-/* fonts as in A: there the list holds 4 windows, here 1, so its cqw is 4× smaller (style.css: .freq, .vfo-top …) */
+/* fonts: the sizes of style.css (.freq, .vfo-top …) are for a list of 4 windows, here it holds 1 */
 html[data-layout="b"] .vfo-list:has(.vfo-key) .freq { font-size: clamp(16px, calc(14.4cqw - 5px), 44px); }
 html[data-layout="b"] :is(.vfo-top, .vfo-anns, .vfo-foot) { font-size: clamp(8px, 3.52cqw, 11px); }
 html[data-layout="b"] :is(.vfo-tone, .vfo-info) { font-size: clamp(8px, 3.36cqw, 10.5px); }
@@ -117,7 +109,7 @@ html[data-layout="b"] :is(.lb-vgroup, .lb-frow) > .kgroup > .keys button { min-w
   letter-spacing: .04em; --led: var(--kc); }
 html[data-layout="b"] :is(.lb-vgroup, .lb-frow) > .kgroup > .keys button:is(.active, .on) { color: var(--kc);
   text-shadow: 0 0 6px color-mix(in srgb, var(--kc) 70%, transparent); }
-/* MODE (moved here by layoutb.js) in one row and DIGI under it, right of VFO SELECT; their yellow as in A */
+/* MODE (moved here by layoutb.js) in one row and DIGI under it, right of VFO SELECT; their yellow */
 html[data-layout="b"] .r-glass ~ .lb-vgroup.lb-mcol { gap: 9px; margin-left: 10px; }   /* 16 px from VFO SELECT */   /* the DIGI keys level with E F of VFO SELECT */
 html[data-layout="b"] .lb-mcol > .kgroup { --kc: #ffd84a; margin-top: 0; }
 html[data-layout="b"] .lb-mcol #modes { grid-template-columns: repeat(8, 45px); grid-template-rows: 22px; }
@@ -132,7 +124,7 @@ html[data-layout="b"] .lb-mcol > .kgroup[data-g="AI"] { --kc: #e45cff; position:
 html[data-layout="b"] .lb-mcol #lbAi { grid-template-columns: 45px; grid-template-rows: 22px; }
 html[data-layout="b"] .lb-mcol #lbAi > button { grid-area: auto; height: 22px; }
 /* RX FILTER (the FILTER group, layoutb.js) at the bottom right of TUNE STEP: its rows level with TUNE STEP, the keys of
-   the same size, 2 rows (4 widths: 2 columns, FM's 6: 3, a fixed width: 1 key); its orange as in A */
+   the same size, 2 rows (4 widths: 2 columns, FM's 6: 3, a fixed width: 1 key); its orange */
 html[data-layout="b"] .lb-frow { display: flex; align-items: flex-end; justify-content: space-between; margin-top: auto; }
 html[data-layout="b"] .lb-frow > .kgroup[data-g="FILTER"] { --kc: #ff9a3c; margin-top: 0; }
 html[data-layout="b"] .lb-mcol #bandwidths { --fc: 2; grid-template-columns: repeat(var(--fc), 45px); grid-template-rows: none;
@@ -141,7 +133,7 @@ html[data-layout="b"] .lb-mcol #bandwidths:has(> :nth-child(5)) { --fc: 3; }
 html[data-layout="b"] .lb-mcol #bandwidths:has(> :only-child) { --fc: 1; }
 html[data-layout="b"] .lb-mcol #bandwidths > button { grid-row: auto; }
 /* GAIN and TUNE (layoutb.js) in the row of RX FILTER, each 16 px from the one before, their rows level with it; colours
-   as in A */
+   */
 html[data-layout="b"] .lb-frow > .kgroup[data-g="GAIN"] { --kc: #3cf07c; }
 html[data-layout="b"] .lb-frow > .kgroup[data-g="TUNE"] { --kc: #b8ef3a; }
 html[data-layout="b"] .lb-frow > .kgroup:is([data-g="GAIN"], [data-g="TUNE"]) { width: 53px; }   /* 4 + 45 + 4: the legend may not widen it */
@@ -152,9 +144,9 @@ html[data-layout="b"] .lb-frow > .kgroup:is([data-g="GAIN"], [data-g="TUNE"]) > 
 html[data-layout="b"] .lb-frow #atuKey { grid-row: auto; height: 22px; }
 html[data-layout="b"] #atuKey.busy { color: var(--kc); }
 /* AUDIO (layoutb.js) right of MODE, 16 px from it, its legend level with the top of the glass; 6 rows of 3 in this order
-   (the slot after NB: AFFT, afset.css); salmon as in A */
+   (the slot after NB: AFFT, afset.css); salmon */
 html[data-layout="b"] .r-glass ~ .lb-vgroup.lb-acol { margin-left: 10px; }
-html[data-layout="b"] .lb-acol > .kgroup { --kc: #ff8a65; margin-top: 0; }   /* AUDIO: salmon as in A */
+html[data-layout="b"] .lb-acol > .kgroup { --kc: #ff8a65; margin-top: 0; }   /* AUDIO: salmon */
 html[data-layout="b"] .lb-acol > .kgroup > .keys { grid-template-columns: repeat(3, 45px); grid-template-rows: repeat(7, 22px);
   row-gap: 2.5px; }   /* 7 rows: 2.5 px between them, so the bed still ends level with the bottom of the glass */
 /* the last row: MUTE | CUE of the selected VFO (layoutb.js), half as wide each, lit in their own colours, not salmon */
@@ -180,7 +172,7 @@ html[data-layout="b"] .lb-acol #tnfKey { grid-area: 6 / 1; }
 html[data-layout="b"] .lb-acol #bpfKey { grid-area: 6 / 2; }
 html[data-layout="b"] .lb-acol #ncKey { grid-area: 6 / 3; }
 /* PROPAGATION, TRACKING, DECODERS (layoutb.js) right of AUDIO, 16 px from it, the first legend level with the top of the
-   glass; each group one row of keys; their colours as in A */
+   glass; each group one row of keys; their colours */
 /* 4 groups: spread over the height of the glass, the last bed level with its bottom */
 html[data-layout="b"] .r-glass ~ .lb-vgroup.lb-pcol { margin-left: 10px; gap: 0; justify-content: space-between; }
 html[data-layout="b"] .lb-pcol > .kgroup { margin-top: 0; align-self: flex-start; }
@@ -192,18 +184,18 @@ html[data-layout="b"] .lb-pcol > .kgroup[data-g="TRACKING"] { --kc: #6db3ff; }
 html[data-layout="b"] .lb-pcol > .kgroup[data-g="DECODE"] { --kc: #e45cff; }
 html[data-layout="b"] .lb-pcol > .kgroup[data-g="LBMEM"] { --kc: #2fe0c0; }   /* the colour of MENU, where the keys come from */
 html[data-layout="b"] .lb-pcol .lb-sat { width: 15px; height: 13px; margin: 0; stroke-width: 1.6; }
-/* BPF: the icon and the label as small as in the 22 px keys of A (style.css), so both fit in the key */
+/* BPF: the icon and the label as small as in 22 px keys (style.css), so both fit in the key */
 html[data-layout="b"] .lb-acol .keys button.pass-key { gap: 1px; padding-top: 1px; padding-bottom: 0; }
 html[data-layout="b"] .lb-acol .pass-icon { height: 7px; }
 html[data-layout="b"] .lb-acol .pass-val { line-height: 8px; font-size: 8px; }
 html[data-layout="b"] .lb-acol #stereoKey .st-icon { width: 1.4em; margin-right: .2em; }
 /* BAND (layoutb.js) at the end of the row of RX FILTER, GAIN, TUNE: 3 columns, momentary keys (none lit); the row as
    wide as MODE, the gaps between its groups equal (space-between), so BAND ends level with the MODE keys. The band row
-   and its key BAND of MENU are not shown in B */
+   (#bandGroups, clicked by them) is not shown */
 /* its 5 rows reach up beside DIGI: −75 px (141 − 66, the height of RX FILTER) so the row stays as high as RX FILTER */
 html[data-layout="b"] .lb-frow > .kgroup[data-g="LBBAND"] { --kc: #e6edf5; margin-top: -75px; }
 html[data-layout="b"] .lb-frow #lbBands { grid-template-columns: repeat(3, 45px); }
-html[data-layout="b"] :is(#bandKey, #bandGroups) { display: none; }
+html[data-layout="b"] #bandGroups { display: none; }
 html[data-layout="b"] .lb-mcol #lbDigi { grid-template-columns: repeat(3, 45px); grid-template-rows: 22px; }
 html[data-layout="b"] .lb-mcol #modes > * { grid-column: auto; grid-row: auto; }
 html[data-layout="b"] .lb-mcol #modes > :is([data-v="DRM"], [data-v="DAB"], [data-v="DSD"]) { display: none; }
@@ -234,7 +226,7 @@ html[data-layout="b"] .lb-vfos .key.offline:not(:disabled) { color: #7d8794; }
 html[data-layout="b"] :is(.lb-vfos .key, .lb-mcol .keys button):disabled { opacity: .35; cursor: default; filter: none; transform: none; }
 
 /* ---------- the master column at the right of the whole panel (head and lower part, layoutb.js moves it into .rig):
- * POWER, FULL SCREEN, the mixer (3/4 of the height of A), the speaker, RECORD; the rest of it stays free for now.
+ * POWER, FULL SCREEN, the mixer (110 px high), the speaker, RECORD; the rest of it stays free for now.
  * Its own piece of the chassis: the right ear with the two screws; the head and the lower part keep only their left ear. */
 html[data-layout="b"] { --lb-col: 180px; --lb-key: 140px; }
 html[data-layout="b"] .rig { position: relative; }
@@ -247,17 +239,17 @@ html[data-layout="b"] .radio-head::before {
   background: radial-gradient(circle 7px at 12px 12px, #8a8f96 0, #3d4045 2.5px, #0f1012 5px, rgba(0, 0, 0, .7) 6px, transparent 7px), var(--ear); }
 html[data-layout="b"] .radio-body::before {
   background: radial-gradient(circle 7px at 12px calc(100% - 12px), #8a8f96 0, #3d4045 2.5px, #0f1012 5px, rgba(0, 0, 0, .7) 6px, transparent 7px),
-    var(--ear); }   /* no shadow at its top: head and lower part are one plate in B (below) */
+    var(--ear); }   /* no shadow at its top: head and lower part are one plate (below) */
 html[data-layout="b"] .rig > .r-master { position: absolute; z-index: 6; top: 6px; right: 6px; bottom: 6px; width: var(--lb-col);
   box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 6px;
   padding: 14px 30px 16px 10px; border-radius: 0 14px 14px 0; background: none;   /* 6 + 14: POWER level with the top of the glass */
   /* one panel with the head and the lower part: no line between them, no shadow of its own (not raised) */
   box-shadow: 0 -1px 0 #000, 1px 0 0 #000, 0 1px 0 #000, inset 0 1px 0 rgba(255, 255, 255, .2), inset -1px 0 0 rgba(0, 0, 0, .6),
     inset 0 -1px 0 rgba(0, 0, 0, .9); }
-/* the brushing: its tile (600 × 200 px) does not join at its left and right edge, a sharp seam every 600 px; in A the
- * glass and the keys hide it, B leaves more of the panel bare. Stretched to 4000 px wide (longer strokes, as brushing
+/* the brushing: its tile (600 × 200 px) does not join at its left and right edge, a sharp seam every 600 px. The
+ * head leaves much of the panel bare, so it is stretched to 4000 px wide (longer strokes, as brushing
  * is), the seam falls outside the panel. */
-/* One plate: in B the head is low, a seam between it and the lower part (brushing starting again, the sheen and the
+/* One plate: the head is low, a seam between it and the lower part (brushing starting again, the sheen and the
  * shading cut off) shows. The brushing, the sheen and the shading are laid over the whole panel (head + lower part +
  * column, --lb-plate-h high) and each part shows its piece of them (shifted by its own top), so they run on. */
 html[data-layout="b"] { --lb-brush: 4000px 200px; --lb-plate-h: calc(var(--vh, 820px) - 12px);
@@ -299,18 +291,18 @@ html[data-layout="b"] .radio-body { box-shadow: 0 1px 0 #000, -1px 0 0 #000, ins
   inset 0 -1px 0 rgba(0, 0, 0, .9), 0 20px 50px rgba(0, 0, 0, .6); }
 /* POWER and FULL SCREEN one under the other, as wide as the column (only in RADIMCOM.exe) */
 html[data-layout="b"] .rig > .r-master > :is(.rec.pwr, .rec.fsk) { position: static; width: var(--lb-key); flex: none; }
-/* the mixer: faders, dB scale and meter, 3/4 of their height in A (146 px), as wide as the keys */
+/* the mixer: faders, dB scale and meter, 3/4 of 146 px, as wide as the keys */
 html[data-layout="b"] .rig > .r-master .vol { width: var(--lb-key); display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
   align-items: stretch; }
 html[data-layout="b"] .rig > .r-master .vol > * { grid-column: 1 / -1; grid-row: auto; justify-self: stretch; width: auto; margin: 0; }
 html[data-layout="b"] .rig > .r-master .vol > .vol-sliders { height: 110px; justify-content: center; }
-/* the speaker, then RECORD: REC | REC SQ, REC IQ | PLAY half wide, PRE-REC whole (as in A) */
+/* the speaker, then RECORD: REC | REC SQ, REC IQ | PLAY half wide, PRE-REC whole */
 html[data-layout="b"] .rig > .r-master .vol > :is(#recBtn, #recSqBtn, #recIqBtn, #iqPlayBtn, #retroBtn) {
   grid-column: auto; grid-row: auto; justify-self: stretch; width: auto; }
 html[data-layout="b"] .rig > .r-master .vol > #retroBtn { grid-column: 1 / -1; }
 html[data-layout="b"] .rig > .r-master .vol > .spk + .r-gh { margin-top: 10px; }
 /* TX CONTROL (the keys of the TX group, layoutb.js) under RECORD in the style of PRE-REC: MIC | TUNE half wide, PTT whole
-   under them; lit red as in A (--kc of TX); the empty TX group is not shown */
+   under them; lit red (--kc of TX) */
 html[data-layout="b"] .rig > .r-master .vol > .lb-txgh { margin-top: 10px; }   /* TOOLS, TX CONTROL: as RECORD */
 html[data-layout="b"] .rig > .r-master .vol > .key { --kc: #ff4b3e; --led: var(--kc); grid-column: auto; grid-row: auto; min-width: 0;
   height: 26px; padding: 0 4px; font: 700 10px/1.2 system-ui, sans-serif; letter-spacing: normal; }   /* as REC */
@@ -319,13 +311,10 @@ html[data-layout="b"] .rig > .r-master .vol > .key.on { color: var(--kc); text-s
 html[data-layout="b"] .rig > .r-master .vol > .key.idle { color: #6b7480; }
 html[data-layout="b"] .rig > .r-master .vol > :is(#hlKey, #setKey, #comKey, #codKey) { --kc: #2fe0c0; }   /* TOOLS: HAMLOG | SETTINGS, COM | COD half wide (as REC SQ), its colour */
 html[data-layout="b"] .rig > .r-master .vol > #setKey .gear-icon { width: 16px; height: 16px; }
-/* the row of function keys is empty in B (all groups moved up or away, VIEW not used): not drawn, the lower part with
+/* the row of function keys is empty (all groups moved up or away): not drawn, the lower part with
    the tabs goes up under the glass */
 html[data-layout="b"] .r-keys { display: none; }
 html[data-layout="b"] #radioHead { padding-bottom: 12px; }   /* a strip of brushed aluminium between the glass and the tabs */
-html[data-layout="b"] .r-keys > .kgroup[data-g="TX"] { display: none; }
-/* KEYS hide (keyshide) is not used in B (layoutb.js shows the keys): no key, no strip */
-html[data-layout="b"] :is(.kh-hide, .kh-strip) { display: none; }
 
 /* the logo in the head, in the free space right of the keys: centred in a recessed window with glass like the glass
    of the S-meter and the VFO, as high as it, 16 px from the keys (as the groups) */

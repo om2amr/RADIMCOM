@@ -1,8 +1,8 @@
 // ---------- QRM – local interference remover (noisecancel.py; inside called NC, the API keys nc_*): the QRM key
-// (AUDIO, id ncKey), its card in SETTINGS › VFO › RX CHAIN and, in layout B, its quick group under TX CONTROL (right
+// (AUDIO, id ncKey), its card in SETTINGS › VFO › RX CHAIN and its quick group under TX CONTROL (right
 // click on the QRM key; an AF group of afset.js) ----------
 // Loaded after app.js; uses its globals ($, st, send, wheelStep) and, after the page is parsed, those of afset.js
-// (afsGroup, AFS_GROUPS, afsOpen, afsNoRoom, afsIsB). app.js calls ncStatus(s) with every status of the selected VFO.
+// (afsGroup, AFS_GROUPS, afsOpen, afsNoRoom). app.js calls ncStatus(s) with every status of the selected VFO.
 // The status: nc (on), nc_ref (the reference VFO), nc_refs (the VFOs that can be it), nc_deep_db (DEEP depth, 0 = off),
 // nc_deep (depth > 0), nc_deep_khz, nc_ref_gain (RF gain of the reference while borrowed), nc_ref_gains (its steps), nc_info
 // (while on: state, locked, bins, db, lag_ms, lo_hz, steps, late, comb_khz, deep_db, cpu, ref_peak_db).
@@ -13,7 +13,7 @@ const NC_TIP = "QRM – local interference remover: the antenna of another VFO (
   "found by QRM) heard steadily on both antennas are taken out, stations between them stay; DEEP also turns down what " +
   "is left of the lines and their humps (0 … 30 dB, never under the floor). The reference VFO is borrowed while QRM is on (tuned " +
   "here, its decoders off) and given back as it was. Costs about 16 % of one CPU core while on (DEEP about 5 % more). " +
-  "Right click (layout B): QRM quick settings";
+  "Right click: QRM quick settings";
 const NC_KHZ_MIN = 1, NC_KHZ_MAX = 15, NC_DB_FULL = 30;    // DEEP width; the bars' full scale
 const NC_CUT_MAX = 30;                                      // DEEP depth 0 … 30 dB (0 = off)
 
@@ -161,7 +161,7 @@ function ncSetAuto(on) {
 }
 $("ncDeepKhz").addEventListener("input", () => ncSetKhz(Number($("ncDeepKhz").value)));
 
-// ---------- the quick group under TX CONTROL (layout B): right click on the QRM key ----------
+// ---------- the quick group under TX CONTROL: right click on the QRM key ----------
 // QRM on / off, the DEEP depth and width (sliders, mouse wheel), the comb found and what the subtraction / DEEP take out now.
 function ncAfGroup() {
   if (typeof afsGroup !== "function" || typeof AFS_GROUPS !== "object") return;
@@ -221,7 +221,6 @@ function ncAfGroup() {
   }
   AFS_GROUPS.nc = { g, key: "ncKey", render, start: render, stop: () => {} };
   $("ncKey").addEventListener("contextmenu", (e) => {
-    if (!afsIsB()) return;
     e.preventDefault();
     if (!afsOpen("nc")) afsNoRoom($("ncKey"));
   });

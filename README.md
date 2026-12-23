@@ -181,10 +181,10 @@ Also optional: TX with a **LimeSDR Mini** (off by default). → [Configuration](
 
 ### User interface
 
-- **Transceiver-style screen** in brushed black anodized aluminium (other skins: black or light aluminium, mahogany, RAL paint): S-meter, recessed displays, 3D keys; every VFO is one dark display window with all its state (RF GAIN, ADC level and SQL bars), side by side, each waterfall keeps running. → [Controls](docs/controls.md)
+- **Transceiver-style screen** in brushed black anodized aluminium (other skins: black or light aluminium, mahogany, RAL paint): S-meter, recessed displays, 3D keys; the selected VFO in one dark display window with all its state (RF GAIN and SQL bars), the keys A–H beside it, the spectrum and waterfall of up to 4 VFOs at once. → [Controls](docs/controls.md)
 - **SETTINGS › RADIMCOM:** a live block scheme of the whole receiver – each VFO from the antenna through the dongle, AGC+, filter, demodulator and audio to the speakers and the decoders, drawn from the real state. → [Controls](docs/controls.md)
 - **Spectrum and waterfall** with 1×–1024× zoom (smooth with Ctrl + wheel, deep zoom with ~3 Hz points) and a waterfall speed bar, colour schemes with their own colours (double click on a scheme); tune by click, drag, mouse wheel or the wheel over a digit. → [Tuning](docs/controls.md#tuning)
-- **Band plan on the frequency axis**, audio spectrum bubble, seven S-meter layouts. → [Tuning](docs/controls.md#tuning)
+- **Band plan on the frequency axis**, seven S-meter layouts. → [Tuning](docs/controls.md#tuning)
 - **"What's new" window** on the first start of a new version, with the changes of that version.
 - **Memories** with favourites, spectrum tags and a memory editor (groups with notes, decoder and recording at recall, import from SDR# / JSON / CSV, export). → [MEM](docs/controls.md#function-keys), [Memory editor](docs/controls.md#memory-editor)
 - **CUE**: hear other VFOs while one is selected, with MAIN / CUE faders and a level meter; **MUTE** of each VFO silences just that one. → [Function keys](docs/controls.md#function-keys)

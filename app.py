@@ -468,11 +468,6 @@ def wefax_retune(old_hz, new_hz):
 
 wefax = WefaxDecoder(on_event=decoder_event, on_retune=wefax_retune)
 cw = CwDecoder(on_event=decoder_event, mode="skimmer")    # always the skimmer: all stations in the table
-# Peek CW decoder for the audio spectrum bubble (the CW decoder itself is off): runs only while a browser keeps
-# renewing it (POST /api/cw {"action": "peek"}); its text goes only to the bubble, not to the log or the CW card.
-cw_peek = CwDecoder(on_event=lambda kind, data: hub.event("cwpeek", data) if kind == "cwtext" else None)
-cw_peek_until = 0.0
-CW_PEEK_HOLD = 4.0       # s without renewal and the peek decoder stops
 rtty = RttyDecoder(on_event=decoder_event)
 _qth_cache = [0.0, None]
 
@@ -643,11 +638,6 @@ def on_baseband(base, fs, dial_hz):
     wefax.feed(base, fs, dial_hz)
     if cw.enabled:
         cw.feed(base, fs, dial_hz, cw_band())
-    if cw_peek.enabled:
-        if cw.enabled or cfg["mode"] != "CW" or time.monotonic() > cw_peek_until:
-            cw_peek.set_enabled(False)
-        else:
-            cw_peek.feed(base, fs, dial_hz, cw_band())
     if rtty.enabled:
         rtty.feed(base, fs, dial_hz, cw_band())
     if packet.enabled:
@@ -1180,7 +1170,6 @@ def api_cw():
 
 @app.route("/api/cw", methods=["POST"])
 def api_cw_cmd():
-    global cw_peek_until
     body = request.get_json(force=True)
     action = body.get("action")
     if action == "clear":
@@ -1193,17 +1182,6 @@ def api_cw_cmd():
         cw.set_options(span=body.get("span"))
         cfg["cw_opts"] = {"span": cw.span}
         save_config_later()
-    elif action == "peek":
-        # bubble open (on, renewed every ~2 s) / closed (off); a new opening starts with empty text
-        if body.get("on") and not cw.enabled and cfg["mode"] == "CW":
-            cw_peek_until = time.monotonic() + CW_PEEK_HOLD
-            if not cw_peek.enabled:
-                cw_peek.clear()
-                cw_peek.set_enabled(True)
-        elif cw_peek.enabled:
-            cw_peek_until = 0.0
-            cw_peek.set_enabled(False)
-        return jsonify({"peek": cw_peek.enabled})
     return jsonify(cw.info())
 
 

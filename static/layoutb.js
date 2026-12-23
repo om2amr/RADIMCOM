@@ -1,111 +1,63 @@
-// LAYOUT B of the head (redesign, A/B test against the original layout A; SETTINGS › GENERAL › SKINS › LAYOUT).
-// B: the S-meter with the clock under it (digits as large as the frequency), one VFO window = the selected VFO, the
-// keys A–H beside it, error messages in a window in the middle of the screen (OK), CPU / MEM in SETTINGS › DEBUG ›
-// GLOBAL, keys without LEDs (layoutb.css). The page itself stays the same: B moves a few elements and styles the rest
-// by html[data-layout="b"]; A is the page as it was. Loaded after app.js and uses its globals ($, vfos, active,
-// selectVfo, setVfoMute, store, recall, renderVfoDisplays, renderVfoKeys).
-// Cost: nothing while A is on; in B the keys A–H are redrawn with the VFO windows (8 buttons, changed only when their
-// state changes) and the ADC list of DEBUG › GLOBAL once a second only while it is shown.
+// The head of the page: the S-meter with the AD under it, one VFO window = the selected VFO, the keys A–H and the groups of
+// function keys beside it, the logo with the clock, the master column at the right; error messages in a window in the middle
+// of the screen (OK). index.html holds the elements in groups (.r-keys, .r-master), lbPlace puts them in their places once;
+// layoutb.css styles them (html[data-layout="b"], fixed in index.html). Loaded after app.js and uses its globals ($, vfos,
+// active, selectVfo, setVfoMute, renderVfoDisplays, renderVfoKeys).
+// Cost: the keys A–H are redrawn with the VFO windows (8 buttons, changed only when their state changes) and the ADC list
+// of DEBUG › GLOBAL once a second only while it is shown.
 
 const LB_NAMES = [..."ABCDEFGH"];
 
-/** Moves the elements between their place in A and in B. */
+/** Moves the elements from their groups in index.html to their places (once, at the end of this file). */
 const lbMaster = document.querySelector(".r-master"), lbBrand = lbMaster.querySelector(".r-brandline");
 const lbStep = document.querySelector('.r-keys > .kgroup[data-g="STEP"]');
-function lbPlace(b) {
-  const meter = document.querySelector(".r-glass > .meter-box"), aux = document.querySelector(".r-glass > .r-aux");
-  const clock = $("clockBox"), err = $("adErr"), sys = $("sysLoad");
-  if (b) {
-    lbBrand.querySelector(".r-tag").after(clock);   // the clock under the logo, dot-matrix (lbDotClock)
-    lbDotText = "";
-    lbDotClock();
-    meter.append($("mfd"));               // the AD (RDS, DAB, DSD, ATC, rotor) under the S-meter; satellite not (layoutb.css)
-    document.body.append(err);           // error messages: a window in the middle of the screen
-    $("lbSysSlot").append(sys);          // CPU / MEM: SETTINGS › DEBUG › GLOBAL
-    // the master section: a column of its own at the right of the whole panel (head and lower part), POWER and
-    // FULL SCREEN on top, the mixer, the speaker and RECORD under them; the logo into the head beside it
-    document.querySelector(".r-top").append(lbBrand);
-    lbMaster.prepend($("appPower"), $("appFull"));
-    document.querySelector(".rig").append(lbMaster);
-    // STEP: under VFO SELECT, as TUNE STEP
-    lbGroup.append(lbStep);
-    lbStep.querySelector(".klabel").textContent = "TUNE STEP";
-    // MODE: right of VFO SELECT in one row, DIGI (DRM DAB DSD) under it
-    lbModeCol.prepend(lbMode);
-    lbDigiSync();
-    // FILTER: right of TUNE STEP, as RX FILTER, the widths without "kHz"
-    lbModeCol.append(lbFRow);
-    lbFRow.append(lbFilter);
-    lbFilter.querySelector(".klabel").textContent = "RX FILTER";
-    lbBwSync();
-    // GAIN, TUNE and BAND beside RX FILTER, one row with it (layoutb.css)
-    lbFRow.append(lbGain, lbTune, lbBand);
-    // AUDIO: a column of its own right of MODE, 6 rows of 3 (layoutb.css); S/M as ST with the stereo icon
-    lbAudioCol.append(lbAudio);
-    $("stereoKey").innerHTML = LB_ST_ICON + "ST";
-    $("stereoKey").title = $("stereoKey").title.replace(/^S\/M:/, "ST:");
-    // PROPAGATION, TRACKING, DEC right of AUDIO, one under the other
-    lbPCol.append(lbProp, lbTrack, lbDec);
-    $("lbAi").append($("atcKey"));        // ATC of DECODERS: the group AI right of DIGI
-    lbProp.querySelector(".klabel").textContent = "PROPAGATION";
-    lbDec.querySelector(".klabel").textContent = "DEC";   // one key since ATC went to AI: the group as wide as it
-    lbSat.innerHTML = LB_SAT_B;
-    // MEM and SCAN of MENU: a group of their own under DECODERS
-    lbMemKeys.append($("memKey"), $("scanKey"));
-    lbPCol.append(lbMem);
-    // TX: its keys into the master column under RECORD, as TX CONTROL (MIC | TUNE, DVK | TX MON, PTT wide under them)
-    $("retroBtn").after(lbTxGh, $("micKey"), $("tuneKey"), $("dvkKey"), $("txMonKey"), $("pttKey"));
-    // LOG and the settings key of MENU, COM and COD of DECODE: between RECORD and TX CONTROL, as the group TOOLS,
-    // HAMLOG | settings, COM | COD
-    lbTxGh.before(lbMenuGh, $("hlKey"), $("setKey"), $("comKey"), $("codKey"), $("cmtyKeyB"));
-    $("hlKey").textContent = "HAMLOG";
-    // no VIEW key in B: the lower part is always shown (the row of keys is empty now and not drawn, layoutb.css)
-    if (bodyHidden()) showBody(true, false);
-    // KEYS hide (keyshide.js) is not used in B: the keys always shown, its key and strip hidden (layoutb.css); the
-    // choice of A stays stored in keysShown
-    document.documentElement.classList.remove("keys-off", "keys-peek");
-    const keys = document.querySelector(".r-keys");
-    keys.style.width = keys.style.top = "";
-  } else {
-    lbMenuGh.remove();
-    document.querySelector('.r-keys > .kgroup[data-g="MENU"] > .keys').prepend($("setKey"));
-    if (recall("keysShown") === "0" && !document.documentElement.classList.contains("keys-off")) {
-      const kh = document.querySelector(".kh-hide");
-      if (kh) kh.click();                    // A: hidden again as it was left there
-    }
-    $("bandKey").before($("hlKey"));
-    $("decKey").after($("comKey"), $("codKey"), $("cmtyKeyB"), $("atcKey"));
-    $("hlKey").textContent = "LOG";
-    lbTxGh.remove();
-    document.querySelector('.r-keys > .kgroup[data-g="TX"] > .keys').append($("dvkKey"), $("txMonKey"), $("pttKey"), $("micKey"), $("tuneKey"));
-    $("setKey").after($("memKey"), $("scanKey"));
-    document.querySelector('.r-keys > .kgroup[data-g="TX"]').before(lbDec, lbTrack, lbProp);
-    lbProp.querySelector(".klabel").textContent = "PROP";
-    lbDec.querySelector(".klabel").textContent = "DECODE";
-    lbSat.innerHTML = LB_SAT_A;
-    document.querySelector('.r-keys > .kgroup[data-g="DECODE"]').before(lbAudio);
-    $("stereoKey").textContent = "S/M";
-    $("stereoKey").title = $("stereoKey").title.replace(/^ST:/, "S/M:");
-    document.querySelector('.r-keys > .kgroup[data-g="AUDIO"]').before(lbGain, lbTune);
-    document.querySelector('.r-keys > .kgroup[data-g="GAIN"]').before(lbFilter);
-    lbFilter.querySelector(".klabel").textContent = "FILTER";
-    $("bandwidths")._html = null;          // app.js draws the keys again with their units
-    if (st) renderControls();
-    lbFilter.before(lbMode);
-    document.querySelector('.r-keys > .kgroup[data-g="TUNE"]').before(lbStep);
-    lbStep.querySelector(".klabel").textContent = "STEP";
-    aux.prepend(clock);
-    clock.after($("mfd"));
-    $("mfd").prepend(err);
-    $("smeterText").after(sys);
-    $("radioHead").querySelector(".r-top").after(lbMaster);
-    lbMaster.prepend(lbBrand);
-    lbBrand.prepend($("appPower"));
-    lbBrand.after($("appFull"));
-  }
+function lbPlace() {
+  const meter = document.querySelector(".r-glass > .meter-box");
+  lbBrand.querySelector(".r-tag").after($("clockBox")); // the clock under the logo, dot-matrix (lbDotClock)
+  lbDotText = "";
+  lbDotClock();
+  meter.append($("mfd"));               // the AD (RDS, DAB, DSD, ATC, rotor) under the S-meter
+  document.body.append($("adErr"));    // error messages: a window in the middle of the screen
+  // the master section: a column of its own at the right of the whole panel (head and lower part), POWER and
+  // FULL SCREEN on top, the mixer, the speaker and RECORD under them; the logo into the head beside it
+  document.querySelector(".r-top").append(lbBrand);
+  lbMaster.prepend($("appPower"), $("appFull"));
+  document.querySelector(".rig").append(lbMaster);
+  // STEP: under VFO SELECT, as TUNE STEP
+  lbGroup.append(lbStep);
+  lbStep.querySelector(".klabel").textContent = "TUNE STEP";
+  // MODE: right of VFO SELECT in one row, DIGI (DRM DAB DSD) under it
+  lbModeCol.prepend(lbMode);
+  lbDigiSync();
+  // FILTER: right of TUNE STEP, as RX FILTER, the widths without "kHz"
+  lbModeCol.append(lbFRow);
+  lbFRow.append(lbFilter);
+  lbFilter.querySelector(".klabel").textContent = "RX FILTER";
+  lbBwSync();
+  // GAIN, TUNE and BAND beside RX FILTER, one row with it (layoutb.css)
+  lbFRow.append(lbGain, lbTune, lbBand);
+  // AUDIO: a column of its own right of MODE, 6 rows of 3 (layoutb.css); S/M as ST with the stereo icon
+  lbAudioCol.append(lbAudio);
+  $("stereoKey").innerHTML = LB_ST_ICON + "ST";
+  $("stereoKey").title = $("stereoKey").title.replace(/^S\/M:/, "ST:");
+  // PROPAGATION, TRACKING, DEC right of AUDIO, one under the other
+  lbPCol.append(lbProp, lbTrack, lbDec);
+  $("lbAi").append($("atcKey"));        // ATC of DECODERS: the group AI right of DIGI
+  lbProp.querySelector(".klabel").textContent = "PROPAGATION";
+  lbDec.querySelector(".klabel").textContent = "DEC";   // one key since ATC went to AI: the group as wide as it
+  lbSat.innerHTML = LB_SAT;
+  // MEM and SCAN of MENU: a group of their own under DECODERS
+  lbMemKeys.append($("memKey"), $("scanKey"));
+  lbPCol.append(lbMem);
+  // TX: its keys into the master column under RECORD, as TX CONTROL (MIC | TUNE, DVK | TX MON, PTT wide under them)
+  $("retroBtn").after(lbTxGh, $("micKey"), $("tuneKey"), $("dvkKey"), $("txMonKey"), $("pttKey"));
+  // LOG and the settings key of MENU, COM and COD of DECODE: between RECORD and TX CONTROL, as the group TOOLS,
+  // HAMLOG | settings, COM | COD
+  lbTxGh.before(lbMenuGh, $("hlKey"), $("setKey"), $("comKey"), $("codKey"), $("cmtyKeyB"));
+  $("hlKey").textContent = "HAMLOG";
 }
 
-// ---------- the clock of B: dot-matrix digits (5 × 7 dots), drawn from the time app.js puts on #clock ----------
+// ---------- the clock: dot-matrix digits (5 × 7 dots), drawn from the time app.js puts on #clock ----------
 const LB_FONT = {
   0: ["01110", "10001", "10011", "10101", "11001", "10001", "01110"], 1: ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
   2: ["01110", "10001", "00001", "00010", "00100", "01000", "11111"], 3: ["11111", "00010", "00100", "00010", "00001", "10001", "01110"],
@@ -120,7 +72,6 @@ lbDot.setAttribute("aria-hidden", "true");
 $("clockBox").prepend(lbDot);
 let lbDotText = "";
 function lbDotClock() {
-  if (document.documentElement.dataset.layout !== "b") return;
   const t = ($("clock").getAttribute("aria-label") || "--:--:--").split(" ")[0];
   if (t === lbDotText) return;
   lbDotText = t;
@@ -137,28 +88,13 @@ function lbDotClock() {
 }
 new MutationObserver(lbDotClock).observe($("clock"), { attributes: true, attributeFilter: ["aria-label"] });
 
-/** Switches the layout (a / b) and remembers it in this browser. */
-function lbSet(l) {
-  const b = l === "b";
-  if (b) document.documentElement.dataset.layout = "b"; else delete document.documentElement.dataset.layout;
-  store("layout", b ? "b" : "a");
-  lbPlace(b);
-  for (const k of $("lbPicks").children) {
-    k.classList.toggle("on", k.dataset.layout === (b ? "b" : "a"));
-    k.setAttribute("aria-pressed", k.dataset.layout === (b ? "b" : "a"));
-  }
-  renderVfoDisplays();
-  renderVfoKeys();
-  window.dispatchEvent(new Event("resize"));   // the spectrum and waterfall get another width
-}
-$("lbPicks").addEventListener("click", (e) => { const k = e.target.closest("[data-layout]"); if (k) lbSet(k.dataset.layout); });
 
 // ---------- the keys A–H beside the VFO window ----------
 const lbBox = document.createElement("div");
 lbBox.className = "lb-vfos";
 lbBox.id = "lbVfos";
 lbBox.innerHTML = LB_NAMES.map((n) => `<button class="key" data-vfo="${n}">${n}</button>`).join("");
-// on the panel beside the glass (shown only in B), under the legend VFO SELECT like the groups of function keys
+// on the panel beside the glass, under the legend VFO SELECT like the groups of function keys
 const lbGroup = document.createElement("div");
 lbGroup.className = "lb-vgroup";
 lbGroup.innerHTML = `<span class="klabel">VFO SELECT</span>`;
@@ -178,8 +114,7 @@ lbModeCol.innerHTML = `<div class="kgroup" data-g="DIGI"><span class="klabel">DI
   `<div class="kgroup" data-g="AI"><span class="klabel">AI</span><div class="keys" id="lbAi"></div></div>`;   // AI right of DIGI: ATC (lbPlace)
 lbGroup.after(lbModeCol);
 function lbDigiSync() {
-  if (document.documentElement.dataset.layout !== "b") return;
-  // B: SAM only in AM (in A a click on it also switches to AM); its sideband key only with SAM on (app.js)
+  // SAM only in AM; its sideband key only with SAM on (app.js)
   const sam = $("samKey");
   if (sam && st && !sam.disabled && (st.mode !== "AM" || st.dab)) sam.disabled = true;
   for (const k of $("lbDigi").children) {
@@ -199,7 +134,7 @@ lbAudioCol.className = "lb-vgroup lb-acol";
 lbModeCol.after(lbAudioCol);
 const LB_ST_ICON = `<svg class="st-icon" viewBox="0 0 30 20" aria-hidden="true"><circle cx="10.5" cy="10" r="8.6"/><circle cx="19.5" cy="10" r="8.6"/></svg>`;
 // MUTE and CUE of the selected VFO: the last row of AUDIO, half as wide each, lit in their own red / orange (layoutb.css);
-// the same as MUTE / CUE under the VFO window in A (hidden in A)
+// the same as MUTE / CUE in the VFO window
 const lbMc = document.createElement("div");
 lbMc.className = "lb-mc";
 lbMc.innerHTML = '<button id="lbMuteKey" class="key">MUTE</button><button id="lbCueKey" class="key">CUE</button>';
@@ -217,32 +152,27 @@ const lbDec = document.querySelector('.r-keys > .kgroup[data-g="DECODE"]');
 const lbPCol = document.createElement("div");
 lbPCol.className = "lb-vgroup lb-pcol";
 lbAudioCol.after(lbPCol);
-// the satellite key: a smaller icon that fits the 22 px key (A keeps its own); a simple dish on a stand
-const lbSat = $("satKey"), LB_SAT_A = lbSat.innerHTML;
-const LB_SAT_B = `<svg class="sat-icon lb-sat" viewBox="0 1 18 16" aria-hidden="true"><path d="M2.5 3.5A9 9 0 0 0 12.5 13.5Z"/>` +
+// the satellite key: a smaller icon that fits the 22 px key; a simple dish on a stand
+const lbSat = $("satKey");
+const LB_SAT = `<svg class="sat-icon lb-sat" viewBox="0 1 18 16" aria-hidden="true"><path d="M2.5 3.5A9 9 0 0 0 12.5 13.5Z"/>` +
   `<path d="M7.5 8.5L11.8 4.2 M6.8 11.6L5.5 15 M2.5 15H8.5"/><circle cx="12.6" cy="3.4" r="1.1"/></svg>`;
-// TX CONTROL: the heading of the TX keys in the master column (in B)
+// TX CONTROL: the heading of the TX keys in the master column
 const lbTxGh = document.createElement("span");
 lbTxGh.className = "r-gh lb-txgh";
 lbTxGh.textContent = "TX CONTROL";
-// TOOLS: the heading of HAMLOG | SETTINGS, COM | COD in the master column (in B)
+// TOOLS: the heading of HAMLOG | SETTINGS, COM | COD in the master column
 const lbMenuGh = document.createElement("span");
 lbMenuGh.className = "r-gh lb-txgh";
 lbMenuGh.textContent = "TOOLS";
-// MEM / SCAN: the two keys moved here from MENU (in B)
+// MEM / SCAN: the two keys moved here from MENU
 const lbMem = document.createElement("div");
 lbMem.className = "kgroup";
 lbMem.dataset.g = "LBMEM";
 lbMem.innerHTML = `<span class="klabel">MEM / SCAN</span><div class="keys"></div>`;
 const lbMemKeys = lbMem.querySelector(".keys");
-// a key that opens a tab shows the hidden lower part again (as app.js does for the keys of .r-keys)
-lbPCol.addEventListener("click", (e) => {
-  const k = e.target.closest("[aria-controls]");
-  if (k && bodyHidden()) showBody(true);
-});
 
 // ---------- BAND: a few bands in 3 columns ----------
-// Copies of keys of the band row (#bandGroups, hidden in B, as its key BAND of MENU): a click clicks the original, so the
+// Copies of keys of the band row (#bandGroups, hidden): a click clicks the original, so the
 // band memory of app.js works as before. Momentary like the originals: nothing stays lit.
 const LB_BANDS = [["1.8", "160 m"], ["3.5", "80 m"], ["7", "40 m"], ["10", "30 m"], ["14", "20 m"], ["18", "17 m"],
   ["21", "15 m"], ["24", "12 m"], ["28", "10 m"], ["AIR", "Airband"], ["144", "2 m FM"], ["430", "70 cm FM"],
@@ -268,7 +198,6 @@ const lbFRow = document.createElement("div");      // the row RX FILTER, GAIN, T
 lbFRow.className = "lb-frow";
 const lbGain = document.querySelector('.r-keys > .kgroup[data-g="GAIN"]'), lbTune = document.querySelector('.r-keys > .kgroup[data-g="TUNE"]');
 function lbBwSync() {
-  if (document.documentElement.dataset.layout !== "b") return;
   for (const k of $("bandwidths").children) {
     const hz = Number(k.dataset.v);
     if (!hz) continue;
@@ -286,7 +215,6 @@ $("lbDigi").addEventListener("click", (e) => {
  *  (not set up, or "no source") is grey and does nothing. Lit = the selected VFO, green = its squelch open, red = it
  *  transmits. */
 function lbVfoKeys() {
-  if (document.documentElement.dataset.layout !== "b") return;
   for (const k of lbBox.children) {
     const n = k.dataset.vfo, v = vfos.find((x) => x.name === n);
     const s = v && (v === active ? st || v.st : v.st), row = v && v.row;
@@ -328,6 +256,7 @@ function lbVfoTip(v, s, on, busy, tx) {
   lines.push(`${s.smart_agc ? `AGC+ · ${gain}` : gain}${rec ? " · REC" : ""}`);
   const dec = DEC_LAYOUT.filter((d) => d.key && s[d.key]).map((d) => d.title);
   if (dec.length) lines.push(`Decoders: ${dec.join(", ")}`);
+  if (!on) lines.push("Right click: its spectrum and waterfall beside the selected VFO (up to 4), again = away");   // multivfo.js
   return lines.join("\n");
 }
 lbBox.addEventListener("click", (e) => {
@@ -336,9 +265,9 @@ lbBox.addEventListener("click", (e) => {
   if (v && v !== active) selectVfo(v);
 });
 
-// MUTE in the VFO window (B, between REC and CUE): a click switches MUTE of the selected VFO (CUE is clicked there in A as well)
+// MUTE in the VFO window (between REC and CUE): a click switches MUTE of the selected VFO
 $("vfoList").addEventListener("click", (e) => {
-  if (document.documentElement.dataset.layout !== "b" || !e.target.closest(".vfo-row.active .vfo-mute")) return;
+  if (!e.target.closest(".vfo-row.active .vfo-mute")) return;
   e.stopPropagation();
   if (active) setVfoMute(active, !active.mute);
 }, true);
@@ -370,4 +299,7 @@ function lbAdc() {
 }
 setInterval(lbAdc, 1000);
 
-lbSet(recall("layout") === "a" ? "a" : "b");   // NEW RC (b) is the default, OLD RC (a) only when chosen
+lbPlace();
+renderVfoDisplays();
+renderVfoKeys();
+window.dispatchEvent(new Event("resize"));   // the spectrum and waterfall get another width

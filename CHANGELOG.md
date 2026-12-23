@@ -28,6 +28,25 @@ Test beta (GitHub branch `1.5beta5`; continues 1.5beta4).
   6–8 satellites, first fix in 1–3 min, ±13 m, PC offset GPS −0.76 s vs NTP −0.77 s, after SYNC PC NTP −0.007 s.
   Cost: pocket_trk about 32 % of one core and 35 MB, `gnss.py` 0.6 %; nothing runs while GPS is off. See
   [GPS](docs/decoders/gps.md).
+- **MULTI VFO: the spectrum and waterfall of up to 4 VFOs at once.** A right click on a key A–H shows that VFO beside the
+  selected one, another right click takes it away; the keys of the VFOs shown are navy blue. A click on a tile selects its
+  VFO; the places stay where they are. The tiles only show (scale, spectrum, waterfall, passband, frequency). Measured with
+  4 VFOs against 1: page +4 to +8 %, GPU process +3 to +8 % of one core, server 0; nothing while one VFO is shown.
+- **MULTIWATCH: the whole audio processing on every demodulator.** ALC, NTH, NF, DNR, HUM, TNF, APF, SAM, AFI and BPF now
+  work on the added ones too; decoders, the tone squelch and BIN stay on the first one. Cost for each demodulator, in % of
+  one core: NF ~4, HUM ~1.7, DNR ~1.2–1.6, NTH EXP ~0.5, BPF ~0.4. When MULTIWATCH takes more than half of the time of a
+  block, the highest numbers go without NF, DNR, HUM and NTH EXP (*CPU LIMIT* in its settings), so the audio does not break
+  up.
+- **MULTIWATCH: the demodulators keep their numbers** while others are added, moved or removed; a new one takes the lowest
+  free number, a restart closes the gaps. Even numbers are light green, odd ones light blue.
+- **The OLD RC head is gone.** The head called NEW RC is the only one, the choice in SETTINGS › GENERAL › SKINS is removed;
+  a browser with OLD RC, hidden KEYS or a hidden lower part stored shows the normal head. Gone with it: the VFO / MUTE /
+  CUE keys under the windows, BANK A–D / E–H, VIEW, the hiding of KEYS, the row of band keys with its key BAND, the line
+  with S / dBFS and SFI / Kp under the S-meter and the small satellite plot in the AD. CPU / MEM stay in SETTINGS › DEBUG ›
+  GLOBAL. No cost, about 700 lines of code less.
+- **SKINS: dark and black brushed aluminium are darker,** the black one with finer brushing and sheen. No cost.
+- **The audio spectrum bubble is gone** (the mouse over the passband label), with its CW text: the AF FFT (key AFFT) shows
+  the same spectrum, DECODERS › CW the text.
 
 ### Fixes
 

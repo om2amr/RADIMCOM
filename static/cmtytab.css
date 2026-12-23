@@ -86,7 +86,7 @@
   .cmty-list .c-km { width: 84px; } .cmty-list .c-seen { width: 100px; }
 }
 
-/* the key: in layout B (TOOLS) over both columns, in the colour of its group */
+/* the key: in TOOLS over both columns, in the colour of its group */
 html[data-layout="b"] .rig > .r-master .vol > #cmtyKeyB { --kc: #2fe0c0; grid-column: 1 / -1; }
 
 /* the announcement in the additional display: at most four lines, the whole text in its tooltip */

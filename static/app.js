@@ -9,68 +9,17 @@ const $ = (id) => document.getElementById(id);
 // window gets longer (wider / taller) and the layout stretches.
 const STAGE_W = 1920, STAGE_H = 820;
 let uiScale = 1;
-// Lower part hidden (VIEW key): the stage is only as high as the head + the bottom strip with the screws
-// (26 px) + the .rig padding (2 × 6 px), so the window can be made as low as the head and then it scales down
-// as a whole (same aspect ratio), like the full panel does under STAGE_H.
-const BODY_STRIP_H = 26 + 12;
-const keysWrap = () => {   // the key row overflowed into a second line
-  const g = document.querySelectorAll(".r-keys > .kgroup");
-  return g.length > 1 && g[g.length - 1].offsetTop !== g[0].offsetTop;
-};
-// Stage width the key row needs on one line. The system font differs (SF Pro on macOS is wider than Segoe UI
-// on Windows), so it is measured: the sum of the groups, their gaps and the margins of the row.
-const keysNeedW = (vw) => {
-  const keys = document.querySelector(".r-keys"), cs = getComputedStyle(keys);
-  const g = [...keys.querySelectorAll(":scope > .kgroup")];
-  const row = g.reduce((s, e) => s + e.getBoundingClientRect().width / uiScale, 0)
-    + (parseFloat(cs.columnGap) || 0) * (g.length - 1) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
-  return Math.ceil(vw - keys.clientWidth + row) + 12;   // a little reserve for rounding of another font
-};
 function fitStage() {
   const root = document.documentElement, w = window.innerWidth, h = window.innerHeight - (Number(root.dataset.topbar) || 0);   // topbar: the bar of WebRC
-  const head = document.getElementById("radioHead");
-  const headOnly = root.classList.contains("body-off") && head;
-  let baseW = STAGE_W;   // design width of the panel; wider if the keys do not fit on one line in it
-  const apply = (k) => {
-    uiScale = k || 1;
-    // hidden lower part: the panel keeps its width (baseW), a low window shrinks it whole and centres it;
-    // the full panel stretches over the whole window width as before
-    const vw = headOnly ? baseW : w / uiScale;
-    root.style.setProperty("--stage-x", headOnly ? `${Math.max(0, (w - vw * uiScale) / 2)}px` : "0px");
-    root.style.setProperty("--k", uiScale);
-    root.style.setProperty("--vw", `${vw}px`);
-    root.style.setProperty("--vh", `${h / uiScale}px`);
-    // compact keys in a narrow stage, and also in a wider one where the full-size keys do not fit on one line
-    root.classList.remove("compact");
-    if (vw <= 2100 || keysWrap()) root.classList.add("compact");
-  };
-  // the keys wrap even compact (a wider system font): the stage gets as wide as they need, so the whole
-  // panel is drawn a little smaller instead of a second row of keys
-  const widen = () => {
-    if (!head || !keysWrap()) return false;
-    baseW = Math.max(baseW, keysNeedW(parseFloat(root.style.getPropertyValue("--vw"))));
-    return true;
-  };
-  if (!headOnly) {
-    const k = Math.min(w / STAGE_W, h / STAGE_H);
-    apply(k);
-    if (widen()) apply(Math.min(k, w / baseW));
-    // the window keeps the ratio of the screen: the page looks like in full screen, only smaller
-    // (with STAGE_H the lower part would be lower than in full screen)
-    const sw = (window.screen && screen.width) || STAGE_W, sh = (window.screen && screen.height) || STAGE_H;
-    tellAspect(sw, sh);
-    return;
-  }
-  // the head height depends on the stage width (compact keys): fit, measure again, fit once more
-  let stageH = 0;
-  for (let i = 0; i < 4; i++) {
-    const mini = root.classList.contains("dab-mini-on") ? $("radioBody").offsetHeight - 26 : 0;   // DAB card under the head
-    const hh = head.offsetHeight + BODY_STRIP_H + mini;
-    if (hh === stageH && !widen()) break;
-    stageH = hh;
-    apply(Math.min(w / baseW, h / stageH));
-  }
-  tellAspect(baseW, stageH);
+  uiScale = Math.min(w / STAGE_W, h / STAGE_H) || 1;
+  const vw = w / uiScale;   // the panel over the whole window width
+  root.style.setProperty("--k", uiScale);
+  root.style.setProperty("--vw", `${vw}px`);
+  root.style.setProperty("--vh", `${h / uiScale}px`);
+  root.classList.toggle("compact", vw <= 2100);   // compact keys in a narrow stage
+  // the window keeps the ratio of the screen: the page looks like in full screen, only smaller
+  // (with STAGE_H the lower part would be lower than in full screen)
+  tellAspect((window.screen && screen.width) || STAGE_W, (window.screen && screen.height) || STAGE_H);
 }
 // RADIMCOM.exe (WebView2 window): the window keeps the aspect ratio of the stage when it is resized
 let lastAspect = "";
@@ -807,85 +756,6 @@ $("bandGroups").innerHTML = BAND_GROUPS.map(([title, list]) =>
   `<div class="bgroup"><span class="klabel">${title}</span><div class="bands">` +
   list.map((b) => `<button data-b="${b[0]}" data-f="${b[1]}" data-m="${b[2]}" title="${(b[1] ? fmtBand(b[1]) : "last FM station") + " · " + b[2]} – back to the frequency and mode last tuned in this band">${b[0]}</button>`).join("") +
   `</div></div>`).join("");
-// BAND key (MENU): shows / hides the row of band keys with a slide; the spectrum takes / gives back the space
-function showBands(on, animate = true) {
-  const row = $("bandGroups");
-  $("bandKey").classList.toggle("active", on);
-  $("bandKey").setAttribute("aria-pressed", on ? "true" : "false");
-  store("bandsShown", on ? "1" : "0");
-  if (!animate) {
-    row.classList.toggle("bands-off", !on);
-    row.style.height = on ? "" : "0px";
-    return;
-  }
-  if (on) {
-    row.style.transition = "none";           // measure the open row without the transition
-    row.classList.remove("bands-off");
-    row.style.height = "auto";
-    const h = row.offsetHeight;
-    row.classList.add("bands-off");
-    row.style.height = "0px";
-    row.offsetHeight;                        // closed state applied
-    row.style.transition = "";
-    row.classList.remove("bands-off");
-    row.style.height = `${h}px`;
-    row.addEventListener("transitionend", function done(e) {
-      if (e.propertyName !== "height") return;
-      row.removeEventListener("transitionend", done);
-      if (!row.classList.contains("bands-off")) row.style.height = "";   // auto again: wrapping on a resize
-    });
-  } else {
-    row.style.height = `${row.offsetHeight}px`;
-    row.offsetHeight;
-    row.classList.add("bands-off");
-    row.style.height = "0px";
-  }
-}
-showBands(recall("bandsShown") !== "0", false);
-$("bandKey").addEventListener("click", () => showBands($("bandGroups").classList.contains("bands-off")));
-// VIEW key (far left): hides / shows the whole lower part with the tabs; the slide is in CSS (html.body-off).
-// Lit while hidden. A key that opens a tab (DECODE, MEM, SCAN …) shows the lower part again.
-let bodyAnimTimer = 0;
-function showBody(on, animate = true) {
-  const root = document.documentElement;
-  // the slide runs only now (html.body-anim): a window resize must change the height of the lower part at once
-  if (animate) {
-    root.classList.add("body-anim");
-    clearTimeout(bodyAnimTimer);
-    bodyAnimTimer = setTimeout(() => {
-      root.classList.remove("body-anim");
-      if (!bodyHidden()) window.dispatchEvent(new Event("resize"));   // open again: sizes may have changed while hidden
-    }, 340);
-  }
-  root.classList.toggle("body-off", !on);
-  $("bodyKey").classList.toggle("on", !on);
-  $("bodyKey").setAttribute("aria-pressed", on ? "false" : "true");
-  store("bodyShown", on ? "1" : "0");
-  // the page scale depends on it (fitStage); when shown, the rest is resized after the slide (timer above)
-  if (on || !animate) fitStage(); else window.dispatchEvent(new Event("resize"));
-  renderDabMini();
-  if (on && typeof wfShowAgain === "function") setTimeout(wfShowAgain, animate ? 400 : 0);   // the rows that came while hidden
-  setTimeout(() => wfPauseSync(), 0);   // hidden lower part = spectrum / waterfall paused (after start-up: wfPaused is defined later)
-}
-/** Hidden lower part and the active VFO on DAB: the station card (#dabHero) moves under the head as a small
- *  display (#dabMini); back to the DAB tab when the lower part opens or DAB goes off. */
-function renderDabMini(s = st) {
-  const hero = $("dabHero"), mini = $("dabMini"), root = document.documentElement;
-  if (!hero || !mini) return;
-  const on = bodyHidden() && !!(s && s.dab);
-  if (on === root.classList.contains("dab-mini-on")) return;
-  root.classList.toggle("dab-mini-on", on);
-  if (on) mini.append(hero);
-  else document.querySelector(".dab-now").prepend(hero);
-  fitStage();
-}
-const bodyHidden = () => document.documentElement.classList.contains("body-off");
-if (!MAP_ONLY) showBody(recall("bodyShown") !== "0", false);
-$("bodyKey").addEventListener("click", () => showBody(bodyHidden()));
-document.querySelector(".r-keys").addEventListener("click", (e) => {
-  const k = e.target.closest("[aria-controls]");
-  if (k && bodyHidden() && !["bodyKey", "bandKey"].includes(k.id)) showBody(true);
-});
 $("bandGroups").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-f]");
   if (!b || !st) return;
@@ -1714,15 +1584,13 @@ function renderWfRun() {
     : "PAUSE: the spectrum and waterfall stop, the server sends them no data (saves the link, e.g. over the internet or mobile data); audio, S-meter and decoders go on";
   $("wfPausedTag").hidden = !wfPaused;   // PAUSED beside the key
 }
-// The lower part hidden (VIEW key) pauses them as well, without the PAUSED key (nothing to see, no data needed);
-// opening it runs them again unless PAUSE is on.
-const wfPauseNow = () => wfPaused || bodyHidden();
+const wfPauseNow = () => wfPaused;
 let wfPauseSent = null;
 function wfPausePost(base) {
   fetch(base + "/api/events/pause", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ cid: EV_ID, paused: wfPauseNow() }) }).catch(() => { /* VFO not running */ });
 }
-/** Sends the pause to all VFOs when it changed (PAUSE key or the lower part shown / hidden). */
+/** Sends the pause to all VFOs when it changed (PAUSE key). */
 function wfPauseSync() {
   if (MAP_ONLY || wfPauseNow() === wfPauseSent) return;
   wfPauseSent = wfPauseNow();
@@ -1857,10 +1725,10 @@ function paintFromFull(x0, x1) {
   wfCtx.drawImage(F.cv, s0, 0, s1 - s0, rows, d0, 0, d1 - d0, rows);
 }
 
-// Nothing is drawn while the page is hidden (another tab, minimised) or the lower part is hidden (VIEW): the rows only
+// Nothing is drawn while the page is hidden (another tab, minimised): the rows only
 // go into the whole-band history and the waterfall is painted from it when it is shown again (1.0beta2).
 let wfStale = false;
-const wfInvisible = () => document.hidden || bodyHidden();
+const wfInvisible = () => document.hidden;
 
 /** Shown again after hidden: the waterfall from the whole-band history (the rows that came meanwhile), the spectrum. */
 function wfShowAgain() {
@@ -2183,7 +2051,7 @@ function drawSpectrum() {
   ctx.shadowBlur = 0;
 }
 
-let passLabelBox = null;   // passband label in the spectrum (layout px); hover opens the audio spectrum
+let passLabelBox = null;   // passband label in the spectrum (layout px)
 // SNR in the passband label: agc.snr of the status (sdr.py / gainctl.analyse, 5× a second from the full FFT: mean power
 // of the channel over the median of the noise on both sides of it), smoothed over about a second; it starts again
 // after a retune, a mode change or a switch of the VFO.
@@ -2235,17 +2103,17 @@ function drawOverlays() {
       const atu = atuNote();
       const lines = [`${fTxt.trim()} ${unit}`, `${st.mode} · ${fmtBw(bw)}${atu ? ` · ${atu}` : ""}`];
       if (passSnr && passSnr.v != null) lines.push(`SNR ${Math.round(passSnr.v)} dB`);   // the channel over the noise beside it
-      ctx.font = "600 11px system-ui, sans-serif";
+      ctx.font = "600 10px system-ui, sans-serif";
       const tw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 12;
       const tx = Math.min(Math.max((x0 + x1) / 2 - tw / 2, 4), w - tw - 46);   // not under the gear and the zero bar
-      const th = 4 + lines.length * 14;
+      const th = 4 + lines.length * 12;
       ctx.fillStyle = "rgba(10,13,18,.85)";
       ctx.strokeStyle = "rgba(255,181,71,.7)";
       ctx.beginPath(); ctx.roundRect(tx, 6, tw, th, 5); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "#ffb547";
       ctx.textBaseline = "middle";
       ctx.textAlign = "center";
-      lines.forEach((l, i) => ctx.fillText(l, tx + tw / 2, 15 + i * 14));
+      lines.forEach((l, i) => ctx.fillText(l, tx + tw / 2, 14.5 + i * 12));
       ctx.textAlign = "left";
       passLabelBox = { x0: tx, x1: tx + tw, y0: 6, y1: 6 + th };
       drawMemTags(ctx, w, [tx - 4, tx + tw + 4, 6 + th]);
@@ -2321,6 +2189,7 @@ let memTagBoxes = [];
 function drawMemTags(ctx, w, modeLabel) {
   memTagBoxes = [];
   if (!mems.length || !specShowMems) return;
+  if (window.mvShown) return;   // MULTI VFO: no memory tags (multivfo.js)
   if (typeof hlScopeSplit !== "undefined" && hlScopeSplit) return;   // HAMLOG › SPEC + WF: no memory tags (contest.js)
   const v = viewNow();
   const f0 = v.c - v.span / 2, f1 = v.c + v.span / 2;
@@ -2488,7 +2357,9 @@ function hoverHide() {
   hoverLine(null);
 }
 function hoverMove(e, cv) {
-  if (drag || !st || audioBubblePos) { hoverHide(); return; }
+  const r0 = cv.getBoundingClientRect();
+  const onLabel = cv.id === "specOverlay" && inPassLabel({ x: (e.clientX - r0.left) / uiScale, y: (e.clientY - r0.top) / uiScale });
+  if (drag || !st || onLabel) { hoverHide(); return; }   // no bubble over the passband label
   if (hover && Math.abs(e.clientX - hover.x) <= 2 && Math.abs(e.clientY - hover.y) <= 2) return;
   hoverHide();
   hover = { x: e.clientX, y: e.clientY };
@@ -2506,11 +2377,10 @@ function hoverMove(e, cv) {
   }, HOVER_DELAY_MS);
 }
 
-// Audio spectrum bubble: open while the mouse is over the passband label. It shows the audio of the active VFO
+// Audio spectrum (the AF FFT of afset.js; the bubble over the passband label is gone since 1.5beta5): the active VFO
 // before the volume and MUTE, from 0 Hz to the top of the audio band of the current mode. WFM audio ends at 15 kHz
 // without the pilot, so WFM shows the MPX signal from the demodulator instead (to 20 kHz, with the 19 kHz pilot).
-const AB_DB_MIN = -100, AB_DB_MAX = -10, AB_AXIS_H = 14, CW_PITCH_HZ = 700;   // CW_PITCH in sdr.py
-let audioBubblePos = null, audioBubbleRaf = 0, audioBubbleBuf = null;
+const AB_AXIS_H = 14, CW_PITCH_HZ = 700;   // CW_PITCH in sdr.py
 let mpxSpec = null, mpxBusy = false, mpxAt = 0, mpxFailed = false;   // last MPX spectrum from /api/mpx (smoothed)
 const bubbleIsMpx = () => st.mode === "WFM" && !st.dab;
 function pollMpx() {
@@ -2531,52 +2401,6 @@ function inPassLabel(p) {
   const b = passLabelBox;
   return !!b && p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1;
 }
-// CW in the bubble: in CW mode the text decoded while the bubble is open is shown under the spectrum and erased when it
-// closes. With the CW decoder on its text is used; otherwise the server runs a peek decoder while we renew it.
-const CW_PEEK_RENEW_MS = 2000, CW_BUBBLE_MAX = 200;
-let cwBubble = null;   // { text, peek: renewed at (ms) or 0 } while the bubble shows CW text
-const cwPeekPost = (on) => fetch(vbase + "/api/cw", { method: "POST", headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ action: "peek", on }) }).catch(() => {});
-function cwBubbleAdd(t) {
-  if (!cwBubble) return;
-  cwBubble.text = (cwBubble.text + t).slice(-CW_BUBBLE_MAX);
-  $("audioBubbleCw").textContent = cwBubble.text;
-}
-function cwBubbleStop() {
-  if (!cwBubble) return;
-  if (cwBubble.peek) cwPeekPost(false);
-  cwBubble = null;
-  const el = $("audioBubbleCw");
-  el.textContent = "";
-  el.hidden = true;
-}
-/** Each frame of the bubble: CW text on in CW mode (peek decoder renewed when the CW decoder is off), off otherwise. */
-function cwBubbleTick() {
-  if (st.mode !== "CW") { cwBubbleStop(); return; }
-  if (!cwBubble) { cwBubble = { text: "", peek: 0 }; $("audioBubbleCw").hidden = false; }
-  if (st.cw) {
-    if (cwBubble.peek) { cwPeekPost(false); cwBubble.peek = 0; }
-  } else if (Date.now() - cwBubble.peek >= CW_PEEK_RENEW_MS) {
-    cwBubble.peek = Date.now();
-    cwPeekPost(true);
-  }
-}
-function audioBubbleHide() {
-  if (!audioBubblePos) return;   // called on every move over the spectrum: only a bubble that is open closes
-  audioBubblePos = null;
-  if (!(typeof afsOrder !== "undefined" && afsOrder.includes("fft"))) mpxSpec = null;   // the AF FFT draws it too
-  cwBubbleStop();
-  cancelAnimationFrame(audioBubbleRaf);
-  $("audioBubble").hidden = true;
-}
-function audioBubbleMove(e, cv) {
-  const r = cv.getBoundingClientRect();
-  const p = { x: (e.clientX - r.left) / uiScale, y: (e.clientY - r.top) / uiScale };
-  if (drag || !st || !inPassLabel(p)) { audioBubbleHide(); return; }
-  const opening = !audioBubblePos;
-  audioBubblePos = p;
-  if (opening) { $("audioBubble").hidden = false; audioBubbleRaf = requestAnimationFrame(drawAudioBubble); }
-}
 function audioBubbleTop() {
   if (bubbleIsMpx()) return 20000;
   const nyq = actx ? actx.sampleRate / 2 : 24000;
@@ -2585,7 +2409,7 @@ function audioBubbleTop() {
   const top = st.mode === "CW" ? CW_PITCH_HZ + bw / 2 : bw;
   return Math.min(top, (st.audio_rate || 48000) / 2, nyq);
 }
-/** LPF / HPF in the audio spectrum bubble: what they cut off is darkened, with a line at the cutoff. */
+/** LPF / HPF in the audio spectrum: what they cut off is darkened, with a line at the cutoff. */
 function drawPassMarks(ctx, w, ph, top) {
   ctx.fillStyle = "rgba(0,0,0,.5)";
   ctx.strokeStyle = "#ffd84a";
@@ -2596,69 +2420,6 @@ function drawPassMarks(ctx, w, ph, top) {
   };
   if (st.hpf && passHz("hpf") < top) mark(passHz("hpf"), 0, passHz("hpf") / top * w);
   if (st.lpf && passHz("lpf") < top) mark(passHz("lpf"), passHz("lpf") / top * w, w);
-}
-function drawAudioBubble() {
-  if (!audioBubblePos) return;
-  // the label can move away from under a still mouse (wheel tuning) or a tab can cover it
-  if (drag || !inPassLabel(audioBubblePos) || bodyTab !== "scope") { audioBubbleHide(); return; }
-  cwBubbleTick();
-  const box = $("audioBubble"), wrap = $("specOverlay").parentElement, lb = passLabelBox;
-  const sw = box.parentElement.clientWidth, bw = box.offsetWidth;
-  box.style.left = `${Math.max(2, Math.min((lb.x0 + lb.x1) / 2 - bw / 2, sw - bw - 2))}px`;
-  box.style.top = `${wrap.offsetTop + lb.y1 + 4}px`;
-
-  const [ctx, w, h] = fitCanvas($("audioBubbleCanvas"));
-  const ph = h - AB_AXIS_H, top = audioBubbleTop();
-  ctx.clearRect(0, 0, w, h);
-  ctx.strokeStyle = "rgba(255,255,255,.12)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let i = 1; i < 4; i++) { const x = Math.round(w * i / 4) + 0.5; ctx.moveTo(x, 0); ctx.lineTo(x, ph); }
-  ctx.stroke();
-  ctx.font = "600 10px system-ui, sans-serif";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "#ffb547";
-  const labels = [["left", 1, "0"], ["center", w / 2, fmtBw(Math.round(top / 2))], ["right", w - 1, fmtBw(Math.round(top))]];
-  for (const [align, x, txt] of labels) { ctx.textAlign = align; ctx.fillText(txt, x, ph + AB_AXIS_H / 2); }
-
-  // the curve data: MPX from the server, or the audio from the analyser
-  let buf = null, binHz = 0;
-  if (bubbleIsMpx()) {
-    pollMpx();
-    if (mpxSpec) ({ db: buf, binHz } = mpxSpec);
-  } else if (audioAnalyser && actx.state === "running") {
-    const bins = audioAnalyser.frequencyBinCount;
-    if (!audioBubbleBuf || audioBubbleBuf.length !== bins) audioBubbleBuf = new Float32Array(bins);
-    buf = audioBubbleBuf;
-    binHz = actx.sampleRate / audioAnalyser.fftSize;
-    audioAnalyser.getFloatFrequencyData(buf);
-  }
-  const note = bubbleIsMpx() ? (mpxFailed ? "no MPX data from the server" : "") : buf ? "" : "click to start audio";
-  if (note) {
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#8b95a3";
-    ctx.fillText(note, w / 2, ph / 2);
-  } else if (buf) {
-    const n = buf.length, step = top / w / binHz;
-    ctx.beginPath();
-    ctx.moveTo(0, ph);
-    for (let x = 0; x < w; x++) {
-      const fb = x * step, i0 = Math.min(Math.floor(fb), n - 1);
-      let v;
-      if (step <= 1) v = buf[i0] + (buf[Math.min(i0 + 1, n - 1)] - buf[i0]) * (fb - i0);   // fewer bins than pixels
-      else { v = -Infinity; for (let i = i0; i < fb + step && i < n; i++) v = Math.max(v, buf[i]); }
-      const k = Number.isFinite(v) ? Math.min(1, Math.max(0, (v - AB_DB_MIN) / (AB_DB_MAX - AB_DB_MIN))) : 0;
-      ctx.lineTo(x, ph * (1 - k));
-    }
-    ctx.lineTo(w, ph);
-    ctx.closePath();
-    ctx.fillStyle = "rgba(255,181,71,.3)";
-    ctx.fill();
-    ctx.strokeStyle = "#ffb547";
-    ctx.stroke();
-  }
-  if (!note && !bubbleIsMpx() && !st.dab) drawPassMarks(ctx, w, ph, top);   // WFM shows MPX, not the audio
-  audioBubbleRaf = requestAnimationFrame(drawAudioBubble);
 }
 
 for (const id of ["specOverlay", "wfOverlay"]) {
@@ -2767,15 +2528,11 @@ for (const id of ["specOverlay", "wfOverlay"]) {
   cv.addEventListener("pointerup", end);
   cv.addEventListener("pointercancel", end);
   if (spectrum) {
-    cv.addEventListener("pointermove", (e) => audioBubbleMove(e, cv));
-    cv.addEventListener("pointerleave", audioBubbleHide);
-    cv.addEventListener("pointerdown", audioBubbleHide);
     // right click on the passband label: save the tuned channel to memory (as MEM › EDITOR › ＋ SAVE CURRENT)
     cv.addEventListener("contextmenu", (e) => {
       const r = cv.getBoundingClientRect();
       if (!st || !inPassLabel({ x: (e.clientX - r.left) / uiScale, y: (e.clientY - r.top) / uiScale })) return;
       e.preventDefault();
-      audioBubbleHide();
       $("medSaveCur").click();
     });
   }
@@ -2809,7 +2566,6 @@ new ResizeObserver(([e]) => {
 
 /** Window height change: new number of rows, the existing image is kept (newest rows at the top). */
 function resizeWaterfall() {
-  if (document.documentElement.classList.contains("body-off")) return;   // hidden lower part: keep the image, resized when shown
   const rows = wfRowsWanted();
   if (rows === WF_ROWS || !wfRow) { WF_ROWS = rows; return; }
   const w = wfCanvas.width;
@@ -3187,7 +2943,7 @@ ${b.dataset.tip0 || ""}` : b.dataset.tip0 || "";
 }
 
 // ---------- AD = additional display under the S-meter: one thing at a time, by priority ----------
-// 1. error messages (red, nothing blinks, OK accepts them), 1b. satellite tracking of this VFO (satad.js),
+// 1. error messages (red, in a window in the middle of the screen, OK accepts them),
 // 2. rotor AZ / EL (MONITOR in RCTRL › SETTINGS),
 // 3. DAB now on air (station, SNR, DLS text), 4. DSD calls on air (a line per time slot), 5. RDS.
 const adErrors = [];       // messages not accepted yet, oldest first
@@ -3211,13 +2967,11 @@ function dsdAdCall(c) {
 }
 
 function renderAd() {
-  const err = adErrors.length > 0, sat = !err && typeof satAdOn === "function" && satAdOn();     // satad.js
-  const news = !err && !sat && typeof cmtyAdOn === "function" && cmtyAdOn();   // an announcement of the community (cmtytab.js)
+  const err = adErrors.length > 0;
+  const news = !err && typeof cmtyAdOn === "function" && cmtyAdOn();   // an announcement of the community (cmtytab.js)
   $("adNews").hidden = !news;
   if (news) cmtyAdRender();
-  const rot = !err && !sat && !news && rotorMonOn() && !!adRotInfo;
-  $("adSat").hidden = !sat;
-  if (sat) satAdRender();
+  const rot = !err && !news && rotorMonOn() && !!adRotInfo;
   $("adErr").hidden = !err;
   if (err) {
     $("adErrText").textContent = adErrors[0];
@@ -3237,10 +2991,10 @@ function renderAd() {
       : rotorMoving(i) ? `→ ${Math.round(i.target[0])}° / ${Math.round(i.target[1])}°` : "";
     $("adRotTgt").classList.toggle("bad", bad);
   }
-  const atc = !err && !sat && !news && !rot && typeof atcAdOn === "function" && atcAdOn();   // ATC subtitle (atc.js)
+  const atc = !err && !news && !rot && typeof atcAdOn === "function" && atcAdOn();   // ATC subtitle (atc.js)
   $("adAtc").hidden = !atc;
   if (atc) atcAdRender(); else $("mfd").classList.remove("atc-x");   // atc-x: the AD opened down for a transmission
-  const dab = !err && !sat && !news && !rot && !atc && !!adDabInfo;
+  const dab = !err && !news && !rot && !atc && !!adDabInfo;
   $("adDab").hidden = !dab;
   if (dab) {
     const d = adDabInfo, snr = d.snr == null ? null : Number(d.snr);
@@ -3261,7 +3015,7 @@ function renderAd() {
     }
   }
   // DSD: one line per call on air (both DMR time slots under each other), slot 1 first; no call = empty
-  const dsd = !err && !sat && !news && !rot && !atc && !dab && !!adDsdInfo;
+  const dsd = !err && !news && !rot && !atc && !dab && !!adDsdInfo;
   $("adDsd").hidden = !dsd;
   if (dsd) {
     const d = adDsdInfo, calls = [...d.active].sort((a, b) => (a.slot || 0) - (b.slot || 0)).slice(0, 2);
@@ -3275,10 +3029,10 @@ function renderAd() {
       : "";   // no call on air: the AD stays empty (in DSD mode, not the RDS)
   }
   // MQTT WEATHER last: only when nothing else is shown and the station sends no RDS (mqttwx.js)
-  const wx = !err && !sat && !news && !rot && !atc && !dab && !dsd && $("rds").classList.contains("off") && typeof wxAdOn === "function" && wxAdOn();
+  const wx = !err && !news && !rot && !atc && !dab && !dsd && $("rds").classList.contains("off") && typeof wxAdOn === "function" && wxAdOn();
   $("adWx").hidden = !wx;
   if (wx) wxAdRender();
-  $("rds").hidden = err || sat || news || rot || atc || dab || dsd || wx;
+  $("rds").hidden = err || news || rot || atc || dab || dsd || wx;
 }
 
 $("adErrOk").addEventListener("click", () => { adErrors.shift(); renderAd(); });
@@ -3751,7 +3505,7 @@ $("afiHz").addEventListener("change", () => {
 });
 
 // BPF key (the audio HPF + LPF in one): click = both on / off, mouse wheel over its left half = HPF cutoff, over its
-// right half = LPF cutoff; right click = AF SETTINGS in layout B (afset.js: each side on / off there). The cutoffs
+// right half = LPF cutoff; right click = AF SETTINGS (afset.js: each side on / off there). The cutoffs
 // can be typed in SETTINGS too.
 const PASS = {
   lpf: { min: 100, max: 15000, def: 3000, text: "LPF: audio low-pass, passes below" },
@@ -3768,7 +3522,7 @@ function renderPassKeys() {
   key.classList.toggle("on", !st.dab && (!!st.hpf || !!st.lpf));
   const side = (kind) => `${kind.toUpperCase()} ${passHz(kind)} Hz ${st[kind] ? "on" : "off"}`;
   key.title = `BPF – audio band-pass: ${side("hpf")}, ${side("lpf")}. Click = both on / off; mouse wheel over the ` +
-    "left half = HPF, over the right half = LPF; right click (layout B) = AF SETTINGS, each side on / off there " +
+    "left half = HPF, over the right half = LPF; right click = AF SETTINGS, each side on / off there " +
     "(cutoffs also in SETTINGS › VFO › AUDIO)";
   for (const kind of Object.keys(PASS)) {
     const input = $(kind + "Hz");
@@ -4490,6 +4244,7 @@ function setBodyTab(tab, save = true) {
   if (tab === "hl") setTimeout(hlOpened);
   if (typeof codBodyTab === "function") codBodyTab(tab);   // COMPOSITE DECODER (cod.js)
   if (typeof cmtyBodyTab === "function") cmtyBodyTab(tab);   // COMMUNITY (cmtytab.js)
+  if (typeof mvBodyTab === "function") mvBodyTab();   // MULTI VFO (multivfo.js)
   hoverHide();
 }
 
@@ -6918,7 +6673,6 @@ function dabOn() {
 
 function renderDab(s) {
   const on = !!s.dab;
-  renderDabMini(s);
   renderControls();   // the DAB key of MODE
   renderModeTabs();
   if (on && s.dab_channel && $("dabChannel").value !== s.dab_channel) { $("dabChannel").value = s.dab_channel; renderDabChannelMems(); }
@@ -9534,7 +9288,7 @@ function cwToggle(id) {
     cwOpen.delete(id);
   } else {
     cwOpen.add(id);
-    cwPost({ action: "follow", id });   // the opened station is the followed one (LOG, TUNE, audio bubble)
+    cwPost({ action: "follow", id });   // the opened station is the followed one (LOG, TUNE)
     fetch(vbase + "/api/cw?id=" + id).then((r) => (r.ok ? r.json() : null)).then((d) => {
       if (!d || d.text == null) return;
       cwTexts.set(id, { t: d.text, c: d.conf });
@@ -12760,24 +12514,24 @@ function openSetPage(name) {
 const SET_PAGE_OF = { ui: "gen:skins", display: "gen:skins", skins: "gen:skins", meter: "gen:meter", wheel: "gen:wheel", spots: "gen:spots", ant: "gen:ant", antennas: "gen:ant", recs: "gen:recs", backup: "gen:backup",
   dongle: "vfo:dongle", adv: "vfo:dongle", audio: "vfo:audio", tx: "vfo:tx" };
 
-// SETTINGS › VFO: one key per VFO window, like the VFO keys beside the S-meter; the lit one (= the active VFO)
+// SETTINGS › VFO: one key per VFO window; the lit one (= the active VFO)
 // is joined to the card with its settings. A press switches the VFO and SETTINGS stays open.
 function renderSetVfoKeys() {
   const box = $("setVfoKeys");
   const named = vfos.filter((v) => v.name);
   box.hidden = !named.length;           // a receiver without VFOs: only the card
   $("setVfoCard").classList.toggle("solo", !named.length);
-  const src = [...$("vfoKeys").querySelectorAll(".vfo-sel")];
-  if (box.children.length !== src.length) box.innerHTML = src.map(() => `<button class="key set-vfo-key" role="tab"></button>`).join("");
-  src.forEach((s, i) => {
-    const b = box.children[i];
-    if (b.textContent !== s.textContent) b.textContent = s.textContent;
-    b.dataset.vfo = s.dataset.vfo;
-    b.disabled = s.disabled;
-    const on = s.classList.contains("on");
+  const rows = [...$("vfoList").querySelectorAll(".vfo-row")].filter((r) => r.querySelector(".vfo-key"));
+  if (box.children.length !== rows.length) box.innerHTML = rows.map(() => `<button class="key set-vfo-key" role="tab"></button>`).join("");
+  rows.forEach((r, i) => {
+    const b = box.children[i], name = r.querySelector(".vfo-key").textContent, spare = r.classList.contains("spare");
+    if (b.textContent !== name) b.textContent = name;
+    b.dataset.vfo = r.dataset.vfo;
+    b.disabled = spare;
+    const on = r.classList.contains("active");
     b.classList.toggle("on", on);
     b.setAttribute("aria-selected", on);
-    b.title = s.disabled ? s.title : `Settings of ${s.textContent.replace("-", " ")}`;
+    b.title = spare ? r.title : `Settings of ${name.replace("-", " ")}`;
   });
 }
 $("setVfoKeys").addEventListener("click", async (e) => {
@@ -14993,9 +14747,6 @@ function onStatus(s) {
   renderSpurInfo();
   meterPwr = pwrOf(s);        // the radio held by this VFO transmits: the meters show watts (pwrscale.js)
   setMeterTarget(meterPwr != null ? meterPosDbfs(pwrPos(meterPwr)) : s.smeter);
-  $("smeterText").innerHTML = meterPwr != null ? `<b>PWR ${pwrText(meterPwr)}</b> · <span>PO ${s.rig_po ?? 0} / 15</span>`
-    : `<b>${sReading(s.smeter)}</b> · <span>${s.smeter.toFixed(1)} dBFS</span>`;
-  $("smeterText").classList.toggle("over-s9", meterPwr == null && s.smeter > s9Dbfs);   // above S9: red
   renderTuner();
   drawOverlays();
   renderSqlBadge();
@@ -15173,9 +14924,7 @@ function connectEvents(v) {
   on("sstvrow", (d) => { if (d.id === sstvImg.id) sstvAddRow(d.y, d.row); });
   on("sstvdone", (d) => { if (d.id === sstvImg.id) sstvReload(); });
   on("sstvstate", renderSstvInfo);
-  on("cwtext", (d) => { if (st && st.cw) cwBubbleAdd(d.t); });
   on("cwchan", cwChanAdd);
-  on("cwpeek", (d) => { if (st && !st.cw) cwBubbleAdd(d.t); });
   on("cwstate", renderCwInfo);
   on("rttytext", (d) => rttyOut.add(d.t, d.q));
   on("rttyviz", drawRttyViz);
@@ -15305,7 +15054,7 @@ const vfoAnnsHtml = (mode = "") => `<div class="vfo-anns"><span class="ann vfo-m
 // the unit of the frequency with REC on top and CUE just above the unit (CUE moved there from the annunciator row,
 // which got too long; REC replaced the red dot of the top row). cue = false: a standalone receiver without CUE.
 const freqUnitHtml = (unit, cue = true) => `<span class="unit-col"><span class="ann vfo-rec">REC</span>` +
-  (cue ? `<span class="ann vfo-mute" role="button">MUTE</span><span class="ann vfo-cue" role="button">CUE</span>` : "") +   // MUTE: layout B only
+  (cue ? `<span class="ann vfo-mute" role="button">MUTE</span><span class="ann vfo-cue" role="button">CUE</span>` : "") +
   `<span class="unit">${unit}</span></span>`;
 /** Lights the annunciators of one VFO window from its state s. */
 function renderVfoAnns(row, s) {
@@ -15392,85 +15141,15 @@ function renderVfoInfo(row, s) {
   conv.classList.toggle("warn", has && !need);
 }
 
-/** Keys under the VFO windows, a group for each window (also the free ones, disabled): the VFO key (the active one lit),
- *  MUTE of that VFO (red LED = its sound is silenced in this browser, MAIN and CUE) and CUE of that VFO (lit = it stays
- *  audible at CUE level while another VFO is selected). */
+/** The VFO keys: those of SETTINGS › VFO, A–H in the head (layoutb.js) and the marks of MULTI VFO (multivfo.js). */
 function renderVfoKeys() {
   applyVfoMute();   // also after the active VFO changed
-  const box = $("vfoKeys");
-  if (!box) return;
-  const rows = [...$("vfoList").querySelectorAll(".vfo-row")].filter((r) => r.querySelector(".vfo-key"));
-  if (box.children.length !== rows.length) box.innerHTML = rows.map(() =>
-    `<div class="vfo-pair"><button class="key vfo-sel"></button><button class="key vfo-mutekey">MUTE</button>` +
-    `<button class="key vfo-cuekey">CUE</button></div>`).join("");
-  rows.forEach((r, i) => {
-    const pair = box.children[i], b = pair.querySelector(".vfo-sel"), c = pair.querySelector(".vfo-cuekey"), m = pair.querySelector(".vfo-mutekey");
-    const name = r.querySelector(".vfo-key").textContent, spare = r.classList.contains("spare");
-    const v = vfos.find((x) => String(x.name) === r.dataset.vfo);
-    if (b.textContent !== name) b.textContent = name;
-    b.dataset.vfo = c.dataset.vfo = m.dataset.vfo = r.dataset.vfo;
-    b.disabled = c.disabled = m.disabled = spare;
-    m.classList.toggle("on", !!(v && v.mute));
-    m.title = spare ? r.title : v && v.mute ? `MUTE on: ${name.replace("-", " ")} is silent in this browser, as MAIN and as CUE (click to hear it again)`
-      : `MUTE: silence ${name.replace("-", " ")} in this browser (MAIN and CUE); the receiver, decoders and recording go on`;
-    b.classList.toggle("on", r.classList.contains("active"));
-    b.classList.toggle("busy", r.classList.contains("busy"));
-    b.classList.toggle("tx", r.classList.contains("tx"));
-    b.classList.toggle("vfo-rec-on", r.classList.contains("vfo-recording"));
-    b.classList.toggle("vfo-rec-w", r.classList.contains("vfo-rec-writing"));
-    b.title = spare ? r.title : `Select ${name.replace("-", " ")}`;
-    c.classList.toggle("on", !!(v && v.cue));
-    c.title = spare ? r.title : v && v.cue ? `CUE on: ${name.replace("-", " ")} stays audible at CUE level (click to turn off)`
-      : `CUE off (click to keep hearing ${name.replace("-", " ")} when another VFO is selected)`;
-  });
-  renderVfoBanks(rows);
   renderSetVfoKeys();
-  if (typeof lbVfoKeys === "function") lbVfoKeys();   // LAYOUT B: the keys A–H beside the VFO window (layoutb.js)
+  if (typeof lbVfoKeys === "function") lbVfoKeys();   // the keys A–H beside the VFO window (layoutb.js)
+  if (typeof mvKeys === "function") mvKeys();   // MULTI VFO: the navy blue keys (multivfo.js)
 }
-$("vfoKeys").addEventListener("click", (e) => {
-  const b = e.target.closest(".vfo-sel, .vfo-cuekey, .vfo-mutekey");
-  if (!b || b.disabled) return;
-  const v = vfos.find((x) => String(x.name) === b.dataset.vfo);
-  if (!v) return;
-  if (b.classList.contains("vfo-cuekey")) setCue(v, !v.cue);   // CUE does not switch the VFO
-  else if (b.classList.contains("vfo-mutekey")) setVfoMute(v, !v.mute);   // nor does MUTE
-  else selectVfo(v);
-});
 
-/* VFO banks: with more than 4 VFOs the windows come in two banks, A–D and E–H. The head shows the bank of the active
- * VFO (the other bank's windows and keys are hidden, its VFOs run on). BANK keys under the S-meter: lit = the bank
- * shown, green LED = a squelch open in the hidden bank; a press selects the VFO last used in that bank. */
-const vfoBankOf = (i) => (VFO_SLOTS > 4 && i >= 4 ? 1 : 0);
-var vfoBankLast = [null, null];
-function renderVfoBanks(rows) {
-  const box = $("vfoBanks"), keys = $("vfoKeys").children;
-  const ai = vfos.indexOf(active), bank = vfoBankOf(Math.max(0, ai));
-  rows.forEach((r, i) => {
-    const off = vfoBankOf(i) !== bank;
-    r.classList.toggle("bank-off", off);
-    if (keys[i]) keys[i].classList.toggle("bank-off", off);
-  });
-  box.hidden = !vfos.some((v) => v.name);   // always there with VFOs (nothing jumps when E–H are added); grey while a bank is empty
-  if (box.hidden) return;
-  if (active && active.name && vfoBankLast[bank] !== active.name) store("vfoBank" + bank, vfoBankLast[bank] = active.name);
-  for (const b of box.children) {
-    const k = +b.dataset.bank, names = vfos.filter((v, i) => v.name && vfoBankOf(i) === k).map((v) => v.name);
-    const busy = rows.some((r, i) => vfoBankOf(i) === k && r.classList.contains("busy"));   // busy = squelch open on an inactive VFO
-    b.classList.toggle("on", k === bank);
-    b.classList.toggle("busy", busy);
-    b.disabled = !names.length;
-    b.title = (!names.length ? `Bank ${b.textContent.slice(5)}: no VFO yet (add one in SETTINGS › SOURCES)` : k === bank ? `Bank ${b.textContent.slice(5)} shown (VFO ${names.join(", ")})`
-      : `Show bank ${b.textContent.slice(5)} (VFO ${names.join(", ")}): selects the VFO last used there`) +
-        (busy ? "\nGreen LED: a squelch is open on a VFO of this bank (not the selected one)" : "");
-  }
-}
-$("vfoBanks").addEventListener("click", (e) => {
-  const b = e.target.closest(".vfo-bank");
-  if (!b || b.disabled || b.classList.contains("on")) return;
-  const k = +b.dataset.bank, inBank = vfos.filter((v, i) => v.name && vfoBankOf(i) === k);
-  const last = inBank.find((v) => v.name === (vfoBankLast[k] || recall("vfoBank" + k)));
-  selectVfo(last || inBank.find((v) => v.online) || inBank[0]);
-});
+const vfoBankOf = (i) => (VFO_SLOTS > 4 && i >= 4 ? 1 : 0);   // A–D = 0, E–H = 1 (ensureVfoFor)
 
 /** Lit part of an RF / SQL segment bar = position of its value (CSS --p). */
 function setBarFill(inp) {
@@ -15618,9 +15297,9 @@ function renderVfoDisplaysNow(only) {
       // red struck-through speaker in the top row: the audio of this VFO is muted by a decoder or by its MUTE key
       const mt = row.querySelector(".mute-tag");
       mt.hidden = !s.audio_muted && !v.mute;
-      mt.title = v.mute ? "MUTE: this VFO is silenced in this browser (MUTE key under the VFO window)"
+      mt.title = v.mute ? "MUTE: this VFO is silenced in this browser (MUTE of AUDIO)"
         : "Audio muted while the ACARS, VDL2, HFDL or ISM decoder runs";
-      const mu = row.querySelector(".vfo-mute");   // the same in the column beside the frequency (layout B)
+      const mu = row.querySelector(".vfo-mute");   // the same in the column beside the frequency
       if (mu) { mu.classList.toggle("on", !mt.hidden); mu.title = mt.hidden ? "MUTE: click to silence this VFO in this browser" : mt.title; }
       if (typeof spyVfoTag === "function") spyVfoTag(row, s, !v.name || v.online);   // SpyServer icon (spyshare.js)
       if (typeof cmtyVfoTag === "function") cmtyVfoTag(v, row, s);
@@ -15635,7 +15314,7 @@ function renderVfoDisplaysNow(only) {
         recTag.classList.toggle("on", on);
         recTag.classList.toggle("writing", writing);
         recTag.title = !on ? "REC: not recording" : iqOn ? "REC: recording IQ to WAV" : writing ? "REC: recording, writing a file" : "REC: recording on, waiting for the squelch to open";
-        // the key of this VFO (A: under the windows, B: A–H) red as well, blinking while a file is written
+        // the key of this VFO (A–H) red as well, blinking while a file is written
         if (row.classList.contains("vfo-recording") !== on || row.classList.contains("vfo-rec-writing") !== writing) {
           row.classList.toggle("vfo-recording", on);
           row.classList.toggle("vfo-rec-writing", writing);
@@ -15739,7 +15418,7 @@ ${netWarn.includes("listen only") ? "SPYSERVER: LISTEN ONLY, another client cont
       const auto = sqOk && !!s.auto_sql_on, lvl = auto ? (s.auto_sql_level ?? SQUELCH_OFF) : set;
       const sq = row.querySelector(".vfo-sq input");
       row.querySelector(".vfo-sqrow").classList.toggle("na", !sqOk);
-      row.querySelector(".vfo-sqrow").classList.toggle("auto", auto);   // LAYOUT B: the bar dark, AUTO (layoutb.css)
+      row.querySelector(".vfo-sqrow").classList.toggle("auto", auto);   // the bar dark, AUTO (layoutb.css)
       sq.disabled = !sqOk || (auto && !!s.auto_sql);
       if (document.activeElement !== sq) sq.value = auto && !s.auto_sql ? set : lvl;
       setBarFill(sq);
@@ -15877,6 +15556,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) pttUp
 /** Makes v the active VFO. keepTab: this tab stays open (SETTINGS › VFO keys), instead of the one saved for v. */
 async function selectVfo(v, keepTab) {
   if (!v || v === active) return;
+  if (!keepTab && typeof mvKeepTab === "function") keepTab = mvKeepTab();   // MULTI VFO shown: the SPECTRUM stays (multivfo.js)
   pttUp();
   flushSend();
   stopAudio();
@@ -15890,6 +15570,7 @@ async function selectVfo(v, keepTab) {
   // Everything shown belongs to the previous VFO: state, waterfall, decoders.
   closeFreqInput();
   st = null; view = null; wfRow = null; spec = null; floor = null; wfFull = null;
+  if (typeof mvKeys === "function") mvKeys();   // MULTI VFO: the main spectrum moves to the place of this VFO
   convPrev = null;
   adRotInfo = null; rotorInfo = null; rotorPendingOn = false;
   for (const id of ["modes", "bandwidths", "steps"]) $(id)._html = null;
@@ -16016,7 +15697,7 @@ let audio = null;
 let actx = null;
 let masterGain = null;
 let cueGain = null;
-let audioTap = null, audioAnalyser = null, vfoMuteGain = null;   // audio of the active VFO before the volume, for the audio spectrum bubble
+let audioTap = null, audioAnalyser = null, vfoMuteGain = null;   // audio of the active VFO before the volume, for the AF FFT
 
 function audioContext() {
   if (!actx) {
@@ -16025,7 +15706,7 @@ function audioContext() {
     masterGain.gain.value = volumeNow();
     masterGain.connect(actx.destination);
     audioTap = actx.createGain();
-    vfoMuteGain = actx.createGain();   // MUTE of the active VFO: after the tap, so the audio spectrum bubble still shows it
+    vfoMuteGain = actx.createGain();   // MUTE of the active VFO: after the tap, so the AF FFT still shows it
     vfoMuteGain.gain.value = active && active.mute ? 0 : 1;
     audioTap.connect(vfoMuteGain);
     vfoMuteGain.connect(masterGain);
@@ -16158,7 +15839,7 @@ function syncCue() {
   applyVfoMute();
 }
 
-/** MUTE of each VFO (keys under the VFO windows), and the VFO that transmits (renderTx): the active one silenced after
+/** MUTE of each VFO (MUTE of AUDIO, in the VFO window), and the VFO that transmits (renderTx): the active one silenced after
  *  the tap (MAIN), the others in their CUE stream. Only this browser; the receiver, its decoders, recording and the
  *  scanner go on. */
 function applyVfoMute() {
@@ -16183,7 +15864,7 @@ function setCue(v, on) {
   renderVfoKeys();
 }
 
-// (the CUE key of the AUDIO group is gone since 1.0beta2: CUE of each VFO is the key under its VFO window)
+// (the CUE key of the AUDIO group is gone since 1.0beta2: CUE of each VFO is in its window and, for the selected one, the last row of AUDIO)
 
 /** The chunk of the server (its audio rate) resampled to the sound card's rate by linear interpolation, continuous
  *  over the chunk boundaries (the last samples and the fractional position kept in me), so that the chunks, started on
@@ -21313,7 +20994,7 @@ function sdgLane(v) {
   // output: two wires out of AUDIO – OUT into the MAIN bus (green while this VFO is the one you listen to, grey and
   // not connected otherwise) and CUE into the orange CUE bus (while CUE is on and another VFO is MAIN). Either is
   // MUTED (red, dashed, not connected) by the MUTE key of the VFO or while a raw-IQ decoder mutes its audio.
-  const muteWhy = s.audio_muted ? SDG_RAW_TIP : v.mute ? "silenced in this browser (MUTE key under the VFO window)" : "";
+  const muteWhy = s.audio_muted ? SDG_RAW_TIP : v.mute ? "silenced in this browser (MUTE of AUDIO)" : "";
   const mainSt = muteWhy ? "muted" : v === active ? "on" : "idle";
   const cueSt = v === active || !v.cue ? "idle" : muteWhy ? "muted" : "on";
   const outTip = { on: "OUT → MAIN bus: this VFO is the one you listen to (MAIN fader)", idle: "OUT: not connected – another VFO is MAIN",
@@ -23004,30 +22685,10 @@ async function pollProp() {
     prop.d = d; prop.at = Date.now(); prop.err = null;
   } catch (e) { prop.err = e.message; }
   if (bodyTab === "prop" || Date.now() - prop.ft8At > 600000) await pollPropFt8().catch(() => {});
-  renderPropChip();
   if (bodyTab === "prop") renderProp();
 }
 function propOpened() { renderProp(); if (Date.now() - prop.at > 60000) pollProp(); }
 
-function renderPropChip() {
-  const d = prop.d, el = $("propChip");
-  if (!d || (!d.sfi && d.kp == null)) { el.hidden = true; return; }
-  const sc = d.scales?.["0"] || {}, lv = propLevel(d);
-  const rsg = ["R", "S", "G"].map((k) => `${k}${sc[k]?.scale ?? "–"}`).join(" ");
-  el.innerHTML = `<span>SFI</span><b>${d.sfi ? Math.round(d.sfi.sfi) : "–"}</b><span>Kp</span><b class="${propKpCls(d.kp)}">${d.kp != null ? d.kp.toFixed(1) : "–"}</b>` +
-    `<span>A</span><b>${d.a ?? "–"}</b><b class="rsg">${rsg}</b>`;
-  el.className = "prop-chip " + ["ok", "warn", "bad"][lv];
-  const NL = String.fromCharCode(10);
-  el.title = [`Space weather (NOAA SWPC) – click: the PROPAGATION tab`, "",
-    `Solar flux SFI ${d.sfi ? Math.round(d.sfi.sfi) : "–"}${d.sfi?.mean90 ? ` (90-day mean ${Math.round(d.sfi.mean90)})` : ""} · sunspot number ${d.ssn ?? "–"}`,
-    `Kp ${d.kp != null ? d.kp.toFixed(1) : "–"} = ${propGeoText(d.kp)} · A ${d.a ?? "–"}`,
-    `X-ray ${d.xray?.cls || "–"} · solar wind ${d.wind?.speed ?? "–"} km/s, Bz ${d.wind?.bz ?? "–"} nT`,
-    `NOAA scales now: ${rsg} (R = radio blackouts, S = solar radiation storms, G = geomagnetic storms)`,
-    d.prop ? `HF at the station: MUF(3000) about ${Math.round(d.prop.muf)} MHz (own estimate)` : ""].filter(Boolean).join(NL);
-  el.hidden = false;
-}
-$("propChip").addEventListener("click", () => setPropOn(true));
-$("propChip").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPropOn(true); } });
 
 function propBlocks(d) {
   const out = [], sc = d.scales || {}, now = sc["0"] || {};

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-layout="b"><!-- data-layout: the rules of the head in layoutb.css hang on it -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -19,9 +19,8 @@
 <link rel="stylesheet" href="/static/cmtytab.css"><!-- COMMUNITY tab (cmtytab.js) -->
 <link rel="stylesheet" href="/static/hlstats.css"><!-- HAMLOG › LOG › STATS (hlstats.js) -->
 <link rel="stylesheet" href="/static/ft8logged.css"><!-- FT8: the QSO LOGGED bubble over the map (ft8logged.js) -->
-<link rel="stylesheet" href="/static/keyshide.css"><!-- experimental: fold the function keys away (keyshide.js) -->
-<link rel="stylesheet" href="/static/layoutb.css"><!-- LAYOUT B of the head (A/B test, layoutb.js) -->
-<link rel="stylesheet" href="/static/afset.css"><!-- AF SETTINGS under TX CONTROL in B (afset.js) -->
+<link rel="stylesheet" href="/static/layoutb.css"><!-- the head (layoutb.js) -->
+<link rel="stylesheet" href="/static/afset.css"><!-- AF SETTINGS under TX CONTROL (afset.js) -->
 <link rel="stylesheet" href="/static/globe.css"><!-- the decoder maps as a globe (globe.js) -->
 <link rel="stylesheet" href="/static/satglobe.css"><!-- SATELLITES › MAP: the globe (satglobe.js) -->
 <link rel="stylesheet" href="/static/ft8globe.css"><!-- DECODERS › FT8: the globe of the stations (ft8globe.js) -->
@@ -37,11 +36,11 @@
 <link rel="stylesheet" href="/static/amsatstat.css"><!-- SATELLITES: AMSAT status, HEARD (amsatstat.js) -->
 <link rel="stylesheet" href="/static/audiolat.css"><!-- SETTINGS › RADIMCOM › AUDIO LATENCY (audiolat.js) -->
 <link rel="stylesheet" href="/static/gnss.css"><!-- DECODERS › GPS (gnss.js) -->
+<link rel="stylesheet" href="/static/multivfo.css"><!-- MULTI VFO: more VFOs in the spectrum (multivfo.js) -->
 <!-- SET → SKINS: the chosen finish is applied before the first paint (app.js keeps it up to date) -->
 <script>try { const d = document.documentElement, k = localStorage.getItem("skin"), c = localStorage.getItem("skinPaint");
   if (k) d.dataset.skin = k; if (c) d.style.setProperty("--paint", c);
-  if (localStorage.getItem("skinInk")) d.dataset.ink = localStorage.getItem("skinInk");
-  if (localStorage.getItem("layout") !== "a") d.dataset.layout = "b"; } catch (e) { d.dataset.layout = "b"; }</script>
+  if (localStorage.getItem("skinInk")) d.dataset.ink = localStorage.getItem("skinInk"); } catch (e) { /* no storage */ }</script>
 </head>
 <body>
 <!-- the whole page is a "virtual window" (min. 1920×820 px) that app.js scales down/up to the size of the
@@ -66,22 +65,11 @@
     <div class="r-glass">
     <div class="meter-box">
       <svg id="smeter" class="meter-face" viewBox="0 0 260 100" aria-label="S-meter"></svg>
-      <!-- dark window under the S-meter: S reading and the load of the PC -->
-      <div class="meter-info">
-        <div id="smeterText" class="meter-val"></div>
-        <!-- RADIMCOM / whole PC: the bright part of a bar = RADIMCOM (server + window), the dim one = the whole PC -->
-        <div id="sysLoad" class="sys-load" hidden>
-          <span class="sys-remote" id="sysRemote" hidden title="The numbers are of the server PC (this page is opened from another PC)">SRV</span><span>CPU</span><i class="sys-bar"><i id="sysCpuPc" class="pc"></i><i id="sysCpuBar"></i></i><b id="sysCpu"></b>
-          <span>MEM</span><i class="sys-bar"><i id="sysMemPc" class="pc"></i><i id="sysMemBar"></i></i><b id="sysMem"></b>
-        </div>
-        <!-- space weather in short (PROP): solar flux, Kp, A, NOAA R / S / G; green / amber / red by the worst; a click opens PROPAGATION -->
-        <div id="propChip" class="prop-chip" hidden role="button" tabindex="0"></div>
-      </div>
     </div>
 
     <!-- right cell of the glass: the clock (digits, under them the date and LOC / UTC), under it the AD = additional display.
-         The AD shows one thing, by priority: 1. error messages (red, confirmed by OK), 1b. the satellite the Doppler
-         correction of this VFO follows (satad.js), 2. rotor AZ / EL (MONITOR in
+         The AD shows one thing, by priority: 1. error messages (red, confirmed by OK; in a window in
+         the middle of the screen), 2. rotor AZ / EL (MONITOR in
          RCTRL › SETTINGS), 3. DAB now on air (station, SNR, DLS text), 4. DSD calls on air (a line per slot), 5. RDS -->
     <div class="r-aux">
     <div class="r-clock" id="clockBox" role="button" tabindex="0" title="Click to switch UTC / local time">
@@ -93,7 +81,6 @@
         <span class="ad-err-text" id="adErrText"></span><span class="ad-err-more" id="adErrMore"></span>
         <button class="ad-ok" id="adErrOk" title="Accept the message">OK</button>
       </div>
-      <div class="ad-sat" id="adSat" hidden></div>
       <div class="ad-news" id="adNews" hidden><span class="ad-news-t"><small>COMMUNITY</small><span id="adNewsText"></span></span><button class="ad-ok" id="adNewsOk" title="Read: the announcement goes away here, it stays in the COMMUNITY tab">OK</button></div><!-- an announcement (cmtytab.js) -->
       <div class="ad-rot" id="adRot" hidden title="Rotor of the station (MONITOR in RCTRL › SETTINGS)">
         <span class="ad-rot-v"><span class="ad-rot-tag">ROTOR</span><small>AZ</small><b id="adRotAz">–</b><small>EL</small><b id="adRotEl">–</b></span>
@@ -138,8 +125,6 @@
     </div>
 
     </div>
-    <!-- VFO keys under the glass, each one under its own VFO window (filled by app.js); a click on a VFO window selects it too -->
-    <div class="r-sel"><div class="vfo-banks" id="vfoBanks" hidden><button class="key vfo-bank" data-bank="0">BANK A–D</button><button class="key vfo-bank" data-bank="1">BANK E–H</button></div><div class="vfo-keys" id="vfoKeys"></div></div>
   </div>
 
   <!-- master section at the right: logo, type and version, MONITOR faders with the level meter, mute, RECORD -->
@@ -254,9 +239,6 @@
 
   <!-- function keys: one module of two rows for each group -->
   <div class="r-keys">
-    <div class="kgroup" data-g="VIEW"><span class="klabel">VIEW</span><div class="keys">
-      <button id="bodyKey" class="key" aria-label="Hide the lower part" aria-controls="radioBody" title="Hide / show the whole lower part with the tabs (SPECTRUM, DECODERS, SATELLITES …); lit while it is hidden"><svg class="body-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3.5" width="18" height="17" rx="2"/><path d="M3 9.5H21"/><path class="body-chev" d="M9 13.5L12 16.5L15 13.5"/></svg></button>
-    </div></div>
     <div class="kgroup" data-g="MODE"><span class="klabel">MODE</span><div class="keys" id="modes"></div></div>
     <div class="kgroup" data-g="FILTER"><span class="klabel">FILTER</span><div class="keys" id="bandwidths"></div></div>
     <div class="kgroup" data-g="GAIN"><span class="klabel">GAIN</span><div class="keys">
@@ -284,7 +266,7 @@
       <button id="humKey" class="key" title="HUM – mains hum filter in AM/LSB/USB: narrow notches at 50 Hz (or 60 Hz) and all its multiples, following the exact mains frequency of the transmitter. Base and width in SETTINGS › VFO › AUDIO">HUM</button>
       <button id="tnfKey" class="key" title="TNF – tracking notch filters (AM, SSB and CW): Shift+click in the spectrum or waterfall puts a notch on that frequency, Shift+click near a notch removes it. The notches stay on their frequencies while you tune. Click = all on/off; width and CLEAR in SETTINGS › VFO › AUDIO">TNF</button>
       <button id="apfKey" class="key" title="APF – audio peak filter in CW: a narrow resonance on the CW pitch lifts a weak signal out of the noise. Width 50 / 100 / 200 Hz in SETTINGS › VFO › AUDIO (mouse wheel on the key changes it)">APF</button>
-      <button id="afftKey" class="key" title="AFFT: the AF FFT group under TX CONTROL – the audio spectrum of the active VFO, as the bubble over the passband label (layout B). Click = open / close">AFFT</button>
+      <button id="afftKey" class="key" title="AFFT: the AF FFT group under TX CONTROL – the audio spectrum of the active VFO. Click = open / close">AFFT</button>
       <button id="binKey" class="key" title="BIN – binaural audio in CW / SSB / AM: the right ear gets the signal 90° shifted, so the signal sits in the middle of the head and the noise spreads around (headphones)">BIN</button>
     </div></div>
     <div class="kgroup" data-g="DECODE"><span class="klabel">DECODE</span><div class="keys">
@@ -318,7 +300,6 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       <button id="memKey" class="key mem-key" aria-controls="memPane" title="Memories: the MEMORIES tab (channels to recall and edit, groups, import, export)">MEM</button>
       <button id="scanKey" class="key" aria-controls="scanPane" title="SCAN: the SCAN tab – scanning the memories on this VFO (source, START / PAUSE / SKIP / LOCKOUT, squelch and ASQ of each channel)">SCAN</button>
       <button id="hlKey" class="key" aria-controls="hlPane" title="LOG: the HAMLOG tab – one log of the station for every QSO: FT8 of RADIMCOM by itself, SSB / CW / FM … typed in, the logs of WSJT-X, JTDX, Swisslog, N1MM, GridTracker imported; earlier QSOs with a call as you type it, QRZ.com, a spot to the DX cluster, ADIF export">LOG</button>
-      <button id="bandKey" class="key" aria-controls="bandGroups" title="BAND: show / hide the row of band keys (HF HAM, HF BROADCAST, VHF / UHF HAM, OTHER)">BAND</button>
     </div></div>
   </div>
 
@@ -328,8 +309,6 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 
 <!-- spectrum and waterfall (SPECTRUM tab), decoders (DECODERS tab), lists of satellites (SATELLITES tab) and settings (SETTINGS tab) -->
 <section class="radio radio-body" id="radioBody">
-  <!-- hidden lower part (VIEW) with the active VFO on DAB: the station card (#dabHero) moves here, a small display sunk into the panel -->
-  <div class="dab-mini" id="dabMini"></div>
   <!-- IQ PLAYER (iqplay.py, static/iqplay.js): shown while the active VFO plays an IQ file instead of its dongle;
        thanks to Dano OM1ATS for the idea -->
   <div class="iqp-bar" id="iqpBar" hidden>
@@ -417,8 +396,6 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
     </div>
     <!-- frequency under the mouse: shown after 1 s without movement over the spectrum/waterfall -->
     <div class="hover-freq" id="hoverFreq" hidden></div>
-    <!-- audio spectrum: shown while the mouse is over the passband label -->
-    <div class="audio-bubble" id="audioBubble" hidden><canvas id="audioBubbleCanvas"></canvas><div class="audio-bubble-cw" id="audioBubbleCw" hidden></div></div>
     <div class="audio-bubble mic-bubble" id="micBubble" hidden><canvas id="micBubbleCanvas"></canvas></div><!-- MIC TX: the voice going out (static/mictx.js) -->
     <!-- DAB and DSD tabs: shown while the mode DAB / DSD is selected under MODE; they cover the spectrum like DECODERS -->
     <div class="dec-pane mode-pane" id="dabPane" hidden>
@@ -555,7 +532,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <select id="cwSpan"><option value="filter">Filter</option><option value="wide">Wide ±3.4 kHz</option><option value="visible">Visible</option></select>
         </label>
         <span class="txt-info" id="cwInfo"></span>
-        <button id="cwAuto" class="key small" hidden title="The strongest station is the followed one again (automatic): its text goes to the log and the audio spectrum bubble">AUTO</button>
+        <button id="cwAuto" class="key small" hidden title="The strongest station is the followed one again (automatic): its text goes to the log">AUTO</button>
         <label class="wf-opt log-opt" title="Write to the daily log data\logs\cw\YYYY\MM\DD\cw_YYYY-MM-DD.txt (UTC, shared by all VFOs); the text of the followed station"><input type="checkbox" data-log="cw">LOG</label>
         <button id="cwTune" class="key small" title="Switches to CW and tunes exactly to the followed station (amber row)">TUNE</button>
         <button id="cwClear" class="key small" title="Empty the table; stations still on the air come back within half a second with empty text">CLR</button>
@@ -2381,11 +2358,6 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               <div class="row"><span>Finish of the panel</span><small>remembered in this browser</small></div>
               <div class="skin-picks" id="skinPicks"></div>
               <p class="note">Keys, displays and the screen stay the same; only the chassis changes.</p>
-              <div class="row"><span>Layout of the head</span><small>remembered in this browser</small></div>
-              <div class="lb-picks" id="lbPicks">
-                <button class="key small" data-layout="b" title="NEW RC (default): the S-meter with the clock, one VFO window (the selected VFO) with the keys A–H beside it, messages in a window in the middle of the screen, keys without LEDs">NEW RC</button>
-                <button class="key small" data-layout="a" title="OLD RC: the original head – the S-meter, all VFO windows side by side and the clock with the additional display, the VFO keys under the windows">OLD RC</button>
-              </div>
             </div>
             <div class="setting">
               <div class="row"><span>Paint – RAL colour</span><span id="ralText" class="value"></span></div>
@@ -2968,7 +2940,9 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   one removes it, Alt+click on it in the spectrum mutes it, dragging it in the spectrum moves it (heard on the
                   way); up to 32 per VFO, kept after a restart. FM (narrow),
                   AM, LSB, USB and CW, with the mode and bandwidth of the first demodulator. Each has its own channel filter,
-                  ALC and squelch (the level of the first one); decoders, DNR, NF, HUM and NTH EXP stay on the first one. The
+                  squelch (the level of the first one) and the same audio processing (ALC, NTH, NF, DNR, HUM, BPF …); decoders, the
+                  tone squelch and BIN stay on the first one. When it is too much for the CPU (CPU LIMIT), the highest numbers
+                  go without NF, DNR, HUM and NTH EXP. The
                   audio of all sits left / right where it is in the shown spectrum. One FFT of the band is shared by all of them.
                   REC SQ records each one into its own file named by its frequency (the first one alone in its file, also
                   a muted one); REC records the mix you hear.</p>
@@ -3781,11 +3755,15 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             </div>
           </div>
           <div class="set-subpanel" data-set-subpanel="dbg:global" role="tabpanel">
-          <!-- A/D converters of all VFOs and the load of the PC (layoutb.js; in LAYOUT B the CPU / MEM bars move here) -->
+          <!-- A/D converters of all VFOs and the load of the PC (layoutb.js, app.js pollSysLoad) -->
           <div class="setting lb-dbg">
-            <div class="row"><span>A/D converters · load of the PC</span><small>the ADC bars of the VFO windows; in layout B also CPU / MEM</small></div>
+            <div class="row"><span>A/D converters · load of the PC</span><small>the ADC bars of the VFO windows, CPU / MEM of the PC</small></div>
             <div class="lb-adc" id="lbAdc"></div>
-            <div class="lb-sys" id="lbSysSlot"></div>
+            <!-- RADIMCOM / whole PC: the bright part of a bar = RADIMCOM (server + window), the dim one = the whole PC -->
+            <div class="lb-sys"><div id="sysLoad" class="sys-load" hidden>
+              <span class="sys-remote" id="sysRemote" hidden title="The numbers are of the server PC (this page is opened from another PC)">SRV</span><span>CPU</span><i class="sys-bar"><i id="sysCpuPc" class="pc"></i><i id="sysCpuBar"></i></i><b id="sysCpu"></b>
+              <span>MEM</span><i class="sys-bar"><i id="sysMemPc" class="pc"></i><i id="sysMemBar"></i></i><b id="sysMem"></b>
+            </div></div>
           </div>
           <div class="setting">
             <div class="row"><span>Where RADIMCOM spends its time</span><span class="muted" id="dbgInfo"></span></div>
@@ -4119,7 +4097,6 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/gravesgl.js"></script><!-- DECODERS › GRAVES: the LIVE waterfall in WebGL2 (before app.js) -->
 <script src="/static/logocall.js"></script><!-- the callsign under the logo in the letters of the logo --><script src="/static/app.js"></script>
 <script src="/static/amsatstat.js"></script><!-- SATELLITES: AMSAT status of the satellites, HEARD = our report (amsatstatus.py, amsatstat.css) -->
-<script src="/static/keyshide.js"></script><!-- experimental: fold the function keys away (keyshide.css) -->
 <script src="/static/deccat.js"></script><!-- DECODERS: the category blocks, the keys of one category -->
 <script src="/static/setcat.js"></script><!-- SETTINGS: the category blocks, the keys of one category -->
 <script src="/static/settree.js"></script><!-- SETTINGS as a tree: category › page › sub-page › card (settree.css) -->
@@ -4180,15 +4157,15 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/aurora.js"></script><!-- PROPAGATION › AURORA: OVATION oval on a polar map (spacewx.py) -->
 <script src="/static/meteor_rec.js"></script><!-- DECODERS › GRAVES › REC (meteor_rec.py) -->
 <script src="/static/tooltip.js"></script><!-- the dark tooltip of every title="" -->
-<script src="/static/satad.js"></script><!-- AD: satellite tracking of the VFO (polar plot, name, frequency) -->
 <script src="/static/rotdial.js"></script><!-- the rotor dial of RCTRL › SETTINGS, SUN NOISE and GRAVES -->
 <script src="/static/snfast.js"></script><!-- SUN NOISE › SUN SCAN · FAST: continuous sweeps there and back -->
 <script src="/static/txmeter.js"></script><!-- VFO window: the RF GAIN row turns into TX with the modulation while transmitting -->
-<script src="/static/layoutb.js"></script><!-- LAYOUT B of the head (A/B test): SETTINGS › GENERAL › SKINS › LAYOUT -->
+<script src="/static/layoutb.js"></script><!-- the head: its keys, clock and master column -->
 <script src="/static/dbggpu.js"></script><!-- SETTINGS › DEBUG › GPU TEST: what loads the GPU process of the window (sysload.py) -->
-<script src="/static/afset.js"></script><!-- AF SETTINGS under TX CONTROL in B: right click on BPF (afset.css) -->
+<script src="/static/afset.js"></script><!-- AF SETTINGS under TX CONTROL: right click on BPF (afset.css) -->
 <script src="/static/spectrum3d.js"></script><!-- 3D SPECTRUM: SPECTRUM SETTINGS › 3D SPECTRUM (WebGL2) -->
 <script src="/static/wfgl.js"></script><!-- WebGL2 waterfalls: WATERFALL SETTINGS › WEBGL -->
+<script src="/static/multivfo.js"></script><!-- MULTI VFO: right click on a VFO key = its spectrum and waterfall beside the selected one (after wfgl.js) -->
 <script src="/static/cwtx.js"></script><!-- DECODERS › CW › CW TX (experimental, cwtx.py) -->
 <script src="/static/hoverline.js"></script><!-- the green line of the frequency bubble over the waterfall and spectrum -->
 <script src="/static/contest.js"></script><!-- HAMLOG › CONTEST: contest log (contest.py, contest.css) -->

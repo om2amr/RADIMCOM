@@ -3,9 +3,8 @@ RADIMCOM - SDR receiver in the web browser
 
 Features
 --------
-- Up to 8 VFOs (A-H), four side by side in two banks (BANK A-D / E-H), each with its own SDR: RTL-SDR dongles,
-  LimeSDR Mini, Airspy R2, or a network source (rtl_tcp, SpyServer). Fewer SDRs: the remaining VFO windows stay in
-  place, greyed out ("NO SDR").
+- Up to 8 VFOs (A-H, selected by the keys A-H), each with its own SDR: RTL-SDR dongles, LimeSDR Mini, Airspy R2, or a
+  network source (rtl_tcp, SpyServer). The spectrum and waterfall of up to 4 VFOs at once (right click on a key A-H).
 - VFO chaining: one dongle can serve several VFOs (e.g. one dongle for VFO A-D, or two
   dongles with two VFOs each); a chained VFO listens inside the band of its dongle.
 - MULTIWATCH: up to 32 more demodulators in the band of one VFO, each with its own squelch.
@@ -109,6 +108,15 @@ Changes
 - COMMUNITY tab: VFOs of members who allow listening are offered in SDR SOURCES; USE AS SDR SOURCE instead of LISTEN...;
   a card with MY VFO, TUNE and FOLLOW (by Brano).
 - rtltcp-manager: Home Assistant MQTT discovery of the Pi is off by default (by Brano).
+- MULTI VFO: right click on a key A-H shows the spectrum and waterfall of that VFO beside the selected one (up to 4 VFOs),
+  again = away; a click on a tile selects its VFO. 4 VFOs: about +4 to +8 % of one core for the page and for the GPU process.
+- MULTIWATCH: ALC, NTH, NF, DNR, HUM, TNF, APF, SAM, AFI and BPF work on every demodulator. When it is too much for the CPU
+  (CPU LIMIT), the highest numbers go without NF, DNR, HUM and NTH EXP.
+- MULTIWATCH: the demodulators keep their numbers while others are added, moved or removed.
+- The OLD RC head is gone, NEW RC is the only one. Gone with it: the VFO / MUTE / CUE keys under the windows, BANK A-D / E-H,
+  VIEW, hiding of KEYS, the row of band keys, S / dBFS and SFI / Kp under the S-meter, the satellite plot in the AD.
+- SKINS: dark and black brushed aluminium are darker.
+- The audio spectrum bubble (mouse over the passband label) is gone: use AFFT, and DECODERS > CW for the text.
 Fixes
 - The callsign under the logo no longer stays empty after a page load when the VFO list comes late; the same for the
   DVK key (tooltip, LOOP) and the name of the ADS-B receiver.

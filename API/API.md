@@ -198,7 +198,7 @@ On connect a `status` event with the full state, then:
 | `wf` | waterfall row |
 | `meter` | S-meter level in dBFS, `{"db": -73.5}`, for every block of samples (as often as `wf`) |
 | `ft8`, `ft8cycle`, `ft8stclear` | FT8 decode (with `ts`, and `call` / `grid` / `lat` / `lon` of the transmitting station when the message has them); start of a 15 s cycle; the station map was cleared |
-| `cwchan`, `cwtext`, `cwstate` | CW: new characters of a station (`id`, `t`, per-character confidence `c` 0–9); the same for the followed station only (`t`, `c`: log, audio bubble); decoder state once a second (followed station, `channels` with the end of their text and timing `profile`) |
+| `cwchan`, `cwtext`, `cwstate` | CW: new characters of a station (`id`, `t`, per-character confidence `c` 0–9); the same for the followed station only (`t`, `c`: log); decoder state once a second (followed station, `channels` with the end of their text and timing `profile`) |
 | `rttytext`, `rttystate` | RTTY text (`q`: one character per text character, "1" sure / "0" after recent framing errors); decoder state |
 | `rttyviz` | RTTY tuning indicator data, 10× a second, only for about 3 s after each `POST /api/rtty {"action": "viz"}` |
 | `packet`, `packetstate` | PACKET: one valid AX.25 frame (see `/api/packet`); decoder state (counters, AFC, error) |

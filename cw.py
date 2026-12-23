@@ -1194,7 +1194,7 @@ class CwDecoder:
 
     def _forward(self):
         """New characters of every station to the browser (cwchan, the table); those of the followed station also
-        to the main text (cwtext: log, audio spectrum bubble)."""
+        to the main text (cwtext: log)."""
         for ch in self.channels:
             if not ch.out:
                 continue

@@ -84,15 +84,7 @@ body {
 /* left block: S-meter | flags, the multifunction display under both */
 /* stretched to the height of the VFO windows: the multifunction display grows, so its bottom is level with theirs */
 .r-left { display: grid; grid-template-columns: 266px 54px; grid-template-rows: auto 1fr; align-items: start; gap: 6px 10px; align-self: stretch; }
-/* VFO keys beside the S-meter: four under one another, centred on the S-meter with its window, as high as the other keys; the active one lit */
-.vfo-keys { align-self: center; display: grid; gap: 6px; }
-.vfo-keys .vfo-sel { min-width: 0; padding-left: 2px; padding-right: 2px; }
-/* squelch open on an inactive VFO: green LED line; transmitting: red LED (below, .vfo-keys .vfo-sel.tx) */
-.key.vfo-sel.busy { color: var(--green); box-shadow: var(--key-raised, none), inset 0 -2px 0 var(--green), 0 0 8px rgba(60, 240, 124, .35); }
 .meter-box { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
-/* dark window under the S-meter (as wide as the meter): S reading and the PC load */
-.meter-info { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 8px 4px;
-  border: 1px solid var(--line); border-radius: 6px; background: #080c10; }
 /* multifunction display: RDS now; without RDS the window stays, empty */
 /* fixed height (= RDS: 2 lines + padding), so error / rotor / RDS never change it */
 .mfd { grid-column: 1 / -1; align-self: stretch; position: relative; height: 42px; flex: 0 0 auto; padding: 3px 3px 2px; overflow: hidden;
@@ -113,13 +105,6 @@ body {
 .meter-pick svg { width: 100%; height: auto; display: block; pointer-events: none; }
 .meter-pick:hover { border-color: var(--muted); }
 .meter-pick.on { border-color: var(--yellow); color: var(--yellow); box-shadow: 0 0 0 1px var(--yellow); }
-.meter-val { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); }
-#smeterText.over-s9, #smeterText.over-s9 b, #smeterText.over-s9 span { color: var(--red); }
-.meter-val b { color: var(--amber); font-weight: 600; }
-/* fixed columns, so the text stays in place when its length changes: "S9+60 dB", "-150.0 dBFS" */
-.meter-val b, .meter-val span { display: inline-block; text-align: right; }
-.meter-val b { width: 8ch; text-align: left; }   /* the S always starts at the same place */
-.meter-val span { width: 11ch; }
 /* CPU and memory of the PC under the S-meter: small, muted; the bar turns amber over 70 %, red over 90 % */
 .sys-load { display: flex; align-items: center; gap: 4px; font: 10px ui-monospace, Consolas, monospace; color: var(--muted); opacity: .8; }
 .sys-load b { font-weight: 400; width: 4ch; text-align: right; margin-right: 6px; }
@@ -208,7 +193,7 @@ body {
 .freq .unit-col .unit { margin-left: 0; }
 .freq .unit-col .vfo-cue, .freq .unit-col .vfo-rec { font-size: clamp(8px, .88cqw, 11px); }
 .freq .unit-col .vfo-rec { margin-bottom: auto; }   /* REC at the top, CUE stays at the unit */
-.freq .unit-col .vfo-mute { display: none; }        /* layout B only (layoutb.css); A has the speaker in the top row */
+.freq .unit-col .vfo-mute { display: none; }        /* shown by layoutb.css */
 /* REC: dark frame like CUE; red while recording, blinking while a file is written */
 .ann.vfo-rec { box-shadow: inset 0 0 0 1px #1e252d; }
 .ann.vfo-rec.on { color: var(--rec-red); box-shadow: inset 0 0 0 1px var(--rec-red); text-shadow: 0 0 5px var(--rec-red); }
@@ -567,36 +552,6 @@ body.dab-buf #modes [data-v="DAB"].active, body.dab-buf .vfo-row.active .ann.vfo
 /* SET key: a gear, as high as the other keys */
 .gear-icon { width: 18px; height: 18px; margin-block: calc((1.1em - 18px) / 2); fill: currentColor; transition: transform .3s; }
 #setKey.on .gear-icon { transform: rotate(60deg); }
-/* VIEW key (far left): a panel with its lower part; the arrow points down = hide, up (lit) = show again */
-.body-icon { width: 20px; height: 18px; margin-block: calc((1.1em - 18px) / 2); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.body-chev { transform-box: fill-box; transform-origin: center; transition: transform .3s; }
-#bodyKey.on .body-chev { transform: rotate(180deg); }
-/* the lower part (tabs, spectrum …) slides closed under the head and back; what stays is the bottom strip of the
-   panel with its two screws (.radio-body::before), the content and the glass over it fade out */
-/* the transitions only while the key slides it (html.body-anim, set by app.js for the slide): a window resize must
-   change the height at once, as before */
-html.body-anim .radio-body { transition: height .3s ease, min-height .3s ease, padding .3s ease; }
-html.body-anim :where(.radio-body > *) { transition: opacity .3s ease; }
-html.body-anim .radio-body::after { transition: opacity .3s ease; }
-html.body-off .radio-body { height: 26px; min-height: 0; padding-top: 0; padding-bottom: 0; pointer-events: none; }
-html.body-off .radio-body > * { opacity: 0; visibility: hidden; }
-html.body-anim.body-off .radio-body > * { transition: opacity .3s ease, visibility 0s .3s; }
-html.body-off .radio-body::after { opacity: 0; }
-/* hidden lower part with the active VFO on DAB: the station card stays as a small display sunk into the panel
-   (a recessed window with glass like the glass of the head); app.js moves #dabHero into #dabMini (html.dab-mini-on) */
-.dab-mini { display: none; }
-html.body-off.dab-mini-on .radio-body { height: auto; min-height: 0; padding: 8px 30px 26px; pointer-events: auto; }
-/* the rest of the lower part out of the layout (hidden it would still take its height) */
-html.body-off.dab-mini-on .radio-body > :not(.dab-mini) { display: none; }
-html.body-off.dab-mini-on .radio-body > .dab-mini { display: block; opacity: 1; visibility: visible; position: relative; overflow: hidden;
-  border: 1px solid #000; border-radius: 3px; background: var(--glass, none), var(--well, #05080b); box-shadow: var(--well-shadow, inset 0 2px 6px #000); }
-/* glass reflection over the card, like over the displays of the head */
-.dab-mini::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--glass, none); }
-.dab-mini .dab-hero { border: 0; border-radius: 0; padding: 10px 14px; background: none; }
-.dab-mini .dab-glow { opacity: .22; }
-.dab-mini .dab-art { width: 200px; border-radius: 6px; }
-.dab-mini .dab-title { font-size: 26px; }
-.dab-mini .dab-dls { font-size: 17px; }
 .pass-icon { width: 19px; height: 12px; fill: none; stroke: currentColor; stroke-width: 56; stroke-linecap: round; stroke-linejoin: round; }
 .pass-val { font-size: 9px; font-weight: 600; letter-spacing: 0; opacity: .85; }
 .key.toggle input { display: none; }
@@ -653,9 +608,6 @@ label.key.disabled { opacity: .4; cursor: default; }
   display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 8px 12px;
   background: #0b0e12; border-bottom: 1px solid var(--line);
 }
-/* BAND key: the row of band keys slides closed / open (app.js sets the height; the spectrum takes the space) */
-.r-bands { overflow: hidden; transition: height .22s ease, padding .22s ease, opacity .22s ease, border-width .22s ease; }
-.r-bands.bands-off { padding-top: 0; padding-bottom: 0; opacity: 0; border-bottom-width: 0; }
 .bgroup { display: flex; flex-direction: column; gap: 3px; }
 .bands { display: flex; gap: 4px; flex-wrap: wrap; }
 .r-bands .bands button { min-width: 44px; padding: 5px 8px; font-size: 11px; }
@@ -809,12 +761,6 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .audio-bubble { position: absolute; z-index: 3; pointer-events: none; width: 200px; height: 96px; padding: 4px; box-sizing: border-box;
   border-radius: 6px; background: rgba(8, 12, 16, .92); border: 1px solid rgba(255, 181, 71, .7); box-shadow: 0 2px 8px rgba(0, 0, 0, .6); }
 .scope .audio-bubble canvas { height: 88px; }
-.audio-bubble:has(.audio-bubble-cw:not([hidden])) { height: auto; }
-/* CW text decoded while the bubble is open (CW mode): the last two lines, newest at the end */
-.audio-bubble-cw { margin-top: 3px; padding-top: 3px; border-top: 1px solid rgba(255, 181, 71, .3); height: 30px; overflow: hidden;
-  display: flex; flex-direction: column; justify-content: flex-end; color: #e8ecf1; font: 600 12px/15px ui-monospace, Consolas, monospace;
-  white-space: pre-wrap; word-break: break-all; }
-.audio-bubble-cw:empty::before { content: "CW…"; color: #8b95a3; font-weight: 400; }
 
 /* ---------- tabs of the bottom part: SPECTRUM / DECODERS ---------- */
 .body-tabs { display: flex; gap: 2px; padding: 3px 8px 0; background: #0b0e12; border-bottom: 1px solid #44474d; }
@@ -2488,7 +2434,7 @@ html.compact .r-bands .bands button { min-width: 36px; padding-left: 5px; paddin
 :root, [data-skin="alu-dark"] {   /* also on the SKINS sample of this finish */
   /* horizontal hairline brushing: noise stretched along x */
   --alu-brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.002 .85' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23b)'/%3E%3C/svg%3E");
-  --alu-top: #2a2d31; --alu-mid: #1d1f22; --alu-bot: #141517;
+  --alu-top: #22252a; --alu-mid: #17191c; --alu-bot: #101113;
   --well: #040507;   /* bottom of a recessed window */
   /* a window milled ~2 mm into the panel, light from above: dark top wall, dimmer side walls, lit bottom wall,
      shaded floor; outside a sharp cut edge (dark above, a bright lip below) */
@@ -2553,7 +2499,7 @@ html.compact .r-bands .bands button { min-width: 36px; padding-left: 5px; paddin
 .klabel, .r-brand, .r-ver, .vol-ch, .vu { text-shadow: var(--engrave); }
 
 /* ---------- recessed windows with glass ---------- */
-.r-clock, .meter-info, .mfd {
+.r-clock, .mfd {
   border-color: #000; border-radius: 2px; background: var(--glass), var(--well); box-shadow: var(--well-shadow);
 }
 /* grey text on the aluminium: lighter, so it reads well */
@@ -2715,17 +2661,17 @@ html.compact .r-bands .bands button { min-width: 36px; padding-left: 5px; paddin
 /* LED window in every key of the head (function keys, VFO keys; the band keys have none): a small recessed window in the top left
  * corner, above the legend, dark while off, lit in the colour of --led while the key is on. It is a background layer,
  * so the key keeps its size. The lit key stays pressed in; the LED line along its bottom is gone. */
-.r-keys .keys button, .vfo-keys .vfo-sel, .spk, .rec {
+.r-keys .keys button, .spk, .rec {
   --led-at: left 4px top 2px / 8px 3px no-repeat;
   --led-glow: left -2px top -4px / 20px 15px no-repeat;
   --key-lit: inset 0 2px 3px rgba(0, 0, 0, .55), 0 1px 0 #08090a;
 }
 html.compact .r-keys .keys button { --led-at: left 3px top 2px / 6px 3px no-repeat; --led-glow: left -3px top -4px / 18px 15px no-repeat; }
-.r-keys .keys button, .vfo-keys .vfo-sel {
+.r-keys .keys button {
   background: linear-gradient(180deg, #050607 1px, #15181b 1px) var(--led-at),
     linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%);
 }
-.r-keys .keys button.active, .r-keys .keys button.on, .r-keys #atuKey.busy, .vfo-keys .vfo-sel.on {
+.r-keys .keys button.active, .r-keys .keys button.on, .r-keys #atuKey.busy {
   background: linear-gradient(var(--led), var(--led)) var(--led-at),
     radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
     linear-gradient(180deg, #3a3f47, #2a2e34);
@@ -2736,7 +2682,6 @@ html.compact .r-keys .keys button { --led-at: left 3px top 2px / 6px 3px no-repe
 /* each group of function keys has its own colour of the LED and of the lit legend (--kc; the band and VFO keys stay yellow).
  * Red is left out: it means clipping (AGC+) and learning (SP). */
 .r-keys .kgroup { --kc: var(--yellow); }
-.r-keys .kgroup[data-g="VIEW"] { --kc: #e6edf5; }
 .r-keys .kgroup[data-g="MODE"] { --kc: #ffd84a; }
 .r-keys .kgroup[data-g="FILTER"] { --kc: #ff9a3c; }
 .r-keys .kgroup[data-g="GAIN"] { --kc: #3cf07c; }
@@ -2747,29 +2692,10 @@ html.compact .r-keys .keys button { --led-at: left 3px top 2px / 6px 3px no-repe
 .r-keys .kgroup[data-g="TRACKING"] { --kc: #6db3ff; }
 .r-keys .kgroup[data-g="MENU"] { --kc: #2fe0c0; }
 .r-keys .kgroup[data-g="TX"] { --kc: #ff4b3e; }   /* PTT (FT-897 / LimeSDR): lit red while transmitting */
-/* TX: PTT as tall as two keys on the left, MIC over TUNE beside it */
-.r-keys .keys > #pttKey { grid-column: 1; grid-row: 1 / span 2; height: auto; }
-.r-keys .keys > #micKey { grid-column: 2; grid-row: 1; }
-.r-keys .keys > #tuneKey { grid-column: 2; grid-row: 2; }
 .r-keys .keys button { --led: var(--kc); }
 .r-keys .keys button.active, .r-keys .keys button.on, .r-keys #atuKey.busy { color: var(--kc); }
 /* blinking keys (AFI on, ATU listening): the group colour dimmed, legend and LED together */
 @keyframes afi-key-blink { 50% { color: color-mix(in srgb, var(--kc, #ffd84a) 40%, #000); --led: color-mix(in srgb, var(--kc, #ffd84a) 40%, #000); } }
-/* VFO key with the squelch open on an inactive VFO: green LED, the key not pressed */
-.vfo-keys .vfo-sel.busy { --led: var(--green); box-shadow: var(--key-raised);
-  background: linear-gradient(var(--led), var(--led)) var(--led-at),
-    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
-    linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
-.vfo-keys .vfo-sel.on.busy { box-shadow: var(--key-lit); }
-/* the VFO transmitting: only its LED red (the key itself as it is, pressed or not) */
-.vfo-keys .vfo-sel.tx { --led: var(--red);
-  background: linear-gradient(var(--led), var(--led)) var(--led-at),
-    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
-    linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
-.vfo-keys .vfo-sel.tx, .vfo-keys .vfo-sel.on.tx { color: var(--red); text-shadow: 0 0 6px rgba(255, 75, 62, .6); }
-.vfo-keys .vfo-sel.on.tx { background: linear-gradient(var(--led), var(--led)) var(--led-at),
-    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
-    linear-gradient(180deg, #3a3f47, #2a2e34); }
 /* speaker and REC keys: a wider LED window. Speaker: green = sound on, pressed with a red LED = muted.
  * REC / REC SQ: pressed with a red LED while recording (blinking while a file is written, steady while REC SQ waits). */
 .spk, .rec { --led-at: left 8px center / 13px 5px no-repeat; --led-glow: left 0 center / 29px 17px no-repeat; }
@@ -2825,8 +2751,7 @@ html.compact .r-keys .keys button { --led-at: left 3px top 2px / 6px 3px no-repe
 .r-glass > .r-aux { order: 2; display: flex; flex-direction: column; gap: 7px; padding: 8px 10px 8px;
   border-left: 1px solid rgba(255, 255, 255, .08); }
 #smeter { padding: 0; border: 0; border-radius: 2px; background: none; box-shadow: none; }
-.r-glass .meter-info, .r-glass .r-clock, .r-glass .mfd { border: 0; border-radius: 0; background: none; box-shadow: none; }
-.r-glass .meter-info { padding: 3px 0 0; }
+.r-glass .r-clock, .r-glass .mfd { border: 0; border-radius: 0; background: none; box-shadow: none; }
 .r-glass .r-clock { padding: 2px 2px 0; }
 .r-glass .mfd { flex: 1; height: auto; min-height: 42px; padding: 6px 0 0; border-top: 1px solid rgba(255, 255, 255, .08); }
 
@@ -2836,56 +2761,6 @@ html.compact .r-keys .keys button { --led-at: left 3px top 2px / 6px 3px no-repe
 .r-glass .vfo-row + .vfo-row { border-left: 1px solid rgba(255, 255, 255, .08); }
 .r-glass .vfo-row.active { background: linear-gradient(180deg, rgba(255, 216, 74, .06), rgba(255, 216, 74, 0) 45%);
   box-shadow: inset 0 -2px 0 rgba(255, 216, 74, .55); }
-
-/* VFO keys: one under each VFO window, as wide as it, the LED window at the left */
-.r-sel { display: grid; grid-template-columns: var(--glass-cols); }
-.r-sel .vfo-keys { grid-column: 2; align-self: auto; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; }
-/* under each window a pair of keys as high as the function keys, the LED in the top middle like theirs:
-   the VFO key and beside it CUE of that VFO (orange) */
-.vfo-pair { display: flex; gap: 4px; margin: 0 6px; }   /* the pair as wide as its VFO window */
-.vfo-keys .vfo-sel, .vfo-keys .vfo-cuekey, .vfo-keys .vfo-mutekey { height: 28px; padding: 5px 0 0; letter-spacing: .12em;
-  --led-at: center top 3px / 14px 3px no-repeat; --led-glow: center top -4px / 36px 14px no-repeat; }
-.vfo-keys .vfo-sel { flex: 1 1 auto; min-width: 0; }
-.vfo-keys .vfo-cuekey { flex: none; width: 54px; min-width: 0; letter-spacing: .04em; --led: var(--orange);
-  background: linear-gradient(180deg, #050607 1px, #15181b 1px) var(--led-at),
-    linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
-.vfo-keys .vfo-cuekey.on { color: var(--orange); text-shadow: 0 0 6px rgba(255, 140, 26, .6); box-shadow: var(--key-lit);
-  background: linear-gradient(var(--led), var(--led)) var(--led-at),
-    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
-    linear-gradient(180deg, #3a3f47, #2a2e34); }
-.vfo-keys .vfo-sel.on { text-shadow: 0 0 6px rgba(255, 216, 74, .55); }
-/* MUTE of the VFO between VFO and CUE: red LED, pressed while on (1.0beta2) */
-.vfo-keys .vfo-mutekey { flex: none; width: 54px; min-width: 0; letter-spacing: .04em; --led: var(--red);
-  background: linear-gradient(180deg, #050607 1px, #15181b 1px) var(--led-at),
-    linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
-.vfo-keys .vfo-mutekey.on { color: var(--red); text-shadow: 0 0 6px rgba(255, 75, 62, .6); box-shadow: var(--key-lit);
-  background: linear-gradient(var(--led), var(--led)) var(--led-at),
-    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
-    linear-gradient(180deg, #3a3f47, #2a2e34); }
-
-/* VFO banks (more than 4 VFOs): only the bank of the active VFO is shown; the BANK keys under the S-meter,
-   yellow LED = the bank shown, green LED = a squelch open in the hidden bank */
-.vfo-row.bank-off, .vfo-pair.bank-off { display: none; }
-.r-sel .vfo-banks { grid-column: 1; grid-row: 1; display: flex; gap: 4px; margin: 0 6px 0 8px; }
-.r-sel .vfo-banks[hidden] { display: none; }
-.vfo-banks .vfo-bank { flex: 1 1 0; min-width: 0; height: 28px; padding: 5px 0 0; letter-spacing: .08em;
-  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  --led: var(--yellow); --key-lit: inset 0 2px 3px rgba(0, 0, 0, .55), 0 1px 0 #08090a;
-  --led-at: center top 3px / 14px 3px no-repeat; --led-glow: center top -4px / 36px 14px no-repeat;
-  background: linear-gradient(180deg, #050607 1px, #15181b 1px) var(--led-at),
-    linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
-.vfo-banks .vfo-bank.on { color: var(--yellow); text-shadow: 0 0 6px rgba(255, 216, 74, .55); box-shadow: var(--key-lit);
-  background: linear-gradient(var(--led), var(--led)) var(--led-at),
-    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
-    linear-gradient(180deg, #3a3f47, #2a2e34); }
-.vfo-banks .vfo-bank.busy { --led: var(--green);
-  background: linear-gradient(var(--led), var(--led)) var(--led-at),
-    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
-    linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
-.vfo-banks .vfo-bank.on.busy {   /* the bank shown, a squelch open on another VFO of it: pressed in, green LED */
-  background: linear-gradient(var(--led), var(--led)) var(--led-at),
-    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
-    linear-gradient(180deg, #3a3f47, #2a2e34); }
 
 /* function keys: every group a module of two rows under its legend, the keys of one size */
 .r-keys { justify-content: space-between; align-items: flex-start; gap: 6px 6px; padding: 8px 0 10px; }
@@ -2937,7 +2812,6 @@ html.compact .r-keys { column-gap: 10px; padding-left: 0; padding-right: 0; }
 /* band keys: across the whole width, the keys of each group share its width */
 .r-bands { flex-wrap: nowrap; gap: 14px; padding: 8px 0 10px; border-top: 1px solid rgba(0, 0, 0, .75);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }
-.r-bands.bands-off { border-top-width: 0; }
 .r-bands .bgroup { flex: 1 1 auto; min-width: 0; }
 .r-bands .bands { flex-wrap: nowrap; }
 .r-bands .bands button { flex: 1 1 auto; }
@@ -3019,9 +2893,9 @@ html[data-skin="alu-light"] .r-bands, html[data-ink="dark"] .r-bands { border-to
  * ===================================================================================================== */
 /* black brushed aluminium: the default finish one shade deeper, finer hairlines, dimmer sheen */
 [data-skin="alu-black"] {
-  --alu-brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.002 .85' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .12 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23b)'/%3E%3C/svg%3E");
-  --alu-top: #1c1e21; --alu-mid: #131416; --alu-bot: #0c0d0e;
-  --alu-sheen: linear-gradient(100deg, rgba(255, 255, 255, 0) 15%, rgba(255, 255, 255, .035) 42%, rgba(255, 255, 255, 0) 68%);
+  --alu-brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.002 .85' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23b)'/%3E%3C/svg%3E");
+  --alu-top: #141518; --alu-mid: #0d0e0f; --alu-bot: #08080a;
+  --alu-sheen: linear-gradient(100deg, rgba(255, 255, 255, 0) 15%, rgba(255, 255, 255, .03) 42%, rgba(255, 255, 255, 0) 68%);
 }
 /* light brushed (natural, clear-anodized) aluminium */
 [data-skin="alu-light"] {
@@ -4476,15 +4350,6 @@ label.map-opts-sub2 { display: flex; align-items: center; gap: 6px; cursor: poin
 .prop-al summary .h { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prop-al pre { margin: 4px 0 6px 0; padding: 6px 8px; white-space: pre-wrap; font: 11px ui-monospace, Consolas, monospace; color: var(--muted);
   border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, .3); }
-/* the chip under the S-meter: SFI · Kp · A · R S G, its colour by the worst of now */
-.prop-chip { display: flex; align-items: baseline; gap: 4px; font: 10px ui-monospace, Consolas, monospace; color: var(--ink-dim, var(--muted)); cursor: pointer; }
-.prop-chip[hidden] { display: none; }
-.prop-chip b { font-weight: 600; color: var(--text); margin-right: 4px; }
-.prop-chip b.ok { color: var(--green); } .prop-chip b.warn { color: var(--amber); } .prop-chip b.bad { color: var(--red); }
-.prop-chip b.rsg { margin-right: 0; padding: 0 3px; border-radius: 3px; border: 1px solid var(--line); font-weight: 400; color: var(--muted); }
-.prop-chip.warn b.rsg { border-color: var(--amber); color: var(--amber); }
-.prop-chip.bad b.rsg { border-color: var(--red); color: var(--red); }
-.prop-chip:hover b.rsg, .prop-chip:focus-visible b.rsg { border-color: var(--muted); }
 
 /* ===== WSPR decoder (DECODERS › WSPR): the FT8 table look ===== */
 .wspr-tbl col.c-dr { width: 58px; } .wspr-tbl col.c-call { width: 110px; } .wspr-tbl col.c-grid { width: 78px; } .wspr-tbl col.c-pwr { width: 120px; }
@@ -5461,23 +5326,6 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .set-audio .dyn-now > span:first-child { color: var(--dim); }
 .set-tnf .def-row { gap: 6px; flex-wrap: wrap; }
 
-/* AD: satellite tracking of the VFO (satad.js): small polar plot, beside it the satellite and the frequency */
-.ad-sat { display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 8px 0 2px; white-space: nowrap; overflow: hidden; }
-.ad-sat[hidden] { display: none !important; }
-.ad-sat-polar { flex: 0 0 auto; height: 100%; min-height: 40px; max-height: 64px; width: auto; aspect-ratio: 1; }
-.ad-sat-polar .pg-ring { stroke-width: 4; }
-.ad-sat-polar .pg-track { stroke: #5aa0ff; stroke-width: 7; }
-.ad-sat-polar .pg-end { stroke-width: 4; }
-.ad-sat-polar .pg-now { stroke-width: 4; }
-.ad-sat-polar .pg-rot line { stroke-width: 7; }
-.ad-sat-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.05; }
-.ad-sat-name { overflow: hidden; text-overflow: ellipsis; color: #8fc3ff; font: 700 12px system-ui, sans-serif; }
-.ad-sat-f { color: var(--amber); font: 700 12px/1 ui-monospace, Consolas, monospace; }
-.ad-sat-f small { margin-left: 3px; color: var(--muted); font: 700 9px system-ui, sans-serif; }
-.ad-sat .ad-sat-flag { display: inline-block; flex: none; white-space: nowrap; min-width: 0; padding: 1px 5px; border-radius: 3px; font-size: 9px; line-height: 1.2; box-shadow: none; }
-.ad-sat-count { color: var(--muted); font: 10px system-ui, sans-serif; }
-.ad-sat-count b { color: var(--text); font: 700 11px ui-monospace, Consolas, monospace; }
-.ad-sat-count.live b { color: var(--green); }
 
 /* STATION: a chained VFO – no dongle of its own; the raw A/D samples of the owner come in from the left (sdgPlaceChain) */
 .sdg-lane .sdg-b.sdg-chn::before, .sdg-lane .sdg-b.sdg-chn::after { display: none; }
@@ -5965,9 +5813,6 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .r-keys .keys button.pass-key, html.compact .r-keys .keys button.pass-key { padding-top: 5px; padding-bottom: 0; }
 .r-keys .pass-icon { height: 7px; }
 .r-keys .pass-val { line-height: 8px; font-size: 8px; }
-/* the BANK, VFO, MUTE and CUE keys under the VFO windows: the same height and legend, their widths as they were */
-.vfo-keys .vfo-sel, .vfo-keys .vfo-cuekey, .vfo-keys .vfo-mutekey, .vfo-banks .vfo-bank {
-  height: 22px; padding-top: 4px; font: 700 10px/1.2 system-ui, sans-serif; }
 
 /* ===== SETTINGS › FT-897 (static/rig.js, rigfollow.py): two blocks side by side, the same height ===== */
 .set-panel.rig-panel { display: block; }
@@ -6039,7 +5884,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .bw-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 #bwTestB canvas.bw-test { display: block; width: 100%; height: 84px; border-radius: 4px; background: rgba(8, 12, 16, .92); }
 #bwTestMsg.err { color: var(--red); }
-/* the keys of SETTINGS › FT-897 as the keys of the NEW RC head: 22 px high, at least 45 px wide, in their own bed */
+/* the keys of SETTINGS › FT-897 as the keys of the head: 22 px high, at least 45 px wide, in their own bed */
 .rig-panel .rc-keys { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(45px, auto); grid-template-rows: 22px; gap: 3px; flex: none; }
 .rig-panel .rc-keys .key { min-width: 0; height: 22px; padding: 0 6px; font: 700 10px/1.2 system-ui, sans-serif; letter-spacing: .04em; white-space: nowrap; }
 @media (max-width: 900px) { .rig-top { grid-template-areas: "cat" "radio" "ft8" "hunt" "mic" "bw" "mc"; } .bw-row { grid-template-columns: 1fr; } }

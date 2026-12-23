@@ -93,7 +93,6 @@
     document.body.append(note);
     try {
       await read();                        // an old server: said before anything is switched off
-      if (bodyHidden()) showBody(true);
       setBodyTab("scope", false);
       for (const [i, s] of STEPS.entries()) {
         note.textContent = `GPU TEST ${i + 1} / ${STEPS.length} · ${s[0]} · another tab stops it`;
