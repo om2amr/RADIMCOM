@@ -110,6 +110,9 @@ Changes
   a card with MY VFO, TUNE and FOLLOW (by Brano).
 - rtltcp-manager: Home Assistant MQTT discovery of the Pi is off by default (by Brano).
 Fixes
+- A VFO no longer hangs on close: it closes the FT-897 port and its dongle before it ends. Before, the process could hang
+  in Windows for good, keep the dongle and, with Python from the Microsoft Store, stop RADIMCOM from starting (exit code
+  101) until a reboot.
 - Audio: the 64 ms chunks of the sound join sample by sample (resampled in the page to the sound card's rate), so their
   joins no longer click (live VFO in CW: 77 clicks in 25 s before, none after; 0.08 % of one core).
 - HAMLOG: the satellite of the rotor tracking fills SATELLITE only while the VFO is in a satellite segment, so a VFO on

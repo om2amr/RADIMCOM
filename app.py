@@ -4266,7 +4266,36 @@ def exit_with_parent():
         doppler.stop()
     if sat_tracker is not None:
         sat_tracker.stop()
+    stop_devices()
     os._exit(0)
+
+
+def stop_devices():
+    """Closes the FT-897 port and stops the dongle before the process ends. A USB / serial read still pending at os._exit
+    may never be cancelled by the driver (seen 2026-12-22 on VFO A: the process hung in the kernel for ever, kept the
+    dongle and its ports and, with Store Python, stopped every other Python from starting until a reboot). In a thread
+    with a time limit, so that the close itself cannot hold the end. Every step goes to the server log with its time: if
+    the process ever hangs again, the last line names the device."""
+    t0 = time.monotonic()
+
+    def step(what):
+        print(f"closing: {what} ({time.monotonic() - t0:.2f} s)", flush=True)
+
+    def go():
+        try:
+            step("FT-897 port")
+            rig_follow.stop()
+        finally:
+            step("dongle")
+            receiver.stop()
+            if receiver.thread:                  # cancel (up to 3 s) + close of the dongle
+                receiver.thread.join(4)
+            step("devices closed, the process ends")
+    t = threading.Thread(target=go, name="stop-devices", daemon=True)
+    t.start()
+    t.join(9)
+    if t.is_alive():
+        step("a device did not close in 9 s, the process ends anyway")
 
 
 if __name__ == "__main__":
@@ -4294,4 +4323,4 @@ if __name__ == "__main__":
         iq_recorder.stop()
         gnss_rx.shutdown()
         rotor_link.stop()
-        receiver.stop()
+        stop_devices()

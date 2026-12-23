@@ -260,7 +260,7 @@ class RigFollow:
         with self.lock:
             try:
                 if self.rig is None:
-                    if now < self.retry_at:
+                    if now < self.retry_at or self._stop.is_set():     # stopped: the port is not opened again
                         return
                     self.open()
                 self.follow()

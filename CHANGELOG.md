@@ -31,6 +31,12 @@ Test beta (GitHub branch `1.5beta5`; continues 1.5beta4).
 
 ### Fixes
 
+- **A VFO no longer hangs on close.** A VFO process now closes the FT-897 port and its dongle before it ends (in a
+  thread, at most 9 s), and the FT-897 port is not opened again once stopped. Before, a USB / serial read still pending
+  at the end could hang the process in the Windows kernel for good (seen twice on VFO A): it kept the dongle, the port
+  and its web port, and with Python from the Microsoft Store no other Python could start (exit code 101, "The specified
+  disk or diskette cannot be accessed") until a reboot. Every close step goes to the server log with its time
+  (`closing: …`). Tested with 9 real closes: the station ends in 0.5–0.7 s. No cost while running.
 - **HAMLOG: no satellite on HF.** The satellite of the rotor tracking (used when the Doppler is off) fills SATELLITE
   only while the VFO is in a satellite segment (29.3–29.55, 145.8–146, 435–438, 1260–1270, 2400–2450,
   10450–10500 MHz); a VFO tuned away to HF while the rotor still followed a pass got it back every 2 s, also after
