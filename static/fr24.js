@@ -364,4 +364,4 @@ $("adsbFr24Map").addEventListener("change", () => {
 setInterval(() => { if (fr24MapOn && !adsbAc.size && adsbView === "map" && !$("adsbCard").hidden) renderAdsbMap(); }, 5000);
 
 // the radar code at once (from data/fr24.json, without connecting): the names are right before the first poll
-fr24Api("/api/fr24?peek=1").then(fr24TakeRadar).catch(() => { /* an older server */ });
+vfoReady.then(() => fr24Api("/api/fr24?peek=1")).then(fr24TakeRadar).catch(() => { /* an older server */ });

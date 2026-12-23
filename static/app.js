@@ -131,6 +131,8 @@ let stepHz = 1000;
 let vbase = ""; // receiver address of the active VFO ("" = server of this page, mode without VFOs)
 let vfos = []; // [{name, port, serial, note, base, st, rows, online}]
 let active = null; // active VFO
+let vfoReadyDone;   // resolved by init(): vbase is set and the active VFO has answered
+const vfoReady = new Promise((r) => { vfoReadyDone = r; });   // first requests to the VFO wait for this, not for a fixed time
 
 // "?map=packet|hfdl|ais|adsb|acars|ft8|wspr|sonde&vfo=A": this tab shows only that map (opened by the □ key of the map) – no audio,
 // no spectrum, and it saves nothing to the browser, so the settings of the main window stay as they are
@@ -20816,6 +20818,7 @@ async function init() {
       await new Promise((r) => setTimeout(r, 1500));
     }
   }
+  vfoReadyDone();
   sampleRates = info.sample_rates;
   renderFt8Bands(info.ft8_freqs);
   dabChannelList = info.dab_channels || [];
@@ -26914,5 +26917,5 @@ setInterval(() => {      // the counters while SETTINGS › GENERAL › SPOTS or
   if (!set && !spDecShown()) return;
   satFetch("/api/spotting").then((s) => (set ? spFill(s, false) : spDecRender(s))).catch(() => {});
 }, 10000);
-setTimeout(() => satFetch("/api/spotting").then(spDecRender).catch(() => {}), 1500);
+vfoReady.then(() => satFetch("/api/spotting")).then(spDecRender).catch(() => {});   // also the callsign under the logo
 

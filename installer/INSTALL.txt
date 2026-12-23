@@ -110,6 +110,8 @@ Changes
   a card with MY VFO, TUNE and FOLLOW (by Brano).
 - rtltcp-manager: Home Assistant MQTT discovery of the Pi is off by default (by Brano).
 Fixes
+- The callsign under the logo no longer stays empty after a page load when the VFO list comes late; the same for the
+  DVK key (tooltip, LOOP) and the name of the ADS-B receiver.
 - A VFO no longer hangs on close: it closes the FT-897 port and its dongle before it ends. Before, the process could hang
   in Windows for good, keep the dongle and, with Python from the Microsoft Store, stop RADIMCOM from starting (exit code
   101) until a reboot.

@@ -31,6 +31,10 @@ Test beta (GitHub branch `1.5beta5`; continues 1.5beta4).
 
 ### Fixes
 
+- **The callsign under the logo is always there after a page load.** The page asked for it a fixed 1.5 s after loading;
+  when the list of the VFOs came later, the request went to the launcher instead of the VFO and the place stayed empty
+  until the next reload. It now asks once the VFO has answered; the same for the DVK key (its tooltip, LOOP) and the
+  name of the ADS-B receiver (FR24). Tested with 10 page loads, and 10 more with the list delayed by 3 s. No cost.
 - **A VFO no longer hangs on close.** A VFO process now closes the FT-897 port and its dongle before it ends (in a
   thread, at most 9 s), and the FT-897 port is not opened again once stopped. Before, a USB / serial read still pending
   at the end could hang the process in the Windows kernel for good (seen twice on VFO A): it kept the dongle, the port
