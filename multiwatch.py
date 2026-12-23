@@ -2,8 +2,12 @@
 
 Ctrl+click in the spectrum or waterfall adds a demodulator on that frequency (Ctrl+click near one removes it), up to
 MAX per VFO. They all use the mode and bandwidth of the VFO's own (first) demodulator and follow it when it changes.
-Decoders, recordings for decoders, scanner, DNR, NF, HUM and NTH EXP stay on the first demodulator only; the
-others get their own channel filter, AGC (ALC, LIM) and a squelch with the level of the first one.
+Each has its own channel filter, squelch (with the level of the first one) and the whole audio processing of the VFO:
+ALC, NTH, NF, DNR, HUM, TNF, APF, SAM, AFI, LPF / HPF. Decoders, recordings for decoders, the scanner, the tone squelch
+and BIN stay on the first demodulator only.
+
+NF, DNR, HUM and NTH EXP are costly (up to ~8 % of a core per demodulator with all of them): when MULTIWATCH takes more
+than LOAD_MAX of the block time, the demodulators with the highest numbers go without them (_shed).
 
 ATU (with the VFO's ATU key on, in AM, LSB, USB and CW): a demodulator added or dragged listens to its own channel as
 the first one does (autotune.py, the same estimators and times) and moves onto the carrier it finds. One short FFT
@@ -17,7 +21,8 @@ The audio of all demodulators, the first one included, is placed in the stereo f
 now (the left edge of the section on the left, the right edge on the right, outside it at the edge; a zoom or a pan of
 the section moves them, ramped over one block) and mixed into the one stereo stream the VFO sends anyway.
 
-Settings in cfg["mw"]: {"on": bool, "ch": [{"hz": float, "mute": bool}], "solo": None | "main" | hz}.
+Settings in cfg["mw"]: {"on": bool, "ch": [{"id": int, "hz": float, "mute": bool}], "solo": None | "main" | hz}; the
+browser shows id + 1 as the number (the first demodulator is 1), "ch" is in the order of the ids.
 """
 
 import math
@@ -34,6 +39,8 @@ MODES = ("FM", "AM", "LSB", "USB", "CW")   # narrow modes only: WFM and wide FM 
 DELAY = 4096                 # input samples: delay that makes the channel filter causal (a multiple of DECIM)
 PAN = 0.9                    # the outermost demodulators sit at ±PAN (1 = fully in one ear)
 NEAR_MIN_HZ = 500.0          # a click this close (or within half the bandwidth) hits an existing demodulator
+LOAD_MAX = 0.5               # share of the block time MULTIWATCH may take before demodulators lose NF, DNR, HUM, EXP
+LOAD_OVER = 1.0              # … once the time over it adds up to this many blocks (a short peak drains away again)
 NORM_SMOOTH = 0.3            # how fast the mix level follows the number of open squelches (per block)
 
 
@@ -87,6 +94,7 @@ class _Demod:
         self.inband = False
         self.phase = 0.0
         self.rot = None              # (step, rotation over one block) of the fine shift
+        self.afi, self.lpf, self.hpf = sdr.FreqInverter(), sdr.SharpLowpass(), sdr.PassFilter("highpass")
         self.atu = None              # autotune.AutoTune of this demodulator (made at its first ATU job)
 
 
@@ -105,6 +113,11 @@ class MultiWatch:
         self.pans = {}
         self.gains = {}              # "main" / id -> (left, right) of the last block: a pan change is ramped, no click
         self.last = None
+        self.full, self.full_key, self.over = MAX, None, 0.0   # so many demodulators get NF, DNR, HUM and EXP (_shed)
+        ch = self.cfg()["ch"]
+        ch.sort(key=lambda d: d["id"])
+        for i, d in enumerate(ch, 1):            # the gaps left by removed ones are closed at the start only
+            d["id"] = i
 
     # --- settings (applied in the receiver thread, from Receiver._apply_pending) ---
 
@@ -120,7 +133,9 @@ class MultiWatch:
 
     @staticmethod
     def _next_id(m):
-        return max([d.get("id", 0) for d in m["ch"]] + [0]) + 1
+        """The lowest free id: the others keep their number, a new one fills the gap of a removed one."""
+        used = {d.get("id") for d in m["ch"]}
+        return next(i for i in range(1, len(used) + 2) if i not in used)
 
     def _near(self, hz):
         c = self.rx.cfg
@@ -148,7 +163,7 @@ class MultiWatch:
             elif len(m["ch"]) < MAX and abs(hz - self.rx.cfg["tune_hz"]) > tol:
                 i = self._next_id(m)
                 m["ch"].append({"hz": hz, "mute": False, "id": i})
-                m["ch"].sort(key=lambda d: d["hz"])
+                m["ch"].sort(key=lambda d: d["id"])
                 m["on"] = True
                 self.atu_want[i] = None
         if "mw_add" in changes:                      # Ctrl+MW key: the memories shown in the spectrum, added only
@@ -161,7 +176,7 @@ class MultiWatch:
                 i = self._next_id(m)
                 m["ch"].append({"hz": hz, "mute": False, "id": i})
                 self.atu_want[i] = None
-            m["ch"].sort(key=lambda d: d["hz"])
+            m["ch"].sort(key=lambda d: d["id"])
             m["on"] = True
         if "mw_move" in changes:                    # dragged in the spectrum: the same demodulator, another frequency
             mv = changes["mw_move"]
@@ -199,7 +214,6 @@ class MultiWatch:
         if m["solo"] == d["hz"]:
             m["solo"] = hz
         d["hz"] = hz
-        m["ch"].sort(key=lambda x: x["hz"])
 
     def _atu_result(self, ident, old, new):
         """AutoTune.done of a demodulator (its analysis thread): handed to the receiver thread."""
@@ -249,6 +263,17 @@ class MultiWatch:
             self.running, self.chz, self.demods, self.fs = False, None, [], None
             self.ms, self.norm = 0.0, 1.0
         self.atu_want = {}
+
+    def _shed(self, key, load):
+        """Overload guard: load = the share of the block time the last block took. Over LOAD_MAX, fewer demodulators
+        get the costly processing; all get it again after a change of the keys, the mode or the list (key)."""
+        if key != self.full_key:
+            self.full, self.full_key, self.over = MAX, key, 0.0
+            return                                   # the first block with a change also sets the filters up
+        self.over = max(0.0, self.over + load - LOAD_MAX)
+        if self.over > LOAD_OVER and self.full and any(key[0]):
+            now = min(self.full, len(self.demods))
+            self.full, self.over = min(now - 1, int(now * LOAD_MAX / max(load, LOAD_MAX))), 0.0
 
     def _gate(self, d, sub_db, level, n):
         """The squelch of an added demodulator: as the first one's (per part of a block, 2 dB hysteresis, hang),
@@ -340,7 +365,8 @@ class MultiWatch:
         half = fs / 2 * sdr.BAND_EDGE
         rate = fs / sdr.DECIM
         parts = []
-        for d in self.demods:
+        costly = ()
+        for i, d in enumerate(self.demods):
             off = d.hz - center
             d.inband = abs(off) <= half
             if not d.inband:
@@ -361,10 +387,15 @@ class MultiWatch:
                 d.atu.feed(y, rate, d.hz, mode)      # ATU: its channel, as the first one's baseband
             ch = d.chan
             sdr.channel_setup(ch, c, mode, bw)
-            ch.nr_on = ch.notch_on = ch.hum_on = ch.exp_on = False   # the costly / tuned ones: first demodulator only
+            costly = (ch.nr_on, ch.notch_on, ch.hum_on, ch.exp_on)
+            if i >= self.full:                       # overload (_shed)
+                ch.nr_on = ch.notch_on = ch.hum_on = ch.exp_on = False
             ch.tnf_offsets = [f - d.hz for f in c.get("tnf_hz", [])] if c.get("tnf") else []
             a, db = ch.process(y)
             d.db = db + cal
+            if c.get("afi"):
+                a = d.afi.process(a, rate, float(c.get("afi_hz", sdr.AFI_DEFAULT_HZ)))
+            a = sdr.audio_pass(c, d.lpf, d.hpf, a, rate)
             env = self._gate(d, ch.sub_db + cal, level, n)
             if env is not None:
                 a = a * env
@@ -383,6 +414,7 @@ class MultiWatch:
         dt = (time.perf_counter() - t0) * 1000
         self.ms = dt if self.ms == 0 else self.ms + 0.1 * (dt - self.ms)
         self.blk_ms = S / fs * 1000
+        self._shed((costly, mode, bw, len(self.demods)), dt / self.blk_ms)
         return out
 
     def rec_parts(self, want=True):
@@ -427,7 +459,7 @@ class MultiWatch:
                        "pan": round(pans.get(x["hz"], 0.0), 2), "atu": self._atu_info(d)})
         return {"on": bool(m["on"]), "max": MAX, "ch": ch, "solo": m["solo"],
                 "ok": mode in MODES and not (mode == "FM" and bw > sdr.FM_NARROW_MAX),
-                "running": self.running, "main_pan": round(pans.get("main", 0.0), 2),
+                "running": self.running, "full": min(self.full, len(ch)), "main_pan": round(pans.get("main", 0.0), 2),
                 "ms": round(self.ms, 2), "cpu": round(self.ms / self.blk_ms * 100, 1) if self.blk_ms else 0.0}
 
 

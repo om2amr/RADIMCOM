@@ -1181,7 +1181,7 @@ class PassFilter:
             if key:
                 # a low sample rate has a low Nyquist: the cutoff stays below it
                 self.sos = self._butter(PASS_ORDER, min(hz, 0.45 * fs), self.btype, fs=fs, output="sos")
-                self.zi = np.zeros((len(self.sos), 2, 2))
+                self.zi = np.zeros((len(self.sos), 2, x.shape[1]))
             ramp = np.linspace(0.0, 1.0, len(x))[:, None]
             y = y * (1 - ramp) + self._run(x) * ramp
         return y
@@ -2093,6 +2093,19 @@ def channel_setup(chan, c, mode, bw, dsd=False):
     chan.alc_fast = (float(c.get("alc_fast_hang_ms", ALC_FAST_HANG_MS)),
                      float(c.get("alc_fast_decay_ms", ALC_FAST_DECAY_MS)))
     chan.smooth_on = bool(c.get("agc_smooth", True))
+
+
+def audio_pass(c, lpf, hpf, audio, fs):
+    """LPF and HPF keys (config c) with the filters of one demodulator (SharpLowpass, PassFilter). Runs also in the
+    block after switching off, for the crossfade."""
+    lp = float(c.get("lpf_hz", LPF_DEFAULT_HZ)) if c.get("lpf") else None
+    hp = float(c.get("hpf_hz", HPF_DEFAULT_HZ)) if c.get("hpf") else None
+    if lp is None and hp is None and lpf.key is None and hpf.key is None:
+        return audio
+    mono = audio.ndim == 1                          # 2 channels always: WFM changes between mono and stereo
+    x = np.stack((audio, audio), axis=1) if mono else audio
+    x = hpf.process(lpf.process(x, fs, lp), fs, hp)
+    return np.clip(x[:, 0] if mono else x, -1, 1).astype(np.float32)   # overshoot must not wrap in 16 bits
 
 
 def wide_noise_db(power):
@@ -3303,17 +3316,7 @@ class Receiver:
             self._configure(sdr)                    # new decimator and FFT window for the new rate
 
     def _audio_pass(self, audio):
-        """LPF and HPF keys. Runs also in the block after switching off, for the crossfade."""
-        c = self.cfg
-        lp = float(c.get("lpf_hz", LPF_DEFAULT_HZ)) if c.get("lpf") else None
-        hp = float(c.get("hpf_hz", HPF_DEFAULT_HZ)) if c.get("hpf") else None
-        if lp is None and hp is None and self.lpf.key is None and self.hpf.key is None:
-            return audio
-        fs = self.fs / DECIM
-        mono = audio.ndim == 1                      # 2 channels always: WFM changes between mono and stereo
-        x = np.stack((audio, audio), axis=1) if mono else audio
-        x = self.hpf.process(self.lpf.process(x, fs, lp), fs, hp)
-        return np.clip(x[:, 0] if mono else x, -1, 1).astype(np.float32)   # overshoot must not wrap in 16 bits
+        return audio_pass(self.cfg, self.lpf, self.hpf, audio, self.fs / DECIM)
 
     def tsq_on(self, mode=None):
         """A tone squelch (TSQ-C CTCSS or TSQ-D DCS) works now: only in FM."""

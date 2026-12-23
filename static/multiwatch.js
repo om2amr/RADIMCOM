@@ -1,13 +1,14 @@
 // ---------- MULTIWATCH: more demodulators in the band of one VFO (multiwatch.py) ----------
 // Ctrl+click in the spectrum or waterfall adds a demodulator (Ctrl+click near one removes it), Alt+click on one in the
-// spectrum mutes it. The first demodulator keeps its amber passband; the added ones alternate light green / light blue
-// and carry their number (2, 3 …). SETTINGS › VFO › AUDIO › MULTIWATCH lists them with MUTE / SOLO / remove.
+// spectrum mutes it. The first demodulator keeps its amber passband; the added ones carry their number (2, 3 …, kept while
+// others are added, moved or removed) and are light green (even) / light blue (odd). SETTINGS › VFO › AUDIO › MULTIWATCH lists them with MUTE / SOLO / remove.
 
 const MW_COLORS = ["#b9f27c", "#8fd3ff"];   // light green, light blue (not the memory green or the scan blue)
 let mwSig = "", mwDyn = "";
 let mwDrag = null, mwDragTimer = null;     // {id, hz} being dragged: drawn there until the status has caught up
 
-function mwColor(i) { return MW_COLORS[i % MW_COLORS.length]; }
+function mwNum(c) { return c.id + 1; }     // the first demodulator is 1
+function mwColor(c) { return MW_COLORS[mwNum(c) % MW_COLORS.length]; }
 function mwInfo() { return st && st.mw ? st.mw : null; }
 
 /** The added demodulators as passbands of the first one's width in their colour (spectrum: number tag at the top). */
@@ -20,14 +21,14 @@ function drawMwMarks(ctx, w, h, spectrum) {
   ctx.font = "600 10px system-ui, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  m.ch.forEach((c, i) => {
+  m.ch.forEach((c) => {
     const dragged = mwDrag && mwDrag.id === c.id;
     const hz = dragged ? mwDrag.hz : c.hz;
     if (c.in === false && !dragged) return;
     let x0 = freqToX(hz + lo, w), x1 = freqToX(hz + hi, w);
     if (x1 < 0 || x0 > w) return;
     if (x1 - x0 < 6) { const mid = (x0 + x1) / 2; x0 = mid - 3; x1 = mid + 3; }
-    const col = mwColor(i), xm = Math.round(freqToX(hz, w)) + 0.5;
+    const col = mwColor(c), xm = Math.round(freqToX(hz, w)) + 0.5;
     const quiet = c.mute || (m.solo != null && m.solo !== c.hz);
     ctx.globalAlpha = !m.on || !m.ok ? 0.3 : quiet ? 0.4 : 1;
     ctx.fillStyle = col;
@@ -40,7 +41,7 @@ function drawMwMarks(ctx, w, h, spectrum) {
     ctx.beginPath(); ctx.moveTo(xm, 0); ctx.lineTo(xm, h); ctx.stroke();
     ctx.setLineDash([]);
     if (spectrum) {
-      const label = String(i + 2) + (c.mute ? "M" : "") + (mwAtuListen(c) ? " ATU" : "");
+      const label = String(mwNum(c)) + (c.mute ? "M" : "") + (mwAtuListen(c) ? " ATU" : "");
       const tw = Math.max(14, ctx.measureText(label).width + 6), y = h - 16;
       ctx.beginPath(); ctx.roundRect(xm - tw / 2, y, tw, 13, 3);
       if (c.open) { ctx.fillStyle = col; ctx.fill(); ctx.fillStyle = "#0a0d12"; }
@@ -130,6 +131,9 @@ function mwDragMove(drag, e, r) {
   send({ mw_move: { id: drag.mw, hz, from: drag.hz0 } });   // from: ATU does not pull it back onto the station it left
 }
 
+/** The CPU was too slow for NF, DNR, HUM and NTH EXP on all: the highest numbers go without them (multiwatch.py). */
+function mwShed(m) { return m.running && m.full != null && m.full < m.ch.length; }
+
 function mwPanTxt(p) {
   if (p == null || Math.abs(p) < 0.05) return "C";
   return (p < 0 ? "L" : "R") + Math.round(Math.abs(p) * 100);
@@ -142,7 +146,7 @@ function renderMw() {
   const key = $("mwKey");
   key.disabled = !m.ok;
   key.classList.toggle("on", m.ok && m.on && m.ch.length > 0);
-  const sig = JSON.stringify([m.ch.map((c) => [c.hz, c.mute]), m.solo, st.tune_hz]);
+  const sig = JSON.stringify([m.ch.map((c) => [c.id, c.hz, c.mute]), m.solo, st.tune_hz]);
   const dyn = JSON.stringify([m.on, m.ok, m.ch.map((c) => [c.open, c.in, mwAtuListen(c)])]);
   if (sig !== mwSig) {
     mwSig = sig;
@@ -154,7 +158,7 @@ function renderMw() {
       `<td>${id === "main" ? "" : `<button class="key small mw-del" title="Remove (Ctrl+click on it in the spectrum)">✕</button>`}</td></tr>`;
     $("mwList").innerHTML = `<table class="mw-tab"><tbody>` +
       row(1, st.tune_hz, "#ffb547", "main", false, m.solo === "main") +
-      m.ch.map((c, i) => row(i + 2, c.hz, mwColor(i), c.hz, c.mute, m.solo === c.hz)).join("") + `</tbody></table>`;
+      m.ch.map((c) => row(mwNum(c), c.hz, mwColor(c), c.hz, c.mute, m.solo === c.hz)).join("") + `</tbody></table>`;
   }
   for (const tr of $("mwList").querySelectorAll("tr")) {
     const id = tr.dataset.hz;
@@ -172,9 +176,10 @@ function renderMw() {
     tr.querySelector(".mw-pan").textContent = m.running ? mwPanTxt(id === "main" ? m.main_pan : c && c.pan) : "";
   }
   $("mwInfo").textContent = !m.ok ? `not in ${st.mode}` : !m.ch.length ? "none (Ctrl+click in the spectrum)"
-    : !m.on ? `${m.ch.length} added, off` : m.running ? `${m.ch.length} + 1 · ${m.ms.toFixed(1)} ms/block · ${m.cpu.toFixed(1)} % CPU`
+    : !m.on ? `${m.ch.length} added, off` : m.running ? `${m.ch.length} + 1 · ${m.ms.toFixed(1)} ms/block · ${m.cpu.toFixed(1)} % CPU${mwShed(m) ? " · CPU LIMIT" : ""}`
     : `${m.ch.length} added, waiting`;
-  $("mwInfo").title = $("mwInfo").textContent;
+  $("mwInfo").title = $("mwInfo").textContent + (mwShed(m) ? ` (too much for the CPU: ${m.full
+    ? `no NF, DNR, HUM and NTH EXP from number ${mwNum(m.ch[m.full])} up` : "NF, DNR, HUM and NTH EXP only on number 1"})` : "");
   if (sig + dyn !== mwDyn) { mwDyn = sig + dyn; drawOverlays(); }
 }
 
