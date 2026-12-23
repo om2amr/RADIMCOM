@@ -90,6 +90,9 @@ Change log
 ----------
 (also in CHANGELOG.md)
 
+Ver. 1.6beta1
+(test beta, GitHub branch 1.6beta1; continues 1.5)
+
 Ver. 1.5
 (what is new against 1.4, tested in the betas 1.5beta1 - 1.5beta5)
 Main Features
