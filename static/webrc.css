@@ -1,0 +1,18 @@
+/* WebRC (webrc.js): the bar over the page and the bubble of what is only in RADIMCOM at home. */
+html.wrc .stage { top: 26px; }
+#wrcBar { position: fixed; inset: 0 0 auto; z-index: 99999; display: flex; align-items: center; gap: 10px; height: 26px; padding: 0 10px; background: #0d1116; border-bottom: 1px solid #2b3440;
+  color: #aeb9c6; font: 12px/1 system-ui, sans-serif; white-space: nowrap; overflow: hidden; }
+#wrcBar b { color: #ffb547; letter-spacing: .06em; }
+#wrcBar .wrc-rx { color: #e6edf5; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#wrcBar .wrc-sp { flex: 1; }
+#wrcBar a, #wrcBar button { flex: none; background: none; border: 1px solid #3a4655; border-radius: 4px; color: #d4dde8; padding: 3px 8px;
+  font: inherit; text-decoration: none; cursor: pointer; }
+#wrcBar a:hover, #wrcBar button:hover { border-color: #ffb547; color: #fff; }
+@media (max-width: 760px) { #wrcBar .wrc-home { display: none; } }
+#wrcTip { position: fixed; z-index: 100000; max-width: 300px; padding: 10px 12px; border: 1px solid #ffb547; border-radius: 6px;
+  background: #10151b; color: #e6edf5; font: 13px/1.4 system-ui, sans-serif; white-space: normal; box-shadow: 0 6px 24px #000a; }
+#wrcTip b { display: block; color: #ffb547; margin-bottom: 2px; }
+#wrcTip a { color: #7cc4ff; }
+#wrcEnd { position: fixed; inset: 0; z-index: 100001; display: grid; place-content: center; justify-items: center; gap: 14px; background: #000c;
+  color: #e6edf5; font: 16px system-ui, sans-serif; }
+#wrcEnd a { color: #10151b; background: #ffb547; border-radius: 5px; padding: 8px 16px; text-decoration: none; }

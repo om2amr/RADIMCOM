@@ -1,0 +1,29 @@
+[Unit]
+Description=RADIMCOM community MQTT broker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+User=mosquitto-community
+Group=mosquitto-community
+ExecStart=/usr/sbin/mosquitto -c /etc/mosquitto-community/mosquitto.conf
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+UMask=0077
+StateDirectory=mosquitto-community
+StateDirectoryMode=0700
+LogsDirectory=mosquitto-community
+LogsDirectoryMode=0750
+LimitNOFILE=4096
+MemoryMax=256M
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+
+[Install]
+WantedBy=multi-user.target

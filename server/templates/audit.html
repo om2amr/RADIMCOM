@@ -1,0 +1,3 @@
+{% extends "base.html" %}
+{% from "macros.html" import auditlist %}
+{% block main %}<section class="b"><h2>LAST 300 ENTRIES</h2>{{ auditlist(audit) }}</section>{% endblock %}

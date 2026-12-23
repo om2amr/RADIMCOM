@@ -6,7 +6,7 @@ The full rules for people are in [CONTRIBUTING.md](CONTRIBUTING.md#git-workflow)
 
 ## Which branch
 
-- The active development branch is the current version branch (now `1.4beta4`), not `main`. `main` holds only
+- The active development branch is the current version branch (now `1.5beta5`), not `main`. `main` holds only
   releases. Check `git branch -r` for the newest `origin/<version>` branch if unsure, and ask if it is not clear.
 - In a fork, the original repository is the remote `upstream` (`https://github.com/om2amr/RADIMCOM.git`). Add it if it
   is missing.
@@ -14,12 +14,12 @@ The full rules for people are in [CONTRIBUTING.md](CONTRIBUTING.md#git-workflow)
 ## Contributor workflow (pull requests from a fork)
 
 1. Start every topic from a fresh branch off the latest version branch:
-   `git fetch upstream && git switch -c <topic> upstream/1.4beta4`
+   `git fetch upstream && git switch -c <topic> upstream/1.5beta5`
 2. One topic per branch and per pull request. Keep it short: days, not weeks.
 3. Before opening the PR, and again whenever the maintainer asks, rebase instead of merging:
-   `git fetch upstream && git rebase upstream/1.4beta4`, resolve any conflict in your branch, then
+   `git fetch upstream && git rebase upstream/1.5beta5`, resolve any conflict in your branch, then
    `git push --force-with-lease`. Never merge the version branch into the topic branch.
-4. Open the PR against the version branch (`1.4beta4`), not `main`.
+4. Open the PR against the version branch (`1.5beta5`), not `main`.
 5. After the PR is merged, delete the topic branch and start the next topic from step 1. Do not keep working on a
    merged branch.
 
@@ -54,6 +54,12 @@ To avoid the most common conflicts, a pull request must not edit these:
 - Verify everything you build before you call it done: run it for real (tests, the running server, the page in a
   browser; a phone page in an Android emulator), look at the result yourself, and fix what you see. Unit tests or a
   syntax check alone are not a verification.
+- **Tests: `unittest` of the standard library only, never pytest** (it is not installed, and the project gets no new
+  dependency for tests). A test is a method of a `unittest.TestCase` class in `tests/test_<module>.py`; plain
+  `def test_…()` functions are not found by unittest and so never run. No `import pytest`: use `self.assertRaises`,
+  `setUp` / `tearDown` and `tempfile` instead of `pytest.raises`, fixtures and `tmp_path`. A test needs no dongle, radio,
+  internet or Raspberry Pi. Before a pull request run all of them from the RADIMCOM folder, all must pass, and write the
+  result in its description: `.venv\Scripts\python -m unittest discover -s tests`
 - Code, comments and documentation in English.
 - Every new feature is built with the least CPU and memory it can do with: the cheapest algorithm that is good enough,
   work done once and shared (not per channel / per client), nothing running while the feature is off. Some features

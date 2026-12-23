@@ -32,6 +32,7 @@ MODES = {"LSB": 0x00, "USB": 0x01, "CW": 0x02, "CWR": 0x03, "AM": 0x04, "WFM": 0
          "PKT": 0x0C, "FMN": 0x88}
 MODE_NAMES = {v: k for k, v in MODES.items()}
 MODE_NAMES.update({0x82: "CWN", 0x83: "CWRN", 0x8A: "DIGN", 0x8C: "PKTN"})   # narrow filter variants in the read byte
+MODE_NAMES[0xFC] = "PKT"   # read steadily from the real radio on 70 cm (2026-12-18: 43 72 09 88 FC), low nibble = PKT
 
 CMD_LOCK_ON, CMD_LOCK_OFF = 0x00, 0x80
 CMD_SET_FREQ = 0x01

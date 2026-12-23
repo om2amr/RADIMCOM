@@ -1,5 +1,465 @@
 # Changelog
 
+## Ver. 1.5
+
+What is new against 1.4 (tested in the betas `1.5beta1` … `1.5beta5`).
+
+### Main Features
+
+- **COMMUNITY – the other stations with RADIMCOM** (optional, off by default): the members on a map, what their VFOs
+  receive and decode, and **their VFO with its dongle and antenna as a source of yours**. See [COMMUNITY](#community) below.
+- **New decoder: GPS** (DECODERS › UTILITY › GPS). The GPS satellites on 1575.42 MHz (L1 C/A) out of the raw samples
+  of a VFO: the satellites with C/N0, Doppler, elevation and azimuth, a sky plot, the position fix with the locator,
+  GPS time against the clock of this PC and the clock error of the dongle in ppm. **SYNC PC** sets the clock of this PC
+  to GPS time (Windows asks for the administrator consent unless RADIMCOM runs as administrator). ON tunes the VFO to
+  L1. Needs an active GPS antenna and the bias tee of the dongle; the receiver is pocket_trk of PocketSDR (T. Takasu,
+  BSD 2-clause, `lib\gnss`, built by `installer/build_gnss.sh`). Measured live on an RTL-SDR Blog V4 at 2.048 MS/s:
+  6–8 satellites, first fix in 1–3 min, ±13 m, PC offset GPS −0.76 s vs NTP −0.77 s, after SYNC PC NTP −0.007 s.
+  Cost: pocket_trk about 32 % of one core and 35 MB, `gnss.py` 0.6 %; nothing runs while GPS is off. See
+  [GPS](docs/decoders/gps.md).
+- **New decoder: CELLS** – the GSM, LTE and NB-IoT cells around, see [CELLS](#cells-gsm-lte-and-nb-iot-cells) below.
+- **MULTI VFO: the spectrum and waterfall of up to 4 VFOs at once.** A right click on a key A–H shows that VFO beside the
+  selected one, another right click takes it away; the keys of the VFOs shown are navy blue. A click on a tile selects its
+  VFO; the places stay where they are. The tiles only show (scale, spectrum, waterfall, passband, frequency). Measured with
+  4 VFOs against 1: page +4 to +8 %, GPU process +3 to +8 % of one core, server 0; nothing while one VFO is shown.
+- **MULTIWATCH: the whole audio processing on every demodulator.** ALC, NTH, NF, DNR, HUM, TNF, APF, SAM, AFI and BPF now
+  work on the added ones too; decoders, the tone squelch and BIN stay on the first one. Cost for each demodulator, in % of
+  one core: NF ~4, HUM ~1.7, DNR ~1.2–1.6, NTH EXP ~0.5, BPF ~0.4. When MULTIWATCH takes more than half of the time of a
+  block, the highest numbers go without NF, DNR, HUM and NTH EXP (*CPU LIMIT* in its settings), so the audio does not break
+  up.
+- **Waterfall: deep zoom, any zoom, narrow carriers kept** (ideas from the release notes of SDRMe Spectrum by Luis,
+  [luisnjusa](https://github.com/luisnjusa/SDRME_SDR-Releases)):
+  - **Zoom up to 1024×** (presets 1× … 1024× on the zoom bar). Above 64×, when the section fits in the channel of the VFO
+    (at 2 MS/s from 128×), its rows come from a fine FFT of the channel: points of about 3 Hz, 1024× shows 2 kHz, enough to part
+    CW stations or FT8 signals a few Hz apart. The section is then centred on the tuned frequency (it cannot be dragged aside)
+    and the zoom value is green. A tuning step moves the picture at once. Cost: about +1 % of one core, only while zoomed in so far.
+  - **Smooth zoom:** the mouse wheel over the zoom bar, or **Ctrl + wheel** (a touchpad pinch) over the spectrum and waterfall,
+    zooms by 15 % a notch (values like 3.4×); a cell and − / + still go to the presets. The new zoom is shown at once and
+    glides to it (about 70 ms): the waterfall is stretched or squeezed by the graphics card from the picture on the screen,
+    the spectrum and the scale with it, until the rows of the new section come from the server (before, the picture changed
+    only with them, 0.2–0.35 s later and in steps). No extra CPU of the server.
+  - **A narrow carrier is no longer averaged away** when several FFT points make one point of the waterfall (1× to 8×): each
+    point is the larger of the mean and the strongest of its points scaled to the noise, so the noise floor stays where it was
+    (+0.4 dB) and a one-point carrier is about 6 dB stronger at 1×. Cost: +0.8 % of one core at 2 MS/s.
+  - **WEBGL waterfall: PEAK squeeze.** When the waterfall has more points than its place on the screen, the graphics card shows
+    the strongest point of each screen column (by its place in the palette, so also on Turbo / Navy), instead of the browser
+    blending a narrow carrier with its neighbours. No CPU (graphics card only).
+  - **Smooth waterfall (60 frames a second):** with WEBGL on, a new row no longer pushes the picture down by a whole line
+    every second frame; it slides in a little on every frame (measured: 60 draws a second, each 0.53 ± 0.05 line, before
+    31 a second by a whole line). The newest row shows up to one row (~30 ms) later. Cost: under 1 % of one core of the browser.
+    The **3D SPECTRUM** glides back with it on every frame (60 draws a second, before 31; +1.6 % of one core of the browser
+    while 3D is on) and zooms with the zoom glide.
+  - **One row of the waterfall = one point of the screen**, also on a scaled page (before, a row of 0.78 px was resampled by the
+    browser on every scroll and the picture jerked). On a scaled page the waterfall keeps correspondingly fewer rows.
+  - The frequency labels of the scale are no longer drawn under the zoom bar.
+- **SATELLITES › MAP: the globe.** **GLOBE** in the new VIEW block shows the satellites above the Earth at their altitude in true
+  scale, each with a line down to the point below it and its footprint; the chosen one with its orbit (dashed behind, solid
+  ahead) and the line of sight from the station while it is above the horizon. What is behind the Earth is hidden. **FOLLOW**
+  turns the globe with the chosen satellite, until you drag it. **ALT** raises the low orbits up to ×5 in the drawing only. Zoomed out,
+  the geostationary orbit (QO-100) fits in; out of the picture it and the Moon are an arrow at the edge. **MAP** is the
+  flat map as before. Cost: nothing on the server; the page 2.1 ms a second with 19 satellites, the same as the flat map
+  (0.2 % of one core), about 11 MB of graphics memory (estimate) once the globe has been opened.
+- **SATELLITES: what operators really hear, from [AMSAT](https://status.amsat.org/).** PASSES has an **AMSAT** column (a dot and how
+  long ago somebody heard the satellite) and the PASS block, also on TRACK, the number of reports of the last 72 hours and the
+  last 30 of them. **HEARD** and **NOT HEARD** send your own report with the callsign and the locator of SETTINGS › STATION,
+  during the pass and 30 minutes after it. A report is public and cannot be deleted, so the key is pressed twice; nothing is
+  ever sent by itself. AMSAT sees the program, its version and the address of the project in each request (they ask for it), and
+  your callsign only in your own reports. Cost: one refresh 0.09 s of CPU, at most every 30 minutes and only with the page open; 0.4 MB of memory.
+- **ATUNE: an automatic antenna tuner learns a whole ham band by itself.** A right click on TUNE switches the key to ATUNE; a
+  click then sends the tuning carrier step by step over the band of the VFO (160 m to 6 m, e.g. 21 points on 80 m, 8 on 40 m), so
+  that a tuner in its Auto mode (made for the LDG AT-200Pro) tunes there and stores its settings. Before each carrier it
+  listens for 1 s and moves away from a busy channel; FT8, FT4, WSPR, JS8, beacons and the satellite segment of 10 m are left out.
+  The points with HIGH SWR, without a steady or with less power and the skipped ones are recommended for tuning by hand. The
+  radio gives no SWR value, so RADIMCOM cannot tell whether the tuner stored a point. Checked with a FT-897, an LDG AT-200 and a
+  dipole on 80, 40 and 20 m. Cost: 0.2 s of one core and 4 MB for a point (measured at 2 MS/s), nothing while it does not run.
+- **ADS-B: what the radars read out of the aircraft** (EHS), wind aloft, TCAS RA, GNSS jamming, see [ADS-B](#ads-b) below.
+- **COMPOSITE DECODER and Raspberry Pi** (by Brano, [brjanicek](https://github.com/brjanicek)): the decoders of all VFOs, of the
+  Raspberry Pis and of the community on joined pages; the dongles of a Pi set from RADIMCOM, a built-in MQTT broker.
+
+### Changes
+
+#### Receiver, spectrum and look
+
+- **The OLD RC head is gone.** The head called NEW RC is the only one, the choice in SETTINGS › GENERAL › SKINS is removed;
+  a browser with OLD RC, hidden KEYS or a hidden lower part stored shows the normal head. Gone with it: the VFO / MUTE /
+  CUE keys under the windows, BANK A–D / E–H, VIEW, the hiding of KEYS, the row of band keys with its key BAND, the line
+  with S / dBFS and SFI / Kp under the S-meter and the small satellite plot in the AD. CPU / MEM stay in SETTINGS › DEBUG ›
+  GLOBAL.
+- **The window needs much less of the graphics card:** the VFO window, the logo, the callsign and the clock have their own
+  layers and are no longer painted again with each change. The GPU process of the browser fell from 50 % to 19 % of a core
+  (measured in Chrome on a GT 1030).
+- **S-meter: the needle moves smoothly, as in a factory radio.** It follows a stronger signal quickly and falls back slowly,
+  so it stays up between the syllables of SSB, and it has a mass: it starts and stops smoothly instead of jumping at each new
+  value (16 a second). S3 → S9 takes 0.23 s (was 0.07 s), S9 → S3 0.9 s (was 0.5 s). All meter layouts, the PWR scale while
+  transmitting and the phone page `/m`; the S and dBFS reading is not changed. Cost: nothing measurable (main thread of the
+  page 27.6 %, 28.1 % before), nothing on the server.
+- **The spectrum moves more smoothly: its curve is drawn 30 times a second** (16–18 before), from the rows the waterfall already
+  gets, with the same averaging. 3D SPECTRUM is as before. Cost, measured in Chrome on a GT 1030: the main thread of the page
+  3.3 % instead of 1.6 %, the graphics card 30 % instead of 27 % with the glow of the curve, 26 % without it.
+- **SPECTRUM SETTINGS › GLOW**: the soft glow around the curve is an option now, **off by default** (the curve is sharp). Tick it
+  for the look of the earlier versions; it is kept in the browser.
+- **Less work for the page:** frequencies and bandwidths are formatted about 35 times faster (2.1 % of the main thread before,
+  0.1 % for the bandwidths now, the frequencies no longer among the 40 busiest functions). The level meter at MAIN / CUE
+  is checked 30 times a second instead of 60 and reads a longer piece of the sound, so that short peaks and CLIP still show.
+- **MULTIWATCH: the demodulators keep their numbers** while others are added, moved or removed; a new one takes the lowest
+  free number, a restart closes the gaps. Even numbers are light green, odd ones light blue.
+- **SKINS: dark and black brushed aluminium are darker,** the black one with finer brushing and sheen. No cost.
+- **The audio spectrum bubble is gone** (the mouse over the passband label), with its CW text: the AF FFT (key AFFT) shows
+  the same spectrum, DECODERS › CW the text.
+- **Right click on the passband label** of the spectrum or waterfall saves the tuned channel to the memories.
+- **AUDIO LATENCY › BUFFER** (SETTINGS › RADIMCOM): the least audio buffer of the page to choose, 100 / **150**
+  (default) / 200 / 300 / 500 ms, kept in the browser (it still grows by itself after a dropout and shrinks back to
+  it). Back at 150 ms by default: with the 100 ms of 1.4 FM broadcast skipped audibly. More = a short silence once,
+  less = the surplus played away faster.
+- **AUDIO LATENCY › CUT n** chip: how many times a surplus was cut out of the sound in the last minute (beside
+  DROPOUT n). Cost of the whole change: nothing measurable (a few operations per 64 ms audio chunk).
+- **SETTINGS › DEBUG › GPU TEST: what in the page loads the graphics side of the window.** In about 1.5 minutes it switches parts
+  of the page off one after another on the SPECTRUM tab and lists what each of them costs; another tab stops it. Only in the
+  RADIMCOM window, and not yet tried there: checked in Chrome with the process data supplied by the test. PROCESSES in the report
+  shows the window split into the GPU process, the page, audio, network and the rest. Needs a restart of RADIMCOM. Cost: nothing
+  until the button is pressed; one reading of the processes takes about 4.5 ms on the server.
+
+#### SpyServer and network sources
+
+- **SpyServer source: the waterfall shows the whole band of the device**, up to 2.4 MS/s, also when the server limits its I/Q
+  (checked on a public SpyServer 2.0.1922 with 150 kHz I/Q: 2 MHz of spectrum). SAMPLE RATE offers the wider rates too. Our own
+  SpyServer with Max kHz gives another RADIMCOM the same; other programs see the narrow device as before. Cost: none, a
+  spectrum line has 2048 bytes at any width.
+- **DAB and VDL2 on a SpyServer VFO**, when the server sends a band wide enough (DAB: at least 1.8 MS/s): the VFO runs at
+  a rate of the server with FULL IQ and the I/Q is resampled for the decoder (`iqresample.py`); the settings before come back
+  afterwards.
+- **No spots from a foreign receiver.** A VFO on a network source with a public address reports nothing to PSK Reporter, WSPRnet,
+  AMSAT (HEARD) and the community: the spots would carry your locator. The counters show *not sent*. A receiver in your LAN or
+  VPN reports as before.
+
+#### Decoders
+
+- **FT8: the search for signals is about 90 times faster** (~30 ms instead of ~2.7 s of CPU per 15 s slot), with the same
+  candidates as before. On a slow PC or a small server more of the slot is left for the decoding itself.
+- **DECODERS › FT8: the audio waterfall moves smoothly**, also in its enlarged bubble. It jumped by a whole pixel with each row
+  (2.5 a second); now it glides between the rows. The rows are mixed a little with their neighbours, so the picture is slightly
+  softer than in WSJT-X, and a new row shows 0.4–0.8 s later; the decoding is not affected. Cost, measured in Chrome on a live
+  band: 0.4 % of a core for the page's own drawing instead of 0.25 % (the graphics card not measured), 2.4 MB more memory.
+- **FT8: the country columns follow the message,** To (the called station) first, then From (the sender), so they read
+  in the same order as the two calls of the message.
+- **HFDL globe: aircraft at their height.** An aircraft whose flight level is known from ADS-B is drawn above the globe
+  (height × 40, not to scale: FL350 = 10.7 km → 430 km), with a stem down to its point on the ground (the end of its
+  track), as the satellites; one on the ground or without a known height stays on the ground. No measurable cost.
+- **DECODERS › ISM has the look of the ISM page of the COMPOSITE DECODER (COD).** Blocks on top (DECODER, OVERVIEW, the
+  messages per minute of the last hour), one line with the device types, views, time range, HIDDEN and the filter, and in
+  DEVICES a section for each type with its cards side by side instead of a column per type. A message is one line, cut with …
+  (the whole text in its tooltip); ×N and ✎ stand in front of it. In a narrow panel the message table scrolls in its box.
+- **GRAVES › LIVE waterfall drawn with WebGL2** (the old way stays as the fallback); BUBBLES also at 2 M.
+- **CW TX: even gaps.** The keying is prepared ahead and written to the sound card in larger blocks, so a busy server no
+  longer breaks marks or stretches gaps. Checked through a virtual audio cable under load at 10 / 20 / 30 WPM: 43 of 43
+  marks, timing error mostly 1–2 ms, at most 10 ms.
+- **CW TX: ready texts.** Keys that put a text into the TX field, with `{CALL}` `{MYCALL}` `{RST}` `{NAME}` `{QTH}` `{LOC}`
+  filled in; up to 8 texts, changed with EDIT….
+- **Click on a CALL in the CW decoder table** fills in HIS CALL, the RST estimated from the SNR and the report in the TX
+  field. Nothing is sent until SEND.
+- **TX MON keeps the silence between the marks** (up to 2.5 s): the gaps of CW were dropped and the Morse sounded wrong. The
+  monitor is about 0.6 s late.
+
+#### Satellites and HAMLOG
+
+- **SATELLITES › TRACK laid out again:** ROTOR and DOPPLER on the left, PASS and the new block **AMSAT STATUS** on the right (the
+  reports are there also without a coming pass). The block SATELLITE is gone: the satellite is chosen in PASSES or MAP. **RESET**
+  beside STOP clears a fault of the rotor. Orbital elements older than 1 day are orange, with a key **⟳** that downloads them again
+  (at most every 2 hours, as CelesTrak has no newer ones sooner). No measurable cost.
+- **SATELLITES: the uplink.** An **Uplink MHz** column in the list of transmitters (for a satellite that has one) and a
+  **Transmit on** row while the correction runs: the frequency and mode to transmit on now, with its Doppler.
+  While transmitting on an uplink the VFO window shows the mode on the air in red (LSB for a VFO in USB on an inverting transponder).
+- **SATELLITES › TRACK:** the rotor goes to the start of the pass at once and waits there for AOS (it used to leave just in
+  time).
+- **SATELLITES › PASSES: pass colours by the highest elevation in 7 steps,** under 10° dark red, then 12° steps from
+  red over orange and yellow, 70° and more saturated green (timeline, list and legend); the chosen pass is framed white.
+  No cost.
+- **SATELLITES › MAP: only the tracked satellite.** Opening MAP while the rotor or the Doppler tracks a satellite leaves
+  only that satellite on the map (rotor first, then Doppler) and saves it; the earlier choice is not kept. No measurable
+  cost (two small requests when MAP is opened).
+- **SATELLITES › MAP: blocks laid out again.** ON THE MAP spans the whole tab, VIEW sits beside the map above SATELLITE
+  and TRANSMITTERS (the same width), TRANSMITTERS is framed in the orange of its icon. No cost.
+- **SATELLITES › SETUP: filters 144, 432 and HEARD**: only the satellites with an active downlink or uplink on 2 m / 70 cm
+  (SatNOGS DB), only those heard in the last 72 hours. **SELECT ALL** / **DESELECT ALL** tick or untick the satellites shown.
+  Cost: one request of 7 kB (3 ms) when a band filter is on.
+- **HAMLOG: satellite QSOs.** SATELLITE, RX MHz, RX BAND and SAT MODE in the form, filled by themselves from the Doppler
+  correction or the rotor tracking (FREQ = the uplink); ADIF import and export with PROP_MODE SAT, SAT_NAME, FREQ_RX, BAND_RX and
+  SAT_MODE.
+
+### COMMUNITY
+
+Optional and off: nothing is sent before you register, activate the account and tick *Share*. See [Community](docs/community.md).
+
+- **SETTINGS › NETWORK › COMMUNITY:** registration with a nick (the admin of the server approves it and sends a key), what is
+  shared (position as a locator, exact or hidden; a message; what the VFOs receive), the last message exactly as the members
+  see it, CONNECT / DISCONNECT, new password, deleting the account. Never sent: the e-mail, names of the VFOs, serial
+  numbers and addresses of the sources.
+- **COMMUNITY tab and key:** the members in a list and on a map, with the distance, the time last seen, their VFOs and decoders.
+  Green = a RADIMCOM runs, amber = only a Raspberry Pi runs (**only Pi**), grey = offline.
+- **More devices on one account:** PCs and Raspberry Pis, each with its own state (`now · Pi 2/3`) and block in the details. The
+  name of a PC is in *This PC*; change it when two PCs use one account.
+- **TAKE OVER** sets one of your VFOs as a VFO of a member: you choose the VFO and what to take (frequency, mode, decoder,
+  squelch, gain).
+- **The VFO of another member as a source of yours.** Their dongle and antenna, your decoders, filters and tuning. The VFOs of
+  members who allow listening are offered in SDR SOURCES and by *USE AS SDR SOURCE* in the COMMUNITY tab (a card with MY VFO, TUNE
+  and FOLLOW, *by Brano, PR #36*); **RETURN** gives your VFO its own source and settings back. The owner allows it for each VFO in SETTINGS ›
+  SPYSERVER with **Community** (off by default), sets the time limit, sees who listens, and can DISCONNECT or BLOCK. The member may
+  tune the dongle, except while the owner's station needs it (*Held by …*). The samples go directly between the two PCs, so the
+  owner has to forward the port on the router. Nobody without a code gets in. AGC+ is off on such a VFO, the owner sets the gain.
+  Both members need this version. Cost: the owner about 5 % of a core for each listener (SSB, NFM), nothing while nobody listens,
+  except a port check every 30 minutes.
+- **The same without a port forward: the relay of the community server,** used by itself when the server does not reach the port of
+  the owner. The admin allows it for each member who wants to listen this way (**VIP**); the owner needs no VIP. Encrypted on both
+  ways to the server. Only a narrow channel, at most 160 kHz (no WFM, DAB, VDL2; AIS gets both its channels), 20 GB a month for a VIP.
+  HFDL, ADS-B, SONDE MULTI, CELLS and MULTIWATCH need Full IQ, so they do not work over the relay. Tested a first time by two members over
+  the internet. Cost: 0.2–0.6 % of a core at each side.
+- **COMPACT: the VFO of another member takes about 1/4 of the data.** The I/Q is cut to what the channel needs and follows each
+  tuning step, its samples get only as many bits as their signal needs, and the spectrum lines are coded without loss. Measured
+  per listener: SSB / CW 0.91 → 0.25 Mbit/s, NFM 1.51 → 0.37 Mbit/s, WFM (not over the relay) 19.5 → 3.9 Mbit/s; it saves the
+  upload of the owner and the monthly data of a VIP on the relay. A decoder that needs more of the channel (CW, RTTY, PACKET, SONDE,
+  ACARS…) gets its band by itself. It is used only for a member with a code; when one of the two RADIMCOMs is older, the plain
+  SpyServer protocol goes on as before. SETTINGS › VFO › *Sample bit depth* shows *compact*. Cost for the owner, % of one core
+  per listener: SSB 7.8 → 5.1, NFM 7.5 → 5.1, WFM 8.6 → 11.1; the listener about the same as before. Checked with two RADIMCOMs on
+  one PC; from a Raspberry Pi see below.
+- **The PC sends what its VFOs decode** (ADS-B, radiosondes, ISM) and what your own ADS-B receiver hears. Choose what, and which
+  kinds of ISM devices, in SETTINGS › NETWORK › COMMUNITY. Off by default; works only with *Share my station*. Nothing from a
+  Raspberry Pi (it sends for itself), from adsb.fi or of a VFO that follows a satellite. With *Show me in the list of members*
+  off the PC sends no position and the others see **anonym**. Cost: about 9 µs per ADS-B message, under 1 MB.
+- **COMMUNITY switch in ADS-B, SONDE and ISM** beside ON: sends what the VFOs decode there to the community (the same as SETTINGS ›
+  COMMUNITY › I send); greyed without an active account, off by default *(by Brano, PR #36)*.
+- **What other members hear** is shown on the COMPOSITE DECODER pages ADS-B, RADIOSONDE and ISM (source **COMMUNITY**, the member
+  in the Source column) and on the COMPOSITE map, in violet when only they hear it. Your own receivers go first, nothing is
+  counted twice. Off by default (*Community data*). Cost: about 1 ms per ADS-B message of 30 aircraft in the launcher, nothing when nobody
+  looks. Radiosondes are not tried on the air yet.
+- **COMMUNITY: a VFO that follows a satellite** now shows the members the satellite, the mode and the frequency without Doppler
+  (before only that it runs); its decoders, gain and signal are not sent. TAKE OVER can take the frequency and the mode. Sent
+  only with *Show what my VFOs receive* on, as for the other VFOs.
+- Announcements of the admin of the server in the display under the S-meter.
+- **The server** is in [server/](server/README.md): own MQTT broker, registration, administration (pages MQTT and RELAY).
+- **WebRC, first stage (for the community server):** RADIMCOM on a server, used in the browser by invited members without their
+  own dongle. Each user logs in with an access code and gets one VFO with a SpyServer as its source; transmitting, files and
+  settings of the server stay closed. Running on the community server for at most two listeners at a time. Measured on a small
+  server (t3.small), % of one core per listener: USB 27, FM 30, WFM 66, USB + FT8 49; 135–155 MB of memory, 1.1–1.6 Mbit/s.
+  Nothing changes in RADIMCOM at home, it does not run there.
+
+### ADS-B
+
+See [docs/decoders/adsb.md](docs/decoders/adsb.md).
+
+- **EHS (Comm-B registers).** The registers the radars read out of the aircraft (DF20 / DF21) are decoded too:
+  1,7 (the registers an aircraft supports), 2,0, 3,0, 4,0 (selected altitude, QNH), 4,4 (meteo report), 4,5 (meteo
+  hazards), 5,0 (track and turn), 5,1 / 5,2 (position) and 6,0 (heading and speed). A reply does not say which register
+  it is: one is accepted only when its values fit the aircraft's own ADS-B and, once known, its 1,7 list. 4,8, 5,4–5,6
+  and 5,F are not decoded (the layout is only in the non-public ICAO Doc 9871). Code written fresh, `ehs.py`.
+- **ADS-B › WIND.** Wind and temperature aloft over the station in 2000 ft layers over the last 30 minutes: true
+  airspeed and heading (magnetic + declination of WMM2025, `magdec.py`) against ground speed and track of each aircraft
+  flying straight; the temperature from TAS / Mach.
+- **TCAS RA.** Resolution advisories (CLIMB, DESCEND, LEVEL OFF…, with the threat) from Comm-B 3,0, DF16 and the ADS-B
+  RA broadcast: the aircraft turns red with **RA** by its squawk for a minute.
+- **TX kHz** column in AIRCRAFT: the transmit frequency of each transponder within 1090 ± 1 MHz, from the phase inside
+  the pulses (median of 48 messages, `adsbfreq.py`). The narrow humps beside 1090.000 on the spectrum are these carriers.
+- **Target state, operational status, accuracy** (`adsbstatus.py`): TC29 autopilot modes and selected altitude /
+  heading, TC31 ADS-B version and capabilities (TCAS, 1090ES IN, UAT IN, antenna), NIC with its radius of containment,
+  NACp, NACv, SIL, GVA, SDA, GNSS − baro altitude.
+- **Alert and IDENT (SPI)** from the radar replies, the ADS-B position and the ADS-B RECEIVER (SBS fields 19 / 21).
+- **GNSS jamming** (`gnssjam.py`, `gnssjam.js`): the **GNSS** chip beside the counters and the **GNSS JAM** layer of the
+  MAP, cells of about 28 km of the last hour or 24 hours coloured by the accuracy the aircraft report (as gpsjam.org).
+- **MAP: the detail panel.** The details of an aircraft are a panel in the top right corner of the map with its own
+  scroll bar (the bubble ran off the bottom of the map). A table with a fixed row for each value (FLIGHT, AIRCRAFT,
+  AUTOPILOT, SYSTEMS, AIR DATA, ACCURACY) and **COMM-B REGISTERS** to open, with a description of each register.
+- **MESSAGES** coloured by type (identification, position, velocity, state, EHS, radar replies, RA); the Hex column removed.
+- Cost, measured: TX kHz about 0.25 % of one core, the decoding of the rest 2–3 µs per message (below 0.1 % even at 300
+  messages a second); memory below 1 MB.
+
+### CELLS: GSM, LTE and NB-IoT cells
+
+See [docs/decoders/cells.md](docs/decoders/cells.md).
+
+- **New decoder CELLS** (DECODERS › UTILITY): the basic information the base stations broadcast to every phone, with an RTL
+  dongle; no calls, no messages and no data of users. Own decoder written from the 3GPP specifications (`cellscan.py`,
+  `cell_gsm.py`, `cell_lte.py`, `cell_nbiot.py`).
+  - **GSM:** operator, LAC, cell id, BSIC, traffic and neighbour channels, GPRS and the rules for phones.
+  - **LTE:** EARFCN, physical cell id, width, antenna ports. The operator is sent over the whole 10–20 MHz of the carrier,
+    more than an RTL dongle takes; it is estimated (≈) from the NB-IoT carrier of the same cell when there is one.
+  - **NB-IoT:** networks, TAC, cell id and base station (eNB), minimum level and quality.
+- **ON sweeps all the mobile bands** the VFO can tune (700 / 800 / 900 MHz with an R820T / R828D tuner: 83 steps, about
+  2 min 45 s) and tunes the VFO back; the SWEEP keys repeat one band or all. Tuning by hand ends a sweep.
+- **A click on a cell** opens a panel with all its details, each item explained in a tooltip, with TUNE and **＋ MEM**;
+  **＋ ADD ALL** stores all the cells shown in the memory group CELLS.
+- Cost, measured: nothing while off; about 5 % of one core watching one band; during a sweep the VFO process takes 42 %
+  (900 MHz) to 64 % (800 MHz) of one core and up to 110 MB more memory.
+
+### COMPOSITE DECODER and COMPOSITE map (by Brano, [brjanicek](https://github.com/brjanicek), PR #31, #33)
+
+See [docs/cod.md](docs/cod.md).
+
+- **Four new pages** (COD key) join the decoders of all VFOs and of the Pis: sources, stats, lists and messages; the same message
+  heard by several sources is one row.
+- **MAP** of a page: the COMPOSITE map with one kind of object, with a sonde **PROFILE** window.
+- **COD › ISM: charts of a device.** A click on a device shows the charts of DECODERS there too: every measured value, signal and
+  messages over 1 / 6 / 24 h, with the common cursor and the zoom. The history of all sources is joined, a packet heard by two
+  of them counts once. A VFO gives up to 24 h; for a Pi and the community the charts are made from their single messages, so they
+  can be shorter. The charts of a device of a Pi are not tested yet. Cost: with the device page open the main thread of the page
+  30.6 % of a core, 27.7 % with COD closed; on the server one small request per VFO that hears the device, when the page
+  opens and after each new message of it.
+- **Remote decoders** column in the object / symbol / label settings, for objects heard only by remote decoders (ADS-B
+  receivers, Pi decoders); at first a copy of Local.
+- **Sources** bar with a **Stats** window (objects, only here, share, messages, last) in full screen and in the map window.
+- **Map settings:** a column **Community**, *Local* is now **Radimcom** and *Sharing* is **Other (adsb.fi)**, a symbol for each
+  column; the COMPOSITE DECODER maps have Symbol, Label and List straight in the menu.
+- A narrow list panel drops columns from the right (flag and callsign stay); smaller zoom icons; "undefined frames" of a
+  radiosonde without a frame counter fixed.
+- **SETTINGS › ADS-B RECEIVERS:** several ADS-B receivers (FR24 box, dump1090 / readsb, the ADS-B decoder of a Pi, added by
+  itself); their single messages.
+
+### Raspberry Pi and remote dongles, rtltcp-manager 1.5.7 (by Brano, [brjanicek](https://github.com/brjanicek), PR #27–#29, #31–#36)
+
+See [docs/remote-dongles.md](docs/remote-dongles.md), [docs/rtltcp-manager.md](docs/rtltcp-manager.md) and
+[docs/community.md](docs/community.md). **UPDATE the manager of your Pis** in SETTINGS › REMOTE DONGLES; a manager older than 1.5 updates
+only itself the first time: the key then stays and asks to UPDATE ONCE MORE.
+
+- **REMOTE DONGLES:** dongle profiles (name, note, PPM, gain, what it serves after a boot), start / stop, switching between
+  rtl_tcp, SPY Server and the decoders, system updates and the MQTT settings of a Pi.
+- **Decoders on the Pi:** a dongle can be given to ADS-B (dump1090-mutability), ISM (rtl_433), radiosondes (rs1729) or AIS
+  (rtl_ais) instead of rtl_tcp, or to a SPY Server.
+- **Radiosonde decoder on a Pi:** DONGLE PROFILE has the frequency (or a search of 400-406 MHz), the sonde types, the tuner gain
+  and the number of channels decoded at once.
+- **The Pis and their decoders are found through MQTT** (the broadcast stays the fallback); REMOTE DONGLES shows the decoder on
+  a dongle and what it decoded, and such a dongle is no VFO source. A server saved by its name is not listed again by its address.
+- **MQTT in the LAN:** the state of the server and its dongles, the messages of its decoders and commands, under
+  `radimcom/v1/local/rtltcp/<host>/…`. Off until a broker is set; Home Assistant discovery is off by default.
+- **Built-in MQTT broker** (SETTINGS › MQTT, optional at installation): no Mosquitto needed. A user name and a password are
+  required; a client that does not read is disconnected at 8 MiB.
+- **SCAN LAN** for servers, with a choice of networks; only when you press it.
+- **SDR SOURCES** shows the state of network dongles (STOPPED, OFFLINE) and takes a server address (**+ SERVER**).
+- **POWER:** switch a Pi on / off through its socket (MQTT, e.g. Home Assistant). The Pi is shut down first and the socket goes
+  off only when it stopped answering; a Pi that does not answer at all only after a confirmation. SWITCH ON during a
+  shutdown starts the Pi again. Tested without a real Pi and socket so far.
+- **A Pi in the community, optional and off by default:** it shares what its decoders hear (**Community** row of the server: ON, and
+  USE RADIMCOM SETTINGS sends the account of SETTINGS › COMMUNITY). What did not change is sent only from time to time.
+- **COMMUNITY LISTEN from a Raspberry Pi:** members of the community can listen to the dongles of a Pi ticked "Community" in
+  DONGLE PROFILE (RADIMCOM SpyServer only). One press of ALLOW LISTEN in the COMMUNITY row of the server connects the Pi with the
+  community account; STOP LISTEN takes the token back. Such a dongle is never in the public directory.
+- **COMPACT on a Raspberry Pi (manager 1.5.7):** about 57 % less data to a member who listens to a dongle of a Pi
+  (96 500 -> 41 100 B/s measured on a Pi 3), at about +15 % of one CPU core per client and up to +1 °C.
+- **System updates of the Pi** (apt) by a helper with fixed actions and a key, off by default: `SYSUPDATE=1` before the install
+  script switches them on, `enable_sysupdate.sh off` takes them away again with the sudo rule.
+- **Install script for a Raspberry Pi 1 / Zero** (`rpi/install_rtltcp_pi1.sh`).
+- **Radiosondes without the external decoders:** RS41, DFM and M10 / M20 are then decoded by the built-in demodulators.
+- **Setup:** the MQTT broker (off) and the files for a Raspberry Pi (on) are optional parts. Unticked at an upgrade, their
+  files are removed.
+
+### Fixes
+
+#### Transmitting and the radio
+
+- **FT-897: PTT no longer transmits on a satellite's downlink.** PTT is refused, with the reason in the tooltip of its
+  key, when the transmitter tracked has no known uplink, when the VFO is outside the transponder, and in the satellite
+  segments 145.8–146 and 435–438 MHz while no satellite is tracked (also for ISS / APRS on 145.825: choose the transmitter
+  in SATELLITES › TRACK). The Moon (EME) stays simplex. Before keying on an uplink or a repeater input the radio is read
+  back: when it did not take the frequency and the mode (up to 4 tries), it is not keyed; before, it would have
+  transmitted where it listened. A single (FM) uplink no longer moves when the downlink is trimmed by hand. FT8, and CW TX
+  from a VFO in USB, are refused on an inverting transponder (the radio would go to LSB, where it ignores the DATA audio;
+  CW TX works from a VFO in CW). Tested on the radio with a linear transponder. Cost: one or two short CAT exchanges per
+  PTT.
+- **MIC TX, DVK and TUNE on an inverting satellite went out wrong.** With the VFO in USB the radio was tuned for an LSB uplink, but
+  the voice was not turned over for it: USB went out, 2.9 kHz low. It is LSB on the right frequency now. The microphone
+  of the radio itself was not affected. The voice (DVK) was received as correct LSB on another
+  VFO, TUNE is checked with a simulated radio only; no contact over a satellite yet.
+- **FT-897: CAT did not connect in packet mode** when the radio reports the mode as `FC` (seen on 70 cm); it is read as PKT.
+- **FT-897: HIGH SWR** ends the transmission only when it lasts 3 s, so an automatic tuner has time to tune.
+
+#### Receiver and sound
+
+- **A VFO no longer hangs on close.** A VFO process now closes the FT-897 port and its dongle before it ends (in a
+  thread, at most 9 s), and the FT-897 port is not opened again once stopped. Before, a USB / serial read still pending
+  at the end could hang the process in the Windows kernel for good (seen twice on VFO A): it kept the dongle, the port
+  and its web port, and with Python from the Microsoft Store no other Python could start (exit code 101, "The specified
+  disk or diskette cannot be accessed") until a reboot. Every close step goes to the server log with its time
+  (`closing: …`). Tested with 9 real closes: the station ends in 0.5–0.7 s. No cost while running.
+- **A VFO stayed frozen after its RTL-SDR dongle dropped off the USB.** The driver could crash while the lost dongle was being
+  closed, and the receiver then never tried again. It now logs this and opens the dongle again after 5 seconds. Checked with a
+  simulated crash, not yet with a real dropout.
+- **Audio: the chunks join sample by sample.** The browser resampled each 64 ms chunk of the receiver's sound
+  (32 kHz) to the sound card (48 kHz) on its own, and played a staying surplus faster by `playbackRate`; the joins fell
+  between two samples of the card and could click (as the dongle's clock drifts to the card's, e.g. every ~1.35 s). The
+  page now resamples the sound itself, continuously over the joins, and starts every chunk on a whole sample of the card.
+  Measured on a live VFO in CW (sound recorded in the page, clicks above 2.5 kHz): 77 clicks in 25 s before, none after.
+  Cost: 0.08 % of one core per stream, no memory. (Clicks heard in a narrow CW filter can also be real signals, e.g. ISM
+  bursts at 433 MHz in the CUE of another VFO.)
+- **Audio skipped now and then (heard on FM broadcast).** The page cut a surplus of queued sound out once it stayed over
+  40 ms; when the sound card's clock runs a little slower than the server's, the surplus builds up all the time, so a
+  piece of sound was cut out every few tens of seconds. A surplus that stays is now played away up to 0.3 % faster
+  (5 cents, not heard; at most 3 ms a second); only a surplus over 300 ms (after the page was busy) is still cut out.
+  After a dropout the buffer shrinks back by 30 ms per 10 s (was 50), as fast as the surplus is played away. Checked in
+  Chrome on WFM: a surplus of 150 ms played away in ~80 s with no cut and no dropout; the skips are gone on the air.
+- **A 22 ms hole in the sound at every gain step of AGC+** (RTL-SDR over USB and rtl_tcp): each step switched the tuner to
+  the manual gain mode again, which sets it to 0 dB until the new gain follows. The mode is now set only once. Measured
+  over USB: 8 gain steps, 8 holes of 20–22 ms before, none now; not tried on a real rtl_tcp server yet.
+- **A change of the last 2 seconds was lost when a VFO was stopped** (APPLY in SDR SOURCES, the end of RADIMCOM): the VFO came back
+  on the frequency before it. It is saved now.
+- **SpyServer: the signal no longer drops near the edge of the spectrum** (SETTINGS › SPYSERVER and a Raspberry Pi
+  SpyServer). The dongle follows the display centre of the RADIMCOM that controls it, and the channel stays within 75 %
+  of the half band; other clients (SDR#, SDR++ …) move the dongle at 75 % (was 95 %) of the half band. No measurable
+  cost *(by Brano, [brjanicek](https://github.com/brjanicek), PR #37)*.
+- **SpyServer server: a client with Control could tune a VFO that its own station needed**, and with it also the FT-897 that
+  followed it. While the radio follows the VFO, and during a transmission, a decoder that needs the dongle, satellite tracking,
+  SCAN, REC, MULTIWATCH, or with other VFOs on the same dongle, the clients now tune only inside the band; SETTINGS ›
+  SPYSERVER shows *Held by …*. Cost: one check takes 2 µs, twice a second while a client is connected.
+- **SpyServer source: the control taken or given back by the server while connected is noticed.** When the owner tunes away, the
+  VFO goes to his band instead of showing a wrong frequency.
+- **SpyServer server: the spectrum sent to the clients was 11 % too wide for its scale**, so signals away from the centre stood
+  beside their frequency.
+- **SpyServer:** the spectrum was flat after tuning away from the centre of the connection; it now follows the centre
+  asked for.
+
+#### Decoders and the page
+
+- **Spectrum: no more hidden memory, CW skimmer or DX cluster tags.** The memory tags had 4 fixed rows; the passband
+  label (frequency, mode, SNR) took the first 3 of them, so near it only one row was left and the other tags showed only
+  their ▲ mark. Now the label stays at the top and the memory tags move down into as many rows as fit, down to the tags of
+  the bottom edge. The CW skimmer and the DX cluster had 2 fixed rows each (the DX ones above the CW ones); they now share
+  the rows of the lower half of the spectrum (CW first, then the newest spots), so a crowd of calls close together is
+  shown. Rows at a spectrum height of 230 px: 6 at the bottom, 11 memory rows (6 with the bottom rows full). No measurable
+  cost (a few more rectangles per frame).
+- **ACARS / VDL2 messages: big gaps between rows.** The fixed columns took all but 112 px of the table, so the Message
+  column wrapped even a short text or a CPDLC line into many lines and stretched the whole row (up to 320 px). The
+  Message column now has at least 440 px: rows 46–85 px. The same in **HFDL** (its Message column had 252 px).
+- **FT8: the audio waterfall stopped** after FT8 was switched off and on.
+- **The page needs less CPU with the FT8 table open:** some style rules made the browser compute the styles of the whole
+  page again at every text it wrote (~27 ms each time, now 0.2–1.3 ms; 35 % → 9 % of the page's main thread).
+- **DSD, P25 phase 1:** the signalling of a trunked site (TDU, TDULC, TSBK) is no longer listed as a call; only HDU, LDU1 and
+  LDU2 are, and a terminator ends the running call.
+- **VDL2:** when dumpvdl2 ends, the error shows the reason it printed.
+- **AIS on a SpyServer with Full IQ off gave only bad CRC:** the narrow I/Q cut both channels at its edges. AIS now asks for the width both
+  need; when the source cannot give it, AIS says to tune to one channel.
+- **ISM charts: a single message between two silences was not drawn**; it is a dot now.
+- **ISM › TIMELINE: the interval of a device ran into its bar** (↻ 5.0 min).
+- **AF FFT: no more blinking in WFM while the mouse is over the spectrum.** Each mouse move closed the audio bubble of
+  the passband label even when it was not open, and cleared the MPX spectrum that the AF FFT draws as well. Now only an
+  open bubble closes, and the MPX spectrum stays while the AF FFT is open. No cost.
+- **The callsign under the logo is always there after a page load.** The page asked for it a fixed 1.5 s after loading;
+  when the list of the VFOs came later, the request went to the launcher instead of the VFO and the place stayed empty
+  until the next reload. It now asks once the VFO has answered; the same for the DVK key (its tooltip, LOOP) and the
+  name of the ADS-B receiver (FR24). Tested with 10 page loads, and 10 more with the list delayed by 3 s. No cost.
+- **Tooltips of the AUDIO LATENCY block blinked black and white** over a part of the bar, a chip or BUFFER: the block's
+  own title was set back every second and the browser showed it too.
+
+#### Satellites and HAMLOG
+
+- **SATELLITES › TRACK: the rotor could point beside the satellite.** The pass was planned before the azimuth calibration of
+  the rotor was loaded, and the plan kept the old one. A new calibration now plans the pass again.
+- **SATELLITES: the TLE download waits up to 45 s** (was 15 s). CelesTrak often takes 12–20 s before it sends the first
+  byte (measured 2026-12-21), so the download failed and the next try came only 15 minutes later.
+- **SATELLITES › SETUP: the names in a long list of satellites were cut off** at the bottom; the list scrolls now.
+- **A click on the globes (FT8, WSPR, HFDL) and on the satellite map missed its mark** in a browser window narrower than
+  1920 px, where the page is drawn smaller.
+- **HAMLOG: no satellite on HF.** The satellite of the rotor tracking (used when the Doppler is off) fills SATELLITE
+  only while the VFO is in a satellite segment (29.3–29.55, 145.8–146, 435–438, 1260–1270, 2400–2450,
+  10450–10500 MHz); a VFO tuned away to HF while the rotor still followed a pass got it back every 2 s, also after
+  CLEAR. No cost.
+- **The rotor AZ / EL** shows in the display under the S-meter also while a Doppler correction runs.
+
 ## Ver. 1.4
 
 What is new against 1.3 (tested in the betas `1.4beta1` … `1.4beta4`).

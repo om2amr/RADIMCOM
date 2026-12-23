@@ -1106,32 +1106,64 @@ def _s16(v):
     return v - (1 << 16) if v & 0x8000 else v
 
 
+# the types the built-in Python demodulators decode (program names of sonde_ext.DECODERS)
+BUILTIN = ("rs41mod", "dfm09mod", "m10m20mod")
+
+
+def builtin():
+    """True when no rs1729 program is in lib\\sonde: the built-in Python demodulators decode (RS41, DFM, M10 / M20)."""
+    return not sonde_ext.available()
+
+
 class _Demod:
-    """One channel of baseband: the external decoders of rs1729 (sonde_ext.ExtChannel), all types."""
+    """One channel of baseband: the external decoders of rs1729 (sonde_ext.ExtChannel), all types; without them
+    (lib\\sonde not built) the built-in Python demodulators: channel filter, discriminator and a path for each type."""
 
     def __init__(self, fs):
         self.fs = fs
-        self.ext = sonde_ext.ExtChannel(fs)
-        self.paths = []                      # the Python demodulators are no longer used (rs1729 decodes)
-        self.dfm = {}
-        self.dfm_id = {}
+        self.builtin = builtin()
+        self.ext = None if self.builtin else sonde_ext.ExtChannel(fs)
+        self.paths = []
+        if self.builtin:
+            self.chan = _Fir(lowpass(min(CHAN_HZ, 0.45 * fs), fs, 63), 1, np.complex64)
+            self.disc = _Disc(fs)
+            on = sonde_ext.enabled()
+            if "rs41mod" in on:
+                self.paths.append(_Path(fs, RS41_BAUD, Rs41Framer, "rs41"))
+            if "dfm09mod" in on:
+                self.paths.append(_Path(fs, DFM_BAUD, DfmFramer, "dfm"))
+            if "m10m20mod" in on and fs >= 3 * M20_BAUD:     # M20 needs ≥ 3 samples a symbol
+                self.paths.append(_Path(fs, M20_BAUD, M20Framer, "m20"))
+        self.dfm = {}                        # DFM fields of the current second (built-in)
+        self.dfm_id = {}                     # DFM serial, type and measurements of the configuration blocks
+        self.offset_path = None              # built-in: the path (type) that decoded last
         self.offset = None
 
     @property
     def headers(self):
-        return self.ext.headers
+        return sum(p.headers for p in self.paths) if self.builtin else self.ext.headers
 
     def process(self, base):
-        """[(decoder, JSON dict)] of the frames decoded since the last call."""
-        return self.ext.process(base)
+        """External: [(decoder, JSON dict)] of the frames decoded since the last call.
+        Built-in: [(path, kind, frame, inverted)]."""
+        if not self.builtin:
+            return self.ext.process(base)
+        f = self.disc.process(self.chan.process(np.asarray(base, np.complex64)))
+        return [(p, kind, frame, inv) for p in self.paths for kind, frame, inv in p.process(f)]
 
     def update_offset(self):
         """Offset of the signal from the channel centre, once a frame was decoded."""
-        if self.ext.frames:
-            self.offset = self.ext.offset
+        if not self.builtin:
+            if self.ext.frames:
+                self.offset = self.ext.offset
+            return
+        p = self.offset_path or (self.paths[0] if self.paths else None)
+        if p is not None and p.hi is not None:
+            self.offset = p.offset
 
     def close(self):
-        self.ext.close()
+        if self.ext is not None:
+            self.ext.close()
 
 
 class _Channelizer:
@@ -1246,6 +1278,7 @@ class SondeDecoder:
         self.log_dir = log_dir       # radiosonde log: <log_dir>/<YYYY-MM-DD>_<serial>.jsonl, every frame (JSON lines)
         self.tag = tag               # VFO name: the logs are shared by all VFOs, each reads back only its own lines
         self.log_files = {}          # serial -> file name
+        self.fr_last = {}            # serial -> [last continuous frame number, its time] (M10 / M20 / DFM)
         self.station = station or (lambda: None)
         self.enabled = False
         self.lock = threading.Lock()
@@ -1295,6 +1328,11 @@ class SondeDecoder:
     def set_types(self, names):
         """SONDE > TYPES: the decoders listening for a new sonde (sonde_ext.ENABLED, for every channel)."""
         sonde_ext.set_enabled(names)
+        if builtin():
+            with self.lock:
+                self._fs = None              # built-in: the paths of the chosen types are built again
+                for c in self.wide:
+                    c.dm = _Demod(c.dm.fs)
         self._emit_state()
 
     def clear(self):
@@ -1359,7 +1397,8 @@ class SondeDecoder:
                  "rec_iq": None if self.rec is None else {"file": self.rec["file"], "secs": round(self.rec["done"], 1),
                                                           "of": self.rec["secs"]},
                  "rec_iq_last": self.rec_last,
-                 "decoders": sonde_ext.available(),
+                 "decoders": list(BUILTIN) if builtin() else sonde_ext.available(),
+                 "builtin": builtin(),
                  "types": sonde_ext.enabled(),
                  "channels": [{"hz": round(c.hz), "level_db": c.level, "type": c.type, "serial": c.serial,
                                "frames": c.frames, "age_s": None if c.frame_t is None else round(now - c.frame_t, 1),
@@ -1402,10 +1441,18 @@ class SondeDecoder:
         """Baseband of one channel through its demodulator; the decoded frames (under self.lock)."""
         self.dial, self.dfm, self.dfm_id = dial_hz, dm.dfm, dm.dfm_id
         out = []
-        for _name, j in dm.process(base):
-            rec = self._ext(j, now)
-            if rec is not None:
-                out.append(rec)
+        if dm.builtin:
+            for p, kind, frame, inv in dm.process(base):
+                rec = (self._frame(frame, inv, now) if kind == "rs41" else
+                       self._m20(frame, inv, now) if kind == "m20" else self._dfm(frame, inv, now))
+                if rec is not None:
+                    out.append(rec)
+                    dm.offset_path = p
+        else:
+            for _name, j in dm.process(base):
+                rec = self._ext(j, now)
+                if rec is not None:
+                    out.append(rec)
         dm.update_offset()
         return out
 
@@ -1655,6 +1702,7 @@ class SondeDecoder:
         self.last_rx = now
         d.update(id=self.next_id, time=now, freq_hz=self.dial, inverted=inv)
         self.next_id += 1
+        self._unwrap_frame(d)
         if d.get("serial"):
             pos_filter(self.sondes.get(d["serial"]), d, now)   # a bad fix goes neither to the frames nor to the log
         qth = self.station()
@@ -1670,6 +1718,25 @@ class SondeDecoder:
             self._log(serial, d)
         return d
 
+    def _unwrap_frame(self, d, seed=False):
+        """M10 / M20 / DFM send an 8-bit frame counter (0..255, then 0 again): made continuous per serial, as
+        radiosonde_auto_rx shows it. The sonde sends a frame a second, so of the candidates raw + 256 k the one nearest
+        to (last number + seconds since it) is taken: the wrap is found also after a gap in the reception."""
+        if d.get("type") not in ("M10", "M20", "DFM") or d.get("frame") is None or not d.get("serial"):
+            return
+        raw, t = d["frame"], d.get("time", 0.0)
+        if seed:                                 # a logged frame is continuous already
+            self.fr_last[d["serial"]] = [raw, t]
+            return
+        st = self.fr_last.get(d["serial"])
+        if st is not None:
+            want = st[0] + max(0.0, t - st[1])
+            n = raw + 256 * round((want - raw) / 256)
+            if n < st[0] - 100:                  # (a late frame is a few numbers back, never a whole turn)
+                n += 256
+            raw = max(n, 0)
+        self.fr_last[d["serial"]] = [raw, t]
+        d["frame"] = raw
     # ---------- radiosonde log ----------
     # <log_dir>/YYYY/MM/DD/<YYYY-MM-DD>_<serial>.jsonl (the day of the first frame, UTC; datafiles.py)
 
@@ -1713,6 +1780,7 @@ class SondeDecoder:
             for rec in read_log(path):
                 if rec.get("vfo", "") == self.tag and rec.get("serial") and rec.get("type"):
                     self._sonde(rec["serial"], rec, rec["time"])
+                    self._unwrap_frame(rec, seed=True)
                     self.log_files.setdefault(rec["serial"], os.path.basename(path))
         for s in self.sondes.values():
             s["from_log"] = True

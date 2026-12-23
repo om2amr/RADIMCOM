@@ -1,0 +1,12 @@
+/var/log/mosquitto-community/mosquitto.log {
+	su mosquitto-community mosquitto-community
+	rotate 7
+	daily
+	compress
+	size 1M
+	nocreate
+	missingok
+	postrotate
+		systemctl reload mosquitto-community > /dev/null 2>&1 || true
+	endscript
+}

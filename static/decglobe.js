@@ -64,6 +64,12 @@ function wsprGlobeSelect(call, pan) {
 // ---------- HFDL ----------
 
 let dgHfdlQth = null;
+const DG_HFDL_LIFT = 40;                          // the flight level drawn × 40: FL350 = 10.7 km → 430 km above the globe
+
+/** Height drawn above the globe (km) of an HFDL aircraft: its flight level (from ADS-B) × DG_HFDL_LIFT, 0 = unknown / on
+ *  the ground (then it stays on the ground, with no stem). */
+const dgHfdlAlt = (ac) => (ac && ac.found && !ac.ground && ac.alt_ft > 0 ? ac.alt_ft * 0.0003048 * DG_HFDL_LIFT : 0);
+
 const hfdlGlobe = new Globe($("hfdlMap"), {
   view: "hfdlGlobeView",
   home: () => dgHfdlQth || { lat: 45, lon: 0 },
@@ -84,11 +90,23 @@ const hfdlGlobe = new Globe($("hfdlMap"), {
       if (!p) continue;
       const sel = a.key === hfdlSel, type = a.ac && a.ac.found && a.ac.type;
       out.push({ key: a.key, label: `${a.flight || a.reg || a.hex}${type ? ` ${type}` : ""}`, lat: p.lat, lon: p.lon, shape: "plane",
-        hdg: hfdlHeading(a) ?? 0, sel, rank: sel ? 3 : 1, ts: a.last,
+        alt: dgHfdlAlt(a.ac), hdg: hfdlHeading(a) ?? 0, sel, rank: sel ? 3 : 1, ts: a.last,
         col: sel ? "#ff4b3c" : now - a.last > HFDL_OLD_S ? "#8a929c" : "#ffd84a",
         track: hfdlTrack(a).map((q) => [q.lat, q.lon]), trackCol: sel ? "#ff4b3c" : "#fff", trackW: sel ? 2.5 : 1.5 });
     }
     return out;
+  },
+  // the stem of a raised aircraft: from its point on the ground (the end of its track, a dot) up to it, as the satellites
+  draw: (g, G) => {
+    g.lineWidth = 1.2;
+    for (const it of G.items) {
+      if (!it.alt || it.p.z <= 0) continue;
+      const d = G.proj(it.lat, it.lon);
+      if (d.z <= 0) continue;
+      g.strokeStyle = g.fillStyle = it.sel ? "rgba(255,75,60,0.9)" : "rgba(255,216,74,0.7)";
+      g.beginPath(); g.moveTo(d.x, d.y); g.lineTo(it.p.x, it.p.y); g.stroke();
+      g.beginPath(); g.arc(d.x, d.y, 1.8, 0, 2 * Math.PI); g.fill();
+    }
   },
   pick: (key) => (key.startsWith("gs:") ? hfdlGlobe.popup(key) : hfdlSelect(key, false)),
   blank: () => { if (hfdlSel != null) { hfdlSel = null; renderHfdlMap(); } },
@@ -120,7 +138,7 @@ async function hfdlGlobeDraw() {
   if (hfdlGlobe.popKey) hfdlGlobe.popFill(); else hfdlGlobe.pop.hidden = true;
   const n = hfdlGlobe.o.items().filter((i) => i.shape === "plane").length;
   $("hfdlMapNote").innerHTML = `${n} aircraft with a position · ${dgTri("#3cf07c")} HFDL ground stations (green = heard) · ` +
-    `white trail = positions sent over HFDL · red = selected · grey = no message for an hour · ${DG_SUN}`;
+    `white trail = positions sent over HFDL · aircraft raised by its FL from ADS-B (height not to scale: × ${DG_HFDL_LIFT}) · red = selected · grey = no message for an hour · ${DG_SUN}`;
   hfdlGlobe.later();
 }
 

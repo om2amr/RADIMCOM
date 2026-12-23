@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "macros.html" import cell %}
+{% block main %}
+<form class="bar"><input name="q" value="{{ q }}" placeholder="userid or e-mail" aria-label="Search">
+  <select name="status" aria-label="Status"><option value="">all states</option>{% for s in statuses %}<option{% if s == status %} selected{% endif %}>{{ s }}</option>{% endfor %}</select>
+  <button>SHOW</button><span>{{ users | length }} users</span></form>
+<div class="b scroll"><table class="users"><tr><th class="w-id">USERID</th><th class="w-st">STATE</th><th class="w-on">ONLINE</th><th class="w-time">LAST SEEN (UTC)</th><th class="w-time">REGISTERED</th><th class="w-sw">VERSION</th><th class="w-ip">LAST IP</th></tr>
+{% for u in users %}<tr><td title="{{ u.userid }}"><a href="{{ url_for('admin.user', uid=u.userid) }}">{{ u.userid }}</a>{% if u.vip %} <b class="on">VIP</b>{% endif %}</td><td class="s-{{ u.status }}">{{ u.status }}</td>
+<td>{% if online(u.userid) %}<b class="on">● {{ online(u.userid) }}</b>{% else %}–{% endif %}</td><td>{{ u.last_seen | when }}</td><td>{{ u.created | when }}</td>{{ cell(u.sw) }}{{ cell(u.last_ip) }}</tr>{% endfor %}</table></div>
+{% endblock %}

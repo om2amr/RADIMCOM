@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block main %}
+<form method="post" class="b stack" action="{{ url_for('admin.announce_send') }}"><h2>MESSAGE FOR ALL USERS</h2><input type="hidden" name="csrf" value="{{ csrf }}">
+<textarea name="text" rows="5" maxlength="1000" aria-label="Message">{{ text }}</textarea><p class="none">It stays until you change it; an empty text removes it.</p><button class="go">SEND</button></form>
+{% endblock %}

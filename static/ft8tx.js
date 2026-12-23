@@ -293,12 +293,20 @@ const FT8WF_LUT = (() => {     // the colour index: black -> blue -> cyan -> yel
   return lut;
 })();
 
-// As WSJT-X (CPlotter::draw): each new row scrolls the picture down by one pixel, no animation, one screen pixel per
-// row; the first row of a slot is a line across, green, red after a slot we transmitted in. The rows are kept in a
-// canvas of their own (FT8WF_KEEP rows, enough for the enlarged bubble); the waterfalls show as many as they are high.
+// One screen pixel per row as WSJT-X (CPlotter::draw), but the picture glides between the rows (a row comes every 0.4 s:
+// a step of a whole pixel was seen as jerks): drawn once per row, FT8WF_MORE rows higher than its box, and moved by parts
+// of a pixel FT8WF_FPS times a second with a CSS transform (the graphics card; nothing is drawn for it). The first row
+// of a slot is a line across, green, red after a slot we transmitted in. Each row is mixed 1:2:1 with its neighbours
+// in time, else the picture would pulse (sharp on a whole pixel, blurred between two).
+// The rows are kept in a canvas of their own as a ring (FT8WF_KEEP rows, enough for the enlarged bubble), each written
+// twice, FT8WF_KEEP lines apart: the picture from the newest row down is always in one piece and nothing is ever moved.
 const FT8WF_KEEP = 600;               // 600 x 0.4 s = 4 min
-let ft8WfOff = null, ft8WfRaf = 0;
-let ft8WfRows = [];                   // the rows as they came, newest first: {bin, edge: 0 / "tx" / "rx", p: parity}
+const FT8WF_ROW_MS = 400, FT8WF_FPS = 20, FT8WF_MORE = 3;
+let ft8WfOff = null, ft8WfRaf = 0, ft8WfDirty = false;   // dirty: to be drawn again, not only moved
+let ft8WfHead = 0;                    // the ring's line of the newest row
+let ft8WfRaw = [];                    // the last two rows as they came, newest first (the newest waits for the next one)
+let ft8WfRows = [];                   // the mixed rows, newest first: {bin, edge: 0 / "tx" / "rx", p: parity}
+let ft8WfLag = 0, ft8WfLagAt = 0, ft8WfTimer = 0;   // rows still above the top edge (they glide in), when counted
 
 function ft8WfMapMake() {
   const g = 10 * FT8WF_FAC * Math.pow(10, 0.015 * ft8WfGain);
@@ -308,15 +316,9 @@ function ft8WfMapMake() {
     ft8WfMap.set([FT8WF_LUT[i], FT8WF_LUT[i + 1], FT8WF_LUT[i + 2], 255], b * 4);
   }
 }
-/** One row into image data at line y: the colours of its dB, or the slot boundary line (WSJT-X: green, red after a
- *  slot we transmitted in). */
+/** One row into image data at line y: the colours of its dB. */
 function ft8WfPaint(data, y, w, r) {
   const o = y * w * 4;
-  if (r.edge) {
-    const c = r.edge === "tx" ? [255, 48, 48, 255] : [0, 192, 0, 255];
-    for (let x = 0; x < w; x++) data.set(c, o + x * 4);
-    return;
-  }
   for (let x = 0; x < w; x++) {
     const m = r.bin[x] * 4;
     data[o + x * 4] = ft8WfMap[m]; data[o + x * 4 + 1] = ft8WfMap[m + 1]; data[o + x * 4 + 2] = ft8WfMap[m + 2]; data[o + x * 4 + 3] = 255;
@@ -328,7 +330,9 @@ function ft8WfRepaint() {
   if (!ft8WfOff) return;
   const w = ft8WfOff.width, oc = ft8WfOff.getContext("2d"), img = oc.createImageData(w, FT8WF_KEEP);
   ft8WfRows.forEach((r, y) => ft8WfPaint(img.data, y, w, r));
+  ft8WfHead = 0;
   oc.putImageData(img, 0, 0);
+  oc.putImageData(img, 0, FT8WF_KEEP);
   ft8WfRedraw();
 }
 
@@ -354,59 +358,96 @@ function ft8WfRow(b64, edge, parity) {
   if (!ft8WfOff || ft8WfOff.width !== bin.length) {
     ft8WfOff = document.createElement("canvas");
     ft8WfOff.width = bin.length;
-    ft8WfOff.height = FT8WF_KEEP;
+    ft8WfOff.height = 2 * FT8WF_KEEP;
     const c0 = ft8WfOff.getContext("2d");
     c0.fillStyle = "#000";
-    c0.fillRect(0, 0, bin.length, FT8WF_KEEP);
+    c0.fillRect(0, 0, bin.length, 2 * FT8WF_KEEP);
     ft8WfRows = [];
+    ft8WfRaw = [];
+    ft8WfHead = 0;
   }
   let e = 0;
   if (edge) {
     const now = Date.now() / 1000;
     e = ((ft8tx && ft8tx.history) || []).some((h) => h.dir === "tx" && now - h.t < 16) ? "tx" : "rx";
   }
-  const r = { bin, edge: e, p: parity };
+  const [b, c = b] = ft8WfRaw;                          // the row before, and the one before it
+  ft8WfRaw = [{ bin, edge: e, p: parity }];
+  if (!b) return;
+  ft8WfRaw.push(b);
+  const r = { bin: b.bin.map((v, x) => (bin[x] + 2 * v + c.bin[x] + 2) >> 2), edge: b.edge, p: b.p };
   ft8WfRows.unshift(r);
   ft8WfRows.length = Math.min(ft8WfRows.length, FT8WF_KEEP);
-  const oc = ft8WfOff.getContext("2d");
-  oc.drawImage(ft8WfOff, 0, 1);                         // older rows move down one pixel, the oldest falls out
-  const img = oc.createImageData(bin.length, 1);
+  ft8WfHead = (ft8WfHead - 1 + FT8WF_KEEP) % FT8WF_KEEP;
+  const oc = ft8WfOff.getContext("2d"), img = oc.createImageData(bin.length, 1);
   ft8WfPaint(img.data, 0, bin.length, r);
-  oc.putImageData(img, 0, 0);
+  oc.putImageData(img, 0, ft8WfHead);
+  oc.putImageData(img, 0, ft8WfHead + FT8WF_KEEP);
+  ft8WfGlide();
+  ft8WfLag = ft8WfLag > 2 ? 1 : ft8WfLag + 1;           // far behind (the page was hidden): no catching up
   ft8WfRedraw();
 }
 
-/** [width, height] of a canvas in screen pixels (its size on the page x the device pixel ratio). */
-function ft8WfDevSize(cv) {
-  const r = cv.getBoundingClientRect(), k = window.devicePixelRatio || 1;
-  return [Math.max(1, Math.round(r.width * k)), Math.max(1, Math.round(r.height * k))];
+/** Moves the picture on to the present moment: one row per 0.4 s, a little faster / slower when more / fewer rows wait,
+ *  so rows that come unevenly (0.36-0.47 s) do not show. */
+function ft8WfGlide() {
+  const now = performance.now(), dt = now - ft8WfLagAt;
+  ft8WfLagAt = now;
+  ft8WfLag = Math.max(0, ft8WfLag - dt / FT8WF_ROW_MS * (1 + 0.25 * (ft8WfLag - 0.8)));
 }
-/** Draws the waterfall (and the bubble) again, once per animation frame at most: on a new row, a resize, a mouse move. */
+
+/** Draws the waterfall (and the bubble) again in the next animation frame: a new row, other colours, a resize. */
 function ft8WfRedraw() {
+  ft8WfDirty = true;
   if (!ft8WfRaf) ft8WfRaf = requestAnimationFrame(ft8WfFrame);
 }
 function ft8WfFrame() {
   ft8WfRaf = 0;
   const box = $("ft8WfBox");
-  if (!ft8WfOff || box.offsetParent === null || document.hidden) return;   // again with the next row
-  // the canvas in real screen pixels (page zoom, display scaling): one row = one pixel on the screen, as in WSJT-X
-  const cv = $("ft8Wf"), [w, h] = ft8WfDevSize(cv);
-  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-  ft8WfDraw(cv.getContext("2d"), w, h);
-  if (ft8WfZoomOn) ft8WfZoomDraw();
+  // sizes are read only when it is drawn (reading them makes the browser lay out the page); a glide step only moves it
+  if (!ft8WfOff || document.hidden || (ft8WfDirty && box.offsetParent === null)) return;   // again with the next row
+  ft8WfGlide();
+  if (ft8WfLag > 0 && !ft8WfTimer) {
+    ft8WfTimer = setTimeout(() => { ft8WfTimer = 0; if (!ft8WfRaf) ft8WfRaf = requestAnimationFrame(ft8WfFrame); }, 1000 / FT8WF_FPS);
+  }
+  ft8WfShow($("ft8Wf"), box);
+  if (ft8WfZoomOn) {
+    ft8WfShow(ft8WfZoomBox.firstChild, ft8WfZoomBox);
+    if (ft8WfDirty) ft8WfZoomMarks();
+  }
+  ft8WfDirty = false;
+}
+/** One waterfall canvas in its box: drawn when needed, in real screen pixels (page zoom, display scaling; one row = one
+ *  pixel on the screen, as in WSJT-X), and moved up by the rows that still glide in. */
+function ft8WfShow(cv, box) {
+  const k = window.devicePixelRatio || 1;
+  if (ft8WfDirty) {
+    const w = Math.max(1, Math.round(box.clientWidth * k)), h = Math.max(1, Math.round(box.clientHeight * k)) + FT8WF_MORE;
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; cv.style.height = `${h / k}px`; }
+    ft8WfDraw(cv.getContext("2d"), w, h);
+  }
+  cv.style.transform = `translateY(${(-Math.min(ft8WfLag, FT8WF_MORE) / k).toFixed(3)}px)`;
 }
 
-/** The newest h rows, one pixel each (stretched only across), and our TX slots as a yellow strip on the left edge. */
+/** The newest h rows, one pixel each (stretched only across), the slot lines (WSJT-X: green, red after a slot we
+ *  transmitted in) and our TX slots as a yellow strip on the left edge. */
 function ft8WfDraw(ctx, w, h) {
-  ctx.imageSmoothingEnabled = false;
-  const n = Math.min(h, FT8WF_KEEP);
+  const n = Math.min(h, FT8WF_KEEP), m = Math.min(n, ft8WfRows.length);
+  ctx.imageSmoothingEnabled = true;
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, w, h);
-  ctx.drawImage(ft8WfOff, 0, 0, ft8WfOff.width, n, 0, 0, w, n);
+  ctx.drawImage(ft8WfOff, 0, ft8WfHead, ft8WfOff.width, n, 0, 0, w, n);
+  for (let i = 0; i < m; i++) {
+    if (!ft8WfRows[i].edge) continue;
+    ctx.fillStyle = ft8WfRows[i].edge === "tx" ? "#ff3030" : "#00c000";
+    ctx.fillRect(0, i, w, 1);
+  }
   if (!ft8tx) return;
   ctx.fillStyle = "#ffd84a";
-  for (let i = 0; i < Math.min(n, ft8WfRows.length); i++) {
-    if (ft8WfRows[i].p === ft8tx.parity) ctx.fillRect(0, i, 3, 1);
+  for (let i = 0, from = -1; i <= m; i++) {             // one rectangle per slot, not per row
+    const ours = i < m && ft8WfRows[i].p === ft8tx.parity;
+    if (ours && from < 0) from = i;
+    else if (!ours && from >= 0) { ctx.fillRect(0, from, 3, i - from); from = -1; }
   }
 }
 
@@ -459,14 +500,14 @@ const ft8WfZoomBox = document.createElement("div");
 ft8WfZoomBox.className = "ft8wf-zoom";
 ft8WfZoomBox.hidden = true;
 ft8WfZoomBox.title = "Click: TX frequency (SYNC: RX too) · right click: RX frequency";
-ft8WfZoomBox.innerHTML = "<canvas></canvas>";
+ft8WfZoomBox.innerHTML = "<canvas></canvas><canvas></canvas>";   // the waterfall, the marks over it
 document.body.append(ft8WfZoomBox);
 function ft8WfZoomHzAt(e) {
   const r = ft8WfZoomBox.getBoundingClientRect();
   return Math.round(Math.max(200, Math.min(2950, (e.clientX - r.left) / r.width * FT8WF_HZ - 25)));
 }
 ft8WfZoomBox.addEventListener("mouseenter", () => clearTimeout(ft8WfZoomT));
-ft8WfZoomBox.addEventListener("mousemove", (e) => { ft8WfZoomHz = ft8WfZoomHzAt(e); ft8WfRedraw(); });
+ft8WfZoomBox.addEventListener("mousemove", (e) => { ft8WfZoomHz = ft8WfZoomHzAt(e); ft8WfZoomMarks(); });
 ft8WfZoomBox.addEventListener("mouseleave", () => { ft8WfZoomHz = null; ft8WfZoomT = setTimeout(ft8WfZoomHide, FT8WF_ZOOM_LEAVE_MS); });
 ft8WfZoomBox.addEventListener("click", (e) => ft8tx && ft8TxCmd({ cmd: "audio_hz", hz: ft8TxClamp(ft8WfZoomHzAt(e)), which: "tx" }));
 ft8WfZoomBox.addEventListener("contextmenu", (e) => { e.preventDefault(); if (ft8tx) ft8TxCmd({ cmd: "audio_hz", hz: ft8WfZoomHzAt(e), which: "rx" }); });
@@ -479,22 +520,21 @@ function ft8WfZoomShow() {
   const top = r.top - h - 8 >= 8 ? r.top - h - 8 : Math.min(r.bottom + 8, vh - h - 8);
   const left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, vw - w - 8));
   Object.assign(ft8WfZoomBox.style, { left: `${left}px`, top: `${Math.max(8, top)}px`, width: `${w}px`, height: `${h}px` });
-  const cv = ft8WfZoomBox.firstChild;
   ft8WfZoomBox.hidden = false;
-  [cv.width, cv.height] = ft8WfDevSize(cv);         // screen pixels: one row = one pixel
   ft8WfZoomOn = true;
-  if (!ft8WfRaf) ft8WfRaf = requestAnimationFrame(ft8WfFrame);
+  ft8WfRedraw();
 }
 function ft8WfZoomHide() {
   clearTimeout(ft8WfZoomT);
   ft8WfZoomOn = false;
   ft8WfZoomBox.hidden = true;
 }
-function ft8WfZoomDraw() {
-  const cv = ft8WfZoomBox.firstChild, ctx = cv.getContext("2d");
-  ft8WfDraw(ctx, cv.width, cv.height);
-  // the marks in page pixels (the canvas has screen pixels)
-  const k = cv.width / (cv.getBoundingClientRect().width || cv.width), w = cv.width / k, h = cv.height / k;
+/** The TX / RX bands, the 500 Hz scale and the mouse's band of the bubble, on a canvas over its waterfall. */
+function ft8WfZoomMarks() {
+  const cv = ft8WfZoomBox.lastChild, ctx = cv.getContext("2d"), k = window.devicePixelRatio || 1;
+  const w = ft8WfZoomBox.clientWidth, h = ft8WfZoomBox.clientHeight, W = Math.round(w * k), H = Math.round(h * k);
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  ctx.clearRect(0, 0, W, H);
   ctx.save();
   ctx.scale(k, k);
   const x = (hz) => hz / FT8WF_HZ * w, bw = 50 / FT8WF_HZ * w;
@@ -530,7 +570,7 @@ $("ft8WfBox").addEventListener("mouseenter", () => {
   clearTimeout(ft8WfZoomT);
   if (!ft8WfZoomOn) ft8WfZoomT = setTimeout(ft8WfZoomShow, FT8WF_ZOOM_MS);
 });
-$("ft8WfBox").addEventListener("mousemove", (e) => { ft8WfZoomHz = ft8WfHz(e); if (ft8WfZoomOn) ft8WfRedraw(); });
+$("ft8WfBox").addEventListener("mousemove", (e) => { ft8WfZoomHz = ft8WfHz(e); if (ft8WfZoomOn) ft8WfZoomMarks(); });
 $("ft8WfBox").addEventListener("mouseleave", () => {
   clearTimeout(ft8WfZoomT);
   ft8WfZoomHz = null;

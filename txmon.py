@@ -18,20 +18,24 @@ import numpy as np
 
 WANT_S = 1.0            # a page asked within this: the blocks are kept
 KEEP_S = 1.0            # the ring keeps this much
+SILENCE_S = 2.5         # silence kept after the last sound: the gaps of CW belong to it (a word gap at 5 WPM = 1.7 s)
 DECIM = 4               # 48 kHz -> 12 kHz (44.1 -> 11.025)
 FIRST_S = 0.15          # a page that comes in the middle of a transmission gets this much of the past first
 
 _lock = threading.Lock()
 _st = {"want": 0.0, "rate": 12000, "buf": np.zeros(0, np.int16), "seq": 0, "off": 0, "lsb": False, "inv": None,
-       "at": 0.0}
+       "at": 0.0, "quiet_s": float("inf")}
 _lsb_fn = None
 
 
 def feed(x, rate):
     """One block sent to the card (mono float32 ±1 at the card's rate). Called by txaudio for every block."""
     s = _st
-    if time.monotonic() - s["want"] > WANT_S or not len(x) or not np.any(x):
-        return                  # nobody listens, or silence (MIC armed between overs: its stream plays zeros)
+    if time.monotonic() - s["want"] > WANT_S or not len(x):
+        return                  # nobody listens
+    s["quiet_s"] = 0.0 if np.any(x) else s["quiet_s"] + len(x) / rate
+    if s["quiet_s"] > SILENCE_S:
+        return                  # a long silence (MIC armed between overs: its stream plays zeros)
     with _lock:
         y = np.asarray(x[s["off"]::DECIM], np.float32)
         s["off"] = (s["off"] - len(x)) % DECIM            # where the next block's first kept sample lies

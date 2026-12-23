@@ -10,20 +10,30 @@ for it in the client's own thread, so the receiver loop only hands the block ove
 Control: off = the client tunes only inside the band, RADIMCOM keeps the centre and the gain (CanControl 0). On = the
 first client may also move the centre (only when its channel leaves the band) and set the gain, as the user of the
 VFO would; the others tune inside.
+While the VFO is needed by its own station (guard: the FT-897 follows it, a decoder, a satellite, a scan … – app.py) nobody
+controls it and it follows no client, whatever the settings say; the clients are told and may tune inside the band.
+
+Community ("community", community_vfo.py): members of the RADIMCOM community may listen too, with a code ("ticket") that the
+launcher gives them on their request; it comes in the client name of HELLO ("RADIMCOM <ticket>"). A member controls the dongle
+whatever "control" says, before the other clients, and the VFO does not follow it. Without "on" nobody else gets in: no
+answer without a ticket, not even to PING, and never a post to the Airspy directory. After "cm_limit" minutes a member makes room
+when another one waits or the user tunes this VFO.
 
 FFT stream (the spectrum display of SDR#), as the original: FFT_FPS frames of 8 bit pixels, each client with its own
-centre, zoom (fs / 2^n), width and dB scale. One FFT of the whole dongle band (FFT_SIZE bins, like the original
+centre, zoom (0.9 fs / 2^n), width and dB scale. One FFT of the whole dongle band (FFT_SIZE bins, like the original
 fft_bin_bits = 15) is computed for all FFT clients together, only while one wants it; each client only cuts and scales.
 
 Max. bandwidth per VFO ("max_bw", like maximum_bandwidth of the original): the device info gives the clients a minimum
 decimation, so no client gets a wider I/Q stream than that (the FFT display still shows the whole band).
+
+COMPACT (compact.py): a RADIMCOM that listens as a member of the community asks for the economical I/Q and FFT.
 
 Protocol (little endian) as published by Airspy (spyserver_protocol.h, version 2.0.1700), the same as spyserver.py:
   client -> server  u32 command, u32 body size, body (HELLO, SET_SETTING = u32 setting + u32 value, PING)
   server -> client  u32 protocol id, u32 message type, u32 stream type, u32 sequence, u32 body size, body
 
 Settings in the config of the VFO: "spyshare": {"on", "port", "control", "list", "max_clients", "max_bw", "antenna",
-"description"}. Nothing listens while it is off.
+"description", "community", "cm_limit"}. Nothing listens while it is off.
 
 Airspy directory (the SpyServer map / list in SDR#, https://airspy.com/directory/): while the server of a VFO is on and
 "list" is ticked, it posts its status every ANNOUNCE_S to http://directory.api.airspy.com:8080/register as the official
@@ -35,10 +45,13 @@ location is the station QTH rounded to ~1 km unless typed. The public IP (api.ip
 directory (status.json) are asked only while SETTINGS › SPYSERVER is open, by one VFO for all.
 """
 import http.client
+import ipaddress
 import json
 import os
 import platform
 import queue
+import re
+import secrets
 import socket
 import struct
 import threading
@@ -48,6 +61,10 @@ import zlib
 
 import numpy as np
 
+try:
+    import compact
+except ImportError:          # a Raspberry Pi with a manager older than 1.5.7 has no compact.py: no COMPACT there
+    compact = None
 from paths import data
 
 from spyserver import (CMD_HELLO, CMD_PING, CMD_SET_SETTING, FORMAT_FLOAT, FORMAT_INT16, FORMAT_INT24, FORMAT_UINT8,
@@ -64,7 +81,8 @@ SET_FFT_DB_OFFSET, SET_FFT_DB_RANGE, SET_FFT_DISPLAY_PIXELS = 203, 204, 205
 FFT_FPS = 15                 # as the original (fft_fps = 15)
 FFT_BITS = 15                # 2^15 bins over the dongle band, as the original (fft_bin_bits = 15)
 FFT_SIZE = 1 << FFT_BITS
-FFT_AVG = 2                  # FFTs averaged per frame (Welch, 50 % overlap): a calmer noise floor
+FFT_PART = 0.9               # MaximumBandwidth of the device info / its sample rate
+FFT_AVG = 2                # FFTs averaged per frame (Welch, 50 % overlap): a calmer noise floor
 DEFAULT_PIXELS, MIN_PIXELS, MAX_PIXELS = 2000, 100, 1 << 15
 DEFAULT_DB_RANGE, MIN_DB_RANGE, MAX_DB_RANGE, MAX_DB_OFFSET = 127, 10, 150, 100
 CLIENT_QUEUE = 16            # items waiting per client (I/Q blocks ~0.1 s each, FFT frames 1/15 s); the oldest is lost
@@ -96,7 +114,17 @@ RELIST_EVERY_S = 3600        # at most once an hour (a port the directory cannot
 STATION_PATH = data("spyshare.json")
 STATION_KEYS = ("owner", "email", "location", "router")
 HTTP_TIMEOUT_S = 8
-TUNE_LOG_S = 3.0             # a client's frequency goes to the log when it stayed there this long (scrolling is not logged)
+GUARD_S = 0.5                # how often the guard is asked while a client is connected (and before each change by a client)
+TICKET_S = 600               # a ticket of a member is good so long for connecting (again), and while its connection lasts
+HELLO_S = 5                  # community only: who sends no valid HELLO in this time is disconnected
+PENDING = 4                  # connections before HELLO let in besides the clients (a member's lost connection may hold its place)
+KICK_S, LIMIT_S = 600, 300   # no new ticket for so long after DISCONNECT by the user / after the time limit
+DEFAULT_LIMIT = 60           # minutes of "cm_limit"
+TICKET_RE = re.compile(r"(RADIMCOM) ([0-9a-f]{32})")
+FOLLOW_EDGE = 0.75         # the dongle moves to the controlling client's channel once it is this x half the band from the centre
+                           # (the RTL-SDR passband is flat only to about +-0.4 fs: farther out the signal is damped / mirrored)
+FOLLOW_STEP = 1000.0       # Hz: a smaller move of the display is not followed
+TUNE_LOG_S = 3.0           # a client's frequency goes to the log when it stayed there this long (scrolling is not logged)
 
 
 def default_port(index):
@@ -286,6 +314,12 @@ class _Client:
         self.mode = STREAM_IQ
         self.fmt = FORMAT_INT16
         self.decim = 0
+        self.member = None           # a member of the community: {"uid", "nick"}; None = somebody else
+        self.ticket = ""
+        self.max_bw = 0              # a member over the relay of the community server: its I/Q at most so wide (Hz), 0 = no limit
+        self.base = 0                # decimation stage the client counts from (its stage 0), set by SpyShare.hello
+        self.compact = 0             # COMPACT (compact.py): division of the dongle rate the client asked for, 0 = off
+        self._iq_pack = self._fft_pack = None
         self.iq_hz = None            # None = the centre of the dongle
         self.can_control = False
         self.sync_due = False
@@ -313,14 +347,17 @@ class _Client:
         """Log the frequency the client listens to once it stayed TUNE_LOG_S (or at the end)."""
         if not self.hello or not self.wants(STREAM_IQ):
             return
-        key = (round(self.iq_hz if self.iq_hz is not None else center), int(fs / (1 << self.decim)), self.fmt)
+        key = (round(self.iq_hz if self.iq_hz is not None else center), int(self.rate(fs)), "compact" if self.compact else self.fmt)
         now = time.monotonic()
         if key != self._tune_seen:
             self._tune_seen, self._tune_t = key, now
         if key != self._tune_logged and (final or now - self._tune_t >= TUNE_LOG_S):
             self._tune_logged = key
-            self.share.log_line(f"TUNE {self.addr} {key[0] / 1e6:.6f} MHz {key[1] / 1e3:g} kS/s {FMT_NAME.get(key[2], '?')}"
+            self.share.log_line(f"TUNE {self.addr} {key[0] / 1e6:.6f} MHz {key[1] / 1e3:g} kS/s {FMT_NAME.get(key[2], key[2])}"
                                 f"{' (controls the dongle)' if self.can_control else ''}")
+
+    def rate(self, fs):
+        return fs / (self.compact or 1 << self.decim)
 
     def wants(self, stream):
         return self.hello and self.streaming and bool(self.mode & stream)
@@ -385,15 +422,19 @@ class _Client:
                 quiet = cmd == CMD_PING and getattr(self, "_pinged", False)      # the directory pings again: once is enough
                 if cmd == CMD_PING:
                     self._pinged = True
-                if not quiet and cmd != CMD_HELLO and (not self.hello or cmd not in (CMD_SET_SETTING, CMD_PING)):
+                if not quiet and cmd != CMD_HELLO and self.share.settings()["on"] and (not self.hello or cmd not in (CMD_SET_SETTING, CMD_PING)):
                     # a peer that speaks before (or instead of) HELLO, or an unknown command: what exactly it sent
                     # (the Airspy directory holds such a connection to every listed server)
                     self.share.log_line(f"RAW {self.addr} cmd {cmd} size {size} {bytes(head + body)[:64].hex()}")
                 if cmd == CMD_HELLO:
-                    self.name = bytes(body[4:]).decode("utf-8", "replace").strip("\0 ")[:40]
+                    if not self.hello and not self.share.admit(self, bytes(body[4:]).decode("utf-8", "replace").strip("\0 ")):
+                        break
                     self.hello = True
-                    self.share.log_line(f'CONNECT {self.addr} "{self.name or "?"}"')
+                    self.conn.settimeout(None)
+                    self.share.log_line(f'CONNECT {self.addr} "{self.name or "?"}"{" member " + self.member["uid"] if self.member else ""}')
                     self.share.hello(self)
+                elif not self.hello and self.share.stranger(self.addr):
+                    break                            # community only: nothing for a stranger
                 elif cmd == CMD_SET_SETTING and len(body) >= 8:
                     setting, value = struct.unpack("<II", body[:8])
                     self._setting(setting, value)
@@ -417,23 +458,31 @@ class _Client:
         elif setting == SET_IQ_DECIMATION:
             # the client sees a device of fs / 2^min_decim (Max kHz of SETTINGS › SPYSERVER): its stage 0 = our min_decim,
             # so it can never ask a wider band (SDR# without "full IQ" did not keep MinimumIQDecimation: wrong frequencies)
-            m = sh.min_decim()
-            self.decim = m + max(0, min(int(value), sh.decim_stages() - m))
+            # (a RADIMCOM sees the whole device, its stage 0 = ours; the limit holds for its I/Q all the same)
+            self.decim = min(max(self.base + int(value), sh.min_decim(self.max_bw)), sh.decim_stages())
             self.sync_due = True
+        elif compact and setting == compact.SET_COMPACT:
+            # never wider than the limits allow, as with SET_IQ_DECIMATION
+            self.compact = min(max(int(value), 1 << sh.min_decim(self.max_bw)), compact.MAX_DIV) if value else 0
         elif setting == SET_IQ_FREQUENCY:
             self.iq_hz = sh.clamp_hz(value)        # SDR# with control does not keep the device limits itself
+            sh.check_hold()
             if self.can_control:
                 sh.follow(self)
             self.sync_due = True
             sh.client_tuned(self)
-        elif setting == SET_GAIN and self.can_control:
-            sh.set_gain(value)
+        elif setting == SET_GAIN:
+            sh.check_hold()
+            if self.can_control:
+                sh.set_gain(value)
         elif setting == SET_FFT_FREQUENCY:
             self.fft_hz = sh.clamp_hz(value)
+            sh.check_hold()
+            if self.can_control:
+                sh.follow(self)                    # the dongle follows the display centre of a RADIMCOM
             self.sync_due = True
         elif setting == SET_FFT_DECIMATION:
-            m = sh.min_decim()                      # relative to the device the client sees, as the I/Q decimation
-            self.fft_decim = m + max(0, min(int(value), sh.decim_stages() - m))
+            self.fft_decim = min(self.base + int(value), sh.decim_stages())     # relative to the device the client sees
         elif setting == SET_FFT_DB_OFFSET:
             v = value - (1 << 32) if value & 0x80000000 else value                  # signed
             self.db_offset = max(-MAX_DB_OFFSET, min(MAX_DB_OFFSET, v))
@@ -506,7 +555,8 @@ class _Client:
     def _send_iq(self, raw, fs, center):
         half = self.half(fs)
         off = 0.0 if self.iq_hz is None else min(max(self.iq_hz - center, -half), half)
-        if self.decim == 0 and abs(off) < 0.5 and raw.dtype == np.uint8 and self.fmt == FORMAT_UINT8:
+        div = self.compact
+        if not div and self.decim == 0 and abs(off) < 0.5 and raw.dtype == np.uint8 and self.fmt == FORMAT_UINT8:
             payload = memoryview(raw)                       # RTL-SDR bytes as they are: no DSP
         else:
             if raw.dtype == np.uint8:
@@ -517,6 +567,12 @@ class _Client:
                 x = raw.astype(np.complex64, copy=True)
             if abs(off) >= 0.5:
                 x = self._mix(x, off, fs)
+            if div:
+                if self._iq_pack is None or self._iq_pack.div != div:
+                    self._iq_pack = compact.IqPacker(div)
+                for body in self._iq_pack(x, center + off):
+                    self.message(compact.MSG_COMPACT_IQ, STREAM_IQ, body)
+                return
             if self.decim:
                 x = self._decimate(x, fs)
             if not len(x):
@@ -529,10 +585,10 @@ class _Client:
 
     def _send_fft(self, spec, fs, center):
         """One frame of the shared spectrum (dBFS, FFT_SIZE bins over the dongle band) cut to the client's centre and
-        zoom (fs / 2^fft_decim), squeezed to its pixels (the strongest bin of each pixel, so a carrier is not lost)
+        zoom (FFT_PART fs / 2^fft_decim), squeezed to its pixels (the strongest bin of each pixel, so a carrier is not lost)
         and scaled to 8 bit as SDR# does (0 = offset - range, 255 = offset)."""
         n = len(spec)
-        span_bins = n / (1 << self.fft_decim)
+        span_bins = n * FFT_PART / (1 << self.fft_decim)      # MaximumBandwidth / 2^n, as the original (spyserver.py FFT_PIXELS)
         fc = self.fft_hz if self.fft_hz is not None else center
         start = n / 2 + (fc - center) / fs * n - span_bins / 2          # in bins of spec (may be outside)
         p = self.fft_pixels
@@ -553,8 +609,12 @@ class _Client:
             pos = start + (np.arange(p) + 0.5) * (span_bins / p) - 0.5
             out = np.interp(pos, np.arange(n), spec, left=-500.0, right=-500.0).astype(np.float32)
         lo = self.db_offset - self.db_range
-        body = np.clip((out - lo) * (255.0 / self.db_range), 0, 255).astype(np.uint8).tobytes()
-        self.message(MSG_UINT8_FFT, STREAM_FFT, body)
+        line = np.clip((out - lo) * (255.0 / self.db_range), 0, 255).astype(np.uint8)
+        if self.compact:
+            self._fft_pack = self._fft_pack or compact.FftPacker()
+            self.message(compact.MSG_COMPACT_FFT, STREAM_FFT, self._fft_pack(line))
+        else:
+            self.message(MSG_UINT8_FFT, STREAM_FFT, line.tobytes())
         self.fft_frames += 1
 
     def _mix(self, x, off, fs):
@@ -592,23 +652,40 @@ class _Client:
         return y.astype(np.complex64, copy=False)
 
     def info(self, fs):
-        rate = fs / (1 << self.decim) if fs else 0
-        return {"addr": self.addr, "name": self.name or "?", "since": round(self.since), "rate": rate,
-                "iq_hz": self.iq_hz, "format": FMT_NAME.get(self.fmt, "?"), "control": self.can_control,
+        rate = self.rate(fs) if fs else 0
+        return {"addr": self.addr, "name": self.name or "?", "member": self.member and self.member["uid"], "relay": bool(self.max_bw), "since": round(self.since), "rate": rate,
+                "iq_hz": self.iq_hz, "format": "compact" if self.compact else FMT_NAME.get(self.fmt, "?"), "control": self.can_control,
                 "streaming": self.streaming, "mbps": round(self.mbps, 2), "cpu": round(self.cpu, 1),
                 "dropped": self.dropped, "iq": self.wants(STREAM_IQ), "fft": self.wants(STREAM_FFT),
-                "fft_pixels": self.fft_pixels, "fft_span": fs / (1 << self.fft_decim) if fs else 0}
+                "fft_pixels": self.fft_pixels, "fft_span": fs * FFT_PART / (1 << self.fft_decim) if fs else 0}
+
+
+def from_lan(addr):
+    """An address of the local network ("ip" or "ip:port"); loopback is not one: the relay tunnel arrives there."""
+    try:
+        ip = ipaddress.ip_address(str(addr).rsplit(":", 1)[0] if str(addr).count(":") == 1 else str(addr))
+    except ValueError:
+        return False
+    return ip.is_private and not ip.is_loopback and not ip.is_unspecified
 
 
 class SpyShare:
     """The SpyServer of one VFO. publish() is called by the receiver loop with every raw block of the dongle."""
 
-    def __init__(self, receiver, cfg, default_port, on_change, owner=None):
+    def __init__(self, receiver, cfg, default_port, on_change, owner=None, guard=None, foreign=""):
+        self.guard = guard           # () -> why the VFO must not be tuned by a client now ("FT-897", "ADS-B" …), "" = it may
+        self.held = ""               # its last answer
+        self.held_at = 0.0
         self.rx = receiver
         self.cfg = cfg
         self.default_port = default_port
         self.on_change = on_change   # the centre or the gain was changed by a client: save the settings, tell the page
         self.owner = owner           # chained VFO: the name of the VFO whose dongle it uses (nothing to share here)
+        self.foreign = foreign       # the VFO listens to a VFO of somebody else ("Dano · VFO A"): not shared any further
+        self.lan_first = False       # a shared dongle of a Pi (rpi/spyshare_pi.py): without a ticket only from the LAN, and the
+                                     # LAN client (the owner's RADIMCOM) comes before the members
+        self.tickets = {}            # ticket -> {"uid", "nick", "max_bw", "exp" (monotonic)}
+        self.banned = {}             # userid -> (monotonic time, why) no ticket until then
         self.lock = threading.Lock()
         self.clients = []
         self.sock = None
@@ -627,7 +704,7 @@ class SpyShare:
         from daylog import DayLog
         self.log = DayLog("spyserver", receiver.cfg.get("vfo") or "")   # connections and tuned frequencies, always
         s = self.settings()
-        if s["on"] and not owner:
+        if self.active():
             self._listen(s["port"])
         threading.Thread(target=self._announce_loop, name="spy-dir", daemon=True).start()
         threading.Thread(target=self._fft_loop, name="spy-fft", daemon=True).start()
@@ -645,20 +722,36 @@ class SpyShare:
         except (TypeError, ValueError):
             bw = 0
         try:
+            limit = max(0, min(1440, int(s.get("cm_limit", DEFAULT_LIMIT))))
+        except (TypeError, ValueError):
+            limit = DEFAULT_LIMIT
+        try:
             fmin, fmax = max(0.0, float(s.get("fmin_mhz") or 0)), max(0.0, float(s.get("fmax_mhz") or 0))
         except (TypeError, ValueError):
             fmin = fmax = 0.0
-        return {"on": bool(s.get("on")), "port": int(s.get("port") or self.default_port), "control": bool(s.get("control")),
+        return {"on": bool(s.get("on")), "community": bool(s.get("community")), "cm_limit": limit,   # minutes, 0 = none
+                "port": int(s.get("port") or self.default_port), "control": bool(s.get("control")),
                 "list": s.get("list", True) is not False, "max_clients": mc, "max_bw": bw,
                 "fmin_mhz": fmin, "fmax_mhz": fmax,        # frequency coverage offered (0 = the dongle's limit)
                 "follow": s.get("follow", True) is not False,
                 "gain": bool(s.get("gain")),          # the controlling client may set the gain (off: AGC+ / the VFO's gain stays)
                 "antenna": str(s.get("antenna") or ""), "description": str(s.get("description") or "")}
 
+    def stranger(self, addr):
+        """May a client at this address do nothing without a ticket?"""
+        return not self.settings()["on"] or (self.lan_first and not from_lan(addr))
+
+    def active(self):
+        """Does the port listen (for everybody or only for the members)?"""
+        s = self.settings()
+        return (s["on"] or s["community"]) and not self.owner and not self.foreign
+
     def set(self, changes):
         """Changes of {"on", "port", "control", "list", "max_clients", "max_bw", "antenna", "description"}."""
         if self.owner:
             raise ValueError(f"this VFO uses the dongle of VFO {self.owner}: share VFO {self.owner} instead")
+        if self.foreign:
+            raise ValueError(f"this VFO listens to {self.foreign}: it cannot be shared any further")
         old = self.settings()
         new = dict(old, **{k: v for k, v in changes.items() if k in old})
         new["port"] = int(new["port"])
@@ -670,7 +763,10 @@ class SpyShare:
         new["max_bw"] = int(float(new["max_bw"] or 0))
         if new["max_bw"] and not MIN_OUT_RATE <= new["max_bw"] <= 100_000_000:
             raise ValueError(f"max. bandwidth: empty (the whole band) or at least {MIN_OUT_RATE // 1000} kHz")
-        for k in ("on", "control", "list", "follow", "gain"):
+        new["cm_limit"] = int(float(new["cm_limit"] or 0))
+        if not 0 <= new["cm_limit"] <= 1440:
+            raise ValueError("time limit 0 (none) to 1440 minutes")
+        for k in ("on", "community", "control", "list", "follow", "gain"):
             new[k] = bool(new[k])
         new["fmin_mhz"], new["fmax_mhz"] = (round(max(0.0, float(new[k] or 0)), 6) for k in ("fmin_mhz", "fmax_mhz"))
         dmin, dmax = self.device_range()
@@ -680,13 +776,19 @@ class SpyShare:
             raise ValueError(f"frequency coverage: the dongle tunes up to {dmax / 1e6:g} MHz")
         new["antenna"], new["description"] = str(new["antenna"]).strip()[:60], str(new["description"]).strip()[:120]
         self.cfg["spyshare"] = new
-        if (old["port"] != new["port"] or not new["on"] or old["max_bw"] != new["max_bw"]
+        active = new["on"] or new["community"]
+        if (old["port"] != new["port"] or not active or old["max_bw"] != new["max_bw"]
                 or (old["fmin_mhz"], old["fmax_mhz"]) != (new["fmin_mhz"], new["fmax_mhz"]) or old["gain"] != new["gain"]):
             self._stop()                       # a new bandwidth / coverage = new device info: the clients connect again
-        if new["on"] and self.sock is None:
+        if active and self.sock is None:
             self._listen(new["port"])
-        if old["control"] != new["control"]:
-            self._assign_control()
+        if not new["community"]:
+            self.tickets.clear()
+        with self.lock:                        # one of the two switched off: those clients go
+            gone = [c for c in self.clients if not new["community" if c.member else "on"]]
+        for c in gone:
+            c.close()
+        self._assign_control()
         self.wake.set()
 
     def device_range(self):
@@ -812,7 +914,7 @@ class SpyShare:
         while True:
             s = self.settings()
             now = time.monotonic()
-            if self.sock is not None and s["list"] and not self.owner and now >= self.relist_until:
+            if self.sock is not None and s["on"] and s["list"] and not self.owner and now >= self.relist_until:
                 if self.relist_until:
                     self.relist_until = 0.0
                     self.log_line("DIRECTORY listed again: the directory checks the port now")
@@ -827,7 +929,7 @@ class SpyShare:
                         self._check_registered(now, s["port"])
                     except Exception:  # noqa: BLE001 - the directory page is only a hint, tried again later
                         pass
-            elif not s["list"]:
+            elif not s["list"] or not s["on"]:
                 self.unreg_since, self.relist_until = None, 0.0
             self.wake.wait(max(1.0, min(ANNOUNCE_S, self.relist_until - now)) if self.relist_until else ANNOUNCE_S)
             self.wake.clear()
@@ -900,14 +1002,17 @@ class SpyShare:
                 conn, addr = s.accept()
             except OSError:
                 return
-            dirip = _directory_ip()
+            s_, dirip = self.settings(), _directory_ip()
             with self.lock:     # the connection the Airspy directory holds is not a listener: not counted
-                full = addr[0] != dirip and \
-                    sum(1 for c in self.clients if c.addr.split(":")[0] != dirip) >= self.settings()["max_clients"]
+                others = [c for c in self.clients if c.addr.split(":")[0] != dirip]
+            # with members the place is decided at HELLO (admit); until then only a few connections wait
+            full = addr[0] != dirip and (sum(not c.hello for c in others) >= PENDING if s_["community"] else len(others) >= s_["max_clients"])
             if full:
                 conn.close()
-                self.log_line(f"REJECTED {addr[0]}:{addr[1]} (max. {self.settings()['max_clients']} clients)")
+                self.log_line(f"REJECTED {addr[0]}:{addr[1]} (max. {s_['max_clients']} clients)")
                 continue
+            if self.stranger(addr[0]):
+                conn.settimeout(HELLO_S)
             conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
             try:
                 conn.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, SNDBUF)
@@ -935,18 +1040,133 @@ class SpyShare:
             mins = (time.time() - c.since) / 60
             self.log_line(f"DISCONNECT {c.addr} after {mins:.1f} min, {c.sent / 1e6:.1f} MB sent"
                           f"{', ' + str(c.dropped) + ' blocks lost (slow link)' if c.dropped else ''}")
+        t = self.tickets.get(c.ticket)
+        if t is not None:
+            t["exp"] = time.monotonic() + TICKET_S      # a lost connection may come back with it
         if c.can_control:
             self._assign_control()
         ld = self.leader()
         if ld is not None and ld is not c:
             self.client_tuned(ld)              # the next client leads: the VFO goes to its frequency
 
-    def _assign_control(self):
-        """The oldest client that said hello controls the dongle, when control is allowed."""
-        allow = self.settings()["control"]
+    # ----- the members of the community (the launcher asks for them: community_vfo.py) -----
+
+    def admit(self, c, name):
+        """HELLO of a new client: who it is, and whether it may stay."""
+        s, m, now = self.settings(), TICKET_RE.fullmatch(name), time.monotonic()
+        t = self.tickets.get(m[2]) if m and s["community"] else None
+        c.name = m[1] if m else name[:40]
+        if t is not None and t["exp"] > now:
+            c.member, c.ticket, c.max_bw = {"uid": t["uid"], "nick": t["nick"]}, m[2], t["max_bw"]
+            with self.lock:                          # one connection per member: the new one takes the place of the old one
+                old = [x for x in self.clients if x is not c and x.member and x.member["uid"] == t["uid"]]
+                self.clients = [x for x in self.clients if x not in old]
+            for x in old:
+                x.close()
+        elif self.stranger(c.addr):
+            self.log_line(f"REJECTED {c.addr} ({'the code is not valid any more' if m else 'no code'}: only members of the community)")
+            return False
+        if s["community"] and self._count(c) >= s["max_clients"]:
+            if self.lan_first and not c.member:                # the owner comes in: the newest member makes room
+                with self.lock:
+                    last = [x for x in self.clients if x is not c and x.member]
+                if last:
+                    self.kick(uid=last[-1].member["uid"], seconds=LIMIT_S, why="full")
+                    return True
+            self.log_line(f"REJECTED {c.addr} (max. {s['max_clients']} clients)")
+            return False
+        return True
+
+    def _count(self, but=None):
+        with self.lock:
+            return sum(1 for x in self.clients if x.hello and x.alive and x is not but)
+
+    def ticket(self, uid, nick, max_bw=0):
+        """A member asks to listen: {"ok": True, "port", "ticket"} or {"ok": False, "why"}; max_bw = over the relay."""
+        s, now = self.settings(), time.monotonic()
+        if not (s["community"] and self.active() and self.sock is not None):
+            return {"ok": False, "why": "off"}
+        until, why = self.banned.get(uid, (0, ""))
+        if until > now:
+            return {"ok": False, "why": why}
+        with self.lock:
+            here = any(x.member and x.member["uid"] == uid for x in self.clients)
+        if not here and self._count() >= s["max_clients"] and not self._over_limit():
+            return {"ok": False, "why": "full"}
+        mine = [k for k, t in self.tickets.items() if t["uid"] == uid]
+        self.tickets = {k: t for k, t in self.tickets.items() if t["exp"] > now and k not in mine[:-2]}
+        k = secrets.token_hex(16)
+        self.tickets[k] = {"uid": uid, "nick": nick, "max_bw": max_bw, "exp": now + TICKET_S}
+        return {"ok": True, "port": s["port"], "ticket": k}
+
+    def _over_limit(self):
+        """Somebody waits, or the user tunes: the member connected the longest, over the time limit, makes room."""
+        limit = self.settings()["cm_limit"]
+        with self.lock:
+            old = [x for x in self.clients if x.member and limit and time.time() - x.since > limit * 60]
+        if old:
+            self.kick(uid=old[0].member["uid"], seconds=LIMIT_S, why="limit")
+        return bool(old)
+
+    def owner_tuned(self):
+        """The user tuned this VFO (/api/set)."""
+        if self.clients:
+            self._over_limit()
+
+    def kick(self, uid="", addr="", seconds=KICK_S, why="kicked"):
+        """Disconnects a member (by userid) or another client (by its address); a member gets no new ticket for a time."""
+        with self.lock:
+            gone = [c for c in self.clients if (uid and c.member and c.member["uid"] == uid) or (addr and c.addr == addr)]
+        for u in {uid} | {c.member["uid"] for c in gone if c.member} - {""}:
+            if u:
+                self.banned = {k: v for k, v in self.banned.items() if v[0] > time.monotonic()}
+                self.banned[u] = (time.monotonic() + seconds, why)
+                self.tickets = {k: t for k, t in self.tickets.items() if t["uid"] != u}
+        for c in gone:
+            self.log_line(f"CLOSED {c.addr} {'(time limit)' if why == 'limit' else 'by the user'}")
+            self.gone(c)
+        return len(gone)
+
+    def member_state(self):
+        """For the other members (state of the station, community.py): None = not shared with them."""
+        s = self.settings()
+        if not (s["community"] and self.active() and self.sock is not None):
+            return None
+        if time.monotonic() - self.held_at > 5:
+            self.check_hold()
         with self.lock:
             cl = [c for c in self.clients if c.hello]
-        first = cl[0] if cl and allow else None
+        return {"max": s["max_clients"], "n": len(cl), "range_hz": [round(x) for x in self.freq_range()], "port": s["port"],
+                "ctl": not self.held and not any(c.member and c.can_control for c in cl)}
+
+    def check_hold(self):
+        """Asks the guard; a new answer takes the control from the client or gives it back. Returns why the VFO is held."""
+        if self.guard is None:
+            return ""
+        self.held_at = time.monotonic()
+        try:
+            why = self.guard() or ""
+        except Exception:  # noqa: BLE001 - not known = not allowed: it may be the radio that would be retuned
+            why = "not known"
+        if why != self.held:
+            self.held = why
+            if self.clients:
+                self.log_line(f"HOLD {why}: the clients tune only inside the band" if why else "HOLD ended")
+            self._assign_control()
+        return why
+
+    def _assign_control(self):
+        """The oldest member, else (when control is allowed) the oldest client that said hello controls the dongle; nobody while
+        the VFO is held."""
+        control = self.settings()["control"]
+        with self.lock:
+            cl = [c for c in self.clients if c.hello]
+        members, others = [c for c in cl if c.member], [c for c in cl if not c.member]
+        if self.lan_first:                                      # the owner over the LAN, else a member
+            may = [] if self.held else (others if control else []) or members
+        else:
+            may = [] if self.held else members or (cl if control else [])
+        first = may[0] if may else None
         for c in cl:
             if c.can_control != (c is first):
                 c.can_control = c is first
@@ -977,9 +1197,11 @@ class SpyShare:
             d += 1
         return d
 
-    def min_decim(self):
-        """The least decimation a client may ask: its rate (= bandwidth) not over max_bw of this VFO (0 = the whole band)."""
+    def min_decim(self, limit=0):
+        """The least decimation a client may ask: its rate (= bandwidth) not over max_bw of this VFO and the limit of the client
+        (0 = the whole band)."""
         bw, fs, d = self.settings()["max_bw"], self._fs(), 0
+        bw = min(bw or limit, limit or bw)
         if bw:
             while fs / (1 << d) > bw * 1.001 and d < self.decim_stages():
                 d += 1
@@ -994,30 +1216,52 @@ class SpyShare:
         gains = self._gains()                 # none while "gain" is off: SDR#'s gain slider has nothing to set
         drv = rx.cfg.get("driver", "rtl")
         serial = zlib.crc32(str(rx.cfg.get("vfo") or "").encode()) & 0xFFFFFFFF
-        m = self.min_decim()                  # Max kHz: the device the client sees has fs / 2^m and fewer stages
-        vfs = fs / (1 << m)
-        info = struct.pack("<12I", DEV_TYPE.get(drv, 1), serial, int(vfs), int(vfs * 0.9), self.decim_stages() - m,
+        # Max kHz: the device the client sees has fs / 2^m and fewer stages. Another RADIMCOM keeps MinimumIQDecimation
+        # (spyserver.py), so it gets the whole device with that limit: its waterfall shows the whole band, only its I/Q is
+        # narrow. The FFT costs the same 2048 bytes a line at any width.
+        m = self.min_decim(c.max_bw)
+        c.base = 0 if c.name.startswith("RADIMCOM") else m
+        vfs = fs / (1 << c.base)
+        info = struct.pack("<12I", DEV_TYPE.get(drv, 1), serial, int(vfs), int(vfs * FFT_PART), self.decim_stages() - c.base,
                            max(1, len(gains)), max(0, len(gains) - 1), int(fmin), int(min(fmax, 0xFFFFFFFF)),
-                           8 if drv in DEV_TYPE else 12, 0, 0)
+                           8 if drv in DEV_TYPE else 12, m - c.base, 0)
         c.decim = max(c.decim, m)
-        c.fft_decim = max(c.fft_decim, m)
+        c.fft_decim = max(c.fft_decim, c.base)
         c.message(MSG_DEVICE_INFO, STREAM_STATUS, info)
+        self.check_hold()
         self._assign_control()
         c.message(MSG_CLIENT_SYNC, STREAM_STATUS, c.sync_body(fs, center, self._gain_idx()))
         c.sync_due = False
 
     def follow(self, c):
-        """The controlling client tuned: the dongle moves only when its channel leaves the band (as RADIMCOM tunes)."""
+        """The controlling client tuned. A RADIMCOM keeps its display (the FFT centre) inside the band: the dongle goes to the
+        centre of its display and the channel is shifted digitally, but never so far that the channel is farther than
+        FOLLOW_EDGE of the half band from the centre (then the dongle stays as near the display as that allows). Any other
+        client (SDR# ...): the dongle moves when its channel leaves FOLLOW_EDGE of the band."""
         fs = self._fs()
         center = float(self.rx.cfg.get("center_hz") or 0)
-        if abs(c.iq_hz - center) > c.half(fs) * 0.95:
-            fmin, fmax = self.freq_range()
-            if not fmin - 1 <= c.iq_hz <= (fmax or 4.0e9) + 1:
-                return                         # outside the coverage offered: the dongle stays
-            hz = max(float(c.iq_hz), fs / 2)
-            self.rx.update({"center_hz": hz})
-            self.on_change()
-            self.log_line(f"CONTROL {c.addr} dongle centre {hz / 1e6:.6f} MHz")
+        half = c.half(fs)
+        disp = c.name.startswith("RADIMCOM") and c.fft_hz is not None
+        if disp:
+            want = float(c.fft_hz)
+            if c.iq_hz is not None:            # as near the display as the channel allows: the channel stays inside the band
+                want = min(max(want, c.iq_hz - half * FOLLOW_EDGE), c.iq_hz + half * FOLLOW_EDGE)
+            if abs(want - center) <= FOLLOW_STEP:
+                return
+        elif c.iq_hz is not None and abs(c.iq_hz - center) > half * FOLLOW_EDGE:
+            want = float(c.iq_hz)              # the new centre is the channel: distance 0 afterwards (no flipping at the edge)
+        else:
+            return
+        fmin, fmax = self.freq_range()
+        if not fmin - 1 <= want <= (fmax or 4.0e9) + 1:
+            return                             # outside the coverage offered: the dongle stays
+        hz = max(want, fs / 2)
+        ch = {"center_hz": hz}
+        if abs(float(self.rx.cfg.get("tune_hz") or 0) - hz) > fs / 2:
+            ch["tune_hz"] = hz                 # the VFO cannot stay on its frequency, the dongle leaves it
+        self.rx.update(ch)
+        self.on_change()
+        self.log_line(f"CONTROL {c.addr} dongle centre {hz / 1e6:.6f} MHz")
 
     def set_gain(self, idx):
         gains = self._gains()                  # empty while "gain" is off: the request is ignored
@@ -1039,7 +1283,7 @@ class SpyShare:
     def client_tuned(self, c):
         """The leader tuned: the VFO tunes there too ("follow", on by default). Without control the frequency is kept
         inside the band, so following never moves the dongle (that is the right of the controlling client only)."""
-        if not self.settings()["follow"] or c.iq_hz is None or c is not self.leader():
+        if c.member or not self.settings()["follow"] or c.iq_hz is None or c is not self.leader() or self.check_hold():
             return
         hz = float(c.iq_hz)
         if not c.can_control:
@@ -1062,8 +1306,8 @@ class SpyShare:
             return None
         ld = self.leader()
         s = self.settings()
-        return {"n": n, "max": s["max_clients"], "port": s["port"], "follow": s["follow"],
-                "lead": f"{ld.name or '?'} · {ld.addr}" if ld else "", "hz": ld.iq_hz if ld else None,
+        return {"n": n, "max": s["max_clients"], "port": s["port"], "follow": s["follow"] and not (ld and ld.member),
+                "lead": (f"{ld.member['nick']} (community)" if ld.member else f"{ld.name or '?'} · {ld.addr}") if ld else "", "hz": ld.iq_hz if ld else None, "held": self.held,
                 "ctl": bool(ld and ld.can_control)}
 
     def log_line(self, text):
@@ -1083,6 +1327,8 @@ class SpyShare:
                 self.fs = fs
                 return
             self.fs = fs
+        if time.monotonic() - self.held_at >= GUARD_S:
+            self.check_hold()
         now = (float(center), self._gain_idx())
         with self.lock:
             cl = list(self.clients)
@@ -1106,14 +1352,16 @@ class SpyShare:
 
     def info(self):
         s = self.settings()
+        if self.active():
+            self.check_hold()                  # the page shows it also without a client
         with self.lock:
             cl = list(self.clients)
         fs = self._fs()
-        return dict(s, listening=self.sock is not None, error=self.error, error_tip=getattr(self, "error_tip", None), chained=self.owner, fs=fs, ips=_own_ips(),
+        return dict(s, listening=self.sock is not None, error=self.error, error_tip=getattr(self, "error_tip", None), chained=self.owner, foreign=self.foreign, fs=fs, ips=_own_ips(),
                     center_hz=float(self.rx.cfg.get("center_hz") or 0), stages=self.decim_stages(),
                     min_decim=self.min_decim(), fft_cpu=round(self.fft_cpu, 1) if any(c.wants(STREAM_FFT) for c in cl) else 0,
                     clients=[c.info(fs) for c in cl], antenna_vfo=self._antenna_name(),
-                    dir_ok=self.dir_ok, dir_error=self.dir_error, dev_range=self.device_range(),
+                    held=self.held, dir_ok=self.dir_ok, dir_error=self.dir_error, dev_range=self.device_range(),
                     relist=max(0, round(self.relist_until - time.monotonic())) if self.relist_until else 0)
 
 
@@ -1135,6 +1383,21 @@ def register(app, share, save):
             return jsonify(error=str(e)), 400
         save()
         return jsonify(share.info())
+
+    @app.route("/api/spyshare/ticket", methods=["POST"])
+    def api_spyshare_ticket():
+        """The launcher (community_vfo.py) asks for a member: {"uid", "nick"} -> SpyShare.ticket."""
+        if request.remote_addr not in ("127.0.0.1", "::1") or request.headers.get("Origin"):
+            return jsonify(error="only from this PC"), 403
+        j = request.get_json(force=True) or {}
+        return jsonify(share.ticket(str(j["uid"]), str(j["nick"]), max(0, int(j.get("max_bw") or 0))))
+
+    @app.route("/api/spyshare/kick", methods=["POST"])
+    def api_spyshare_kick():
+        """DISCONNECT: {"addr"} or {"uid"}."""
+        j = request.get_json(force=True) or {}
+        n = share.kick(uid=str(j.get("uid") or ""), addr=str(j.get("addr") or ""))
+        return jsonify(dict(share.info(), kicked=n))
 
     @app.route("/api/spyshare/net", methods=["GET"])
     def api_spyshare_net():

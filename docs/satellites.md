@@ -11,14 +11,14 @@ and the rotor work on one VFO each and go on with the page closed.
 
 | Page | What it does |
 |---|---|
-| **PASSES** | Timeline of the passes of the chosen satellites over the next 12, 24 or 48 hours, and a list of them. A click on a pass shows its track on a polar plot, the elevation over time, the nearest distance, the Doppler shift at 145.9 and 435 MHz, the position now while it is on, and the transmitters of the satellite. |
-| **MAP** | World map (Natural Earth, works offline) with the satellites switched on by the keys above it (up to 20): each with its footprint (yellow while it is above our horizon), the night side and the station. A click on a key or a dot chooses the satellite whose ground track is drawn (half an orbit behind, one ahead); beside the map are its position, altitude, azimuth and elevation from here, distance, Doppler shift, the next pass and its transmitters, and **TRACK** opens it on the TRACK page. Moves every second. |
+| **PASSES** | Timeline of the passes of the chosen satellites over the next 12, 24 or 48 hours, and a list of them. The colour of a pass is its highest elevation in 7 steps: under 10° dark red, then every 12° from red over orange to yellow, 70° and more green; the chosen pass is framed white. A click on a pass shows its track on a polar plot, the elevation over time, the nearest distance, the Doppler shift at 145.9 and 435 MHz, the position now while it is on, and the transmitters of the satellite. |
+| **MAP** | World map (Natural Earth, works offline) with the satellites switched on by the keys above it (up to 20): each with its footprint (yellow while it is above our horizon), the night side and the station. A click on a key or a dot chooses the satellite whose ground track is drawn (half an orbit behind, one ahead); beside the map are its position, altitude, azimuth and elevation from here, distance, Doppler shift, the next pass and its transmitters, and **TRACK** opens it on the TRACK page. Moves every second. **GLOBE** (block VIEW) shows the same satellites above a globe at their altitude in true scale, with a line down to the point below each and the orbit of the chosen one; those behind the Earth are hidden. Drag to turn, wheel to zoom (zoomed out, the geostationary orbit fits in); an arrow at the edge shows the direction of the chosen satellite, a high one or the Moon when it is out of the picture. **FOLLOW** turns the globe with the chosen satellite until you drag it; **ALT** draws the low orbits up to ×5 higher (the drawing only, the numbers and footprints stay true). The globe needs WebGL2; without it the flat map stays. |
 | **TRACK** | Doppler correction and the rotor for one satellite of the timeline, below. |
-| **SETUP** | The station location (shown here; it is set in **SETTINGS › STATION**: locator or latitude and longitude, CHOOSE ON MAP, altitude; **LOCATION…** opens it), the lowest highest-elevation of a pass shown, and the satellites on the timeline, chosen in tabs by CelesTrak group: Amateur Radio, Weather, CubeSats, Space & Earth Science, Galileo, GLONASS operational, GPS operational, Iridium NEXT (and Chosen). **SELECT ACTIVE** ticks the satellites of the AMSAT lists LINEAR, FM, IMAGE and MISC (matched by name; it lists those not in the orbital elements), **CLEAR** unticks all. |
+| **SETUP** | The station location (shown here; it is set in **SETTINGS › STATION**: locator or latitude and longitude, CHOOSE ON MAP, altitude; **LOCATION…** opens it), the lowest highest-elevation of a pass shown, and the satellites on the timeline, chosen in tabs by CelesTrak group: Amateur Radio, Weather, CubeSats, Space & Earth Science, Galileo, GLONASS operational, GPS operational, Iridium NEXT (and Chosen). **SELECT ACTIVE** ticks the satellites of the AMSAT lists LINEAR, FM, IMAGE and MISC (matched by name; it lists those not in the orbital elements), **CLEAR** unticks all. The filters **144** and **432** show only the satellites with an active downlink or uplink in 144–146 / 430–440 MHz (both on: in either band), **HEARD** only those heard in the last 72 hours ([AMSAT status](#amsat-status)); **SELECT ALL** / **DESELECT ALL** tick or untick the satellites shown. |
 | **SUN NOISE** | G/T of the station measured on the Sun with the rotor, see [Sun noise](#sun-noise-gt). |
 | **LINEAR**, **FM**, **IMAGE**, **MISC** | Lists of active satellites from [AMSAT](https://www.amsat.org/), kept for 12 hours in `data\satellites.json`. |
 
-![PASSES page: timeline of the chosen satellites over 24 hours with bars shaded by the highest elevation (under 20°, 20–45°, over 45°)](images/sat_passes.png)
+![PASSES page: timeline of the chosen satellites over 24 hours with bars coloured by the highest elevation](images/sat_passes.png)
 
 ![MAP page: world map with the footprints of the satellites, the night side and the station, the ground track of AO-7, and beside it its position, distance, Doppler shift, next pass and transmitters](images/sat_map.png)
 
@@ -32,18 +32,37 @@ Downloaded data (internet needed only for the download; the last copy is used of
 |---|---|---|
 | `sat_tle.txt`, `sat_groups.json` | orbital elements of the 8 CelesTrak groups above | once a day; elements older than 7 days are marked, older than 14 need a confirmation for tracking |
 | `sat_transmitters.json` | [SatNOGS DB](https://db.satnogs.org/): downlinks, modes, transponders | once a week |
+| `amsat_status.json` | [AMSAT](https://status.amsat.org/): reports of the last 72 hours | every 30 minutes while the tab is open |
 | `sat_setup.json` | the lowest elevation of a pass and the choice of satellites | saved by SETUP |
 | `location.json` | the station location (locator, latitude, longitude, altitude) | saved by SETTINGS › STATION |
 
+## AMSAT status
+
+What operators heard from the satellites in the last 72 hours, from the reports at [status.amsat.org](https://status.amsat.org/)
+(CC BY 4.0). The dot: blue = heard, yellow = telemetry only, red = not heard, violet = conflicting reports (at least as many did
+not hear it). PASSES shows it in the **AMSAT** column with the time since it was last heard; the PASS block of PASSES and the
+**AMSAT STATUS** block of TRACK (also without a coming pass) have the counts and the last 30 reports (times in UTC).
+
+**HEARD** and **NOT HEARD** send your own report: the satellite and mode (chosen beside the keys when it has more of them), the
+time, the callsign and the locator of **SETTINGS › STATION**. They work during the pass and 30 minutes after it (then with the time
+of LOS). The first press shows the time to be sent, the second one within 5 seconds sends it. A report is public and cannot be
+deleted; another one for the same satellite and mode in the same quarter of an hour replaces it. Nothing is sent by itself.
+Each request names the program, its version and the address of the project, as AMSAT asks; your callsign goes only into your reports.
+
+About half of the AMSAT list has no NORAD number and is matched by name; a satellite that is not found has no status and no keys.
+
 ## Doppler correction (TRACK)
 
-![TRACK page with a yellow callout for each part: pages, satellite, Doppler, transmitters, rotor plan, TRACK / STOP, polar plot and pass data](images/satellites_annotated.png)
+![TRACK page with a yellow callout for each part: rotor, its keys, Doppler, transmitters, polar plot, pass data, age of the orbital elements and AMSAT status](images/satellites_annotated.png)
 
-![TRACK page with AO-7: Doppler correction off, the transmitters from SatNOGS DB, the rotor not tracking with TRACK and STOP, and the polar plot and elevation chart of the next pass with AOS, LOS, nearest distance and Doppler shift](images/sat_track.png)
+The satellite is chosen on the PASSES or MAP page: **TRACK** there opens it here. Its name stands in the PASS block.
+
+The PASS block shows the age of the orbital elements at AOS. Over 1 day it is orange, with a key **⟳** that downloads them again;
+CelesTrak has new ones every 2 hours at most, so the key waits that long after a download (its tooltip says until when).
 
 A click on a transmitter of the list tunes the VFO to its downlink (the middle of a transponder), sets its mode (FM, USB, CW...) and keeps
 the VFO corrected as the satellite comes and goes; **OFF** stops it. The received frequency is the sent one × (1 − range rate / c),
-calculated every 0.25 s, half a second ahead; the VFO is retuned when it is off by more than 20 Hz (SSB, CW), 500 Hz (AM) or 1 kHz (FM),
+calculated every 0.25 s, half a second ahead; the VFO is retuned when it is off by more than 5 Hz (all modes),
 at most once a second. The page shows the frequency the satellite sends, the one the VFO is tuned to and the exact one now. Tuning
 the VFO by hand moves the frequency within the transponder and the correction keeps it; tuning more than 50 kHz outside the
 transponder stops it. The name frame of the VFO shows the satellite and transponder in blue while the correction is on.
@@ -52,7 +71,11 @@ transponder stops it. The name frame of the VFO shows the satellite and transpon
 just before keying and back to the downlink after it. On a linear transponder the uplink follows the downlink tuned
 (the same offset from the bottom, from the top on an inverting one, where USB and LSB are swapped too), with the
 uplink's own Doppler (sent at f / (1 − range rate / c)). The radio takes no CAT tuning on the air, so the uplink is set
-before each transmission and not retuned during it. The PTT key's tooltip and the red TX frequency of the VFO show it.
+before each transmission and not retuned during it. The PTT key's tooltip and the red TX frequency of the VFO show it,
+the red mode beside it is the one on the air (LSB for a VFO in USB on an inverting transponder; the VFO itself keeps receiving in USB).
+The radio is keyed only after it was read back on the uplink. PTT is refused (the reason is in its tooltip) when the
+transmitter has no known uplink, when the VFO is outside the transponder, for FT8 and for CW TX from a VFO in USB on an
+inverting transponder (use CW), and in the satellite segments 145.8–146 and 435–438 MHz while no satellite is tracked.
 
 ## The Moon (EME)
 
@@ -132,7 +155,7 @@ For a check: a station of G/T −6 dB/K on 144 MHz reads about 8 dB on a Sun of 
 
 1. In **SETTINGS → GENERAL → ROTOR** press **ON** (one rotor for the whole station, whichever VFO is active; settings in `data\rotor.json`) and choose the serial port of the K3NG controller (GS-232 commands, 9600 baud). The page also has the position on a polar plot and an elevation column (a click moves the antenna there), **STOP**, **RESET**, **MONITOR** (AZ / EL in the additional display under the S-meter) and the azimuth calibration.
 2. On the **TRACK** page, the **Rotor** part: **TRACK** follows the passes of the chosen satellite and moves the rotor (it turns the rotor link on), a second press ends it and stops the rotor. Beside it **STOP** stops both motors and ends the tracking. The flag beside *Rotor*: **TRACKING** (the rotor follows), **CALC ONLY** (the tracking runs but the rotor does not move: the link failed, a fault, STOP in SET; TRACK off and on moves it again) or **NOT TRACKING**. The **TRACK** key on the MAP page and in the pass details of PASSES opens that satellite here (one not on the timeline is added to it).
-3. The polar plot shows the antenna as a red cross, the elevation chart (0 to 180 degrees on this page) its real elevation, over 90 when it looks back. A click on the polar plot turns the antenna there, a click on the elevation chart sets only the elevation.
+3. The polar plot shows the antenna as a red cross. A click on the polar plot turns the antenna there.
 
 Each pass is planned ahead from 1 s samples. K3NG takes the shorter way for every command and would unwind about 360° in the middle
 of a pass across the north, so every way of following the pass is simulated with the measured speeds of the rotor (azimuth 5.5°/s,
@@ -147,11 +170,11 @@ elevation 2.3°/s) and the one with the smallest pointing error is used:
 
 On a tie (2° or less) the order of the table decides. The plan gives K3NG its own 0–450 azimuth, so the side of the overlap is decided
 by the plan; where K3NG would take the other side, the rotor goes through a point 90° before the target first. TRACK turns the rotor
-to the start of the next pass in time (the move plus 30 s), follows the pass 2 s ahead and after LOS waits for the next one; the
+to the start of the next pass at once and waits there for AOS, follows the pass 2 s ahead and after LOS waits for the next one; the
 rotor stays where it is between the passes. While TRACK moves the rotor, the clicks on the plots (here and in SETTINGS → ROTOR) are refused.
 
 **Rotor safety:** position readings can be noisy and K3NG does not acknowledge commands, so RADIMCOM checks the position itself. A reading that jumps faster
-than the rotor can move, or a move without progress, stops the rotor and needs **RESET** in SETTINGS → ROTOR. A lost serial connection and STOP also stop it. After these the tracking only calculates (flag CALC ONLY) until TRACK is pressed off and on again.
+than the rotor can move, or a move without progress, stops the rotor and needs **RESET** (beside STOP on the TRACK page, or in SETTINGS → ROTOR), after you have checked the rotor. A lost serial connection and STOP also stop it. After these the tracking only calculates (flag CALC ONLY) until TRACK is pressed off and on again.
 K3NG ends any move after its operation timeout (60 s here), so an unchanged target is sent again every 30 s.
 
 **Azimuth calibration:** K3NG counts 0–450 degrees from the left stop of the rotor, which need not be exactly north. In **SETTINGS → ROTOR**, enter the true azimuth of the antenna at K3NG 0 and at K3NG 450 (measure it, for example, with the antenna parallel to the walls of a house whose orientation is known from a map; 0 and 450 = no correction). The position, the tracking and the clicks on the plots then use true azimuths. K3NG reports its azimuth only modulo 360, so RADIMCOM follows the whole 0–450 position itself and saves it; for the clicks on the plots it picks the command that ends nearest the wanted direction. A direction just beyond a stop is reached as near as the rotor can get, without a fault.

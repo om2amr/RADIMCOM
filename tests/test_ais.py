@@ -6,6 +6,7 @@ Run: python -m unittest tests.test_ais
 import os
 import sys
 import unittest
+import unittest.mock
 
 import numpy as np
 
@@ -105,6 +106,23 @@ class Channels(unittest.TestCase):
         self.assertEqual(ais.channels_in(2400000, 162000000), [161975000, 162025000])
         self.assertEqual(ais.channels_in(240000, 161975000), [162025000])     # the tuned one is on the DC spike
         self.assertEqual(ais.channels_in(2400000, 145000000), [])
+
+    def test_narrow_iq_of_a_spyserver(self):
+        """A channel cut by the edge of the I/Q is not decoded (only bad CRC); the width asked for holds both."""
+        c = ais.CENTER_HZ
+        band = lambda mid, rate: (mid - rate * 0.4, mid + rate * 0.4)       # usable 0.8 of the rate
+        self.assertEqual(ais.channels_in(2048000, c, band(c, 64000)), [])
+        self.assertEqual(ais.channels_in(2048000, c, band(161975000, 64000)), [161975000])
+        self.assertEqual(ais.channels_in(2048000, c, band(c, 96000)), [161975000, 162025000])
+        self.assertEqual((ais.iq_width(c), ais.iq_width(161975000), ais.iq_width(145e6)), (68000, 118000, 0))
+        d = ais.AisDecoder(on_event=lambda *a: None, on_state=lambda *a: None)
+        d.set_enabled(True)
+        with unittest.mock.patch.object(ais, "SETTLE_S", 0):
+            for rate, n in (64000, 0), (128000, 2):
+                for _ in range(2):
+                    d.feed_raw(np.zeros(1000, np.uint8), 2048000, c, band(c, rate))
+                self.assertEqual(len(d.channels), n)
+                self.assertEqual("only 51 kHz" in (d.error or ""), not n)
 
 
 def burst(fs, offset_hz, data, snr_db=20, lead=0.05):

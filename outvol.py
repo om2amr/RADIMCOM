@@ -12,7 +12,10 @@ import ctypes
 import json
 import os
 import sys
-from ctypes import HRESULT, POINTER, WINFUNCTYPE, byref, c_float, c_int, c_uint, c_void_p, c_wchar_p
+from ctypes import POINTER, byref, c_float, c_int, c_uint, c_void_p, c_wchar_p
+
+if sys.platform == "win32":
+    from ctypes import HRESULT, WINFUNCTYPE      # not on Linux (WebRC, webrc.py), there is no volume to read there
 
 SETTINGS_FILE = "outvol.json"     # {"optimal": {card name: dB}}
 CLSCTX_ALL = 23

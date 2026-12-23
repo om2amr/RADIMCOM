@@ -53,16 +53,18 @@ function spyBuild() {
         <input id="spyDesc_${k}" class="spy-txt wide" maxlength="120" placeholder="description" title="Description shown in the directory (empty = RADIMCOM VFO …)">
         <button class="key small accent" id="spySave_${k}">SAVE</button>
       </div>
+      ${cmtySpyRow(k)}
       <span class="spy-addr" id="spyAddr_${k}"></span>
       <span class="spy-band" id="spyBand_${k}"></span>
       <span class="spy-band" id="spyDir_${k}"></span>
-      <table class="spy-cl"><colgroup><col class="c-n"><col><col><col><col><col></colgroup>
-        <thead><tr><th>Client</th><th>kS/s</th><th>MHz</th><th>Mbit/s</th><th>CPU</th><th>Lost</th></tr></thead>
+      <table class="spy-cl"><colgroup><col class="c-n"><col><col><col><col><col><col class="c-x"></colgroup>
+        <thead><tr><th>Client</th><th>kS/s</th><th>MHz</th><th>Mbit/s</th><th>CPU</th><th>Lost</th><th></th></tr></thead>
         <tbody id="spyCl_${k}"></tbody></table>
     </div>`;
   }).join("");
   for (const v of list) {
     $(`spySave_${spyId(v)}`).onclick = () => spySave(v, {});
+    cmtySpyWire(v, spyId(v));
     // the On switch takes effect at once (amber "connecting…", then green); the other fields wait for SAVE
     $(`spyOn_${spyId(v)}`).onchange = (e) => { const on = e.target.checked; spySave(v, { on }).then(() => { if (on) spy.netAt = 0; }); };
   }
@@ -74,14 +76,19 @@ async function spyFetch(url, body) {
   if (!r.ok) throw new Error(d.error || `HTTP ${r.status}`);
   return d;
 }
-const spyApi = (v, body) => spyFetch(`${v.base}/api/spyshare`, body);
+const spyApi = (v, body) => spyFetch(`${v.base}/api/spyshare`, body).then((d) => {
+  if (d.foreign) d.chained = d.foreign;        // it listens to a VFO of the community: nothing of ours to share
+  return d;
+});
+/** Somebody may connect: everybody or the members of the community. */
+const spyUp = (d) => d.on || d.community;
 
 async function spySave(v, over) {
   const k = spyId(v);
   const body = { on: $(`spyOn_${k}`).checked, port: +$(`spyPort_${k}`).value, control: $(`spyCtl_${k}`).checked,
     follow: $(`spyFollow_${k}`).checked, gain: $(`spyGain_${k}`).checked, max_clients: +$(`spyMax_${k}`).value, max_bw: Math.round((+$(`spyBw_${k}`).value || 0) * 1000),
     fmin_mhz: +$(`spyFmin_${k}`).value || 0, fmax_mhz: +$(`spyFmax_${k}`).value || 0, list: $(`spyList_${k}`).checked, antenna: $(`spyAnt_${k}`).value,
-    description: $(`spyDesc_${k}`).value, ...over };
+    description: $(`spyDesc_${k}`).value, community: $(`spyCm_${k}`).checked, cm_limit: +$(`spyCmLim_${k}`).value || 0, ...over };
   try { spyRender(v, await spyApi(v, body)); spyNetRender(); } catch (e) { spyErr(v, e.message); }
 }
 
@@ -96,6 +103,7 @@ async function spyAll(on) {
 
 function spyTick() {
   spyBuild();
+  cmtySpyTick();
   for (const v of spyVfos()) spyApi(v).then((d) => { spy.st.set(v.name, d); spyRender(v, d); spyNetRender(); }, () => { spy.st.delete(v.name); spyErr(v, "not running"); });
   const every = spyConnecting() ? SPY_NET_FAST_S : SPY_NET_S;
   if (Date.now() - spy.netAt > every * 1000) {
@@ -121,6 +129,7 @@ function spyRender(v, d) {
   const k = spyId(v);
   const b = $(`spyB_${k}`);
   if (!b) return;
+  cmtySpyRender(k, d, !spy.filled.has(k));
   if (!spy.filled.has(k)) {
     spy.filled.add(k);
     $(`spyOn_${k}`).checked = !!d.on;
@@ -151,31 +160,37 @@ function spyRender(v, d) {
   const rates = d.fs ? [...Array((d.stages || 0) + 1).keys()].slice(d.min_decim || 0).map((i) => d.fs / (1 << i)) : [];
   const band = d.fs ? `${spyMHz(d.center_hz)} MHz ± ${(d.fs / 2e6).toFixed(2)} MHz · I/Q ${rates.map((r) => r >= 1e6 ? (r / 1e6).toFixed(2) + "M" : (r / 1e3).toFixed(1) + "k").join(" ")}` +
     (d.fft_cpu ? ` · FFT ${d.fft_cpu.toFixed(1)} % CPU` : "") : "";
-  spyText(`spyBand_${k}`, d.chained ? "" : band, d.chained ? "" : `Dongle band of this VFO and the sample rates a client can pick: ${band}`);
+  const held = !d.chained && spyUp(d) && (d.control || d.follow !== false || d.community) && d.held;
+  spyText(`spyBand_${k}`, d.chained ? "" : (held ? `⚠ Held by ${d.held} · ` : "") + band, d.chained ? "" : (held ? `${spyHeldTip(d.held)}\n` : "") +
+    `Dongle band of this VFO and the sample rates a client can pick: ${band}`);
   spyText(`spyDir_${k}`, d.chained || !d.on ? "" : spyDirText(d));
   $(`spyDir_${k}`).classList.toggle("err", !!(d.on && d.list && d.dir_error));
   const rows = (d.clients || []).map((c) => {
-    const who = `${c.name} · ${c.addr}`;
+    const who = `${c.member || c.name} · ${c.relay ? "relay" : c.addr}`;
     const fft = c.fft ? `FFT ${c.fft_pixels} px over ${(c.fft_span / 1e3).toFixed(1)} kHz, 15 frames/s` : "no FFT";
     const tip = `${who}\n${c.iq ? `I/Q ${c.format}` : "no I/Q"} · ${fft}${c.control ? " · controls the dongle" : ""}${c.streaming ? "" : " · not streaming"}` +
       `\nconnected ${new Date(c.since * 1000).toLocaleTimeString()}`;
     const rate = c.iq ? (c.rate / 1e3).toFixed(c.rate < 1e5 ? 1 : 0) : c.fft ? "FFT" : "–";
     return `<tr title="${escHtml(tip)}"><td>${c.control ? "★ " : ""}${escHtml(who)}</td><td>${rate}</td>` +
-      `<td>${c.iq_hz ? spyMHz(c.iq_hz) : "centre"}</td><td>${c.mbps.toFixed(1)}</td><td>${c.cpu.toFixed(1)} %</td><td>${c.dropped}</td></tr>`;
+      `<td>${c.iq_hz ? spyMHz(c.iq_hz) : "centre"}</td><td>${c.mbps.toFixed(1)}</td><td>${c.cpu.toFixed(1)} %</td><td>${c.dropped}</td><td>${cmtySpyKeys(c)}</td></tr>`;
   });
-  while (rows.length < 3) rows.push(`<tr class="empty"><td colspan="6">${rows.length || d.chained ? "" : "no client"}</td></tr>`);
+  while (rows.length < 3) rows.push(`<tr class="empty"><td colspan="7">${rows.length || d.chained ? "" : "no client"}</td></tr>`);
   $(`spyCl_${k}`).innerHTML = rows.join("");
 }
+
+/** Why Control and Follow do nothing now (held = the reason from app.py spy_hold). */
+function spyHeldTip(held) { return `This VFO is held by ${held}: the clients tune only inside the band, Control and Follow wait until it ends`; }
 
 /** [block class, status text, tooltip] of a VFO: off = plain; on = amber "connecting…" until it listens and (with
  *  Directory ticked) the directory has reached its port; then green "online" (or its clients). Chained = greyed. */
 function spyState(d) {
-  if (d.chained) return ["off", `uses the dongle of VFO ${d.chained}`];
-  if (!d.on) return ["", "off", "SpyServer of this VFO is off"];
+  if (d.chained) return ["off", d.foreign ? `listens to ${d.foreign}` : `uses the dongle of VFO ${d.chained}`];
+  if (!spyUp(d)) return ["", "off", "SpyServer of this VFO is off"];
   if (d.error) return ["bad", d.error, d.error_tip || d.error];
   const n = (d.clients || []).length;
   const cl = n ? ` · ${n} / ${d.max_clients} client${d.max_clients > 1 ? "s" : ""}` : "";
   if (!d.listening) return ["warn", "connecting…", "The SpyServer of this VFO is starting"];
+  if (!d.on) return ["lit", "only members" + cl, "Only members of the community get in, with a code; not announced anywhere"];
   if (!d.list) return ["lit", "listening" + cl, "Listening on its port (not announced in the directory: LAN or a known address)"];
   const e = spyDirEntry(d.port);
   if (e && e.online) return ["lit", "online" + cl, "ONLINE: the Airspy directory reached the port"];
@@ -220,11 +235,11 @@ function spyNetRender() {
   spyText("spyPubIp", n.public_ip || n.ip_error || "?", `As the internet sees this network (api.ipify.org): ${n.public_ip || n.ip_error || "?"}`);
   spyText("spyLanIp", lan, `This PC in the LAN: ${lan}`);
   const own = spyVfos().map((v) => [v, spy.st.get(v.name)]).filter(([, d]) => d && !d.chained);   // VFOs with a dongle
-  const on = own.filter(([, d]) => d.on);
+  const on = own.filter(([, d]) => spyUp(d));
   // one chip per VFO with a dongle: its port and state (the same states as the border of its block below)
   const chips = own.map(([v, d]) => {
     const [cls, st, tip] = spyState(d);
-    const c = !d.on ? "" : cls === "lit" ? "ok" : cls;
+    const c = !spyUp(d) ? "" : cls === "lit" ? "ok" : cls;
     const t = `VFO ${v.name || ""} · TCP ${d.port} → ${lan}:${d.port}\n${tip || st}`;
     return `<span class="spy-port ${c}" title="${escHtml(t)}"><b>${escHtml(v.name || "VFO")}</b>:${d.port}<i>${escHtml(st.split(" · ")[0].toUpperCase())}</i></span>`;
   });
@@ -296,7 +311,8 @@ function spyVfoTag(row, s, online) {
   if (tag.dataset.html !== html) { tag.innerHTML = html; tag.dataset.html = html; }
   tag.classList.toggle("ctl", !!p.ctl);
   const tip = `SpyServer: ${p.n} / ${p.max} client${p.max > 1 ? "s" : ""} on port ${p.port}` +
-    (p.lead ? `\n${p.follow ? "VFO follows" : "first"}: ${p.lead}${p.hz ? ` · ${(p.hz / 1e6).toFixed(6)} MHz` : ""}` : "") +
+    (p.held ? `\n${spyHeldTip(p.held)}` : "") +
+    (p.lead ? `\n${p.follow && !p.held ? "VFO follows" : "first"}: ${p.lead}${p.hz ? ` · ${(p.hz / 1e6).toFixed(6)} MHz` : ""}` : "") +
     (p.ctl ? "\nit controls the dongle (centre, gain)" : "") + "\nclick: SETTINGS › SPYSERVER";
   if (tag.title !== tip && !(typeof hovered === "function" && hovered(tag))) tag.title = tip;
   if (!tag.onclick) tag.onclick = (e) => {

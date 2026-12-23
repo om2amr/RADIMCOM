@@ -84,13 +84,17 @@ function mqttPanelOpen() {
 function mqttSetStart() {
   mqttFilled = false;
   mqttSetLoad();
+  mqttPollStart();
+}
+
+function mqttPollStart() {
   if (!mqttTimer) mqttTimer = setInterval(() => { if (mqttPanelOpen()) mqttSetLoad(); else { clearInterval(mqttTimer); mqttTimer = null; } }, 2000);
 }
 
 async function mqttSetLoad() {
   try {
-    const [c, w] = await Promise.all([mqttApi("/api/mqtt"), mqttApi("/api/mqtt/weather?full=1")]);
-    mqttSetRender(c, w);
+    const [s, w] = await Promise.all([mqttApi("/api/mqtt/setup"), mqttApi("/api/mqtt/weather?full=1")]);
+    mqttSetRender(s, w);
   } catch (e) { $("mqttSt").textContent = e.message; }
 }
 
@@ -104,17 +108,11 @@ function mqttTopicRows() {
       `<input id="mqttK_${q}" spellcheck="false" placeholder="auto" title="The name of the value in a JSON payload (a.b for a nested one); empty = the usual names">`).join("");
 }
 
-function mqttSetRender(c, w) {
+function mqttSetRender(s, w) {
   mqttTopicRows();
   if (!mqttFilled) {
     mqttFilled = true;
-    $("mqttServer").value = c.server || "";
-    $("mqttPort").value = c.server ? c.port : "";
-    $("mqttUser").value = c.user || "";
-    $("mqttPass").value = "";
-    $("mqttPass").placeholder = c.has_password ? "(stored)" : "";
-    $("mqttTls").checked = !!c.tls;
-    $("mqttOn").checked = c.on !== false;
+    mqttConnFill(s);                    // the broker block: mqttbroker.js
     const cfg = w.cfg || { topics: {} };
     for (const [q] of WX_Q) {
       const x = cfg.topics[q] || {};
@@ -128,20 +126,7 @@ function mqttSetRender(c, w) {
     $("mqttPressMslT").textContent = `Pressure to sea level (QTH ${Math.round(w.alt)} m)`;
     $("mqttPressMslT").title = w.alt ? "" : "The altitude of the QTH is 0 m: set it in SETTINGS › STATION";
   }
-  const st = !c.server ? "no server set" : !c.on ? "not used" : c.status;
-  const bad = c.status === "error" || (c.server && c.on && c.status === "connecting" && c.error);
-  $("mqttSt").textContent = st;
-  $("mqttSt").classList.toggle("err", !!bad);
-  const blk = $("mqttConnB");
-  blk.classList.toggle("lit", c.status === "connected");
-  blk.classList.toggle("bad", !!bad);
-  const since = c.since ? Math.round(Date.now() / 1000 - c.since) : null;
-  const kv = [
-    ["Connection", c.server ? `${c.server}:${c.port}${c.tls ? " · TLS" : ""}${since != null ? ` · ${wxAge(since)}` : ""}` : "—"],
-    ["Error", c.error || ""],
-    ["Messages", c.status === "connected" || c.rx ? `${c.rx || 0} in · ${c.tx || 0} out` : ""],
-  ].filter((r) => r[1]);
-  $("mqttKv").innerHTML = kv.map(([k, v]) => `<span>${k}</span><span class="${k === "Error" ? "err" : ""}" title="${escHtml(v)}">${escHtml(v)}</span>`).join("");
+  mqttConnRender(s);
   const nTop = WX_Q.filter(([q]) => (w.values || {})[q]).length;
   $("mqttWxSt").textContent = nTop ? `${nTop} of 5 topics` : "no topic set";
   $("mqttWxB").classList.toggle("lit", w.configured && w.fresh);
@@ -173,6 +158,7 @@ function mqttValRender(w) {
 }
 
 function mqttForm() {
+  mqttTopicRows();
   const conn = { server: $("mqttServer").value.trim(), port: Number($("mqttPort").value) || ($("mqttTls").checked ? 8883 : 1883),
     user: $("mqttUser").value.trim(), password: $("mqttPass").value, tls: $("mqttTls").checked, on: $("mqttOn").checked };
   const topics = {};
@@ -187,15 +173,17 @@ function mqttNote(text) {
 }
 
 $("mqttSave").addEventListener("click", async () => {
+  if (!mqttFilled) { mqttNote("Not loaded yet"); mqttSetStart(); return; }   // never save an empty form over the settings
   const f = mqttForm();
   try {
-    await mqttApi("/api/mqtt", f.conn);
+    const saved = await mqttConnSave(f.conn);
     await mqttApi("/api/mqtt/weather", f.weather);
     mqttTestRes = null;
     mqttFilled = false;
     mqttNote("Saved");
     await mqttSetLoad();
     setTimeout(wxRefresh, 2000);      // the AD at once, not after the next poll
+    if (saved.changed) mqttDlgOpen(saved);
   } catch (e) { mqttNote(`Not saved: ${e.message}`); }
 });
 
@@ -216,3 +204,8 @@ $("mqttTest").addEventListener("click", async () => {
 async function wxRefresh() {
   try { wxInfo = await mqttApi("/api/weather"); renderAd(); } catch { /* next poll */ }
 }
+
+// The page was opened with SETTINGS › MQTT before this script loaded (also in a hidden browser tab): load it now.
+if (bodyTab === "set" && !document.querySelector('[data-set-panel="mqtt"]').hidden) mqttSetStart();
+// The poll ends while the browser tab is hidden: go on when it is shown (what is typed in the form stays).
+document.addEventListener("visibilitychange", () => { if (mqttPanelOpen()) { mqttSetLoad(); mqttPollStart(); } });

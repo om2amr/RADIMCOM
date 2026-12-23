@@ -1,12 +1,12 @@
 "use strict";
 // GLOBE (globe.js): the maps of the decoders as a globe turned with the mouse, with day, night and the gray line (the
-// twilight band) of this moment; used by ft8globe.js (FT8) and decglobe.js (WSPR, HFDL).
+// twilight band) of this moment; used by ft8globe.js (FT8), decglobe.js (WSPR, HFDL) and satglobe.js (satellites).
 // WebGL2: the land (Natural Earth, world.js) is drawn once into a texture; the GPU projects it and shades every pixel by
 // the sun, so the CPU only makes a rotation matrix and draws the few marks on a 2D canvas over it. Drawn only on a
 // change (drag, zoom, new data of the decoder), no animation loop; nothing while its tab is hidden.
 // An overlay over the Leaflet map of the decoder (the host element), which stays under it (its selection logic) without
 // its tiles; without WebGL2 the globe is left out and the map shows as before.
-// Uses app.js globals: store, recall, satAsset, satSubsolar; world.js: WORLD_LAND, WORLD_BORDERS.
+// Uses app.js globals: uiScale, store, recall, satAsset, satSubsolar; world.js: WORLD_LAND, WORLD_BORDERS.
 
 const GLOBE_TEX_W = 2048, GLOBE_ZMIN = 0.8, GLOBE_ZMAX = 25, GLOBE_ZVEC = 2.5, GLOBE_RAD = Math.PI / 180;
 let globeVec = null;     // the coasts and borders as vectors (sharp above GLOBE_ZVEC, where the texture gets blurred), shared
@@ -136,15 +136,16 @@ function globeDistAz(a, lat, lon) {
 
 /**
  * One globe over a Leaflet map element. Options (o):
- *   view: the localStorage key of its view; home(): {lat, lon} of the first centre (else 50 N 15 E);
+ *   view: the localStorage key of its view; home(): {lat, lon, zoom} of the first view (else 50 N 15 E, 1.2);
  *   items(): the marks, [{key, lat, lon, col, shape: "tri" | "dot" | "plane" | "gs", hdg (plane, degrees), sel, old,
  *     fresh, rank (higher on top), ts, label, tip (its label only under the mouse), chip: {t, col}, lblCol, lblTxt,
  *     ring (colour of a ring around it),
- *     track: [[lat, lon] …], trackCol, trackW}];
+ *     track: [[lat, lon] …], trackCol, trackW, alt (km above the ground), edge (out of the picture: an arrow at its
+ *     edge)}];
  *   qth(): {lat, lon} or null; grid(): the locator fields on; allZoom: from this zoom every label shows (else only
  *   the one under the mouse); draw(g, G): own lines drawn under the marks;
  *   pick(key): a click on a mark; blank(): a click beside the marks or × of the popup; dbl(key): a double click on a
- *   mark or on its open popup; pop(key): the HTML of the popup of a mark (null = none); note(msg): where an error goes.
+ *   mark or on its open popup; drag(): the user began to turn it; zmin: the lowest zoom; pop(key): the HTML of the popup of a mark (null = none); note(msg): where an error goes.
  */
 class Globe {
   constructor(host, o) {
@@ -197,7 +198,7 @@ class Globe {
     cv.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       cv.setPointerCapture(e.pointerId);
-      this.anim = 0;
+      this.anim++; this.turning = false;             // a turn under way ends
       this.drag = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: false };
       cv.classList.add("grab");
     });
@@ -209,8 +210,8 @@ class Globe {
         if (key !== this.hover) { this.hover = key; this.later(); }      // its label as a tooltip
         return;
       }
-      if (Math.abs(e.clientX - d.x0) + Math.abs(e.clientY - d.y0) > 4) d.moved = true;
-      const k = 1 / this.R / GLOBE_RAD, v = this.v();
+      if (!d.moved && Math.abs(e.clientX - d.x0) + Math.abs(e.clientY - d.y0) > 4) { d.moved = true; if (this.o.drag) this.o.drag(); }
+      const k = 1 / this.R / GLOBE_RAD / uiScale, v = this.v();
       v.lon = ((v.lon - (e.clientX - d.x) * k + 540) % 360) - 180;
       v.lat = Math.max(-85, Math.min(85, v.lat + (e.clientY - d.y) * k));
       d.x = e.clientX; d.y = e.clientY;
@@ -231,7 +232,7 @@ class Globe {
     cv.addEventListener("wheel", (e) => {
       e.preventDefault();
       const v = this.v();
-      v.zoom = Math.max(GLOBE_ZMIN, Math.min(GLOBE_ZMAX, v.zoom * Math.exp(-e.deltaY * 0.0015)));
+      v.zoom = Math.max(this.o.zmin ?? GLOBE_ZMIN, Math.min(GLOBE_ZMAX, v.zoom * Math.exp(-e.deltaY * 0.0015)));
       this.later();
       clearTimeout(this.keepT);
       this.keepT = setTimeout(() => this.keep(), 600);
@@ -254,7 +255,7 @@ class Globe {
   }
 
   v() {
-    if (!this.view) { const h = this.o.home && this.o.home(); this.view = { lat: h ? h.lat : 50, lon: h ? h.lon : 15, zoom: 1.2 }; }
+    if (!this.view) { const h = this.o.home && this.o.home(); this.view = { lat: h ? h.lat : 50, lon: h ? h.lon : 15, zoom: (h && h.zoom) || 1.2 }; }
     return this.view;
   }
   keep() { store(this.o.view, JSON.stringify(this.view)); }
@@ -262,7 +263,7 @@ class Globe {
   /** The mark under the mouse (its symbol or its label), or null. */
   hit(e) {
     if (!this.ov) return null;
-    const b = this.ov.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top;
+    const b = this.ov.getBoundingClientRect(), s = uiScale, x = (e.clientX - b.left) / s, y = (e.clientY - b.top) / s;   // window -> layout px (a scaled page)
     let best = null, bd = 81;
     for (const h of this.hits) {
       if (h.box && x >= h.box[0] && x <= h.box[2] && y >= h.box[1] && y <= h.box[3]) return h.key;
@@ -277,11 +278,23 @@ class Globe {
     if (!this.raf && this.el) this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
   }
 
-  /** (lat, lon) -> CSS pixels of the overlay and z (> 0 = on the side we see). */
-  proj(lat, lon) {
-    const v = this.v(), p0 = v.lat * GLOBE_RAD, p = lat * GLOBE_RAD, dl = (lon - v.lon) * GLOBE_RAD, cp = Math.cos(p);
-    const x = cp * Math.sin(dl), y = Math.cos(p0) * Math.sin(p) - Math.sin(p0) * cp * Math.cos(dl);
-    return { x: this.cx + x * this.R, y: this.cy - y * this.R, z: Math.sin(p0) * Math.sin(p) + Math.cos(p0) * cp * Math.cos(dl) };
+  /** (lat, lon, km above the ground) -> [x right, y up, z to us] in Earth radii from its centre. */
+  vec(lat, lon, alt = 0) {
+    const v = this.v(), p0 = v.lat * GLOBE_RAD, p = lat * GLOBE_RAD, dl = (lon - v.lon) * GLOBE_RAD, cp = Math.cos(p), k = 1 + alt / 6371;
+    return [k * cp * Math.sin(dl), k * (Math.cos(p0) * Math.sin(p) - Math.sin(p0) * cp * Math.cos(dl)),
+      k * (Math.sin(p0) * Math.sin(p) + Math.cos(p0) * cp * Math.cos(dl))];
+  }
+
+  /** (lat, lon, alt) -> CSS pixels of the overlay and z (> 0 = seen: on our side, or raised and beside the limb). */
+  proj(lat, lon, alt = 0) {
+    const [x, y, z] = this.vec(lat, lon, alt), out = alt ? Math.hypot(x, y) - 1 : 0;
+    return { x: this.cx + x * this.R, y: this.cy - y * this.R, z: out > 0 ? Math.max(z, Math.min(1, out * 20)) : z };
+  }
+
+  /** A mark out of the picture: its point moved to the edge, in its direction (it.p.dir, for the arrow). */
+  toEdge(p) {
+    const m = 12, dx = p.x - this.cx, dy = p.y - this.cy, k = Math.min((this.cx - m) / Math.abs(dx || 1e-9), (this.cy - m) / Math.abs(dy || 1e-9));
+    if (k < 1) { p.x = this.cx + dx * k; p.y = this.cy + dy * k; p.dir = Math.atan2(dx, -dy); }
   }
 
   draw() {
@@ -351,7 +364,7 @@ class Globe {
     }
     // the marks: by rank, the newer ones on top
     const items = (o.items ? o.items() : []).sort((a, b) => (a.rank || 0) - (b.rank || 0) || (a.ts || 0) - (b.ts || 0));
-    for (const it of items) it.p = this.proj(it.lat, it.lon);
+    for (const it of items) { it.p = this.proj(it.lat, it.lon, it.alt); if (it.edge) this.toEdge(it.p); }
     this.items = items;
     // the tracks (HFDL: the positions sent by the aircraft)
     for (const it of items) if (it.track && it.track.length > 1) this.line(g, it.track, it.trackCol || "#fff", it.trackW || 1.5);
@@ -368,10 +381,15 @@ class Globe {
       if (it.fresh) { g.shadowColor = "#fff"; g.shadowBlur = 6; }
       if (it.shape === "plane" && GLOBE_PLANE) {
         // the heading turned to the screen: the angle of the north at this point plus the heading
-        const n = this.proj(Math.min(89.9, it.lat + 0.2), it.lon), north = Math.atan2(n.x - p.x, p.y - n.y);
+        const n = this.proj(Math.min(89.9, it.lat + 0.2), it.lon, it.alt), north = Math.atan2(n.x - p.x, p.y - n.y);
         g.save();
         g.translate(p.x, p.y); g.rotate(north + (it.hdg || 0) * GLOBE_RAD); g.scale(0.85, 0.85); g.translate(-12, -12);
         g.lineWidth = 1.6; g.stroke(GLOBE_PLANE); g.fill(GLOBE_PLANE);
+        g.restore();
+      } else if (p.dir != null) {
+        g.save();
+        g.translate(p.x, p.y); g.rotate(p.dir);
+        g.beginPath(); g.moveTo(0, -8); g.lineTo(6, 4); g.lineTo(-6, 4); g.closePath(); g.stroke(); g.fill();
         g.restore();
       } else {
         g.beginPath();
@@ -409,7 +427,12 @@ class Globe {
       if (!s.label || p.z < 0.12) continue;
       const ch = s.chip, cw = g.measureText(s.label).width, rw = ch ? g.measureText(ch.t).width + 6 : 0;
       // the tooltip under the mouse goes above the mark (the pointer covers what is below it)
-      const bw = cw + rw + 8, bh = 14, bx = Math.round(p.x - bw / 2), by = Math.round(under ? p.y - 11 - bh : p.y + 8);
+      const bw = cw + rw + 8, bh = 14;
+      let bx = Math.round(p.x - bw / 2), by = Math.round(under ? p.y - 11 - bh : p.y + 8);
+      if (s.alt && p.x > 0 && p.x < this.w && p.y > 0 && p.y < this.h) {     // a satellite near the edge: its label stays inside, at the bottom above it
+        bx = Math.max(2, Math.min(this.w - bw - 3, bx));
+        if (by + bh > this.h - 2) by = Math.round(p.y - 11 - bh);
+      }
       const box = [bx, by, bx + bw, by + bh];
       if (boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
       boxes.push(box);
@@ -508,13 +531,14 @@ class Globe {
   /** A short turn to (lat, lon), 0.4 s. */
   turnTo(lat, lon) {
     const v = this.v(), lat0 = v.lat, lon0 = v.lon, dlon = ((lon - lon0 + 540) % 360) - 180, t0 = performance.now(), id = ++this.anim;
+    this.turning = true;
     const step = (t) => {
       if (this.anim !== id) return;
       const k = Math.min(1, (t - t0) / 400), e = k * (2 - k);
       v.lat = lat0 + (Math.max(-85, Math.min(85, lat)) - lat0) * e;
       v.lon = ((lon0 + dlon * e + 540) % 360) - 180;
       this.draw();
-      if (k < 1) requestAnimationFrame(step); else this.keep();
+      if (k < 1) requestAnimationFrame(step); else { this.turning = false; this.keep(); }
     };
     requestAnimationFrame(step);
   }

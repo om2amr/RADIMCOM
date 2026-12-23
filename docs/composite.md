@@ -6,6 +6,8 @@ One map with everything that has a position from the decoders running on **all V
 and HFDL, ships from AIS and radiosondes from SONDE. For example VFO A on VDL2, VFO B on HFDL and VFO C on the sondes, all
 on one map. It is also a test of a format to merge the feeds of more stations (a community feed).
 
+The same map with one kind of object is the MAP of the pages of the [COMPOSITE DECODER](cod.md).
+
 ## Opening it
 
 The **COM** key (group DECODE, under DEC) shows / hides the **COMPOSITE** tab next to DECODERS (one switch for all VFOs).
@@ -17,6 +19,14 @@ all VFOs itself.
 The **Sources** section of the [map settings](#map-settings) has one switch per VFO and decoder with positions, e.g.
 `VFO A · VDL2 12`, `VFO B · HFDL 5` (the number = objects with a position); it shows / hides the source on the map
 (remembered in the browser). A decoder that no longer runs but saw something in the last 6 hours stays as `… · history`.
+
+In full screen and in the map in a window of its own the same switches are in the **Sources** bar at the bottom left of the
+map (closed at first, like Tracks, Tracker and Maps), with one switch for each sharing network. Its **Stats** key opens the
+**SOURCE STATS** window over the map (drag it by its title, ✕ closes it): one row per source (each VFO decoder, each
+ADS-B receiver, each sharing network) with its state, the **objects** it has, the ones **only** it has, its **share** of all
+objects, the **messages** decoded and **per minute**, the age of its newest object and an info (offset, receiver rate). The
+columns are as wide as their values. The message counters are asked from the decoders only while the window is open
+(every 5 s); closing the window or leaving full screen stops that.
 
 Under **Sharing** (objects from other stations): **adsb.fi**, the aircraft the adsb.fi network (open data) sees around
 the station, with the number received and shown. Its filter: **Radius** 25–250 NM (100 by default), **Refresh** every
@@ -178,7 +188,9 @@ at once in all open tabs and windows of the same address.
   Asked again every minute.
 - **Symbol** of **Aircrafts**, **Radiosondes** and **Ships** (the same rows; the symbol only for aircrafts; the colours
   Icon / Trail / Prediction / No position under one heading), with a column for the **Selected** object, one for **Local**
-  (the tracks of the local decoders) and one for **Sharing** (the tracks of shared sources):
+  (the tracks of the local decoders), one for **Remote decoders** (tracks heard only by remote decoders: an ADS-B receiver
+  such as the FR24 box; at first every setting there is a copy of the Local one, so nothing changes until you change it)
+  and one for **Sharing** (the tracks of shared sources):
   - **Trails:** **Full (line)**, small dots of the **last 1 / 2 /
     3 / 5 / 10 min** (fading with age, the oldest the faintest), **Echo 1 / 2 / 3 / 5 min** (as a primary radar
     paints it: every 4 s a piece of an annulus centred on the station, 12 × 4 px, with afterglow), or **Off**. Full by
@@ -203,7 +215,7 @@ at once in all open tabs and windows of the same address.
 - **Label** and **List** of each kind: the items are listed under the marks *Line 1:*, *Line 2:* … (label up to 5 lines,
   list 2); the items and the marks are dragged with the mouse (the grip ⠿ at the right), an item shows in the line of
   the mark above it; the items are shaded in turn.
-- **Label** of each kind (the same three columns; the items differ: aircrafts flight, registration, ICAO, type, model,
+- **Label** of each kind (the same four columns; the items differ: aircrafts flight, registration, ICAO, type, model,
   FL, speed, climb, squawk; radiosondes serial, type, frequency, altitude, climb, speed, temperature, humidity, state,
   predicted landing; ships name, MMSI, call sign, type, speed, course, navigation status, destination; all azimuth,
   distance, source, note): **Show label** (on by default: the label of a new track; one track: its Track menu),
@@ -234,7 +246,8 @@ name (flight, serial, ship; with the flag unless switched off), over all lines o
 chosen in **List** of the map settings (by default aircrafts: type, FL, speed, distance, age of the position;
 radiosondes: type, altitude, climb, distance, age; ships: type, speed, distance, age) in one or two lines. The objects
 are shaded in turn. A click on a column sorts by it, again the other way (remembered); the colour bar on the left is the
-source. A click on a row selects the
+source. On a narrow panel (also the small map of the tab, the window of its own, full screen) the columns are dropped one by
+one from the right, whatever order the **List** settings give, so that the flag and the name always stay. A click on a row selects the
 object, shows its label and centres the map on it; while an object is selected its section is open and its row is kept
 in view (the list scrolls by itself); the tooltip has its identifiers and sources. An aircraft with the squawk **7500, 7600 or
 7700** opens the Aircraft section, is scrolled into view and stays on top in red while the squawk lasts and one minute

@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -92,6 +93,36 @@ class TrackerLinkTest(unittest.TestCase):
         t.relink()
         self.assertFalse(r.tracker)
         self.assertFalse(t.info()["linked"])
+
+
+class TrackerCalibrationTest(unittest.TestCase):
+    """The plan holds K3NG azimuths: a calibration loaded after TRACK must not leave the command off the satellite."""
+
+    def test_new_calibration_plans_again(self):
+        try:
+            import numpy as np
+            import satplan
+        except ImportError as e:
+            self.skipTest(f"satplan needs {e.name}")
+        now = 1000.0
+        p = {"aos": now - 100.0, "los": now + 300.0}
+
+        def look(sat, t, setup):
+            return {"az": (300.0 + (t - now) * 0.2) % 360.0, "el": np.full(len(t), 15.0)}
+
+        r = rotor.Rotor(opener=None)
+        t = satplan.Tracker(r, clock=lambda: now)
+        t.on, t.norad = True, 1
+        with mock.patch.object(satplan.sattrack, "satellites", return_value={1: {"sat": None}}), \
+                mock.patch.object(satplan.sattrack, "load_setup", return_value={}), \
+                mock.patch.object(satplan.sattrack, "find_passes", return_value=[p]) as passes, \
+                mock.patch.object(satplan.sattrack, "look", side_effect=look):
+            t._tick()
+            r.set_cal(2.8, 440.8)
+            t._tick()
+            self.assertAlmostEqual(t.now["cmd_az"], t.now["sat_az"], delta=1.0)
+            t._tick()
+            self.assertEqual(passes.call_count, 2)      # planned again once, not at every tick
 
 
 if __name__ == "__main__":

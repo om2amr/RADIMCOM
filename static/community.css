@@ -1,0 +1,22 @@
+/* SETTINGS › NETWORK › COMMUNITY (community.js): three STATION blocks, the look of the MQTT page (mqttwx.css) */
+.cmty-panel .setting { container-type: inline-size; }
+.cmty-top { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 8px 0; align-items: stretch; }
+@container (max-width: 1080px) { .cmty-top { grid-template-columns: repeat(2, minmax(0, 1fr)); } #cmtyConnB { grid-column: 1 / -1; } }
+@container (max-width: 720px) { .cmty-top { grid-template-columns: minmax(0, 1fr); } }
+.cmty-panel [hidden] { display: none !important; }
+.cmty-panel .mqtt-kv { min-height: 0; }
+.cmty-panel .mqtt-form label:has(input[type="checkbox"]) { white-space: normal; }
+.cmty-panel .mqtt-form select { max-width: 100%; }
+.cmty-panel .mqtt-ctl { flex-wrap: wrap; gap: 6px 10px; }
+.cmty-panel .mqtt-ctl label { display: flex; align-items: center; gap: 6px; }
+.cmty-panel .mqtt-ctl .note { flex: 1 1 100%; min-height: 1.4em; white-space: normal; overflow-wrap: anywhere; }
+.cmty-panel .note.err { color: var(--red); }
+.cmty-key { margin-top: 0; }
+#cmtyKey { width: 8.5em; text-transform: uppercase; font-family: ui-monospace, Consolas, monospace; }
+.cmty-pre { box-sizing: border-box; height: 190px; margin: 0; padding: 4px 6px; overflow: auto; border: 1px solid var(--line); border-radius: 4px;
+  color: var(--muted); font: 11px/1.4 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cmty-terms { margin: 6px 0; font-size: 12px; }
+.cmty-terms summary { cursor: pointer; font: 700 10px system-ui, sans-serif; letter-spacing: .08em; color: var(--muted); }
+.cmty-terms .cmty-pre { height: auto; max-height: 260px; margin-top: 6px; }
+/* RECEIVE: the decoded data of the others, one row */
+.cmty-recv { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }

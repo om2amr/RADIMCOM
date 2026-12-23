@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% from "macros.html" import act with context %}
+{% macro info(u) %}<dl>
+  <dt>LOCATOR</dt><dd>{{ u.grid6 }}</dd><dt>E-MAIL</dt><dd title="{{ u.email }}">{{ u.email }}</dd>
+  <dt>CALLSIGN</dt><dd>{{ 'yes' if u.callsign else 'no' }}</dd><dt>VERSION</dt><dd title="{{ u.sw }}">{{ u.sw or '–' }}</dd>
+  <dt>IP</dt><dd>{{ u.last_ip }}</dd></dl>{% endmacro %}
+{% block main %}
+{% if not mail_on %}<p class="b warn">E-mail is not set up: after APPROVE the key is shown here once and you send it to the user yourself.</p>{% endif %}
+<h1>WAITING FOR APPROVAL · {{ pending | length }}</h1>
+<div class="cards">
+{% for u in pending %}
+<section class="b lit"><h2>{{ u.userid }}<i>{{ u.created | when }}</i></h2>{{ info(u) }}
+  {% if u.note %}<p class="note">{{ u.note }}</p>{% endif %}
+  <div class="keys">{{ act(u.userid, 'key', 'APPROVE', 'go') }}
+    <details><summary>REJECT</summary><form method="post" class="pop" action="{{ url_for('admin.user_action', uid=u.userid, action='reject') }}">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input name="reason" maxlength="300" placeholder="reason (the user sees it)"><button class="red">REJECT</button></form></details>
+  </div></section>
+{% else %}<p class="none">No application is waiting.</p>{% endfor %}
+</div>
+{% if resets %}<h1>ASKED FOR A NEW KEY · {{ resets | length }}</h1>
+<div class="cards">{% for u in resets %}
+<section class="b {{ 'warn' if u.reset_install_id != u.install_id }}"><h2><a href="{{ url_for('admin.user', uid=u.userid) }}">{{ u.userid }}</a><i>{{ u.reset_at | when }}</i></h2>
+  <dl><dt>FROM</dt><dd>{{ 'the same installation' if u.reset_install_id == u.install_id else 'another installation' }}</dd>
+  <dt>IP</dt><dd>{{ u.reset_ip }}</dd><dt>LAST IP</dt><dd>{{ u.last_ip }}</dd><dt>E-MAIL</dt><dd title="{{ u.email }}">{{ u.email }}</dd></dl>
+  <div class="keys">{{ act(u.userid, 'key', 'NEW KEY', 'go') }}</div></section>{% endfor %}</div>{% endif %}
+{% if approved %}<h1>APPROVED, NOT ACTIVATED YET · {{ approved | length }}</h1>
+<div class="cards">{% for u in approved %}
+<section class="b"><h2><a href="{{ url_for('admin.user', uid=u.userid) }}">{{ u.userid }}</a><i>{{ u.approved_at | when }}</i></h2>
+  <dl><dt>KEY UNTIL</dt><dd>{{ u.expires | when }}</dd><dt>ATTEMPTS</dt><dd>{{ u.attempts or 0 }} of 5</dd><dt>E-MAIL</dt><dd title="{{ u.email }}">{{ u.email }}</dd></dl>
+  <div class="keys">{{ act(u.userid, 'key', 'NEW KEY') }}</div></section>{% endfor %}</div>{% endif %}
+{% endblock %}

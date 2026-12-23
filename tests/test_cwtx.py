@@ -7,7 +7,6 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
-import threading
 import time
 
 import numpy as np
@@ -18,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import cw  # noqa: E402
 import cwtx  # noqa: E402
 import rigfollow  # noqa: E402
+import txaudio  # noqa: E402
 
 RATE = 48000
 
@@ -54,17 +54,16 @@ class FakeFollow:
         self.rig.tx_on = on
 
 
-class FakeStream:
-    rate = RATE
+class FakeStream(txaudio.BlockStream):
+    """The real play() on a card that only takes the time."""
 
     def __init__(self, *a):
-        self.out, self.lock, self.buf = [], threading.Lock(), 0
+        self.rate, self.channels, self.gain, self.latency_s = RATE, 1, np.float32(1), 0.0
+        self.sent, self.error, self.out, self.stream = 0, "", [], self
 
-    def write(self, x):
-        self.out.append(np.asarray(x))
-
-    def buffered_s(self):
-        return 0.0
+    def write(self, b):
+        self.out.append(np.frombuffer(b, np.float32))
+        time.sleep(len(self.out[-1]) / RATE)
 
     def close(self):
         pass
@@ -90,6 +89,23 @@ class CwTxTest(unittest.TestCase):
         assert "".join(t for t, _ in toks) == "CQ DE OM0ABC <AR> K"
         assert dict(toks)["<AR>"] == ".-.-."
         assert bad == "~"
+
+
+    def test_ready_texts(self):
+        f, c = make(self.tmp)
+        assert c.status()["texts"] == cwtx.TEXTS
+        c.set_settings({"texts": [["cq", " cq de  {MYCALL} k "], ["gone", ""], ["", "tu {CALL}"]]})
+        want = [["CQ", "CQ DE {MYCALL} K"], ["TU {CALL}", "TU {CALL}"]]
+        assert c.status()["texts"] == want
+        assert cwtx.load(c.path)["texts"] == want                 # kept for the next start
+        with self.assertRaises(ValueError):
+            c.set_settings({"texts": [["X", "{CAL} K"]]})         # a mistyped name would go out as letters
+        assert c.cfg["texts"] == want
+        c.set_settings({"texts": []})
+        assert c.cfg["texts"] == cwtx.TEXTS
+        with open(c.path, "w") as fh:
+            fh.write('{"wpm": 15, "texts": [1]}')
+        assert cwtx.load(c.path)["texts"] == cwtx.TEXTS
 
 
     def test_paris_is_50_dots(self):

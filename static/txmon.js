@@ -6,8 +6,8 @@
 // Cost: off nothing; on ~4 small requests a second between transmissions, ~10 while something is sent (one
 // AudioBuffer each), well under 1 % of a core.
 
-const TXMON_LAT = 0.25;            // s behind the card: room for the polls' jitter
-const TXMON_MAX = 0.8;             // further behind than this (a tab in the background): start again at TXMON_LAT
+const TXMON_LAT = 0.5;             // s behind the card: room for the polls' jitter (a restart in the middle garbles CW)
+const TXMON_MAX = 1.2;            // further behind than this (a tab in the background): start again at TXMON_LAT
 const TXMON_IDLE_MS = 250, TXMON_FLOW_MS = 100, TXMON_ERR_MS = 2000;
 const txMon = { on: recall("txMon") === "1", db: +(recall("txMonDb") ?? 6), ctx: null, gain: null, base: null, seq: -1,
   t: 0, timer: 0, err: "", heard: 0 };
@@ -103,7 +103,7 @@ function txMonRender() {
     k.classList.toggle("txmon-live", sending);
     k.setAttribute("aria-pressed", txMon.on ? "true" : "false");
     const t = `TX MON: ${txMon.on ? "on" : "off"} — hear the audio going to the FT-897 (FT8, MIC, DVK, TUNE) while it is sent, ` +
-      `about 0.4 s late; headphones, or the microphone hears it again. Volume: SETTINGS › FT-897 › AUDIO › TX MON` +
+      `about 0.6 s late;headphones, or the microphone hears it again. Volume: SETTINGS › FT-897 › AUDIO › TX MON` +
       (txMon.err ? `\n⚠ ${txMon.err}` : waiting ? "\nClick anywhere on the page: the browser plays sound only after a click" : "");
     if (k.title !== t && !hovered(k)) k.title = t;
   }

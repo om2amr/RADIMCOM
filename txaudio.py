@@ -1,6 +1,6 @@
 """Sound card output for transmitting through a radio's data/mic input: Player plays a whole transmission (FT8 tones,
-ft8qso.py), Stream plays live audio as it comes (the processed microphone of MIC TX, mictx.py); and a short capture
-helper.
+ft8qso.py), Stream plays live audio as it comes (the processed microphone of MIC TX, mictx.py), BlockStream plays
+audio known in advance on a card kept open (CW TX, cwtx.py); and a short capture helper.
 
 Devices are chosen by (part of) their name, never by index: indexes change when a USB device comes or goes. The same
 card is offered by several Windows APIs; WASAPI is preferred (shared mode, the card's own rate, usually 48 kHz), then
@@ -278,6 +278,80 @@ class Stream:
         if self.channels > 1:
             x = np.repeat(x[:, None], self.channels, axis=1)
         return x.tobytes(), self._continue
+
+    def close(self):
+        try:
+            if self.stream is not None:
+                self.stream.stop_stream()
+                self.stream.close()
+        finally:
+            self.stream = None
+            if self.pa is not None:
+                self.pa.terminate()
+                self.pa = None
+
+
+class BlockStream:
+    """Mono audio known in advance to one output device, kept open between the texts (CW TX). play() runs in a thread of
+    its own and does nothing but blocking writes of blocks made ready ahead (block()): the card holds latency_s of
+    sound, so a busy server does not tear holes into it (a hole in a Morse dash makes another character of it). Keep
+    numpy out of that loop: every larger operation gives the GIL away and waits for it again."""
+    BLOCK = 4096                # frames per write; the card's buffer is two of them (~0.17 s at 48 kHz)
+
+    def __init__(self, device_name, gain_db=0.0):
+        self.device = find(device_name, "output")
+        self.rate = self.device["rate"]
+        self.channels = min(2, self.device["channels"])
+        self.gain = np.float32(10 ** (gain_db / 20))
+        self.latency_s = 0.0
+        self.sent = 0               # blocks of the current play() given to the card
+        self.error = ""
+        self.pa = self.stream = None
+
+    def start(self):
+        pyaudio = _pyaudio()
+        self.pa = pyaudio.PyAudio()
+        try:
+            self.stream = self.pa.open(format=pyaudio.paFloat32, channels=self.channels, rate=self.rate, output=True,
+                                       output_device_index=self.device["index"], frames_per_buffer=self.BLOCK)
+            self.latency_s = self.stream.get_output_latency()
+        except Exception:
+            self.close()
+            raise
+        return self
+
+    def block(self, x):
+        """Mono float32 samples -> a block for play()."""
+        x = np.clip(np.asarray(x, np.float32) * self.gain, -1.0, 1.0)
+        return np.repeat(x, self.channels).tobytes()
+
+    def play(self, queue, stop, fall_s):
+        """Writes the blocks of the deque `queue` until a None in it; stop (an Event): the next block falls to silence
+        within fall_s and nothing follows. An error is left in self.error."""
+        self.sent, self.error = 0, ""
+        try:
+            while True:
+                if not queue:
+                    time.sleep(0.002)
+                    continue
+                b = queue.popleft()
+                if b is None:
+                    return
+                if stop.is_set():
+                    y = np.frombuffer(b, np.float32).reshape(-1, self.channels).copy()
+                    n = min(len(y), int(fall_s * self.rate))
+                    y[:n] *= (0.5 + 0.5 * np.cos(np.pi * np.arange(n) / n)).astype(np.float32)[:, None]
+                    y[n:] = 0
+                    self.stream.write(y.tobytes())
+                    return
+                self.stream.write(b)
+                self.sent += 1
+        except Exception as e:  # noqa: BLE001  the card went away
+            self.error = str(e) or type(e).__name__
+
+    def measure(self, x):
+        """The level meter, AF FFT and TX MON for a block that was sent (mono, before the gain); not from play()."""
+        _measure(np.clip(x * self.gain, -1.0, 1.0), self.rate)
 
     def close(self):
         try:

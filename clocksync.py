@@ -73,6 +73,22 @@ def _set_direct(off):
     return bool(ctypes.windll.kernel32.SetSystemTime(ctypes.byref(st)))
 
 
+def adjust(off):
+    """Moves the PC clock by off seconds (+ = forward); also for GPS time (gnss.py). (how, error or None)."""
+    if sys.platform != "win32":
+        return None, "only on Windows; use the NTP service of the system"
+    if _set_direct(off):
+        return "set directly", None
+    # not an administrator: an elevated PowerShell adjusts the clock by the offset (UAC asks for consent)
+    ms = int(round(off * 1000))
+    args = f"-NoProfile -WindowStyle Hidden -Command Set-Date -Adjust ([TimeSpan]::FromMilliseconds({ms})) | Out-Null"
+    r = ctypes.windll.shell32.ShellExecuteW(None, "runas", "powershell.exe", args, None, 0)
+    if r <= 32:
+        return None, "Windows refused to change the clock (the administrator consent was not given)"
+    time.sleep(3)
+    return "set by an elevated PowerShell (administrator consent)", None
+
+
 def sync():
     """Corrects the PC clock by the measured offset. {"ok": bool, "before": s, "how": text, ...}."""
     if sys.platform != "win32":
@@ -83,17 +99,9 @@ def sync():
     off = m["offset"]
     if abs(off) < 0.05:
         return {"ok": True, "before": off, "how": "the clock was already right (within 50 ms)"}
-    if _set_direct(off):
-        how = "set directly"
-    else:
-        # not an administrator: an elevated PowerShell adjusts the clock by the offset (UAC asks for consent)
-        ms = int(round(off * 1000))
-        args = f"-NoProfile -WindowStyle Hidden -Command Set-Date -Adjust ([TimeSpan]::FromMilliseconds({ms})) | Out-Null"
-        r = ctypes.windll.shell32.ShellExecuteW(None, "runas", "powershell.exe", args, None, 0)
-        if r <= 32:
-            return {"ok": False, "before": off, "error": "Windows refused to change the clock (the administrator consent was not given)"}
-        how = "set by an elevated PowerShell (administrator consent)"
-        time.sleep(3)
+    how, err = adjust(off)
+    if err:
+        return {"ok": False, "before": off, "error": err}
     after = offset(force=True)
     return {"ok": "error" not in after and abs(after.get("offset", 9)) < 0.5, "before": off, "after": after.get("offset"),
             "how": how, "error": after.get("error")}

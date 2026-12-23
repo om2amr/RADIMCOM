@@ -5,13 +5,17 @@
 | Page | Contents |
 |---|---|
 | [Installation and running](installation.md) | the setup and RADIMCOM.exe (app window, tray), requirements, drivers (Zadig, D3XX), running from the sources, third-party DLLs |
+| [rtltcp-manager](rtltcp-manager.md) | the service on a Raspberry Pi that serves RTL-SDR dongles (rtl_tcp, SPY Server), runs decoders on the Pi, publishes to MQTT; install script, files, HTTP and LAN MQTT |
+| [Community (Pi)](community.md) | optional sharing of what a Pi server decodes (ADS-B, ISM, radiosondes) with the community MQTT server: settings, topics, message format, commands |
 | [Features](features.md) | the complete feature list |
+| [Community (Pi)](community.md) | optional sharing of what a Raspberry Pi server decodes with the community MQTT server: topics, message format, settings, commands |
+| [Remote dongles](remote-dongles.md) | dongles on a Raspberry Pi over the network: rtl_tcp and SPY Server, install script, rtltcp-manager, diagram |
 | [QRM – local interference remover](qrm.md) | a second antenna as the reference: the comb of switching supplies taken out of the whole I/Q band, DEEP, the reference antenna, limits, cost |
 | [Shortwave (HF) with an upconverter](hf-upconverter.md) | LO of common upconverters, CONV / BYPASS, setup |
 | [Controls](controls.md) | tuning, VFO window, frequency display, function keys, SETTINGS, MEM |
 | [Configuration](configuration.md) | `vfos.json`, SDR SOURCES, network sources (rtl_tcp, SpyServer), VFO chaining, `setup_sdr.py`, TX with LimeSDR, `eeprom_tool.py`, import from SDR#, HTTP API |
 | [Propagation (PROP)](propagation.md) | space weather, HF bands at the station for the next 24 h, ionosondes, magnetogram, aurora oval, FT8 BAND TEST |
-| [Yaesu FT-897](ft897.md) | CAT follow of a VFO, PTT, HIGH SWR guard, MIC (voice from the page), TUNE, FT8 TX like WSJT-X, HUNT, repeater shift, CTCSS / DCS, CAT log |
+| [Yaesu FT-897](ft897.md) | CAT follow of a VFO, PTT, HIGH SWR guard, MIC (voice from the page), TUNE, ATUNE (a tuner learns a whole band), FT8 TX like WSJT-X, HUNT, repeater shift, CTCSS / DCS, CAT log |
 | [HAMLOG](hamlog.md) | the station log: FT8 QSOs by themselves, typed-in QSOs, imports, ADIF export, QRZ.com, QSL (LoTW, eQSL, QRZ.com), eQSL AUTO UPLOAD, DX spot, CONTEST log (Cabrillo / EDI), SPEC + WF |
 | [Mobile page (/m)](mobile.md) | a light page for a phone: one VFO, waterfall, audio as MP3, memories |
 | [Satellite tracking](satellites.md) | passes, map, Doppler correction, K3NG rotor, rotor control map (RCTRL) |
@@ -33,6 +37,8 @@ Decoders:
 | [DAB / DAB+](decoders/dab.md) | digital broadcast radio via welle-cli |
 | [DSD](decoders/dsd.md) | digital voice (DMR, P25, D-Star, YSF, NXDN, …) via DSD-FME |
 | [ISM](decoders/ism.md) | 433 / 868 MHz devices via rtl_433 |
+| [CELLS](decoders/cells.md) | GSM, LTE and NB-IoT cells: the information the base stations broadcast, sweep of the mobile bands, own decoder |
+| [GPS](decoders/gps.md) | GPS L1 C/A: satellites, position fix, GPS time, SYNC PC, clock error of the dongle, via pocket_trk of PocketSDR |
 | [MSK144](decoders/msk144.md) | Meteor scatter (MSK144) on 6 m and 2 m, own decoder, no PC clock needed |
 | [GRAVES](decoders/meteors.md) | Echoes of the GRAVES radar (143.050 MHz): meteors per hour and day, head echoes (also faint ones), satellites and aircraft told apart by their physics and identified, fine waterfall, sound, recordings |
 | [NAVTEX](decoders/navtex.md) | Maritime safety information on 518 / 490 / 4209.5 kHz and HF MSI, own SITOR-B decoder |

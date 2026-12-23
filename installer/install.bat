@@ -58,6 +58,14 @@ rem --no-deps: PyAudio (sound card) is not needed and has no ready package for n
 if errorlevel 1 echo    (PyFT8 not installed - the FT8 decoder will not be available)
 echo    OK
 
+rem ---- optional parts (to get them back: unzip the install zip again) ----
+echo.
+echo Optional parts:
+choice /c YN /m "   Install the built-in MQTT broker (instead of a separate one such as Mosquitto)"
+if errorlevel 2 del /q mqttbroker.py 2>nul
+choice /c YN /m "   Keep the files for a Raspberry Pi with remote dongles (rpi folder)"
+if errorlevel 2 if not exist ".git" rmdir /s /q rpi 2>nul
+
 rem ---- 3. drivers ----
 echo.
 echo [3/5] USB drivers

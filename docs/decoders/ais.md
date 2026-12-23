@@ -67,3 +67,34 @@ Messages with a wrong CRC are only counted (*bad CRC*). Works with RTL-SDR, Lime
 
 HTTP API: `ais`, `ais_center` in `POST /api/set`; `GET /api/ais` (state, `messages`, `ships`), `POST /api/ais`
 `{"action": "clear"}`; event `ais` (a message with `ship`, the newest data of its station) and `aisstate`.
+
+## AIS on a Raspberry Pi (rtltcp-manager 1.4.9)
+
+A dongle of a remote server ([Remote dongles](../remote-dongles.md)) can decode AIS itself, on the Pi, with
+[`rtl_ais`](https://github.com/dgiardini/rtl-ais) (Debian / Raspberry Pi OS package, ARMv6 and up):
+
+```bash
+sudo apt-get install rtl-ais
+```
+
+The dongle is then not served by rtl_tcp (no VFO can use it). Both channels are received at once. One AIS dongle per
+server. There is no key for it in RADIMCOM yet; switch it over HTTP (and back with `"rtl_tcp"`):
+
+```bash
+curl -H "Content-Type: application/json" -d '{"serial":"SDR1_060","server":"ais"}' http://<pi>:1233/server
+```
+
+| Output | |
+|---|---|
+| TCP **10110** | the NMEA `!AIVDM` sentences as received, for any number of clients (OpenCPN, plotters ...) |
+| `GET http://<pi>:1233/decoder/messages?kind=ais&serial=…&since=N` | the last 500 messages decoded to JSON |
+| `status.json` → `ais` of the dongle | counters and the 20 stations heard last |
+| MQTT `<prefix>/ais/<serial>` (retained, every 30 s) | counters: messages, stations, channels A / B, types, CPU |
+| MQTT `<prefix>/ais/<serial>/message` | one JSON per message, with its NMEA sentence |
+
+The server is found as before: MQTT `status` (decoder `ais`, port 10110) and the UDP broadcast to port 1232.
+Profile of the dongle: `"ais": {"gain": 49.6}` (-10 = AGC), its `ppm`; `"boot": {"server": "ais"}` starts it after a
+reboot. `AIS_BIN` in `/etc/rtltcp/rtltcp.conf` may name another build of `rtl_ais`.
+
+Measured cost of `rtl_ais`: about 45–48 % of one core and 3 MB of RAM, on a Pi 1 B and on a Pi 3B+ alike; nothing runs
+while no dongle is set to `ais`. A Pi 1 B that also runs the ADS-B decoder is at its limit.

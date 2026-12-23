@@ -5,8 +5,9 @@
 ## Receiver features
 
 - **Up to eight VFOs, A–H.** Each VFO has its own SDR (RTL-SDR, LimeSDR Mini or Airspy R2, selected by serial number)
-  and its own settings. More than four are shown in two banks of four windows, switched by **BANK A–D / BANK E–H** under
-  the S-meter (see [VFO window](controls.md#vfo-window)).
+  and its own settings. The head shows the selected one, the keys **A–H** beside it select; a right click on them shows the
+  spectrum and waterfall of up to 4 VFOs at once (MULTI VFO)
+  (see [VFO window](controls.md#vfo-window)).
 - **Network sources:** an RTL-SDR dongle of an rtl_tcp server or an **Airspy SpyServer** (own client; a narrow band such as
   the 228 kHz of an HF+ upsampled), the public SpyServers to pick from the Airspy directory, a SpyServer VFO paused
   (disconnected) by a click on its network icon. Like SDR#, a SpyServer VFO receives only a **narrow I/Q of the channel**
@@ -83,7 +84,7 @@
 - **TX with LimeSDR** (optional, off by default), see [Transmitting (LimeSDR)](configuration.md#transmitting-limesdr).
 - **Yaesu FT-897** (SETTINGS › FT-897): the radio follows a VFO over CAT; the **TX** keys **PTT** (or SPACE), **MIC**
   (the page's microphone, processed here, as DIG for USB / LSB and PKT for FM) and **TUNE** (a tone or a carrier for a
-  tuner); **FT8 transmitting** like WSJT-X (auto-sequence, AUTO ANS, nonstandard calls, WSJT-X SNR and waterfall with
+  tuner), **ATUNE** (the carrier over a whole ham band, so that a tuner with memories learns it); **FT8 transmitting** like WSJT-X (auto-sequence, AUTO ANS, nonstandard calls, WSJT-X SNR and waterfall with
   GAIN / ZERO and a zoom bubble, **HUNT** for the stations new for the log, the CQ DX rule, a QSO LOGGED bubble); PO /
   SWR and the modulation in the VFO window, a **HIGH SWR guard**; repeater shift on 2 m / 70 cm, CTCSS / DCS and the
   frequency correction made by RADIMCOM; the satellite uplink at PTT; **MIC CHECK** (20 s of speech set the whole
@@ -113,22 +114,24 @@
 | **BPSK** | Telemetry of BPSK satellites at 1200–9600 Bd: AO-40 FEC of the FUNcube family (with the FUNcube-1 telemetry) and AX.25 (plain or G3RUH) | own decoder, finds the carrier within ±3 / 6 / 12 kHz and follows its Doppler, satellite keys, bytes of each frame, log | all | [BPSK](decoders/bpsk.md) |
 | **WSPR** | WSPR beacons on 160 m – 6 m (2-minute cycles, down to about −28 dB); next to the table a **station map** like FT8 | via wsprd of WSJT-X 2.7.0; band keys, recording progress, PC clock offset with SYNC; stations also in PROPAGATION | all | [WSPR](decoders/wspr.md) |
 | **WEFAX** | radio fax (DWD, Northwood…) | automatic format detection (LPM / IOC), slant correction (SLANT, ALIGN), AFC that retunes the VFO onto the signal, gallery of saved images | all | [DECODE](controls.md#function-keys) |
-| **CW** | Morse skimmer: up to 16 stations in the passband (or ±3.4 kHz) decoded at once, or up to 64 in the **whole spectrum shown on the waterfall** (SPAN Visible) | soft decoder: matched filter, Kalman fading tracker, Viterbi keying, beam search over the readings; learns the operator's timing (paddle / bug / straight key, Farnsworth); table of the stations with calls, their country (flag, from the prefix) and their text (a click opens the whole text and the operator profile), text coloured by confidence, stations in the spectrum; text also in the audio spectrum bubble | all | [CW](decoders/cw.md) |
+| **CW** | Morse skimmer: up to 16 stations in the passband (or ±3.4 kHz) decoded at once, or up to 64 in the **whole spectrum shown on the waterfall** (SPAN Visible) | soft decoder: matched filter, Kalman fading tracker, Viterbi keying, beam search over the readings; learns the operator's timing (paddle / bug / straight key, Farnsworth); table of the stations with calls, their country (flag, from the prefix) and their text (a click opens the whole text and the operator profile), text coloured by confidence, stations in the spectrum | all | [CW](decoders/cw.md) |
 | **RTTY** | Baudot | automatic shift 90–1000 Hz, speed 45.45 / 50 / 75 / 100 Bd and polarity; teletype-style terminal, tuning indicators CROSS / WF (click = tune) / BARS / EYE, known stations | all | [DECODE](controls.md#function-keys) |
 | **NAVTEX** | maritime safety information (navigational and weather warnings, ice, SAR, forecasts) on **518 / 490 / 4209.5 kHz** and the HF MSI frequencies | own SITOR-B decoder (CCIR 476 FEC mode B) from the baseband in any mode: AFC on the 170 Hz tone pair within ±3 kHz, each character from its DX or RX copy; messages ZCZC … NNNN, frequency keys, filter, live text, LOG | all | [NAVTEX](decoders/navtex.md) |
 | **SSTV** | colour images | 14 modes (Martin, Scottie, Robot, PD), VIS, automatic AFC and slant, gallery of saved images | all | [DECODE](controls.md#function-keys) |
 | **PACKET** | AX.25 at 1200 Bd AFSK and 9600 Bd FSK / GFSK G3RUH (satellites) | APRS with a station list and map, spectrum and eye diagram | all | [DECODE](controls.md#function-keys) |
 | **POCSAG** | pager messages at 512, 1200 and 2400 Bd (all at once, both polarities) | BCH correction of one or two wrong bits per codeword, numeric / alphanumeric guessed, MESSAGES / ADDRESSES views, filter by RIC, LOG | all | [POCSAG](decoders/pocsag.md) |
 | **ACARS** | classic aircraft data link (131.725 MHz and others, AM, MSK 2400 bit/s) | FANS-1/A CPDLC and ADS-C decoded to plain text; MESSAGES / AIRCRAFT / MAP views (aircraft heard, aircraft with a known position) | all | [Aircraft data link](decoders/aircraft.md) |
-| **VDL2** | VDL Mode 2, EU or US channels 136.100–136.975 MHz, all channels of the region at once | via dumpvdl2; CPDLC (FANS-1/A and European ATN), ADS-C, VDL2 ground station of each message with a filter; MESSAGES / AIRCRAFT / MAP views (aircraft list; map of aircraft from ADS-B, ADS-C and VDL2 XID positions, tracks, ground stations) | RTL-SDR only | [Aircraft data link](decoders/aircraft.md) |
+| **VDL2** | VDL Mode 2, EU or US channels 136.100–136.975 MHz, all channels of the region at once | via dumpvdl2; CPDLC (FANS-1/A and European ATN), ADS-C, VDL2 ground station of each message with a filter; MESSAGES / AIRCRAFT / MAP views (aircraft list; map of aircraft from ADS-B, ADS-C and VDL2 XID positions, tracks, ground stations) | RTL-SDR, SpyServer with a band wide enough | [Aircraft data link](decoders/aircraft.md) |
 | **HFDL** | aircraft data link on HF, **2.9–22 MHz**, 16 ground stations; all HFDL channels inside the band of the VFO at once | via dumphfdl; ACARS, positions, logons, frequency data; aircraft data from ADS-B with a map link; heard ground stations, table of stations and frequencies, band buttons | all (needs HF: V4, upconverter) | [HFDL](decoders/hfdl.md) |
 | **SONDE** | radiosondes (weather balloons) on **400–406 MHz**: Vaisala RS41, Graw DFM, Meteomodem M10 / M20, LMS6-403, iMet-54, MRZ-N1 / MP3-H1, iMS-100 / RS-11G, MTS01, CF-06 / HT03 (type found by itself); **MULTI**: all sondes in the visible spectrum at once | decoders of rs1729 (lib\sonde, separate programs) fed with the baseband, TYPES to listen for, a bad GPS position dropped, IQ recording of the channel, MULTI with an FFT channelizer of the dongle samples (frequencies listed); RS41 Reed–Solomon correction and CRC of each block; serial, position, altitude, speed, direction, climb, RS41 temperature and humidity, satellites, battery, burst, distance / azimuth / elevation from the station; SONDES / MAP (flight path, balloon / parachute) (+ T / RH / wind speed profile against altitude with the wind direction beside it and altitude / time chart under it, the sonde chosen by hand, flight prediction +1/2/3 h and landing, with the GFS model wind from Open-Meteo where the sonde has not flown) / FRAMES views, automatic log data\logs\radiosonde (read back after a restart), HISTORY 1D / 7D in the table and on the map | all | [SONDE](decoders/sonde.md) |
 | **AIS** | ships: position reports, static and voyage data, base stations, aids to navigation, SAR aircraft on **161.975 / 162.025 MHz** (both channels at once) | own decoder (GMSK 9600 Bd, no external program); country from the MMSI, MarineTraffic / VesselFinder links; MESSAGES / SHIPS / MAP views (ships turned to their heading, tracks), NMEA sentence, LOG | all | [AIS](decoders/ais.md) |
 | **ADS-B** | aircraft on **1090 MHz**: ADS-B (DF17 / DF18: flight, category, position, altitude, speed, vertical rate, squawk, emergency) and Mode S replies (DF0 / 4 / 5 / 11 / 16 / 20 / 21) | own decoder (PPM 1 Mbit/s, CRC with bit correction, CPR positions; no external program); country from the ICAO address, distance and azimuth from the QTH, globe.adsb.fi / adsb.lol links; AIRCRAFT / MAP / MESSAGES views, LOG | all (2.4 MS/s; Airspy 2.5 MS/s) | [ADS-B](decoders/adsb.md) |
 | **ATC speech to text** (experimental) | the voice of the airband in AM (118–137 MHz) as text, the callsigns matched to the aircraft of ADS-B / FR24 and selected on the COMPOSITE map | local Whisper medium fine-tuned on ATC (faster-whisper, CPU, no cloud); ADS-B prompt with the spoken callsigns around (adsb.fi when no own aircraft), prompt and hotwords (e.g. waypoints), THREADS; SETTINGS › DEBUG › ATC-AI with the prompt each transcript got; **heavy on the CPU** (~40–70 core·s per transmission, ~0.9 GB per VFO); optional download in the setup (~1.7 GB) | all | [ATC](decoders/atc.md) |
-| **DAB / DAB+** | digital broadcast radio in Band III | via welle-cli: station list of the ensemble, DLS text with a history of the songs (data\dab_history\), slideshow, audio, signal, ensemble and capacity panels, remembered channel and station, DAB on the VFO display and the DAB key blink while the station buffers | RTL-SDR only | [DAB / DAB+](decoders/dab.md) |
+| **DAB / DAB+** | digital broadcast radio in Band III | via welle-cli: station list of the ensemble, DLS text with a history of the songs (data\dab_history\), slideshow, audio, signal, ensemble and capacity panels, remembered channel and station, DAB on the VFO display and the DAB key blink while the station buffers | RTL-SDR, SpyServer with a band of at least 1.8 MS/s | [DAB / DAB+](decoders/dab.md) |
 | **DSD** (first test version) | digital voice: DMR, P25, D-Star, YSF, NXDN, dPMR, M17 and more | the **DSD** key in MODE, via DSD-FME; calls on air as cards, list with talk group names, country of the caller ID and the callsign from the alias, TALK GROUPS heard, AFC onto the signal, filter width, DEBUG output; **separate download: run `install_dsd.bat`** | all | [DSD](decoders/dsd.md) |
 | **ISM** | devices on 433 and 868 MHz: weather sensors, remote controls, tyre sensors, Wireless M-Bus meters (868.95 MHz); messages, device cards with 24 h curves, timeline, categories | via rtl_433 | RTL-SDR only | [ISM](decoders/ism.md) |
+| **CELLS** | the **GSM, LTE and NB-IoT** cells around, from what the base stations broadcast to every phone (no calls, no user data): operator, LAC / TAC, cell id, BSIC / PCI, width, neighbours | own decoder from the raw samples (no external program); ON sweeps all the mobile bands the VFO can tune and tunes it back, SWEEP keys, details on a click, ＋ MEM / ＋ ADD ALL into the memory group CELLS | all (needs its own dongle, tested with RTL-SDR) | [CELLS](decoders/cells.md) |
+| **GPS** | the **GPS satellites** on 1575.42 MHz (L1 C/A): C/N0, Doppler, sky plot, the position fix with the locator, GPS time against the PC clock, the clock error of the dongle in ppm | via pocket_trk of PocketSDR; ON tunes the VFO to L1, first fix in 1–3 min, **SYNC PC** sets the PC clock to GPS time; about 32 % of one core | RTL-SDR with a bias tee and an active GPS antenna (tested with the RTL-SDR Blog V4) | [GPS](decoders/gps.md) |
 
 ACARS and VDL2 messages show the aircraft type, flight level, speed and squawk from adsb.fi / adsb.lol (emergency squawks 7500, 7600, 7700 framed in red)
 and the country flag from the ICAO address; a click on a message pauses the list. Every decoder card has a LOG checkbox for a daily log.
@@ -153,8 +156,8 @@ of the line, following a moving plane or ship until the bubble closes. The VDL2,
 **COM** key (group DECODE): one map with the positions from the decoders of **all VFOs** (ADS-B, ACARS / VDL2, HFDL, AIS,
 SONDE), sources to pick, the same aircraft from more VFOs / decoders joined into one (ICAO, registration, flight number in
 IATA / ICAO form, uncommon squawk), details of the selected aircraft, ship or sonde on the right with all its sources,
-6 hours of history kept over a server restart, also in a new tab, the merged feed as JSON. The **ADS-B RECEIVER**
-(SBS stream, TCP 30003) as one more source, **STCA** (short term conflict alert) and multiselect with the separation of
+6 hours of history kept over a server restart, also in a new tab, the merged feed as JSON. The **ADS-B receivers**
+(the local FR24 receiver, dump1090 / readsb boxes, the ADS-B decoder of a Raspberry Pi; SBS streams, TCP 30003) as one more source, **STCA** (short term conflict alert) and multiselect with the separation of
 pairs, a photo of the selected aircraft (Planespotters.net), the **ATC radar** design and 10 map memories (the whole
 look of the map). See [COMPOSITE map](composite.md).
 
@@ -174,9 +177,8 @@ look of the map). See [COMPOSITE map](composite.md).
   (e.g. `HAM 70cm`) or the satellite transponder, lit on the active VFO (a memory name in its own tag colour); the receiver state, recording and mute indicators;
   the frequency; an info row (RX/TX, filter width, HPF and LPF with cutoffs, ST, SQL, CONV/BYPASS); a tone squelch row (CTCSS / DCS); annunciators lit like LCD segments (mode, AGC / AGC+, NF, SP, ALC, AFI, ASQ, ATU, satellite Doppler, CUE);
   **RF GAIN, ADC and SQL segment bars** (RF GAIN and SQL: drag, click or mouse wheel; at a manual RF gain the RF bar and its value turn red while the A/D converter clips; ADC: the A/D level in dBFS on a scale in the AGC+ colours – green at the headroom target, amber too hot, red clipping, blue too quiet). See [VFO window](controls.md#vfo-window).
-- **Spectrum and waterfall** with 1×–64× zoom (the waterfall keeps the history of the whole band, so after zooming out the hidden parts are shown at once) and a waterfall speed bar (1/8 – 4×) and waterfall settings under a gear (colour scheme, range, offset), the same gear and bar by the spectrum (zero level −20 … +20 dB, colour schemes background / curve); tuning by a click, dragging the passband (dragging the band moves the view, the tuned frequency stays until it reaches the edge), the mouse wheel or the wheel over a digit of the display. See [Tuning](controls.md#tuning).
+- **Spectrum and waterfall** with 1×–1024× zoom (smooth with Ctrl + wheel; above 64× a deep zoom from the channel with ~3 Hz points; the waterfall keeps the history of the whole band, so after zooming out the hidden parts are shown at once) and a waterfall speed bar (1/8 – 4×) and waterfall settings under a gear (colour scheme, range, offset), the same gear and bar by the spectrum (zero level −20 … +20 dB, colour schemes background / curve); tuning by a click, dragging the passband (dragging the band moves the view, the tuned frequency stays until it reaches the edge), the mouse wheel or the wheel over a digit of the display. See [Tuning](controls.md#tuning).
 - **Band plan on the frequency axis** (Europe / ITU Region 1: ham, broadcast, aviation, marine, satellites, mobile networks, ISM…); hover it for the descriptions of all bands at that frequency.
-- **Audio spectrum bubble:** hovering over the passband label shows the audio spectrum of the active VFO (in WFM the MPX signal with the stereo pilot, in CW also the decoded text).
 - **Frequency memories** (MEMORIES tab) with groups, favourites, import from SDR# (`frequencies.xml`), JSON and CSV, export to JSON and CSV; memories in view show as tags in the spectrum,
   ↑ ↓ arrow keys recall the next one. A memory can also be a DAB channel (mode DAB) or a DSD (digital voice) channel.
 - **Memory editor** (pages of the MEMORIES tab; by Brano, [brjanicek](https://github.com/brjanicek)): channels in several groups, with a decoder and a recording (REC, REC SQ or REC SQ with ASQ) started at recall, a note and their own tag colour
@@ -190,7 +192,7 @@ look of the map). See [COMPOSITE map](composite.md).
 - **Audio** starts automatically when the page opens and comes from the active VFO.
 - **CUE:** keep listening to other VFOs at a separate CUE level while one VFO is selected;
   MAIN and CUE volume faders with a dB scale, stereo level meter with peak hold and CLIP LEDs, MUTE; a MUTE key of each VFO
-  (red LED, between its VFO and CUE keys) silences just that VFO in the browser.
+  (AUDIO, red) silences just that VFO in the browser.
 - **DECODERS tab** in categories: it opens with one panel per category (HAM, AIR, SEA, WEATHER, UTILITY) in the
   STATION look, each decoder a tile (band, what it gives, a green LED while it runs); a decoder page shows the keys of
   its category and **◀ DECODERS** back. And the **SATELLITES** tab (also the **SAT** key), which shows the active linear, FM, image and other satellites from AMSAT, with clickable links.
@@ -208,10 +210,8 @@ MIC → TX AUDIO → FT-897). Since 1.4beta2 SETTINGS is navigated by a **tree**
   IMPORT, EXPORT; SCAN: what to scan with counts and the result pages; DX: HF / VHF / UHF › bands with the number of
   spots (a band filters the list); RCTRL: MAP › show / hide all and the overlay groups, SETTINGS. The page takes the
   frame and colour of its tree.
-- **Two heads:** **NEW RC** (default: the S-meter with the clock, one VFO window with the keys A–H beside it, AF groups
-  under TX CONTROL) and **OLD RC** (the original head with all VFO windows side by side), chosen in SETTINGS › GENERAL
-  › SKINS and remembered in the browser. The VFO key of a recording VFO has a red frame and blinks red while it writes.
-- **Clock** in local time or UTC (a click switches), with the date under it.
+- **Head:** the S-meter, one VFO window with the keys A–H beside it, AF groups under TX CONTROL. The VFO key of a recording VFO has a red frame and blinks red while it writes.
+- **Clock** in local time or UTC (a click switches).
 - **The page scales with the browser window** (laid out for at least 1920 × 820 px), so the layout does not reflow in small windows.
 
 ![WFM broadcast on VFO C: stereo (ST), RDS station name and RadioText, 200 kHz filter](images/fm_with_rds.png)

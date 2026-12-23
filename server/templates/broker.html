@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="stats">
+{% for label, key in [('CONNECTED', 'clients/connected'), ('MESSAGES IN / MIN', 'load/messages/received/1min'), ('MESSAGES OUT / MIN', 'load/messages/sent/1min'), ('BYTES IN / MIN', 'load/bytes/received/1min'), ('BYTES OUT / MIN', 'load/bytes/sent/1min'), ('RETAINED', 'retained messages/count'), ('UPTIME', 'uptime'), ('VERSION', 'version')] %}
+<section class="b"><h2>{{ label }}</h2><span class="v" title="{{ sys.get(key, '') }}">{{ sys.get(key, '–') | replace('mosquitto version ', '') | replace(' seconds', ' s') }}</span></section>{% endfor %}
+</div>
+<form method="post" action="{{ url_for('admin.decoders') }}" class="b stack"><h2>SHARED DECODERS</h2><input type="hidden" name="csrf" value="{{ csrf }}">
+  <div class="checks">{% for d in all %}<label><input type="checkbox" name="decoder" value="{{ d }}"{% if d in on %} checked{% endif %}>{{ d | upper }}</label>{% endfor %}</div>
+  <p class="none">Nobody can read a decoder that is off. After SAVE all users are disconnected for a moment.</p><button>SAVE</button></form>
+{% endblock %}

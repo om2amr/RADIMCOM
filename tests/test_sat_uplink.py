@@ -35,6 +35,41 @@ class TestUplink(unittest.TestCase):
         self.assertLess(hz, 145_850_000)                  # the uplink is sent lower, the satellite hears it higher
         self.assertAlmostEqual(hz * factor, 145_850_000, delta=1)
 
+    def test_single_uplink_stays(self):
+        """A single uplink does not move with a downlink trimmed by hand."""
+        for hi in (None, 145_850_000):
+            self.assertEqual(sattrack.uplink_sat(436_798_000, 436_795_000, 145_850_000, hi, False), 145_850_000)
+
+    def test_tx_block(self):
+        d = sattrack.Doppler(None, None, None, None)
+        self.assertEqual(d.tx_block(), "")                # not running
+        d.on, d.norad, d.name = True, 44909, "RS-44"
+        d.f_sat, d.span = 435_640_000.0, (435_610_000.0, 435_670_000.0)
+        self.assertIn("no uplink", d.tx_block())
+        d.up = {"lo": 145_935_000.0, "hi": 145_995_000.0, "invert": True}
+        self.assertIn("not calculated", d.tx_block())
+        d.now = {"factor": 1.0}
+        for f_sat, ok in ((435_640_000.0, True), (435_610_000.0, True), (435_670_050.0, True),
+                          (435_609_000.0, False), (435_690_000.0, False)):
+            d.f_sat = f_sat
+            self.assertEqual(d.tx_block() == "", ok, f_sat)
+        d.span, d.up = (436_795_000.0, None), {"lo": 145_850_000.0, "hi": None, "invert": False}
+        d.f_sat = 436_798_000.0                           # FM trimmed by hand
+        self.assertEqual(d.tx_block(), "")
+        d.norad, d.up = sattrack.moon.MOON_ID, None       # EME: simplex
+        self.assertEqual(d.tx_block(), "")
+
+    def test_up_mode(self):
+        """The page's "Transmit on": USB / LSB swapped on an inverting transponder only, nothing without an uplink."""
+        mode = ["USB"]
+        d = sattrack.Doppler(None, None, lambda: mode[0], None)
+        d.f_sat, d.span = 145_860_000.0, (145_855_000.0, 145_875_000.0)
+        self.assertIsNone(d.info()["up_mode"])
+        for invert, want in ((True, {"USB": "LSB", "LSB": "USB", "CW": "CW", "FM": "FM"}), (False, {"USB": "USB", "LSB": "LSB"})):
+            d.up = {"lo": 435_100_000.0, "hi": 435_120_000.0, "invert": invert}
+            for mode[0], up in want.items():
+                self.assertEqual(d.info()["up_mode"], up)
+
 
 if __name__ == "__main__":
     unittest.main()

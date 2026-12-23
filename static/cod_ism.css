@@ -1,0 +1,79 @@
+/* COMPOSITE DECODER › ISM (static/cod_ism.js): the cards and the timeline of the ISM card of DECODERS (style.css .ism-*),
+   joined from all sources; thin scrollbars, nothing scrolls sideways */
+.cod-ism { display: flex; flex-direction: column; gap: 8px; min-width: 0; overflow-x: hidden; }
+.cod-ism, .cod-ism * { scrollbar-width: thin; }
+.cod-ism ::-webkit-scrollbar { width: 7px; height: 7px; }
+.cod-ism ::-webkit-scrollbar-thumb { background: #3a424d; border-radius: 4px; }
+.cod-ism ::-webkit-scrollbar-track { background: transparent; }
+.cod-ism ::-webkit-scrollbar-button { display: none; }
+.cod-ism-top .sdg-b > .muted { white-space: normal; }
+.cod-ism-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.cod-chip { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
+.cod-chip > i { flex: none; width: 8px; height: 3px; border-radius: 1px; background: #050607; box-shadow: inset 0 1px 0 #000, 0 1px 0 rgba(255, 255, 255, .08); }
+.cod-chip.run > i { background: var(--green); box-shadow: 0 0 5px color-mix(in srgb, var(--green) 70%, transparent); }
+.cod-chip.err { border-style: dotted; }
+.cod-chip.remote { border-style: dashed; }
+.cod-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); gap: 1px 10px; font-size: 11px; }
+.cod-kv > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.cod-kv > span:nth-child(even) { color: var(--text); font-variant-numeric: tabular-nums; }
+.cod-ism-bar { align-items: center; }
+.cod-ism-bar .pkt-filter { width: 160px; }
+.cod-ism-count { margin-left: auto; }
+/* the list and the timeline take the height of their content: the pane scrolls */
+.cod-ism .ism-devs, .cod-ism .ism-tl, .cod-ism .ism-det { max-height: none; overflow: visible; }
+/* DEVICES: a section for each type (title, count), its cards side by side in a wrapping grid; nothing runs over the frame */
+.cod-ism > * { flex: none; min-width: 0; }
+.cod-ism .ism-devs, .cod-ism .ism-tl, .cod-ism .ism-det { border: 0; background: none; padding: 0; }
+.cod-ism .ism-tl { border: 1px solid var(--line); background: #000; padding: 8px; border-radius: 6px; }
+.ism-secs { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cod-sec { --cat: #8d97a5; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px 8px 8px; border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--cat) 35%, transparent); background: color-mix(in srgb, var(--cat) 4%, transparent); }
+.cod-sec.cat-weather { --cat: #ffb547; } .cod-sec.cat-tpms { --cat: #6db3ff; } .cod-sec.cat-remote { --cat: #b693ff; }
+.cod-sec.cat-security { --cat: #4fd6c8; } .cod-sec.cat-alarm { --cat: #ff6b5b; } .cod-sec.cat-meter { --cat: #ffe066; }
+.cod-sec .ism-col-h { border: 0; padding: 0 2px; }
+.cod-sec-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(228px, 1fr)); gap: 8px; align-items: start; min-width: 0; }
+.cod-sec-grid .ism-dev { min-width: 0; }
+.cod-msgs .ft8-table { max-height: none; min-height: 0; overflow-x: auto; overflow-y: visible; }
+.cod-msgs table { table-layout: fixed; min-width: 860px; }   /* a narrow panel: the table scrolls sideways in its box */
+.cod-msgs col.c-level { width: 172px; }
+.cod-msgs col.c-freq { width: 72px; }
+.cod-msgs col.c-src { width: 120px; }
+.cod-msgs td.src { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cod-msgs td.data { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cod-msgs .rep, .cod-msgs .ism-mark { margin: 0 6px 0 0; }
+.cod-msgs th { position: static; }
+.cod-ism [hidden] { display: none !important; }
+.ism-secs .ism-dev { gap: 3px; padding: 5px 8px 6px; border: 1.5px solid color-mix(in srgb, var(--cat) 40%, transparent); border-radius: 6px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cat) 8%, transparent), rgba(255, 255, 255, .015) 70%); }
+.ism-secs .ism-dev.pin { border-color: color-mix(in srgb, var(--yellow) 70%, transparent); }
+.ism-secs .ism-dh .ism-ico { display: none; }
+.ism-secs .ism-dn b { font-size: 12px; color: var(--cat); }
+.ism-secs .ism-dn small { font-size: 10.5px; }
+.ism-secs .ism-big { height: 24px; }
+.ism-secs .ism-big .v { font-size: 19px; }
+.ism-secs .ism-big .wind { font-size: 15px; }
+.ism-secs .ism-compass { width: 20px; height: 20px; }
+.ism-secs .ism-more { height: 14px; font-size: 10.5px; }
+.ism-secs .ism-spark-box { height: 38px; }
+.ism-secs .ism-spark, .ism-secs .ism-act-svg { height: 28px; }
+.ism-secs .ism-df { font-size: 10.5px; }
+/* the sources that hear a device: one line under the card's footer (a tooltip lists them with age and level) */
+.cod-srcs { display: flex; gap: 3px; height: 14px; overflow: hidden; margin-top: 1px; }
+.cod-src { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 5px; border-radius: 3px;
+  font: 700 9px/13px system-ui, sans-serif; letter-spacing: .04em; color: var(--muted); border: 1px solid var(--line2); }
+.cod-src.top { color: var(--text); border-color: color-mix(in srgb, var(--yellow) 55%, transparent); }
+.cod-src.remote { border-style: dashed; }
+.cod-st { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 11px; }
+.cod-st th, .cod-st td { padding: 1px 6px 1px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: normal; text-align: left; }
+.cod-st th { color: var(--muted); }
+.cod-st .r { text-align: right; font-variant-numeric: tabular-nums; }
+.cod-det-srcs { margin-bottom: 8px; max-width: 900px; }
+.ism-det-info { min-width: 0; }
+.ism-det-info dd { overflow-wrap: anywhere; }
+.cod-kv > .cod-kv-wide { grid-column: 2 / -1; }
+/* the ISM card of DECODERS (#ismCard in index.html) in the same look: no frame of its own, its blocks stay, the page scrolls */
+#ismCard { padding: 0 4px 0 0; border: 0; background: none; box-shadow: none; overflow-x: hidden; overflow-y: auto; }
+#ismCard .cod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 8px; align-content: start; }
+#ismCard .cod-ism-top > .sdg-b { min-height: 78px; }
+#ismCard #ismRate { margin-top: auto; }
+#ismCard thead th { border-right: 1px solid var(--line); }

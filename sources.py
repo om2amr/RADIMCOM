@@ -23,6 +23,7 @@ from urllib.parse import urlsplit
 
 from flask import jsonify, request
 
+import community_vfo
 import serverlog
 import setup_sdr
 from paths import BASE, data
@@ -34,6 +35,16 @@ STOP_WAIT_S = 10
 
 usb_lock = threading.Lock()                  # one USB enumeration / EEPROM access at a time
 apply_lock = threading.Lock()
+
+
+def member_devices(vfos):
+    """The VFOs of the members of the community as sources (replaced by community_vfo.register)."""
+    return []
+
+
+def member_init(serial):
+    """The settings of a VFO of a member for a new source (replaced by community_vfo.register); RuntimeError = cannot be reached."""
+    raise RuntimeError("the community is not available")
 
 
 class Procs:
@@ -144,8 +155,9 @@ def remember_cal(vfos):
 
 
 def current(vfos, procs):
-    """The VFOs for the page: the vfos.json entry with ppm / LO from its settings and whether it runs."""
-    out = []
+    """The VFOs for the page: the vfos.json entry with ppm / LO from its settings and whether it runs; "ret" = what RETURN
+    gives back (the VFO listens to a member of the community)."""
+    out, ret = [], community_vfo.returns()
     for v in vfos:
         c = read_cfg(v)
         x = {k: v.get(k) for k in ("name", "serial", "driver", "chain", "note", "port")}
@@ -154,6 +166,9 @@ def current(vfos, procs):
         upc = c.get("upconv", (v.get("init") or {}).get("upconv", "off"))
         x.update(ppm=c.get("ppm", (v.get("init") or {}).get("ppm", 0)), lo_mhz=lo / 1e6 if lo and upc != "off" else None,
                  running=procs.alive(v["name"]))
+        if not v.get("chain") and community_vfo.is_member_src(v.get("serial")) and v["name"] in ret:
+            e = ret[v["name"]].get("entry")
+            x["ret"] = f"the dongle of VFO {e['chain']}" if e and e.get("chain") else str(e["serial"]) if e else "no source"
         out.append(x)
     return out
 
@@ -177,8 +192,81 @@ def _vfo_dev_info(vfos):
         return dict(ex.map(one, vfos))
 
 
-def list_devices(vfos, procs, servers):
-    """Local devices (USB) + the busy ones of running VFOs + the network ones. -> (devices, server errors, no_serials)"""
+_check_cache = {}                # target -> (time, result): a server that does not answer is not asked again for 10 s
+CHECK_TIMEOUT_S = 1.5
+CHECK_KEEP_BAD_S = 10.0
+
+
+def _target(ser):
+    """What to ask for a VFO's network dongle: the rtltcp-manager host ("SDR1@host" -> "host"), or host:port of a plain
+    rtl_tcp / SpyServer; None if it is not a network address."""
+    if "@" in ser:
+        return ser.split("@", 1)[1]
+    ser = ser.split("://")[-1]
+    return ser if ser.count(":") == 1 else None
+
+
+def _server_checks(targets):
+    """{target: [manager dongles] | "ok" | "error text"}, asked in parallel (CHECK_TIMEOUT_S each)."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    import rtltcp
+
+    def one(t):
+        c = _check_cache.get(t)
+        if c and isinstance(c[1], str) and c[1] != "ok" and time.time() - c[0] < CHECK_KEEP_BAD_S:
+            return t, c[1]
+        host, port = rtltcp.split_server(t)
+        if port is None or port == rtltcp.LIST_PORT:
+            found = rtltcp.list_devices([t], timeout=CHECK_TIMEOUT_S, manager_only=True)
+            bad = next((str(d["error"]).replace("<urlopen error ", "").rstrip(">") or "no answer" for d in found if d.get("error")), None)
+            res = bad or [{"driver": d.get("driver", "rtltcp"), "serial": d["serial"], "name": d["name"],
+                           **{k: d[k] for k in ("manager", "stopped", "profile", "spy_ok") if k in d}} for d in found]
+        else:
+            res = "ok" if rtltcp._port_open(host, port, CHECK_TIMEOUT_S) else f"no answer on {host}:{port}"
+        _check_cache[t] = (time.time(), res)
+        return t, res
+    if not targets:
+        return {}
+    with ThreadPoolExecutor(min(8, len(targets))) as ex:
+        return dict(ex.map(one, targets))
+
+
+def _vfo_states(vfos):
+    """status and error of the running network VFOs (their /api/state), by VFO name; asked in parallel."""
+    from concurrent.futures import ThreadPoolExecutor
+    from urllib.request import urlopen
+
+    def one(v):
+        try:
+            with urlopen(f"http://127.0.0.1:{v['port']}/api/state", timeout=1.5) as r:
+                s = json.loads(r.read().decode())
+            return v["name"], {"status": s.get("status"), "error": s.get("error")}
+        except Exception:
+            return v["name"], {}
+    if not vfos:
+        return {}
+    with ThreadPoolExecutor(len(vfos)) as ex:
+        return dict(ex.map(one, vfos))
+
+
+def found_servers(setup, servers):
+    """rtl_tcp servers found in the LAN (rtltcp-manager broadcast, the last SCAN LAN) that are neither in the server list
+    of the page nor used by a VFO: their dongles are offered in the pool, but they are not saved in "rtltcp_servers"."""
+    import rtltcp
+    rtltcp.listen_start()                              # this (launcher) process hears the broadcasts itself
+    hosts = set()
+    for s in servers or []:
+        s = str(s).strip()
+        if s.lower().startswith(rtltcp.SPYSERVER):
+            continue
+        hosts.add(rtltcp._host_of(s))
+    return [f for f in rtltcp.servers_found(setup) if rtltcp._host_of(f) not in hosts and f not in servers]
+
+
+def list_devices(vfos, procs, servers, found=()):
+    """Local devices (USB) + the busy ones of running VFOs + the network ones (found: servers found in the LAN, their
+    dongles marked "found", their errors not shown). -> (devices, server errors, no_serials)"""
     busy = [v for v in vfos if not v.get("chain") and v.get("driver", "rtl") in LOCAL and procs.alive(v["name"])]
     with usb_lock:
         # a LimeSDR open in a running VFO is not searched for (it would stay busy); it is listed from vfos.json below
@@ -200,27 +288,66 @@ def list_devices(vfos, procs, servers):
         local.append({"driver": k[0], "serial": k[1], "name": name, "busy": v["name"], "tuner": i.get("tuner"),
                       "index": i.get("index", (blank or {}).get("index"))})
     net, errors = setup_sdr.net_devices(servers) if servers else ([], [])
-    # a network source that a running VFO is connected to: a second connection (the probe) can be refused by the
-    # server (its client slots, one connection per address), yet the source works – listed as busy, not as missing
+    if found:
+        have = {(d["driver"], d["serial"]) for d in net}
+        # each one by itself and at the same time: switched-off Pis of the last SCAN LAN must not add up
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(min(16, len(found))) as ex:
+            seen = ex.map(lambda f: setup_sdr.net_devices([f], manager_only=True)[0], found)
+            net += [dict(d, found=True) for devs in seen for d in devs if (d["driver"], d["serial"]) not in have]
     nkeys = {(d["driver"], d["serial"]): d for d in net}
-    for v in vfos:
-        drv = v.get("driver", "rtl")
-        if v.get("chain") or drv not in ("spyserver", "rtltcp") or not procs.alive(v["name"]):
-            continue
-        k = (drv, str(v.get("serial", "")))
+    # the servers of the VFOs' network dongles that were not asked above (found in the LAN, or used by a VFO without
+    # being in the list): asked too, in parallel with short timeouts (a negative answer is kept a few seconds), so a
+    # switched-off server shows OFFLINE and a stopped dongle STOPPED also while a VFO "uses" it
+    netv = [v for v in vfos if not v.get("chain") and v.get("driver") in ("spyserver", "rtltcp")
+            and not community_vfo.is_member_src(v.get("serial"))]
+    targets = sorted({_target(str(v.get("serial", ""))) for v in netv
+                      if (v.get("driver"), str(v.get("serial", ""))) not in nkeys} - {None})
+    checks = _server_checks(targets)
+    for t, res in checks.items():
+        if isinstance(res, list):                    # an rtltcp-manager that answered: its dongles, as when asked
+            for d in res:
+                if (d["driver"], d["serial"]) not in nkeys:
+                    d = dict(d, found=True)
+                    net.append(d)
+                    nkeys[(d["driver"], d["serial"])] = d
+    states = _vfo_states([v for v in netv if procs.alive(v["name"])])
+
+    def server_error(ser):
+        t = _target(ser)
+        if isinstance(checks.get(t), str):
+            return checks[t]
+        host = ser.split("@")[-1].split("://")[-1]
+        e = next((e for e in errors if host and host in e.split(": ")[0]), None)
+        return e.split(": ", 1)[-1] if e else None
+
+    for v in netv:
+        drv, ser, alive = v.get("driver"), str(v.get("serial", "")), procs.alive(v["name"])
+        k = (drv, ser)
         if k in nkeys:
-            nkeys[k]["busy"] = v["name"]
+            if alive:
+                nkeys[k]["busy"] = v["name"]
             continue
-        d = {"driver": drv, "serial": k[1], "name": f"{setup_sdr.DEVICE_NAMES[drv]} · connected to VFO {v['name']}",
-             "busy": v["name"]}
+        err = server_error(ser)
+        if not alive and not err:
+            continue                                 # not found on a server that answers: "not found" on its VFO
+        st = states.get(v["name"]) or {}
+        vst = f"VFO {v['name']}: " + (st.get("error") or st.get("status") or "no answer") if alive else ""
+        host = ser.split("@")[-1].split("://")[-1]
+        if err:
+            d = {"driver": drv, "serial": ser, "offline": True, "error": err,
+                 "name": vst or f"server {host} does not answer"}
+        else:                                        # its server answers, the probe of the dongle itself is refused
+            d = {"driver": drv, "serial": ser, "name": f"{setup_sdr.DEVICE_NAMES[drv]} · " + (vst or "connected")}
+        if alive:
+            d["busy"] = v["name"]
         net.append(d)
         nkeys[k] = d
-        where = k[1].split("@")[-1]
-        errors = [e for e in errors if not e.split(": ")[0].endswith(where)]
+        errors = [e for e in errors if not e.split(": ")[0].endswith(host)]   # shown on the block, not twice
     for d in net:
         if d["driver"] == "spyserver":
             d.update(spy_info(d["serial"]))
-    devs = local + net
+    devs = local + net + member_devices(vfos)
     rtl = [d for d in devs if d["driver"] == "rtl" and not d.get("busy")]
     bad = {d["index"] for d in setup_sdr.to_rewrite(rtl)}
     taken = {d["serial"] for d in devs if d["driver"] == "rtl"}
@@ -228,9 +355,11 @@ def list_devices(vfos, procs, servers):
     for d in devs:
         x = {"driver": d["driver"], "serial": d["serial"], "name": d.get("name", ""), "index": d.get("index"),
              "busy": d.get("busy"), "tuner": d.get("tuner")}
-        for k in ("owner", "country", "cc", "antenna"):
+        for k in ("owner", "country", "cc", "antenna", "found", "manager", "stopped", "offline", "error", "profile", "member", "init"):
             if d.get(k):
                 x[k] = d[k]
+        if "spy_ok" in d:                   # False counts: no spyserver on that server (manager 1.9+)
+            x["spy_ok"] = d["spy_ok"]
         if d["driver"] == "rtl" and d.get("index") in bad and not d.get("busy"):
             x["rewrite"] = True
             new = setup_sdr.unique_serial(d["serial"] or "00000000", taken)
@@ -240,6 +369,33 @@ def list_devices(vfos, procs, servers):
         out.append(x)
     no_serials = bool(local) and not any(d["serial"] for d in local)
     return out, errors, no_serials
+
+
+def start_stopped(new, devs, wait_s=10.0):
+    """APPLY: a VFO given a dongle that is stopped on its rtltcp-manager -> START it there and wait (max wait_s) until
+    the manager reports it running. -> None, or the error text (then nothing is applied)."""
+    import time
+    import rtltcp
+    by_key = {(d["driver"], d["serial"]): d for d in devs}
+    for v in new:
+        d = by_key.get((v.get("driver"), str(v.get("serial", ""))))
+        if not d or not d.get("stopped") or not d.get("manager") or "@" not in d["serial"]:
+            continue
+        ser, host = d["serial"].split("@", 1)
+        res = rtltcp.server_run(host, ser, "start")
+        if not res.get("ok"):
+            return f"VFO {v['name']}: the dongle {d['serial']} is stopped and could not be started ({res.get('error', '?')})"
+        t_end = time.time() + wait_s
+        while time.time() < t_end:
+            try:
+                if any(x.get("serial") == ser and x.get("running") for x in rtltcp.fetch_list(host)):
+                    break
+            except Exception:
+                pass
+            time.sleep(0.5)
+        else:
+            return f"VFO {v['name']}: the dongle {d['serial']} was started, but its server is not running after {wait_s:g} s"
+    return None
 
 
 def servers_arg(raw):
@@ -473,8 +629,65 @@ def build(rows, devs):
         except ValueError:
             errors.append(f"VFO {name}: ppm must be a whole number")
             continue
-        vfos.append(setup_sdr.make_entry(dev, name, port, ppm, lo, note))
+        if dev.get("member") and not dev.get("init"):       # offered in the list only: the owner is asked now
+            try:
+                dev = dict(dev, init=member_init(dev["serial"]))
+            except RuntimeError as e:
+                errors.append(f"VFO {name}: {e}")
+                continue
+        if dev.get("member") and community_vfo.rig_vfo() == name:
+            errors.append(f"VFO {name}: the FT-897 follows it, it cannot listen to a receiver elsewhere (SETTINGS › TRANSCEIVER)")
+            continue
+        e = setup_sdr.make_entry(dev, name, port, ppm, lo, note)
+        e["init"].update(dev.get("init") or {})
+        profile_init(e["init"], dev.get("profile"))
+        vfos.append(e)
     return vfos, errors
+
+
+def profile_init(init, prof):
+    """The rest of a dongle profile (rtltcp-manager 1.8+) for a VFO that gets the dongle as a new source: its bandwidth
+    (sample rate), its upconverter and its antenna; ppm comes from the page (it fills it from the profile). The
+    upconverter and the antenna go to "init" only in apply(), and only for a new source (the page keeps the upconverter
+    of a network source off, and a VFO that keeps its source keeps its own settings)."""
+    if not isinstance(prof, dict):
+        return
+    try:
+        bw = int(prof.get("bandwidth_hz") or 0)
+    except (TypeError, ValueError):
+        bw = 0
+    if bw in (1024000, 1536000, 2048000, 2100000, 2400000):     # = app.py SAMPLE_RATES (an odd old value: VFO default)
+        init["sample_rate"] = bw
+    try:
+        lo = float(prof.get("lo_offset_hz") or 0)
+    except (TypeError, ValueError):
+        lo = 0.0
+    if prof.get("upconv", "off") != "off" and 0 < lo <= 1e9:
+        init["upconv_profile"] = lo
+    a = prof.get("antenna")
+    if isinstance(a, dict) and (a.get("name") or a.get("type")):
+        init["antenna_profile"] = {k: a.get(k) for k in ("name", "type", "f_min_hz", "f_max_hz", "gain_dbi")}
+
+
+def profile_antenna(a):
+    """The station antenna (SETTINGS › GENERAL › ANTENNAS) of a dongle profile's antenna: the one with the same name,
+    else it is added there. -> its id, or "" when it cannot be added."""
+    import antennas
+    name = str(a.get("name") or "").strip() or f"{str(a.get('type') or 'antenna').replace('_', ' ')} (dongle profile)"
+    items = antennas.load()
+    old = next((x for x in items if str(x.get("name", "")).strip().lower() == name.lower()), None)
+    if old:
+        return old.get("id", "")
+    new = {"name": name, "type": a.get("type") or "other", "gain_dbi": a.get("gain_dbi"),
+           "note": "from the profile of a remote dongle"}
+    if a.get("f_min_hz") is not None or a.get("f_max_hz") is not None:
+        new["ranges"] = [[a.get("f_min_hz") or 0, a.get("f_max_hz") or antennas.F_MAX_HZ]]
+    try:
+        items = antennas.save(items + [new])
+    except (ValueError, OSError) as e:
+        print(f"dongle profile: antenna {name} not added ({e})")
+        return ""
+    return next((x.get("id", "") for x in items if x.get("name") == name), "")
 
 
 def _patch(c, init):
@@ -526,6 +739,18 @@ def apply(new, old, procs, servers, setup_path, setup):
                 used.add(o["name"])
     for v in new:
         src.setdefault(v["name"], None)
+    # a dongle profile's antenna: only a new source takes it over (a VFO that keeps its source keeps its own settings)
+    for v in new:
+        ap = (v.get("init") or {}).pop("antenna_profile", None)
+        up = (v.get("init") or {}).pop("upconv_profile", None)
+        if src[v["name"]] is not None:
+            continue
+        if ap:
+            aid = profile_antenna(ap)
+            if aid:
+                v["init"]["antenna"] = aid
+        if up:                                 # an upconverter in front of the dongle: start on HF, as make_entry does
+            v["init"].update(upconv="auto", lo_offset_hz=up, tune_hz=7074000, mode="USB", center_hz=7074000 + 409600)
     # what restarts: a new source, settings from another letter, other ppm / LO, a stopped VFO, the chain of a restarted one
     restart = set()
     for v in new:
@@ -548,7 +773,8 @@ def apply(new, old, procs, servers, setup_path, setup):
     procs.stop(stop)
 
     # the settings are read only now: a VFO saves its last frequency etc. when it ends
-    remember_cal(old)                          # a source taken off keeps its ppm / LO for the next time
+    community_vfo.remember(new, old_by, read_cfg)        # for RETURN
+    remember_cal([v for v in old if not community_vfo.is_member_src(v.get("serial"))])      # a source taken off keeps its ppm / LO for the next time
     cfg = {}
     for n in restart:
         o = src[n]
@@ -599,6 +825,27 @@ def apply(new, old, procs, servers, setup_path, setup):
             "backup": bdir if backed else None, "setup": out}
 
 
+def returned(vfos, n):
+    """RETURN: the list with what VFO n had before it listened to a member -> (list, its settings); ValueError = not now."""
+    now, rec = next((v for v in vfos if v["name"] == n), None), community_vfo.returns().get(n)
+    if not now or now.get("chain") or not community_vfo.is_member_src(now.get("serial")) or not rec:
+        raise ValueError(f"VFO {n} has nothing to return to")
+    e = rec.get("entry")
+    if not e:                                  # the VFO was made for listening: it goes away, the letters have no gap
+        if len(vfos) < 2 or vfos[-1] is not now or any(v.get("chain") == n for v in vfos):
+            raise ValueError(f"VFO {n} had no source before: give it another one, or take it off here")
+        return vfos[:-1], {}
+    others = [v for v in vfos if v is not now]
+    if e.get("chain"):
+        if not any(v["name"] == e["chain"] and not v.get("chain") for v in others) or any(v.get("chain") == n for v in others):
+            raise ValueError(f"VFO {n} shared the dongle of VFO {e['chain']}: that is not possible now")
+    else:
+        u = next((v["name"] for v in others if not v.get("chain") and ident(v, {}) == ident(e, {})), None)
+        if u:
+            raise ValueError(f"the former source of VFO {n} ({e['serial']}) is used by VFO {u} now")
+    return [e if v is now else v for v in vfos], rec.get("cfg") or {}
+
+
 def register(app, procs, state, ensure_configs):
     """Routes of SETTINGS › SDR SOURCES on the launcher. state = {"setup": vfos.json, "vfos": its list (shared with
     /api/vfos, changed in place), "path": vfos.json path}."""
@@ -619,10 +866,95 @@ def register(app, procs, state, ensure_configs):
         if servers is None:
             servers = saved_servers()
         servers = setup_sdr.normalize_servers(servers)     # SpyServers typed as host:port get sdr://
-        devs, errors, no_serials = list_devices(state["vfos"], procs, servers)
+        import rtltcp
+        off = set(rtltcp.servers_off())                    # unticked in the ⟳ dialog: not asked (still in the list)
+        ask = [s for s in servers if s not in off]
+        devs, errors, no_serials = list_devices(state["vfos"], procs, ask, found_servers(state["setup"], servers))
         return jsonify({"devices": devs, "servers": servers, "saved_servers": saved_servers(), "server_errors": errors,
+                        "servers_off": [s for s in servers if s in off],
                         "no_serials": no_serials, "current": current(state["vfos"], procs),
                         "cal": remember_cal(state["vfos"]), "max_vfos": setup_sdr.MAX_VFOS})
+
+    def known_host(host):
+        """A server of the saved list, used by a VFO or found in the LAN: only those get START / STOP / switch."""
+        import rtltcp
+        hosts = {rtltcp._host_of(s) for s in saved_servers() + rtltcp.servers_in_use(state["setup"])
+                 + rtltcp.servers_found(state["setup"]) if not str(s).lower().startswith(rtltcp.SPYSERVER)}
+        return host in hosts
+
+    @app.route("/api/sources/dongle", methods=["GET"])
+    def api_sources_dongle_state():
+        """?serial=SDR1_060@192.168.1.50 -> {running, stopped, server} as its rtltcp-manager reports it now (one request;
+        the page waits with it after START / STOP / switch)."""
+        import rtltcp
+        addr = request.args.get("serial", "")
+        if "@" not in addr:
+            return jsonify({"error": "not a dongle of an rtltcp-manager"}), 400
+        ser, host = addr.split("@", 1)
+        if not known_host(rtltcp._host_of(host)):
+            return jsonify({"error": "unknown server"}), 400
+        try:
+            h, port = rtltcp.split_server(host)
+            d = next((x for x in rtltcp.fetch_list(h, port or rtltcp.LIST_PORT) if x.get("serial") == ser), None)
+        except Exception as e:
+            return jsonify({"error": str(getattr(e, "reason", e))}), 502
+        if not d:
+            return jsonify({"error": "dongle not on the server"}), 404
+        return jsonify({"running": bool(d.get("running")), "stopped": bool(d.get("stopped")) or d.get("running") is False,
+                        "server": d.get("server", "rtl_tcp")})
+
+    @app.route("/api/sources/dongle", methods=["POST"])
+    def api_sources_dongle():
+        """{"serial": "SDR1_060@192.168.1.50", "action": "start" | "stop" | "switch", "to": "rtl_tcp" | "spyserver"}:
+        the icons of a network source block, sent to its rtltcp-manager (as START / STOP / → SPYSERVER of REMOTE DONGLES)."""
+        import rtltcp
+        bad = same_origin()
+        if bad:
+            return bad
+        body = request.get_json(force=True, silent=True) or {}
+        addr = str(body.get("serial", ""))
+        if "@" not in addr:
+            return jsonify({"error": "not a dongle of an rtltcp-manager"}), 400
+        ser, host = addr.split("@", 1)
+        if not known_host(rtltcp._host_of(host)):
+            return jsonify({"error": "unknown server"}), 400
+        action = str(body.get("action", ""))
+        if action in ("start", "stop"):
+            res = rtltcp.server_run(host, ser, action)
+        elif action == "switch":
+            res = rtltcp.server_switch(host, ser, str(body.get("to", "")))
+        else:
+            return jsonify({"error": "action must be start, stop or switch"}), 400
+        return jsonify(res), (200 if res.get("ok") else 502)
+
+    @app.route("/api/sources/networks")
+    def api_sources_networks():
+        """The ⟳ dialog: the networks of this PC with the remembered ticks (as SCAN LAN of REMOTE DONGLES) and the
+        saved servers that are not asked."""
+        import rtltcp
+        return jsonify({"networks": rtltcp.networks(state["setup"].get("rtltcp_scan")), "servers_off": rtltcp.servers_off()})
+
+    @app.route("/api/sources/scan", methods=["GET", "POST"])
+    def api_sources_scan():
+        """GET: the state of the manual LAN scan. POST {"nets": [...], "servers_off": [...]}: remembers the ticks and
+        scans the ticked networks (only those of the list) in the background; the page then reads /api/sources again."""
+        import rtltcp
+        if request.method == "GET":
+            return jsonify({"scan": rtltcp.scan_state()})
+        bad = same_origin()
+        if bad:
+            return bad
+        body = request.get_json(force=True, silent=True) or {}
+        if isinstance(body.get("servers_off"), list):
+            rtltcp.save_servers_off(body["servers_off"])
+        started = False
+        if isinstance(body.get("nets"), list):
+            offered = [n["net"] for n in rtltcp.networks(state["setup"].get("rtltcp_scan"))]
+            ticked = [n for n in offered if n in {str(x) for x in body["nets"]}]
+            rtltcp.save_scan_selection(offered, ticked)
+            if ticked:
+                started = rtltcp.scan_start(nets=ticked)
+        return jsonify({"scan": rtltcp.scan_state(), "started": started})
 
     @app.route("/api/sources/directory")
     def api_sources_directory():
@@ -650,12 +982,15 @@ def register(app, procs, state, ensure_configs):
             servers = saved_servers()
         servers = setup_sdr.normalize_servers(servers)
         with apply_lock:
-            devs, _, _ = list_devices(state["vfos"], procs, servers)
+            devs, _, _ = list_devices(state["vfos"], procs, servers, found_servers(state["setup"], servers))
             new, errors = build(body.get("vfos", []), devs)
             if errors:
                 return jsonify({"error": "; ".join(errors)}), 400
             if not new:
                 return jsonify({"error": "no VFO has a source"}), 400
+            bad = start_stopped(new, devs)          # a dongle stopped on its rtltcp-manager is started first
+            if bad:
+                return jsonify({"error": bad}), 409
             res = apply(new, state["vfos"], procs, servers, state["path"], state["setup"])
             state["setup"] = res.pop("setup")
             state["vfos"][:] = new
@@ -664,6 +999,29 @@ def register(app, procs, state, ensure_configs):
             print("SDR SOURCES applied: " + ", ".join(f"VFO {v['name']} = {v.get('chain') or v['serial']}" for v in new)
                   + f"; restarting {', '.join(res['restart']) or 'none'}")
             threading.Thread(target=procs.start_all, args=(starting,), name="sources_start", daemon=True).start()
+        return jsonify(res)
+
+    @app.route("/api/sources/return", methods=["POST"])
+    def api_sources_return():
+        """{"vfo": "B"}: RETURN, the VFO that listens to a member of the community gets back what it had before."""
+        bad = same_origin()
+        if bad:
+            return bad
+        n = str((request.get_json(force=True, silent=True) or {}).get("vfo", ""))
+        with apply_lock:
+            try:
+                new, cfg = returned(state["vfos"], n)
+            except ValueError as e:
+                return jsonify({"error": str(e)}), 409
+            res = apply(new, state["vfos"], procs, saved_servers(), state["path"], state["setup"])
+            state["setup"] = res.pop("setup")
+            state["vfos"][:] = new
+            if cfg:
+                with open(data(f"config_{n}.json"), "w", encoding="utf-8") as f:
+                    json.dump(cfg, f, indent=2, ensure_ascii=False)
+            ensure_configs(new)
+            print(f"VFO {n} returned to its own source; restarting {', '.join(res['restart']) or 'none'}")
+            threading.Thread(target=procs.start_all, args=([v for v in new if v["name"] in res["restart"]],), name="sources_start", daemon=True).start()
         return jsonify(res)
 
     @app.route("/api/sources/stop_usb", methods=["POST"])

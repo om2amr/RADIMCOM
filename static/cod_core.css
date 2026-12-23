@@ -1,0 +1,38 @@
+/* COMPOSITE DECODER: a decoder page = SOURCES over the decoder's own card (static/cod_core.js) */
+#codPane .cod-host { display: flex; flex-direction: column; gap: 8px; min-width: 0; height: 100%; }
+.cod-srcblock { flex: none; min-width: 0; }
+.cod-src-line { display: flex; gap: 8px; align-items: flex-start; }
+.cod-src-line .cod-ism-chips { flex: 1; min-width: 0; }
+.cod-src-line button { flex: none; }
+.cod-src-table { max-height: 140px; overflow: auto; scrollbar-width: thin; margin-top: 4px; }
+.cod-src-table[hidden] { display: none; }
+.cod-st tr.off td { opacity: .45; }
+#codPane .cod-host > .card { flex: 1 0 380px; min-height: 0; min-width: 0; margin: 0; }
+/* the keys of the decoder of the current VFO are not for the joined data */
+.cod-hosted [data-dec-on], .cod-hosted .log-opt, .cod-hosted #adsbBands, .cod-hosted #adsbClear, .cod-hosted #adsbInfo,
+.cod-hosted #adsbRangeClr, .cod-hosted #adsbFr24Opt, .cod-hosted #adsbFr24MapOpt, .cod-hosted .ais-status,
+.cod-hosted label:has(#sondeMulti), .cod-hosted #sondeTypesKey, .cod-hosted #sondeClear, .cod-hosted #sondeInfo,
+.cod-hosted #aisBands, .cod-hosted #aisClear, .cod-hosted #aisInfo, .cod-hosted #aisChannels,
+.cod-hosted .bands:has(#sondeGo), .cod-hosted #sondeTypes, .cod-hosted #sondeChans { display: none !important; }
+.cod-hosted col.cod-col { width: 156px; }
+/* AIS: room for the SOURCE column, the whole time and speed */
+#codPane table.ais-table { min-width: 1884px; }
+#codPane table.ais-ship-table { min-width: 1684px; }
+#codPane .ais-table col.c-utc, #codPane .ais-ship-table col.c-utc { width: 88px; }
+#codPane .ais-table col.c-sog, #codPane .ais-ship-table col.c-sog { width: 72px; }
+/* the tags of several sources go to a second line rather than being cut */
+.cod-hosted td.cod-col { overflow: hidden; white-space: normal; line-height: 1.5; }
+.cod-hosted td.cod-col .cod-src { display: inline-block; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+/* columns set by hand (cod_core.js): the width is the sum of the columns, the box of the table scrolls when it is wider */
+#codPane table.cod-sized { table-layout: fixed; min-width: 0; max-width: none; }
+#codPane table.cod-sized th, #codPane table.cod-sized td { overflow: hidden; text-overflow: ellipsis; }
+#codPane thead th { border-right: 1px solid var(--line); }
+/* the card outside DECODERS: the layout that style.css gives it only inside .dec-pane (map beside its list, the tables
+   scroll in their box) */
+.cod-hosted.card { display: flex; flex-direction: column; }
+.cod-hosted .ais-map:not([hidden]) { flex: 1 1 0; min-height: 300px; display: flex; flex-direction: row; gap: 8px; min-width: 0; }
+.cod-hosted .ft8-table { flex: 1 1 0; min-height: 150px; max-height: none; overflow: auto; }
+.cod-hosted .ais-map-list { width: min(340px, 45%); }
+.cod-hosted .ais-map .sonde-prof { width: min(440px, 34%); }
+/* no INFO key and no description in the COMPOSITE DECODER */
+.cod-hosted [id$="InfoKey"], .cod-hosted > .note { display: none !important; }

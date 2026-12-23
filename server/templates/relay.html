@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block head %}<meta http-equiv="refresh" content="5;url={{ url_for('admin.relays', auto=1) }}">
+{% endblock %}
+{% block main %}
+<div class="stats">
+<section class="b"><h2>LISTENING NOW</h2><span class="v" title="of at most {{ relay.max }} connections">{{ '%d / %d' | format(relay.listeners, relay.max) if relay.on else 'off' }}</span></section>
+<section class="b"><h2>GB THIS MONTH</h2><span class="v" title="of at most {{ relay.max_gb }} GB of all members">{{ '%.1f / %.0f' | format(relay.gb, relay.max_gb) }}</span></section>
+</div>
+<div class="b scroll"><table class="relays"><tr><th class="w-id">LISTENER</th><th class="w-id">OWNER</th><th>DEVICE / VFO</th><th class="w-st">STATE</th><th class="w-on">MINUTES</th><th class="w-on" title="The mean of the last 30 to 60 seconds">MBIT/S</th><th class="w-on" title="Since this listening began">MB</th></tr>
+{% for r in relay.rows %}<tr><td title="{{ r.listener }}"><a href="{{ url_for('admin.user', uid=r.listener) }}">{{ r.listener }}</a></td><td title="{{ r.owner }}"><a href="{{ url_for('admin.user', uid=r.owner) }}">{{ r.owner }}</a></td><td title="{{ r.vfo }}">{{ r.vfo }}</td>
+{% if r.on %}<td><b class="on">● listens</b></td><td>{{ r.min }}</td><td>{{ '%.2f' | format(r.mbps) }}</td><td>{{ '%.1f' | format(r.mb) }}</td>{% else %}<td title="{{ 'The owner is connected, the listener is not. It ends 10 minutes after the last use.' if r.ready else 'Neither of the two is connected now. It ends 10 minutes after the last use.' }}">{{ 'ready' if r.ready else 'no owner' }}</td><td>–</td><td>–</td><td>–</td>{% endif %}</tr>
+{% else %}<tr><td colspan="7" class="none">Nobody uses the relay now.</td></tr>{% endfor %}</table></div>
+{% endblock %}

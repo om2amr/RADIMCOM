@@ -453,6 +453,14 @@ class MicTx:
             if s is not None:             # the card's stream stays open (silence) while MIC is armed
                 self._keep_last(s)
 
+    def release(self):
+        """The page released PTT (/api/mictx/stop): the transmission ends and the next press may start a new one. The
+        page sends no block while PTT is up, so `ended` (set when the radio stopped while PTT was held: HIGH SWR,
+        watchdog) is cleared here, else every later press stayed WAIT (seen 2026-12-17 after a HIGH SWR on 80 m)."""
+        with self.lock:
+            self.ended = False
+        self.stop()
+
     def _keep_last(self, s):
         """The last transmission for checking it: data\\mictx_last.wav (left = the microphone as it came, right = what
         went to the card before the level and the ×3) and self.last (blocks, gaps, underruns, levels)."""
@@ -493,7 +501,7 @@ class MicTx:
             if rate != self.rate_in:
                 raise ValueError(f"the microphone must be sent at {self.rate_in} Hz, not {rate}")
             f = self.follow
-            mode = f.get_vfo()[1]
+            mode = f.air_mode()         # not the VFO's: an inverting transponder swaps USB / LSB
             if not f.tx_req:            # PTT not held (not yet keyed, released or refused): the voice goes nowhere
                 self.ended = False
                 self.stop()
@@ -612,7 +620,7 @@ class MicTx:
             with self.lock:
                 f = self.follow
                 if f.tx_req and f.transmitting() and self.stream is not None:
-                    mode = f.get_vfo()[1]
+                    mode = f.air_mode()
                     if t is None or t["mode"] != mode:
                         t = {"mode": mode, "phi": 0.0, "up": Up(self.rate_in * UP, 3000.0),
                              "inv": Inverter(self.rate_in, low_hz=self.cfg["low_hz"])
@@ -690,7 +698,7 @@ def register(app, mic, same_host):
 
     @app.route("/api/mictx/stop", methods=["POST"])
     def api_mictx_stop():
-        mic.stop()
+        mic.release()
         return jsonify(mic.status())
 
     @app.route("/api/mictx/settings", methods=["GET", "POST"])

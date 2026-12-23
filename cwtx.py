@@ -14,9 +14,11 @@ the radio's TX passband (tone TONE_MIN..TONE_MAX, ~ -1.2..+1.25 kHz around a CW 
 without retuning the radio: TX at the VFO (zero beat with what the VFO is tuned to) or at the station the CW
 decoder follows (its amber row).
 
-The keying is computed as it goes out: a list of key-down intervals for the whole text (a few kB), and 10-40 ms blocks
-of tone x envelope written ~AHEAD_S ahead into a txaudio.Stream opened while armed (opening it at the moment of PTT
-gave a burst of noise on the air, mictx.py). STOP ends the mark now on the air with its normal fall, then PTT off.
+The keying is computed as it goes out: a list of key-down intervals for the whole text (a few kB), and ~85 ms blocks of
+tone x envelope, rendered up to PREP_S ahead, go to a txaudio.BlockStream opened while armed (opening it at the moment of
+PTT gave a burst of noise on the air, mictx.py). A thread of its own only writes them: with the 10 ms callbacks of
+txaudio.Stream a busy server tore holes into the marks (68 marks instead of 43 measured), so other characters went out.
+STOP ends the mark now on the air with its normal fall, then PTT off.
 Timing (PARIS): dot = 1.2 / WPM s, dash 3, gaps 1 / 3 / 7 dots. Prosigns as <AR> <SK> <BT> <KN> (also + = AR, = = BT).
 
 Cost: nothing while off; armed: one output stream playing silence (~0.3 % of a core); sending: +~0.3 % of a core,
@@ -25,14 +27,28 @@ Cost: nothing while off; armed: one output stream playing silence (~0.3 % of a c
 import bisect
 import json
 import os
+import re
 import threading
 import time
+from collections import deque
 
 import numpy as np
 from flask import jsonify, request
 
 SETTINGS_FILE = "cwtx.json"
-DEFAULTS = {"wpm": 20, "tx_at": "vfo", "text": ""}
+# The ready texts [label, text] of the page (EDIT there changes them). {CALL} = HIS CALL, {RST} = RST, the rest from
+# SETTINGS › STATION; filled in by static/cwtx.js. Each default fits into MAX_S at 10 WPM.
+TEXTS = [
+    ["CQ", "CQ CQ CQ DE {MYCALL} {MYCALL} K"],
+    ["ANSWER", "{CALL} DE {MYCALL} {MYCALL} K"],
+    ["REPORT", "{CALL} DE {MYCALL} = UR {RST} {RST} = NAME {NAME} = QTH {QTH} = HW? {CALL} DE {MYCALL} K"],
+    ["73", "{CALL} DE {MYCALL} = TNX FER QSO 73 <SK>"],
+    ["QRZ?", "QRZ? DE {MYCALL} K"],
+    ["AGN?", "PSE AGN?"],
+]
+TEXT_KEYS = ("CALL", "MYCALL", "RST", "NAME", "QTH", "LOC")
+TEXTS_MAX, LABEL_MAX, TEXT_MAX = 8, 10, 200
+DEFAULTS = {"wpm": 20, "tx_at": "vfo", "text": "", "texts": TEXTS}
 WPM_MIN, WPM_MAX = 5, 45
 MAX_CHARS = 400
 MAX_S = 110.0           # one text at most this long on the air (rig897.MAX_S = 120 s ends any transmission)
@@ -41,7 +57,7 @@ PEAK = 0.5              # the tone's peak before the FT8 TX level: as TUNE (ft8q
 TONE_MIN, TONE_MAX = 300.0, 2550.0   # the tone inside the radio's flat DATA passband (100-2750 Hz measured)
 TX_DELAY_S = 0.2        # PTT before the first mark (relays settle, as FT8's Tx delay)
 TAIL_S = 0.25           # PTT after the last mark has left the card (WASAPI's own buffer)
-AHEAD_S = 0.25          # audio kept in the stream ahead of the card
+PREP_S = 3.0            # keying rendered ahead of the card
 KEEPALIVE_S = 0.4
 USB_PITCH_HZ = 700.0    # TX at the VFO of a USB VFO: the carrier this far above the dial (sdr.CW_PITCH)
 
@@ -125,7 +141,24 @@ def load(path):
             c.update({k: v for k, v in json.load(fh).items() if k in DEFAULTS})
     except (OSError, ValueError):
         pass
-    return clean(c, DEFAULTS)
+    try:
+        return clean(c, DEFAULTS)
+    except (ValueError, TypeError):      # a file edited by hand
+        return dict(DEFAULTS)
+
+
+def clean_texts(rows):
+    """The ready texts from the page: without the empty ones, upper case; none left = the defaults."""
+    out = []
+    for row in list(rows or [])[:TEXTS_MAX]:
+        label, text = (" ".join(str(x or "").upper().split()) for x in row)
+        if not text:
+            continue
+        rest = re.sub(r"\{(%s)\}" % "|".join(TEXT_KEYS), "", text)
+        if "{" in rest or "}" in rest:
+            raise ValueError(f"{label or text[:LABEL_MAX]}: only " + " ".join("{%s}" % k for k in TEXT_KEYS) + " are filled in")
+        out.append([(label or text)[:LABEL_MAX].strip(), text[:TEXT_MAX]])
+    return out or [list(t) for t in TEXTS]
 
 
 def clean(body, old):
@@ -138,6 +171,8 @@ def clean(body, old):
         c["tx_at"] = body["tx_at"]
     if "text" in body:
         c["text"] = str(body["text"])[:MAX_CHARS]
+    if "texts" in body:
+        c["texts"] = clean_texts(body["texts"])
     return c
 
 
@@ -164,7 +199,7 @@ class CwTx:
     @staticmethod
     def _stream(device, gain_db):
         import txaudio
-        return txaudio.Stream(device, gain_db=gain_db, prefill_s=0.05, max_s=1.0).start()
+        return txaudio.BlockStream(device, gain_db=gain_db).start()
 
     @property
     def armed(self):
@@ -299,44 +334,55 @@ class CwTx:
     def _run(self, job):
         f, st, keyed = self.follow, self.stream, False
         result = "sent"
+        marks, total, rate, tone = job["marks"], job["total"], job["rate"], job["tone"]
+        queue, shown, pos, fed = deque(), deque(), 0, 0     # blocks for the card / the same for the meter and TX MON
+        writer = None
+
+        def fill(pos):
+            """Renders up to PREP_S ahead of the card; None after the last block."""
+            while pos < total and len(queue) * st.BLOCK < PREP_S * rate:
+                b = min(total, pos + st.BLOCK)
+                x = render(marks, pos, b, tone, rate)
+                queue.append(st.block(x))
+                shown.append(x)
+                pos = b
+                if pos >= total:
+                    queue.append(None)
+            return pos
+
         try:
+            pos = fill(pos)
             f.ptt(True)                  # band check, split off; ValueError when refused
             keyed = True
             t_ka = self.clock()
             until = t_ka + TX_DELAY_S
             while self.clock() < until and not self._stop.is_set():
                 self._stop.wait(0.02)
-            marks, total, rate, tone = job["marks"], job["total"], job["rate"], job["tone"]
-            pos = 0
-            job["t0"] = time.time()
-            while pos < total:
-                if self._stop.is_set():
-                    # the mark on the air ends now with its normal fall, nothing after it
-                    # (the fall centred half a rise after pos: the samples already written stay as they are)
-                    r2 = int(RISE_S * rate / 2) + 1
-                    marks = [(s, min(e, pos + r2)) for s, e in marks if s < pos]
-                    total = min(total, pos + 2 * r2 + int(RISE_S * rate))
-                    result = "stopped"
-                    if pos >= total:
-                        break
-                n = int(AHEAD_S * rate) - int(st.buffered_s() * rate)
-                if n > 0:
-                    b = min(total, pos + n)
-                    st.write(render(marks, pos, b, tone, rate))
-                    pos = b
+            job["t0"] = time.time() + st.latency_s
+            writer = threading.Thread(target=st.play, args=(queue, self._stop, RISE_S), name="cw-tx-card", daemon=True)
+            writer.start()
+            end = None
+            while end is None or self.clock() < end:
+                pos = fill(pos)
+                while fed < st.sent and shown:
+                    st.measure(shown.popleft())
+                    fed += 1
                 if self.clock() - t_ka >= KEEPALIVE_S:
                     self._keepalive()
                     t_ka = self.clock()
-                time.sleep(0.02)
-            end = self.clock() + st.buffered_s() + TAIL_S
-            while self.clock() < end:
-                if self.clock() - t_ka >= KEEPALIVE_S:
-                    self._keepalive()
-                    t_ka = self.clock()
+                if end is None and not writer.is_alive():
+                    if st.error:
+                        raise RuntimeError(f"sound card: {st.error}")
+                    if queue or pos < total:
+                        result = "stopped"
+                    end = self.clock() + st.latency_s + TAIL_S     # what the card still holds
                 time.sleep(0.02)
         except Exception as e:  # noqa: BLE001  refused PTT, the radio stopped, the card
             result = f"error: {e}"
         finally:
+            if writer is not None and writer.is_alive():    # TX ended by the radio: no more sound either
+                self._stop.set()
+                writer.join(2.0)
             if keyed:
                 try:
                     f.ptt(False)
@@ -370,6 +416,7 @@ class CwTx:
         j = self.job if self.busy else None
         d = {"armed": self.armed, "busy": self.busy, "why": self.why_no_tx() if self.armed else "",
              "wpm": self.cfg["wpm"], "tx_at": self.cfg["tx_at"], "text": self.cfg["text"],
+             "texts": self.cfg["texts"],
              "vfo_hz": self.follow.get_vfo()[0], "lo": rng[0] if rng else None, "hi": rng[1] if rng else None,
              "result": self.result, "error": self.error, "max_chars": MAX_CHARS, "wpm_min": WPM_MIN, "wpm_max": WPM_MAX}
         if j is not None:
@@ -388,7 +435,8 @@ class CwTx:
 
 
 def register(app, cwtx, same_host):
-    """/api/cwtx: GET the status; POST {cmd: arm (on) | send (text, wpm, tx_hz) | stop | set (wpm, tx_at, text)}."""
+    """/api/cwtx: GET the status; POST {cmd: arm (on) | send (text, wpm, tx_hz) | stop | set (wpm, tx_at, text,
+    texts: [[label, text]], [] = the defaults)}."""
 
     @app.route("/api/cwtx", methods=["GET", "POST"])
     def api_cwtx():

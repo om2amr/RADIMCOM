@@ -176,6 +176,12 @@ class TestCat(unittest.TestCase):
         self.assertEqual(radio.frames[1], bytes([0x01, 0x40, 0x75, 0x50, 0x01]))
         self.assertFalse(any(ports[0].rts_log))      # CAT alone never touched RTS
 
+    def test_packet_mode_fc(self):
+        """2026-12-18: the radio read 43 72 09 88 FC on every connection; taken as garbled, CAT never connected."""
+        rig, *_ = make(FakeRadio(hz=437_209_880, mode=0xFC))
+        with rig:
+            self.assertEqual(rig.read_freq_mode(), (437_209_880, "PKT"))
+
     def test_no_reply(self):
         rig, *_ = make(FakeRadio(baud=9600))
         with rig, self.assertRaises(TimeoutError):

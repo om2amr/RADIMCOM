@@ -6,9 +6,8 @@
 .tt-box > .st-tree { flex: 1 1 auto; min-width: 0; }
 .amsat-pane.tt-on, .dec-pane.tt-on, .set-pane.tt-on { left: 220px; }
 /* the keys, chips and lit values of the page in the colour of its group (the tab's own accent before: violet DECODERS…);
-   what has colours of its own (ISM devices and their categories, maps, pass bars) keeps them */
+   what has colours of its own (maps, pass bars) keeps them */
 :is(#decPane, #amsatPane, #rotPane, #memPane, #scanPane, #dxPane).tt-on[style*="--tc"] { --yellow: var(--tc); --accent: var(--tc); }   /* over #decPane {--yellow} */
-#decPane #ismDevGrid, #decPane .ism-det { --yellow: #e45cff; --accent: #e45cff; }   /* inside the ISM devices: their own look */
 /* the page: a frame in the colour of its group in the tree, its path as the title on the frame */
 .tt-on { padding: 20px 14px 14px !important; }
 .tt-on::before { content: ""; position: absolute; inset: 6px 4px 4px 2px; border: 1px solid color-mix(in srgb, var(--tc, var(--line)) 55%, transparent);

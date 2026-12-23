@@ -337,6 +337,36 @@ class _Decoder(pft8.Receiver):
     def send_output(self, msg_dict, noprint=False):
         self.on_message(msg_dict)
 
+    def search(self, t0_cyc, cycle_start_str):
+        """The library's search() with the same result, but the sync score of all frequencies and start hops computed at
+        once: its Python loop takes 1 s of a fast PC per slot and 7 s on a small server, so no time is left to decode."""
+        hps, bpt, n = pft8.HPS, pft8.BPT, 8 * pft8.BPT
+        f0 = np.arange(int(100 / 3.125), self.audio_in.nFreqs - n)
+        h0 = np.arange(*pft8.H0_RANGE)
+        grid = self.audio_in.tfgrid[1].copy()
+        win = np.lib.stride_tricks.sliding_window_view(grid, n, axis=1)[:, f0]      # [hop, frequency, the 8 tones]
+        box, top = win.sum(axis=2), win.max(axis=2)
+        off = 1 / (n - 1)                                # csync of __init__: 1 at the Costas tone, -off elsewhere
+        score, peak = np.zeros((len(h0), len(f0)), np.float32), np.full((len(h0), len(f0)), -np.inf, np.float32)
+        for hop, tone in zip(self.hop_idxs_Costas + 36 * hps, (3, 1, 4, 0, 6, 5, 2)):
+            rows = h0 + hop
+            score += (1 + off) * grid[rows][:, f0 + tone * bpt] - off * box[rows]
+            np.maximum(peak, top[rows], out=peak)
+        score /= peak
+        best = score.argmax(axis=0)
+        score = score[best, np.arange(len(f0))]
+        keep = np.flatnonzero(score > pft8.MIN_SCORE)
+        keep = keep[np.argsort(-score[keep], kind="stable")][:pft8.MAX_CANDS]
+        out = []
+        for i in keep[np.argsort(best[keep], kind="stable")]:
+            f, h = int(f0[i]), int(h0[best[i]])
+            tsec = h / (pft8.SYM_RATE * hps)
+            out.append({"h0_idx": h, "score": float(score[i]), "f0_idx": f, "cs": cycle_start_str,
+                        "p_idx": np.ix_([(h + x) % pft8.HPC for x in self.base_payload_hops], f + self.base_freq_idxs),
+                        "fHz": 3.125 * f, "dt": tsec - 0.5, "abs_t0": t0_cyc + tsec,
+                        "decode_info": None, "decode_result": None, "saved_llrs": []})
+        return out
+
     def check_and_send(self, c):
         # PyFT8's own: SNR = (max - min dB of the signal's cells) - 58, clipped to +-24: a dynamic range, not an SNR
         # (on the air ~40 % of decodes came out +24). Same as the library, only with snr_2500().
@@ -433,6 +463,8 @@ class Ft8Decoder:
         One uint8 per pixel of 2.93 Hz (BinsPerPixel 4: 1024 bytes): dB above the baseline + 10 in 0.25 dB steps; the
         page colours it as CPlotter::draw (with its Gain / Zero). ~0.7 % of one core while someone shows it.
         The coarser _wf_row stays for HUNT."""
+        if self._pg_hop > grid.hop_n:                    # FT8 was off and on: a new grid, its hops count from 0 again
+            self._pg_hop, self._pg_n, self._pg_ptr = grid.hop_n, 0, grid.tfgrid_ptr
         while self._pg_hop + PG_STEP_HOPS <= grid.hop_n:
             self._pg_hop = max(self._pg_hop + PG_STEP_HOPS, grid.hop_n - PG_STEP_HOPS * PG_AVG)   # no catching up
             end = self._pg_hop

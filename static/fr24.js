@@ -1,18 +1,18 @@
-// ---------- ADS-B RECEIVER (fr24.py): the local Flightradar24 receiver of the station, its BaseStation stream ----------
+// ---------- ADS-B RECEIVERS (fr24.py): the FR24 receiver, dump1090 / readsb boxes, Pi decoders: BaseStation streams ----------
 // Loaded after app.js and uses its globals ($, vbase, bodyTab, escHtml, renderAdsbInfo, renderAdsbView, onAdsb).
-// app.js calls fr24SetStart when SETTINGS › ADS-B RECEIVER opens, fr24ComFeed from the COMPOSITE poll (a feed of its
+// app.js calls fr24SetStart when SETTINGS › ADS-B RECEIVERS opens, fr24ComFeed from the COMPOSITE poll (a feed of its
 // own, "~fr24", source "fr24") and fr24AdsbTag in the ADS-B aircraft table. The server holds the connection to the
 // receiver only while these ask (fr24.py IDLE_S) or the ADS-B decoder has FR24 ticked.
 
 var FR24_TRAIL_S = 1800;           // trail kept on the COMPOSITE map (the server keeps 30 min of points too)
 var fr24Timer = null;              // SETTINGS page poll
-var fr24Filled = false;            // the inputs were filled from the server (not again while the page is open)
+var fr24Rxs = [];                  // the receivers as the server has them (SETTINGS › ADS-B RECEIVERS)
 var fr24Tr = new Map();            // hex -> [[lat, lon, t, (emergency squawk)]…] joined over the COMPOSITE polls
 var fr24Since = 0;                 // server time of the last COMPOSITE answer: only newer trail points are asked
 var fr24Radar = "";                // FR24 radar code of the receiver (F-LZPP1…), read by the server from its status page
 
 /** "FR24 F-LZPP1": the name of the source everywhere (COMPOSITE keys, popups, details; ADS-B map and list). */
-function fr24Name() { return fr24Radar ? `FR24 ${fr24Radar}` : "FR24"; }
+function fr24Name() { return fr24Radar ? `FR24 ${fr24Radar}` : "ADS-B"; }
 function fr24TakeRadar(d) {
   fr24Radar = (d && d.radar) || "";
   if (typeof COM_SRC !== "undefined" && COM_SRC.fr24) COM_SRC.fr24[0] = fr24Name();
@@ -25,7 +25,7 @@ async function fr24Api(path, body) {
   return d;
 }
 
-// ----- SETTINGS › ADS-B RECEIVER -----
+// ----- SETTINGS › ADS-B RECEIVERS -----
 
 function fr24PanelOpen() {
   const p = document.querySelector('[data-set-panel="fr24"]');
@@ -33,7 +33,6 @@ function fr24PanelOpen() {
 }
 
 function fr24SetStart() {
-  fr24Filled = false;
   fr24SetLoad();
   if (!fr24Timer) fr24Timer = setInterval(() => { if (fr24PanelOpen()) fr24SetLoad(); else { clearInterval(fr24Timer); fr24Timer = null; } }, 2000);
 }
@@ -44,44 +43,137 @@ async function fr24SetLoad() {
   } catch (e) { $("fr24Info").textContent = e.message; }
 }
 
+const fr24Age = (s) => { const a = Math.round(Date.now() / 1000 - s); return a < 120 ? `${a} s` : a < 7200 ? `${Math.round(a / 60)} min` : `${Math.round(a / 3600)} h`; };
+
 function fr24SetRender(d) {
   fr24TakeRadar(d);
-  if (!fr24Filled) {
-    fr24Filled = true;
-    $("fr24Host").value = d.host || "";
-    $("fr24Port").value = d.port || 30003;
-    $("fr24On").checked = d.on !== false;
-  }
-  const web = $("fr24Web");
-  web.hidden = !d.host;
-  if (d.host) web.href = `http://${d.host}/`;
-  const st = !d.host ? "no address set" : !d.on ? "not used" : d.status === "connected" ? "connected" : d.status === "error" ? "error" : d.status;
-  $("fr24Info").textContent = st;
+  const rxs = fr24Rxs = d.receivers || [], e = escHtml;
+  const nOn = rxs.filter((r) => r.on).length, nCon = rxs.filter((r) => r.on && r.status === "connected").length;
+  $("fr24Info").textContent = !rxs.length ? "no receiver set up" : `${nOn} of ${rxs.length} in use${nOn ? ` · ${nCon} connected` : ""}`;
   $("fr24Info").classList.toggle("err", d.status === "error");
-  const age = d.since ? Math.round(Date.now() / 1000 - d.since) : null;
-  const w = d.web || {}, e = escHtml;
+  // one STATION block per receiver: tick, name (AUTO = added by a Raspberry Pi), state, address, messages, aircraft,
+  // EDIT / remove; those set up by hand first (in the order added), those found on the servers (AUTO) under them
+  const blk = (r) => {
+    const st = !r.on ? ["OFF", "", "off"] : r.status === "connected" ? ["CONNECTED", "ok", "lit"] :
+      r.status === "error" ? ["ERROR", "bad", "bad"] : [r.status.toUpperCase(), "warn", "warn"];
+    const addr = `${r.host}:${r.port}`, nm = r.radar ? `${r.name} · ${r.radar}` : r.name;
+    const info = r.on && r.status === "error" ? `<em class="err" title="${e(r.error || "")}">${e(r.error || "no connection")}</em>`
+      : `<em>${r.on && r.since ? `connected for ${fr24Age(r.since)}` : r.on ? "…" : "not used"}</em>`;
+    return `<div class="sdg-b fr24-b ${st[2]}${r.auto ? " fr24-found" : ""}" data-rx="${e(r.id)}">` +
+      `<b><input type="checkbox" data-fr24-on${r.on ? " checked" : ""} title="Use this receiver">` +
+      `<span class="fr24-nm" title="${e(nm)}${r.auto ? ` · found on ${e(r.server)} (its ADS-B decoder) · Double-click: show it in REMOTE DONGLES` : ""}">${e(nm)}</span>` +
+      `<span class="rtl-tag ${st[1]}">${st[0]}</span></b>` +
+      `<div class="fr24-body"><div class="fr24-kv"><span>Address</span><em title="${e(addr)}">${r.auto ? e(addr) : `<a href="http://${e(r.host)}/" target="_blank" rel="noopener">${e(addr)}</a>`}</em>` +
+      `<span>Messages</span><em>${r.on ? `${r.rate || 0}/s` : "–"}</em>` +
+      `<span>Aircraft</span><em title="aircraft (with a position) last heard by this receiver">${r.on ? `${r.aircraft || 0} (${r.with_pos || 0} with a position)` : "–"}</em>` +
+      `<span>State</span>${info}` +
+      (r.auto ? `<span>Server</span><em title="ADS-B decoder of the rtltcp-manager on ${e(r.server)}">${e(r.server)}</em>` : "") + `</div>` +
+      `<div class="fr24-keys">${r.auto ? "" : `<button class="key small" data-fr24-edit title="Edit ${e(r.name)}">EDIT</button>`}` +
+      `<button class="key small" data-fr24-del title="Remove ${e(r.name)}${r.auto ? " (it is added again while its decoder runs; untick it to leave it out)" : ""}">✕</button></div></div></div>`;
+  };
+  const man = rxs.filter((r) => !r.auto), aut = rxs.filter((r) => r.auto);
+  $("fr24Rx").innerHTML = (man.length ? `<div class="fr24-grid">${man.map(blk).join("")}</div>` : "") +
+    (aut.length ? `<span class="sdg-sec" title="Added by the rtltcp-manager of a Raspberry Pi whose ADS-B decoder runs (REMOTE DONGLES)">FOUND ON SERVERS</span>` +
+      `<div class="fr24-grid">${aut.map(blk).join("")}</div>` : "");
+  const w = d.web || {};
   const rows = [
     ["Radar code", w.radar ? `<b class="fr24-c">${e(w.radar)}</b>${w.feeding ? ` · feeding FR24: ${e(w.feeding)}` : ""}` : ""],
-    ["Connection", d.host ? `${e(d.host)}:${d.port} · ${e(st)}${age != null ? ` for ${age < 120 ? `${age} s` : `${Math.round(age / 60)} min`}` : ""}` : "—"],
-    ["Error", d.error ? `<span class="err">${e(d.error)}</span>` : ""],
-    ["Messages", d.host && d.on ? `${d.rate || 0}/s · ${(d.count || 0).toLocaleString("en-US")} since the server start` : ""],
-    ["Aircraft", d.host && d.on ? `${d.aircraft || 0} (${d.with_pos || 0} with a position)${w.ac ? ` · the receiver itself counts ${e(w.ac)}` : ""}` : ""],
-    ["Receiver", [w.status && `status ${w.status}`, w.gps && `GPS antenna ${w.gps}`, w.sats && `${w.sats} satellites`, w.temp, w.uptime && `up ${w.uptime}`].filter(Boolean).map(e).join(" · ")],
+    ["Messages", d.on ? `${d.rate || 0}/s · ${(d.count || 0).toLocaleString("en-US")} since the server start` : ""],
+    ["Aircraft", d.on ? `${d.aircraft || 0} (${d.with_pos || 0} with a position), all receivers together${w.ac ? ` · the FR24 receiver itself counts ${e(w.ac)}` : ""}` : ""],
+    ["FR24 receiver", [w.status && `status ${w.status}`, w.gps && `GPS antenna ${w.gps}`, w.sats && `${w.sats} satellites`, w.temp, w.uptime && `up ${w.uptime}`].filter(Boolean).map(e).join(" · ")],
   ].filter((r) => r[1]);
   $("fr24Stat").innerHTML = rows.map(([k, v]) => `<tr><th>${k}</th><td>${v}</td></tr>`).join("");
 }
 
-$("fr24Save").addEventListener("click", async () => {
+/** Saves the whole list (the server checks it) and shows it as the server keeps it. */
+async function fr24SaveRxs(list, ok) {
   const msg = $("fr24Msg");
   try {
-    const d = await fr24Api("/api/fr24", { host: $("fr24Host").value, port: Number($("fr24Port").value) || 30003, on: $("fr24On").checked });
-    fr24Filled = false;            // show the address as the server keeps it (http:// and the path dropped)
-    fr24SetRender(d);
+    fr24SetRender(await fr24Api("/api/fr24/receivers", { receivers: list.map(({ id, name, host, port, on }) => ({ id, name, host, port, on })) }));
     fr24Tr.clear();
     fr24Since = 0;
-    msg.textContent = "Saved";
+    msg.textContent = ok || "Saved";
   } catch (e) { msg.textContent = `Not saved: ${e.message}`; }
   setTimeout(() => { msg.textContent = ""; }, 3000);
+}
+$("fr24Rx").addEventListener("change", (ev) => {
+  const tr = ev.target.closest("[data-rx]");
+  if (!tr || !ev.target.matches("[data-fr24-on]")) return;
+  fr24SaveRxs(fr24Rxs.map((r) => r.id === tr.dataset.rx ? { ...r, on: ev.target.checked } : r));
+});
+$("fr24Rx").addEventListener("click", (ev) => {
+  const tr = ev.target.closest("[data-rx]");
+  if (!tr) return;
+  if (ev.target.closest("[data-fr24-edit]")) fr24DlgOpen(fr24Rxs.find((r) => r.id === tr.dataset.rx));
+  else if (ev.target.closest("[data-fr24-del]")) fr24SaveRxs(fr24Rxs.filter((r) => r.id !== tr.dataset.rx), "Removed");
+  else if (!ev.target.closest("input, button, a") && tr.classList.contains("fr24-found")) {
+    // a double-click on a receiver found on a server (two clicks within 400 ms: the block may be drawn again between
+    // them, so the browser's dblclick may not come): REMOTE DONGLES shows the dongle of its ADS-B decoder
+    const now = Date.now(), last = fr24LastClick;
+    fr24LastClick = { id: tr.dataset.rx, t: now };
+    if (!last || last.id !== tr.dataset.rx || now - last.t > 400) return;
+    fr24LastClick = null;
+    window.getSelection()?.removeAllRanges();
+    const r = fr24Rxs.find((x) => x.id === tr.dataset.rx);
+    if (r && typeof srcsShowRemote === "function") fr24ShowFound(r);
+  }
+});
+let fr24LastClick = null;
+/** REMOTE DONGLES with the dongle of the receiver's ADS-B decoder flashed, its small window unfolded. The serial comes
+ *  from the servers' status that REMOTE DONGLES loads: waited for (max 12 s) when the tab was not open yet. */
+async function fr24ShowFound(r) {
+  let ser = fr24DecSerial(r.server);
+  if (!ser) {
+    document.querySelector('[data-set-tab="rtl"]')?.click();
+    for (let i = 0; i < 60 && !ser; i++) {
+      await new Promise((ok) => setTimeout(ok, 200));
+      ser = fr24DecSerial(r.server);
+      if ((rtl.data?.servers || []).some((x) => x.server === r.server && x.status)) break;
+    }
+  }
+  if (ser) rtlAdsbHide.delete(`${ser}@${r.server}`);
+  srcsShowRemote(`|${ser}@${r.server}`);
+}
+/** The serial of the dongle that runs the ADS-B decoder of a server, from the last REMOTE DONGLES poll ("" = not known:
+ *  then REMOTE DONGLES shows the server's card). */
+function fr24DecSerial(server) {
+  const s = (typeof rtl !== "undefined" && rtl.data && rtl.data.servers || []).find((x) => x.server === server);
+  const d = ((s && s.status && s.status.decoders) || []).find((x) => x.kind === "adsb");
+  return d ? d.serial : "";
+}
+
+// ----- the form of one receiver set up by hand (ADD NEW ADS-B RECEIVER, EDIT): the fields of the former FR24 RECEIVER -----
+let fr24DlgId = null;               // id of the receiver edited, null = a new one
+function fr24DlgOpen(r) {
+  const f = $("fr24Form"), web = $("fr24DlgWeb");
+  fr24DlgId = r ? r.id : null;
+  $("fr24DlgTitle").textContent = r ? `ADS-B RECEIVER · ${r.name}` : "NEW ADS-B RECEIVER";
+  f.elements.name.value = r ? r.name : "";
+  f.elements.host.value = r ? r.host : "";
+  f.elements.port.value = r ? r.port : 30003;
+  f.elements.on.checked = r ? r.on : true;
+  web.hidden = !r;
+  if (r) web.href = `http://${r.host}/`;
+  $("fr24DlgMsg").textContent = "";
+  $("fr24Dlg").hidden = false;
+  f.elements[r ? "name" : "host"].focus();
+}
+$("fr24New").addEventListener("click", () => fr24DlgOpen(null));
+$("fr24DlgCancel").addEventListener("click", () => { $("fr24Dlg").hidden = true; });
+$("fr24Dlg").addEventListener("keydown", (ev) => { if (ev.key === "Escape") $("fr24Dlg").hidden = true; });
+$("fr24Form").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const f = ev.target, el = f.elements;
+  const x = { name: el.name.value.trim(), host: el.host.value.trim(), port: Number(el.port.value) || 30003, on: el.on.checked };
+  const list = fr24DlgId ? fr24Rxs.map((r) => r.id === fr24DlgId ? { ...r, ...x } : r) : [...fr24Rxs, x];
+  try {
+    fr24SetRender(await fr24Api("/api/fr24/receivers", { receivers: list.map(({ id, name, host, port, on }) => ({ id, name, host, port, on })) }));
+    fr24Tr.clear();
+    fr24Since = 0;
+    $("fr24Dlg").hidden = true;
+    $("fr24Msg").textContent = fr24DlgId ? "Saved" : "Added";
+    setTimeout(() => { $("fr24Msg").textContent = ""; }, 3000);
+  } catch (e) { $("fr24DlgMsg").textContent = `Not saved: ${e.message}`; }
 });
 
 // ----- COMPOSITE: the aircraft of the receiver as a feed of their own -----
@@ -119,7 +211,7 @@ async function fr24ComFeed() {
   for (const a of list) {
     const tr = a.trail;
     if (a.lat == null) continue;
-    items.push({ src: "fr24", id: a.icao, label: a.flight || a.icao, lat: a.lat, lon: a.lon, alt_m: a.alt == null ? null : Math.round(a.alt * 0.3048),
+    items.push({ src: "fr24", rx: a.src, id: a.icao, label: a.flight || a.icao, lat: a.lat, lon: a.lon, alt_m: a.alt == null ? null : Math.round(a.alt * 0.3048),
       t: a.pos_time || a.last, trail: tr, track: a.track,
       air: { hex: a.icao, reg: (a.net && a.net.reg) || "", flight: a.flight || "", type: (a.net && a.net.type) || "", desc: (a.net && a.net.desc) || "", alt_ft: a.alt, gs_kt: a.gs, squawk: a.squawk || "",
         ground: !!a.ground, track: a.track, vs_fpm: a.vrate ?? null, gs: "", n: a.n || 0 } });
@@ -141,7 +233,7 @@ $("adsbFr24").addEventListener("change", async () => {
   try {
     const d = await fr24Api("/api/adsb", { action: "fr24", on });
     renderAdsbInfo(d);
-    if (on && d.fr24_rx && !d.fr24_rx.host) $("adsbStatus").textContent = "FR24: set the address of the receiver in SETTINGS › ADS-B RECEIVER";
+    if (on && d.fr24_rx && !d.fr24_rx.host) $("adsbStatus").textContent = "FR24: add a receiver in SETTINGS › ADS-B RECEIVERS";
     if (!on) renderAdsbView();
   } catch (e) { $("adsbStatus").textContent = `FR24: ${e.message}`; }
 });
@@ -250,7 +342,7 @@ $("adsbMapList").addEventListener("click", (e) => {
 /** The part of the map note about the layer. */
 function fr24MapNote(n) {
   if (!fr24MapOn) return "";
-  if (fr24MapS.off) return " · ADS-B RECEIVER: no receiver set up (SETTINGS › ADS-B RECEIVER)";
+  if (fr24MapS.off) return " · ADS-B RECEIVERS: none in use (SETTINGS › ADS-B RECEIVERS)";
   return ` · cyan = ${fr24Name()} receiver (${n} more aircraft${fr24MapS.err ? `, ${fr24MapS.err}` : ""})`;
 }
 
@@ -272,4 +364,4 @@ $("adsbFr24Map").addEventListener("change", () => {
 setInterval(() => { if (fr24MapOn && !adsbAc.size && adsbView === "map" && !$("adsbCard").hidden) renderAdsbMap(); }, 5000);
 
 // the radar code at once (from data/fr24.json, without connecting): the names are right before the first poll
-fr24Api("/api/fr24?peek=1").then(fr24TakeRadar).catch(() => { /* an older server */ });
+vfoReady.then(() => fr24Api("/api/fr24?peek=1")).then(fr24TakeRadar).catch(() => { /* an older server */ });

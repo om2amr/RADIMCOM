@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RADIMCOM community</title>
+{% block head %}{% endblock %}<link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
+</head>
+<body>
+<header>
+  <strong>RADIMCOM <span>COMMUNITY</span></strong>
+  {% if admin %}
+  <nav>
+    {% for name, label in [('requests', 'REQUESTS'), ('users', 'USERS'), ('broker', 'BROKER'), ('relays', 'RELAY'), ('mqtt', 'MQTT'), ('announce', 'ANNOUNCE'), ('audit', 'AUDIT'), ('admins', 'ADMINS')] %}
+    <a href="{{ url_for('admin.' ~ name) }}"{% if tab == name or (tab == 'user' and name == 'users') %} class="on"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
+  <form method="post" action="{{ url_for('admin.logout') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>LOG OUT</button></form>
+  {% endif %}
+</header>
+<main>
+{% if admin and not connected %}<p class="b bad">The server is not connected to the broker: online states and numbers are old.</p>{% endif %}
+{% block main %}{% endblock %}
+</main>
+</body>
+</html>

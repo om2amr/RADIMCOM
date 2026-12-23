@@ -8,8 +8,9 @@
 // uploaded); the grid, the perspective, the colours and the fog are drawn there. Each row keeps its centre and span, so
 // a moved or zoomed view shows the history where it belongs. Loaded after app.js, uses its globals ($, st, spec, imgC,
 // view, specScale, colorRange, LUT, wfCon, wfBg, store, recall).
-// Cost: nothing while off (no canvas, no GL context work); on: one texture row a spectrum event and one draw a waterfall
-// line (~0.1 ms of the main thread each, measured), so the surface glides with the waterfall.
+// Cost: nothing while off (no canvas, no GL context work); on: one texture row a spectrum event and one draw a frame of the
+// WebGL waterfall (60 Hz while it slides, spec3dFrame; else one a waterfall
+// line; ~0.1 ms of the main thread each, measured), so the surface glides with the waterfall.
 
 (() => {
   const ROWS_SET = [48, 64, 96, 128, 160];
@@ -58,21 +59,37 @@
   // The history moves with each waterfall line, by parts of a row (uFrac), so it glides as the waterfall does instead of
   // jumping a whole row every few events; a full row moves it one row back (the live front row copied into the next one).
   let acc = null, pend = 0, fresh = false;        // the front row being gathered (max of the events); waterfall lines since
-  window.spec3dLines = (h) => {
-    if (!on || failed || head < 0 || !acc) return;
+  // With the WebGL waterfall's SMOOTH (wfgl.js) the lines slide in over a frame or two: the surface goes with the part
+  // already slid in (pend − wfGl.sh) and is drawn every frame of the waterfall, so both move together at 60 Hz.
+  const slid = () => pend - (window.wfGl && wfGl.ok ? wfGl.sh : 0);
+  const smooth = () => !!(window.wfGl && wfGl.ok);
+  /** Moves the history one row back for each full row of waterfall lines shown. */
+  function advance() {
+    if (head < 0 || !acc) return;
     const per = WF_ROWS / rows;
-    pend += h;
     try {
-      for (let r = 0; pend >= per && r < rows; r++) {
+      for (let r = 0; slid() >= per && r < rows; r++) {
         pend -= per;
         head = (head + 1) % rows;
         count = Math.min(rows, count + 1);
         upload();                                 // the new front row starts as the last one; the next event replaces it
         fresh = true;
       }
-      if (pend >= per) pend = 0;
-    } catch (e) { fail(e); return; }
+      if (slid() >= per) pend = 0;
+    } catch (e) { fail(e); }
+  }
+  window.spec3dLines = (h) => {
+    if (!on || failed || head < 0 || !acc) return;
+    pend += h;
+    if (smooth()) return;                         // drawn by the waterfall's frames (spec3dFrame)
+    advance();
     if (!wfInvisible()) drawSpectrum();           // a new waterfall line: the surface one step further back
+  };
+  /** A frame of the WebGL waterfall (wfgl.js): the surface glides back with it. */
+  window.spec3dFrame = () => {
+    if (!on || failed || head < 0 || !acc || wfInvisible()) return;
+    advance();
+    drawSpectrum();
   };
   function upload() {
     gl.bindTexture(gl.TEXTURE_2D, dataTex);
@@ -277,9 +294,11 @@
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dataTex); gl.uniform1i(u.uData, 0);
       gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, rowTex); gl.uniform1i(u.uRow, 1);
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, lutTex); gl.uniform1i(u.uLut, 2);
-      gl.uniform1f(u.uFrac, Math.max(0, Math.min(1, pend / (WF_ROWS / rows))));
+      gl.uniform1f(u.uFrac, Math.max(0, Math.min(1, slid() / (WF_ROWS / rows))));
       gl.uniform1f(u.uHead, head); gl.uniform1f(u.uR, rows); gl.uniform1f(u.uN, spec.length); gl.uniform1f(u.uCount, count);
-      gl.uniform1f(u.uViewC, imgC); gl.uniform1f(u.uViewSpan, view.span);
+      // the section shown (viewNow: also the ZOOM GLIDE of app.js; each row is placed by its own centre / span)
+      const vv = viewNow();
+      gl.uniform1f(u.uViewC, vv.c); gl.uniform1f(u.uViewSpan, vv.span);
       // perspective: the back row 70 % as wide as the front one (the surface fills the width), its floor half way up;
       // the peaks of the front row to 65 % of the height
       gl.uniform1f(u.uD, P_D); gl.uniform1f(u.uK, P_K); gl.uniform1f(u.uHs, HS);

@@ -145,6 +145,52 @@ def _snapshot():
         off += nxt
 
 
+# What a process of the window does: the GPU process paints and composes the page, which its own scripts cannot see
+# (SETTINGS › DEBUG). Told by the command line, read once per process.
+_kinds = {}          # pid -> _kind_of() of the WebView2 processes
+
+
+def _kind_of(cmd):
+    """The kind of a WebView2 (Chromium) process by its command line."""
+    if "--type=gpu-process" in cmd:
+        return "GPU process"
+    if "--type=renderer" in cmd:
+        return "page"
+    for kind in ("audio", "network", "storage"):
+        if f"--utility-sub-type={kind}." in cmd:
+            return kind
+    return "window"
+
+
+def _webview_kind(pid):
+    if pid not in _kinds:
+        _kinds[pid] = _kind_of(_command_line(pid))
+    return _kinds[pid]
+
+
+def _command_line(pid):
+    """The command line of a process, "" where it cannot be read (NtQueryInformationProcess, Windows 8.1 and later)."""
+    if sys.platform != "win32":
+        return ""
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32")
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    query = ctypes.WinDLL("ntdll").NtQueryInformationProcess
+    query.argtypes = [wintypes.HANDLE, ctypes.c_ulong, ctypes.c_void_p, ctypes.c_ulong, ctypes.c_void_p]
+    h = k32.OpenProcess(0x1000, False, pid)         # PROCESS_QUERY_LIMITED_INFORMATION
+    if not h:
+        return ""
+    try:
+        buf = ctypes.create_string_buffer(1 << 16)  # UNICODE_STRING (length, max, pointer = 16 bytes) and its text
+        if query(h, 60, buf, len(buf), None) != 0:  # ProcessCommandLineInformation
+            return ""
+        return buf.raw[16:16 + int.from_bytes(buf.raw[:2], "little")].decode("utf-16-le", "replace")
+    finally:
+        k32.CloseHandle(h)
+
+
 def _is_py(name):
     n = name.lower()
     return n in PY_EXE or (n.startswith("python3") and n.endswith(".exe"))
@@ -221,7 +267,15 @@ def processes(labels=None):
             parts.append(dict(group(ps), name=f"VFO {label}"))
     if parts and rest:
         parts.insert(0, dict(group(list(rest)), name="launcher"))
+    for p in [p for p in _kinds if p not in client]:
+        del _kinds[p]                               # ended: Windows may give its number to another process
+    kinds = {}
+    for p in sorted(client):
+        kinds.setdefault(_webview_kind(p) if snap[p][0].lower() == WEBVIEW_EXE else "window", []).append(p)
+    # cpu_s: CPU seconds so far (at "t"), so a page can measure over its own time (dbggpu.js)
+    cparts = [dict(group(ps), name=k, cpu_s=round(sum(times[p] for p in ps) / 1e7, 3)) for k, ps in kinds.items()]
+    cparts.sort(key=lambda x: -x["cpu"])
     out = {"server": dict(group(server), parts=parts),
-           "client": dict(group(list(client)), parts=[]) if client else None, "cpus": ncpu}
+           "client": dict(group(list(client)), parts=cparts) if client else None, "cpus": ncpu, "t": now}
     _pprev, _pprev_at, _pplast = times, now, out
     return out

@@ -81,6 +81,26 @@ Sites SondeHub does not list (e.g. military ones such as Senica) or changes of a
 The file is read at each opening of the map (no restart needed, reload the page); a broken file is reported under the
 map. The coordinates in the example are only an illustration – use the real position of the site.
 
+## Decoder on a Raspberry Pi (rtltcp-manager 1.4.7+)
+
+A dongle of a remote server can decode radiosondes itself, without any VFO and with RADIMCOM closed
+(`rpi/sonde_pi.py`, server **sonde**). It needs a Pi with 4 cores, numpy + scipy and the rs1729 programs; install once
+on the Pi: `bash build_sonde_pi.sh` (with `sonde_pi.py` and `sonde_ext.py`), then restart `rtltcp-manager`.
+
+- **COMPOSITE DECODER (COD)** shows the sondes of the Pis (from `/api/sondepi`) beside those of the VFOs. It shows
+  what the Pi holds (its last 600 frames); nothing is logged on the PC.
+- It searches 400–405.9 MHz in three windows (10 s each) and stays in a window while it has a channel there, so sondes
+  in another window are not heard meanwhile. One unknown signal is tried at a time; a signal without a frame in 20 s is
+  left alone for 10 minutes.
+- **Fixed frequency** (REMOTE DONGLES › EDIT › RADIOSONDE decoder, *Frequency MHz*, and *Sonde type*): no search; one
+  channel stays exactly there, so a sonde too weak to be found is still given to the decoders. It costs what a channel
+  costs all the time (until a frame: every chosen type, so choose the type when you know it).
+- MQTT: `radimcom/v1/local/rtltcp/<host>/sonde/<dongle serial>`, one JSON per frame. RADIMCOM also finds the Pi through MQTT
+  (manager 1.4.8: `ip` and `port` in `.../status`, default topic prefix); the UDP broadcast stays the fallback.
+- Cost, measured on a Pi 3B+ (all 9 types): a decoding channel about 0.75 of one core; while a new signal is being
+  identified 3.3–3.7 cores for up to 20 s (the Pi reaches its soft temperature limit, 60–65 °C without a fan);
+  about 100 MB of RAM. Fewer types = much less. While a COD page is open RADIMCOM asks the servers (negligible); closed = nothing.
+
 ## Types
 
 Decoded by rs1729's programs (see *How it works*): RS41, DFM, M10 / M20 (below), and **LMS6-403** (Lockheed Martin),

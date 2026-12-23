@@ -1,0 +1,27 @@
+/* COMPOSITE DECODER: the COMPOSITE pane in the MAP view of a decoder card (static/cod_map.js) */
+.cod-hosted .ais-map > #comPane { position: relative; inset: auto; z-index: auto; flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; }
+.cod-hosted .ais-map > #comPane[hidden] { display: none; }
+.cod-hosted .ais-map:has(> #comPane) > :not(#comPane) { display: none !important; }   /* also the sonde picker and profile (.sonde-prof) */
+.cod-hosted:has(#comPane[data-cat]) #adsbRangeOpt { display: none !important; }
+/* one kind: only its list */
+#comPane[data-cat="air"] details[data-list]:not([data-list="air"]),
+#comPane[data-cat="sonde"] details[data-list]:not([data-list="sonde"]),
+#comPane[data-cat="ship"] details[data-list]:not([data-list="ship"]) { display: none; }
+#comPane[data-cat] .com-lshow { display: none; }
+/* the filter of the card is for its own map and tables */
+.cod-hosted:has(#comPane[data-cat]) #adsbFilter, .cod-hosted:has(#comPane[data-cat]) #aisFilter { visibility: hidden; }
+/* SONDE: the HISTORY keys and the note of the launch sites belong to the map of the card */
+.cod-hosted:has(#comPane[data-cat="sonde"]) #sondeHistRow { display: none !important; }
+/* the sharing network among the SOURCES chips of a page */
+.cod-chip.cod-share small { opacity: .6; font-size: 9px; text-transform: uppercase; }
+/* SONDE: the profile window over the map (opened by the "Profile" key on it) */
+.cod-prof-head, #comPane:not([data-cat="sonde"]) .cod-prof-key { display: none; }
+.cod-prof-key { font: 600 11px/1 system-ui, sans-serif; color: #cfd6df; background: rgba(20, 27, 38, .95); border: 1px solid #3a4a60; border-radius: 4px; padding: 6px 9px; cursor: pointer; }
+.cod-prof-key.on { color: #6cb8ff; border-color: #6cb8ff; }
+#comMap .sonde-prof.cod-float { position: absolute; z-index: 1150; width: 390px; max-width: 100%; height: 560px; max-height: calc(100% - 8px); padding: 0 8px 8px; background: rgba(14, 17, 22, .96); border: 1px solid #3a4a60; border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); color: #dfe4ea; cursor: default; text-align: left; line-height: 1.4; }
+.sonde-prof.cod-float .cod-prof-head { display: flex; flex: none; align-items: center; justify-content: space-between; margin: 0 -8px; padding: 3px 6px 3px 10px; border-bottom: 1px solid #2a3546; cursor: move; user-select: none; touch-action: none; }
+.sonde-prof.cod-float .cod-prof-head b { color: #6cb8ff; font-size: 11px; letter-spacing: .04em; }
+
+/* objects only other members of the community hear (app.js renderComMap) */
+.leaflet-marker-icon.cm-only svg, .leaflet-marker-icon.cm-only svg :not(.ln) { fill: #c08cff !important; }
+.leaflet-marker-icon.cm-only svg .ln { stroke: #c08cff !important; }

@@ -1,6 +1,11 @@
 /* COMPOSITE DECODER tab (cod.js): the tree on the left (tabtree.css), the page in the colour of its group */
 .body-tabs button[data-tab="cod"] { --tc: #e45cff; }
-#codPane { --yellow: #e45cff; --accent: var(--yellow); overflow: auto; }
+#codPane { --yellow: #e45cff; --accent: var(--yellow); overflow: hidden; display: flex; flex-direction: column; }
+/* the frame of the tree (tabtree.css ::before) is drawn in the pane: the pane stays, the page scrolls inside the frame */
+#codPane .cod-page { flex: 1 1 0; min-height: 0; overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; padding-right: 4px; }
+#codPane .cod-page::-webkit-scrollbar { width: 7px; }
+#codPane .cod-page::-webkit-scrollbar-thumb { background: #3a424d; border-radius: 4px; }
+#codPane .cod-page::-webkit-scrollbar-track { background: transparent; }
 #codPane.tt-on[style*="--tc"] { --yellow: var(--tc); --accent: var(--tc); }
 #codPane .cod-page[hidden] { display: none; }
 /* a page: STATION blocks in a grid, as big as their content, aligned */

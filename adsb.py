@@ -17,7 +17,8 @@ at once from a table of the syndrome of each bit (and a syndrome equal to that o
 Messages decoded: DF17 / DF18 ADS-B (identification and category, airborne and surface position with CPR decoding,
 velocity, emergency / squawk, target state), DF11 all-call replies (address), DF0 / DF4 / DF16 / DF20 altitude and
 DF5 / DF21 squawk replies (their parity is the address of the aircraft: they are accepted only for aircraft already
-heard in DF11 / DF17).
+heard in DF11 / DF17). The Comm-B registers of DF20 / DF21 (EHS), the wind and temperature aloft from them and the
+TCAS / ACAS resolution advisories (BDS 3,0, DF16, TC 28) are in ehs.py.
 """
 import collections
 import json
@@ -29,6 +30,11 @@ import time
 import urllib.request
 
 import numpy as np
+
+import adsbfreq
+import adsbstatus
+import ehs
+import gnssjam
 
 FREQ_HZ = 1090000000
 RATE = 2400000            # RTL dongle: 2.4 MS/s
@@ -436,28 +442,48 @@ def decode(msg):
         r["alt"] = ac13_alt(_bits(msg, 20, 13))
         if df in (0, 16):
             r["ground"] = bool(_bits(msg, 6, 1))
+            if df == 16 and msg[4] == 0x30:
+                x = ehs.ra(int.from_bytes(msg[4:11], "big"))   # MV field: ACAS coordination with the RA
+                if x:
+                    r["ra"] = x
+                    r["kind"] = "TCAS RA (air-air)"
         elif _bits(msg, 6, 3) in (1, 3):
             r["ground"] = True
-        r["kind"] = "Altitude" if df != 0 else "Air-air (altitude)"
+        if df in (4, 20):
+            _fs_flags(_bits(msg, 6, 3), r)
+        r.setdefault("kind", "Altitude" if df != 0 else "Air-air (altitude)")
         if df == 20:
             _decode_commb(msg, r)
     elif df in (5, 21):
         r["squawk"] = squawk(_bits(msg, 20, 13))
         if _bits(msg, 6, 3) in (1, 3):
             r["ground"] = True
+        _fs_flags(_bits(msg, 6, 3), r)
         r["kind"] = "Squawk"
         if df == 21:
             _decode_commb(msg, r)
     return r
 
 
+def _fs_flags(fs, r):
+    """Flight status of DF4/5/20/21: 2, 3 alert (the squawk was changed), 4 alert + SPI, 5 SPI (IDENT pressed)."""
+    if fs in (2, 3, 4):
+        r["fs_alert"] = True
+    if fs in (4, 5):
+        r["fs_spi"] = True
+
+
 def _decode_commb(msg, r):
-    """Comm-B reply: only the aircraft identification (BDS 2,0) is read; the other registers need interrogation context."""
+    """Comm-B reply: the aircraft identification (BDS 2,0) here; the other registers (EHS) need the state of the aircraft
+    and are recognised in _update (ehs.commb)."""
     mb = int.from_bytes(msg[4:11], "big")
     if mb >> 48 == 0x20:
         cs = callsign(mb)
         if cs and "#" not in cs and all(c.isalnum() for c in cs):
             r["flight"] = cs
+            r["kind"] = "Comm-B 2,0 identification"
+    elif mb:
+        r["mb"] = mb
 
 
 def _decode_me(me, tc, r):
@@ -480,6 +506,7 @@ def _decode_me(me, tc, r):
         r["cpr"] = ((me >> 17) & 0x1FFFF, me & 0x1FFFF)
         r["odd"] = bool((me >> 34) & 1)
         r["surface"] = True
+        r["st"] = adsbstatus.position(me, tc)
     elif 9 <= tc <= 18 or 20 <= tc <= 22:
         r["kind"] = "Airborne position"
         alt12 = (me >> 36) & 0xFFF
@@ -490,13 +517,16 @@ def _decode_me(me, tc, r):
         r["cpr"] = ((me >> 17) & 0x1FFFF, me & 0x1FFFF)
         r["odd"] = bool((me >> 34) & 1)
         r["surface"] = False
+        r["st"] = adsbstatus.position(me, tc)
         ss = (me >> 49) & 3
         if ss == 1:
             r["alert"] = "permanent alert (emergency squawk)"
         elif ss == 2:
             r["alert"] = "temporary alert (squawk changed)"
+            r["fs_alert"] = True
         elif ss == 3:
             r["alert"] = "SPI (ident)"
+            r["fs_spi"] = True
     elif tc == 19:
         r["kind"] = "Velocity"
         st = (me >> 48) & 7
@@ -522,6 +552,10 @@ def _decode_me(me, tc, r):
         diff = me & 0x7F
         if diff:
             r["geo_diff"] = (diff - 1) * 25 * (-1 if (me >> 7) & 1 else 1)
+        if 1 <= st <= 4:
+            r["st"] = adsbstatus.velocity(me)
+            if diff:
+                r["st"]["geo_diff"] = r["geo_diff"]
     elif tc == 28:
         st = (me >> 48) & 7
         if st == 1:
@@ -531,6 +565,9 @@ def _decode_me(me, tc, r):
             r["emergency"] = EMERGENCY.get(em, "") if em else ""
         elif st == 2:
             r["kind"] = "TCAS resolution advisory"
+            x = ehs.ra(me)
+            if x:
+                r["ra"] = x
     elif tc == 29:
         r["kind"] = "Target state"
         if (me >> 49) & 3 == 1:                    # version 2: selected altitude and QNH
@@ -540,9 +577,11 @@ def _decode_me(me, tc, r):
             qnh = (me >> 27) & 0x1FF
             if qnh:
                 r["qnh"] = round(800 + (qnh - 1) * 0.8, 1)
+            r["st"] = adsbstatus.target_state(me)
     elif tc == 31:
         r["kind"] = "Operational status"
         r["version"] = (me >> 13) & 7
+        r["st"] = adsbstatus.op_status(me)
     else:
         r["kind"] = f"ADS-B type {tc}"
 
@@ -764,6 +803,14 @@ class AdsbDecoder:
         self._last_state = 0.0
         self._df11 = {}                   # icao -> time of a DF11 not yet confirmed (an aircraft needs two)
         self.ext_on = False               # the ADS-B RECEIVER joins its aircraft in (fr24.py, ext_update)
+        self.own = None                   # community_out.py: told each message decoded here
+        self.wind_aloft = ehs.WindAloft()  # wind / temperature profile from the EHS registers of all aircraft
+        self._wind_t = 0.0
+        self._rt = None              # raw samples of the block tail for the TX offset (adsbfreq.py)
+        self._rt_demod = None
+        self._fo = None
+        self.gnss = gnssjam.GnssWatch()    # GNSS jamming watch from NACp / NIC (gnssjam.py)
+        self._gnss_t = 0.0
         threading.Thread(target=self._worker, name="adsb-dsp", daemon=True).start()
         threading.Thread(target=self._net_worker, name="adsb-net", daemon=True).start()
 
@@ -811,6 +858,9 @@ class AdsbDecoder:
             self._changed = set()
             self._new_msgs = []
             self.count = self.fixed = self.dropped = 0
+            self.wind_aloft.clear()
+            self.gnss.clear()
+            self._gnss_t = 0.0
         self._emit_state(force=True)
 
     # ---------- the ADS-B RECEIVER (fr24.py): its aircraft joined with those decoded here ----------
@@ -863,6 +913,10 @@ class AdsbDecoder:
             if f.get("squawk"):
                 a["squawk"] = f["squawk"]
                 a["emergency"] = SQUAWK_EMERGENCY.get(f["squawk"], "")
+            if f.get("alert"):               # squawk changed / IDENT, as the receiver decoded them
+                a["alert_t"] = round(now, 1)
+            if f.get("spi"):
+                a["spi_t"] = round(now, 1)
             if f.get("net") and not (a["net"] and a["net"].get("found")):
                 # registration / type the FR24 feed got from adsb.fi (no position: that one is the receiver's)
                 a["net"] = dict(f["net"], found=True, lat=None, lon=None, time=round(now, 1))
@@ -927,16 +981,26 @@ class AdsbDecoder:
                     mag = MAG_LUT[raw.view(np.uint16)]       # I and Q bytes of one sample at once
                 else:
                     mag = np.abs(raw).astype(np.float32)
-                self._block(demod, mag, t)
+                if self._rt_demod is not demod:
+                    self._rt, self._rt_demod = adsbfreq.RawTail(), demod
+                self._rt.push(raw)
+                self._block(demod, mag, t, self._rt)
             except Exception as e:      # one odd block must not stop the decoder
                 self.error = f"ADS-B: {e}"
             self._emit()
 
     # ---------- messages ----------
 
-    def _block(self, demod, mag, t):
-        r = demod.process(mag, t)
-        if r is None:
+    def _block(self, demod, mag, t, rt=None):
+        """rt: the raw samples (adsbfreq.RawTail) for the TX offset of the accepted messages."""
+        try:
+            self._msgs(demod, demod.process(mag, t), rt)
+        finally:
+            if rt is not None:
+                rt.keep(len(demod.tail))     # after the messages were cut out of the old tail
+
+    def _msgs(self, demod, r, rt):
+        if not r:
             return
         bits = r["bits"]
         df, nbits, syn = check(bits)
@@ -958,6 +1022,7 @@ class AdsbDecoder:
         rows = rows[np.lexsort((syn[rows] != 0, r["group"][rows]))]
         last_end = -1e9
         done = -1
+        self._fo = (rt, demod) if rt is not None else None   # for the TX offset of the accepted ones (_try)
         for j in rows:
             g = int(r["group"][j])
             if g == done:
@@ -1009,11 +1074,17 @@ class AdsbDecoder:
         else:
             return False
         level = 20 * math.log10(max(cand[2], 1e-6))
-        self._accept(msg, icao, fixed, level, cand[4])
+        foff = None
+        if self._fo:
+            rt, dm = self._fo
+            x = rt.cut(int(start), int((8 + nb) * dm.spu))
+            if x is not None:
+                foff = adsbfreq.offset_hz(x, cand[2], dm.fs)
+        self._accept(msg, icao, fixed, level, cand[4], foff)
         known.add(icao)
         return True
 
-    def _accept(self, msg, icao, fixed, level, t):
+    def _accept(self, msg, icao, fixed, level, t, foff=None):
         r = decode(msg)
         r["icao"] = icao
         now = time.time()
@@ -1026,7 +1097,13 @@ class AdsbDecoder:
             a["n"] += 1
             a["last"] = now
             a["level"] = round(level, 1)
+            if foff is not None:             # TX offset of the transponder (adsbfreq.py): median of its last messages
+                a.setdefault("_ftr", adsbfreq.Track())
+                a["foff"] = round(a["_ftr"].add(foff) / 1000, 1)
+                a["foff_n"] = len(a["_ftr"].v)
             text = self._update(a, r, now)
+            if self.own is not None:
+                self.own(icao, r, a if a["pos_time"] == now else None, level, now)
             m = {"id": self.next_id, "time": round(t, 3), "hex": msg.hex().upper(), "df": r["df"], "icao": icao,
                  "kind": r.get("kind", DF_NAMES.get(r["df"], "")), "text": text, "level": round(level, 1), "fixed": fixed}
             self.next_id += 1
@@ -1045,16 +1122,42 @@ class AdsbDecoder:
                  "gs": None, "track": None, "hdg": None, "ias": None, "tas": None, "vrate": None, "sel_alt": None, "qnh": None,
                  "lat": None, "lon": None, "pos_time": None, "dist_km": None, "az": None, "ground": False, "tisb": False,
                  "first": now, "last": now, "n": 0, "level": None, "logged": 0.0, "net": None, "_net_t": 0.0, "fr24": None,
-                 "_cpr": [None, None], "_trail": collections.deque(maxlen=TRAIL)}
+                 "_cpr": [None, None], "_trail": collections.deque(maxlen=TRAIL),
+                 "mach": None, "roll": None, "wind": None, "oat": None, "ra": None, "ehs": 0,   # EHS / TCAS (ehs.py)
+                 "foff": None, "foff_n": 0,                     # TX offset, kHz (adsbfreq.py)
+                 "st": {}, "gicb": None, "bds": {},             # TC29 / TC31 / NIC (adsbstatus.py), Comm-B (ehs.py)
+                 "alert_t": None, "spi_t": None}                # last "squawk changed" alert / IDENT (SPI)
             self.aircraft[icao] = a
         return a
 
     def _update(self, a, r, now):
         """Takes the fields of a message into the aircraft; returns a short text of what the message said."""
         parts = []
-        for k in ("flight", "category", "cat", "alt", "alt_geo", "gs", "track", "hdg", "ias", "tas", "vrate", "sel_alt", "qnh"):
+        if "mb" in r:
+            self._ehs(a, r, now)
+        elif r.get("kind") == "Comm-B 2,0 identification":
+            self._bds(a, "2,0", r["flight"], now)
+        for k in ("flight", "category", "cat", "alt", "alt_geo", "gs", "track", "hdg", "ias", "tas", "vrate", "sel_alt", "qnh",
+                  "mach", "roll"):
             if r.get(k) is not None and r.get(k) != "":
                 a[k] = r[k]
+        if r.get("kind") == "Velocity" and r.get("gs") is not None:
+            a["_vel_t"] = now                        # the reference of the EHS registers 5,0 / 6,0
+        if r.get("ra"):
+            x = r["ra"]
+            a["ra"] = {"text": x["text"], "threat": x["threat"], "ended": x["ended"], "t": round(now, 1)}
+            th = self.aircraft.get(x["threat"]) if x["threat"] else None
+            parts.append(f"RA {x['text']}" + (f" · threat {x['threat']}" + (f" {th['flight']}" if th and th["flight"] else "")
+                                              if x["threat"] else ""))
+        # the transponder holds these flags about 18 s after the squawk change / IDENT
+        if r.get("fs_alert"):
+            a["alert_t"] = round(now, 1)
+            if "alert" not in r:                 # an ADS-B position says it in its own words (r["alert"], below)
+                parts.append("ALERT (squawk changed)")
+        if r.get("fs_spi"):
+            a["spi_t"] = round(now, 1)
+            if "alert" not in r:
+                parts.append("IDENT")
         if "ground" in r:
             a["ground"] = r["ground"]
         if r.get("tisb"):
@@ -1093,13 +1196,104 @@ class AdsbDecoder:
             parts.append(f"QNH {r['qnh']} hPa")
         if r.get("alert"):
             parts.append(r["alert"])
+        if r.get("ehs_text"):
+            parts.append(r["ehs_text"])
+        if r.get("st"):
+            a["st"] = adsbstatus.merge(a["st"], r["st"])
+            if r.get("tc") in (29, 31) and adsbstatus.text(r["st"]):
+                parts.append(adsbstatus.text(r["st"]))
         if "cpr" in r:
             pos = self._position(a, r, now)
             if pos:
                 parts.append(f"{pos[0]:.4f}, {pos[1]:.4f}")
+                if now - a.get("_gj_t", 0) >= gnssjam.SAMPLE_S:
+                    a["_gj_t"] = now
+                    self.gnss.add(a["icao"], pos[0], pos[1], a["st"], now)
             else:
                 parts.append(f"CPR {'odd' if r['odd'] else 'even'}")
         return " · ".join(parts)
+
+    def _ehs(self, a, r, now):
+        """Comm-B register (EHS) of a DF20 / DF21 reply into the message and the aircraft; wind and temperature from 5,0 + 6,0."""
+        bds, f = ehs.commb(r.pop("mb"), a, now)
+        if not bds:
+            return
+        a["ehs"] += 1
+        if bds == "3,0":
+            r["ra"] = f["ra"]
+            r["kind"] = "Comm-B 3,0 TCAS RA"
+            self._bds(a, "3,0", f["ra"]["text"], now)
+            return
+        if bds == "1,7":                     # the registers it supports: the others are not looked for any more
+            a["gicb"] = f["gicb"]
+            r["kind"] = "Comm-B 1,7 capability"
+            r["ehs_text"] = "registers " + " ".join(f["gicb"])
+            self._bds(a, "1,7", f"{len(f['gicb'])} registers", now)
+            return
+        r["kind"] = "Comm-B " + bds + " " + {"4,0": "selected altitude", "4,4": "meteo report", "5,0": "track and turn",
+                                             "6,0": "heading and speed", "4,5": "meteo hazards",
+                                             "5,1": "position coarse", "5,2": "position fine"}[bds]
+        self._bds(a, bds, ehs.summary(bds, f), now)
+        if bds in ("4,5", "5,1", "5,2"):
+            r["ehs_text"] = ehs.summary(bds, f)
+            return
+        ex = []
+        if bds == "4,0":
+            r.update({k: f[k] for k in ("sel_alt", "qnh") if k in f})
+            if "fms_alt" in f:
+                ex.append(f"FMS {f['fms_alt']} ft")
+        elif bds == "5,0":
+            a["_b50"] = dict(f, t=now)
+            r.update({k: f[k] for k in ("tas", "roll") if k in f})
+            ex += [f"GS {f['gs']} kt" if "gs" in f else "", f"trk {f['trk']:.0f}°" if "trk" in f else "",
+                   f"roll {f['roll']:+.1f}°" if "roll" in f else "", f"turn {f['trk_rate']:+.2f}°/s" if "trk_rate" in f else ""]
+        elif bds == "6,0":
+            a["_b60"] = dict(f, t=now)
+            r.update({k: f[k] for k in ("hdg", "ias", "mach") if k in f})
+            if "mach" in f:
+                ex.append(f"M {f['mach']:.3f}")
+            if "vr_baro" in f:
+                ex.append(f"{f['vr_baro']:+d} ft/min")
+        if bds == "4,4":
+            w = {"dir": f["wind"][0], "kt": f["wind"][1], "oat": f["oat"]}
+            w["u"] = -w["kt"] * math.sin(math.radians(w["dir"]))
+            w["v"] = -w["kt"] * math.cos(math.radians(w["dir"]))
+            ex.append("reported")
+        elif bds in ("5,0", "6,0"):
+            pair = (a.get("_b50", {}).get("t"), a.get("_b60", {}).get("t"))
+            w = ehs.wind(a, now, self.station()) if pair != a.get("_wpair") else None
+            if w:
+                a["_wpair"] = pair                   # one pair of registers gives one wind sample
+        else:
+            w = None
+        if w:
+            # the aircraft shows a smoothed wind (several pairs a minute); the profile takes each sample
+            old = a.get("_wuv")
+            if old and now - old[2] < 120 and abs((a["alt"] or 0) - old[3]) < 1000:
+                u, v = old[0] + 0.3 * (w["u"] - old[0]), old[1] + 0.3 * (w["v"] - old[1])
+            else:
+                u, v = w["u"], w["v"]
+            a["_wuv"] = (u, v, now, a["alt"] or 0)
+            a["wind"] = [round(math.degrees(math.atan2(-u, -v)) % 360), round(math.hypot(u, v)), round(now, 1)]
+            if w["oat"] is not None:
+                a["oat"] = round(w["oat"] if a["oat"] is None or bds == "4,4" else a["oat"] + 0.3 * (w["oat"] - a["oat"]), 1)
+            self.wind_aloft.add(a["alt"], w["u"], w["v"], w["oat"], now)
+            ex.append(f"wind {w['dir']:03.0f}°/{w['kt']:.0f} kt" + (f" · OAT {w['oat']:+.0f} °C" if w["oat"] is not None else ""))
+        r["ehs_text"] = " · ".join(x for x in ex if x)
+
+    @staticmethod
+    def _bds(a, reg, text, now):
+        """The newest decoded value of a Comm-B register of the aircraft (its register table on the page); a new dict, the
+        old one may be on its way to the page."""
+        a["bds"] = {**a["bds"], reg: [text, round(now, 1)]}
+
+    def winds(self):
+        with self.lock:
+            return self.wind_aloft.profile()
+
+    def gnss_info(self):
+        with self.lock:
+            return self.gnss.info(self.aircraft.values(), time.time())
 
     def _position(self, a, r, now):
         surface = r["surface"]
@@ -1225,13 +1419,27 @@ class AdsbDecoder:
                     logs.append(d)
             self._changed = set()
             self._new_msgs = []
+            wind = None
+            if self.wind_aloft.changed and now - self._wind_t >= 10:
+                self.wind_aloft.changed = False
+                self._wind_t = now
+                wind = self.wind_aloft.profile(now)
+            gnss = None
+            if now - self._gnss_t >= 10:
+                self._gnss_t = now
+                gnss = self.gnss.info(self.aircraft.values(), now)
             mono = time.monotonic()
             if mono - self._rate_t >= 5:
                 self.rate = self._rate_n / (mono - self._rate_t)
                 self._rate_n = 0
                 self._rate_t = mono
-        if ac or msgs or stale:
-            self.on_event("adsb", {"ac": ac, "msgs": msgs, "gone": stale, "info": self.info(), "log": logs})
+        if ac or msgs or stale or wind is not None or gnss is not None:
+            ev = {"ac": ac, "msgs": msgs, "gone": stale, "info": self.info(), "log": logs}
+            if wind is not None:
+                ev["wind"] = wind
+            if gnss is not None:
+                ev["gnss"] = gnss
+            self.on_event("adsb", ev)
         self._emit_state()
 
     def _emit_state(self, force=False):

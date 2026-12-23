@@ -1,0 +1,9 @@
+DRAFT. RADIMCOM community: what is shared and who sees it
+
+1. Sharing is voluntary and off by default. You choose which decoders send data and how exact your position is.
+2. Every member of the community sees your userid, the position with the precision you chose, the state of your receivers (only if you share it) and the decoded data you send.
+3. The server keeps your userid, locator, e-mail, IP address, the date of registration and the time you were last seen. The e-mail is used only for your account and is never shown to the members. Decoded data is not stored.
+4. You may let the members listen to a VFO of yours (off by default). A member who asks for it hears your receiver and may tune it. When the port of your VFO is reachable, the samples go directly between your computers, not encrypted, and that member gets your public IP address. When it is not, members allowed by the admin (VIP) may still listen: the samples then go over this server (encrypted on both ways to it): the member does not see your address, the server does not store the samples and counts only their amount. You are responsible for what you make available from your place.
+5. Share only what the law of your country lets you receive and pass on. Do not send false data and do not disturb the service.
+6. The admin can reject an application or block an account. The service comes without any guarantee.
+7. You can delete your account at any time in RADIMCOM. Your data is removed; the record of administrative actions stays.

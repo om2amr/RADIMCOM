@@ -1,4 +1,4 @@
-/* AF SETTINGS (afset.js): a group of the master column of layout B under TX CONTROL; HPF / LPF passband graph */
+/* AF SETTINGS (afset.js): a group of the master column under TX CONTROL; HPF / LPF passband graph */
 html[data-layout="b"] .rig > .r-master .vol > .afs-gh { grid-column: 1 / -1; margin-top: 10px; position: relative; }
 .afs-gh .afs-x { position: absolute; right: -2px; top: -13px;   /* above the bracket line of the heading */ width: 14px; height: 14px; padding: 0; border: 0; border-radius: 3px;
   background: none; color: #ff4b3e; font: 700 12px/14px system-ui, sans-serif; cursor: pointer; }
@@ -52,9 +52,8 @@ html[data-layout="b"] .rig > .r-master .vol > .afs-gh { grid-column: 1 / -1; mar
 .afs.idle :is(.afs-env, .afs-knob, .afs-steps > i.on, .afs-bar > i) { opacity: .45; }
 /* AF FFT: the audio spectrum canvas */
 .afs .afs-fft-cv { display: block; width: 100%; height: 64px; }
-/* the AFFT key: in the empty slot of AUDIO in B (after NB); A has no column for its group, so no key */
+/* the AFFT key: in the empty slot of AUDIO (after NB) */
 html[data-layout="b"] .lb-acol #afftKey { grid-area: 2 / 3; }
-html:not([data-layout="b"]) #afftKey { display: none; }
 /* no room in the column: a short red note beside the key */
 .afs-note { position: fixed; z-index: 50; max-width: 220px; padding: 4px 7px; border: 1px solid #ff4b3e; border-radius: 4px;
   background: rgba(20, 8, 8, .95); color: #ff8a80; font: 600 10px/1.3 system-ui, sans-serif; pointer-events: none; }

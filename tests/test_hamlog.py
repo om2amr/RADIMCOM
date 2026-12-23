@@ -90,6 +90,17 @@ class HamlogTest(unittest.TestCase):
         back = hamlog.parse_adif(text)[0]
         self.assertEqual((back["mode"], back["submode"]), ("MFSK", "FT4"))
 
+    def test_satellite_qso(self):
+        q = hamlog.save_qso({"call": "ok1abc", "qso_date": "20261218", "time_on": "1200", "freq": "145.850", "mode": "FM",
+                             "sat_name": "so-50", "freq_rx": "436.795", "sat_mode": "v/u"})
+        self.assertEqual((q["prop_mode"], q["sat_name"], q["band"], q["band_rx"], q["sat_mode"]), ("SAT", "SO-50", "2m", "70cm", "V/U"))
+        text, _ = hamlog.export()
+        for tag in ("<prop_mode:3>SAT", "<sat_name:5>SO-50", "<freq_rx:7>436.795", "<band_rx:4>70cm", "<sat_mode:3>V/U"):
+            self.assertIn(tag, text)
+        # an imported satellite QSO keeps its RX frequency in the columns
+        hamlog.add_many(hamlog.parse_adif(text.replace("OK1ABC", "OK2DEF")), "imp")
+        self.assertEqual(hamlog.query(q="OK2DEF")["rows"][0]["freq_rx"], "436.795")
+
     def test_confirmations_and_worked(self):
         hamlog.add_many(hamlog.parse_adif(REC), "JTDX")
         # a LoTW report: our QSO (mode DATA, 2 min off) and one missing from the log
@@ -131,7 +142,9 @@ class HamlogTest(unittest.TestCase):
         p = mock.patch.object(hamlog, "qsl_download", lambda which: inbox.append(which))
         p.start()
         self.addCleanup(p.stop)
-        with mock.patch.object(hamlog, "eqsl_upload_one", up), mock.patch.object(hamlog.time, "sleep", lambda s: None):
+        # only the "time" of hamlog: time.sleep itself is shared, without it the threads left by other tests spin
+        no_wait = mock.Mock(wraps=time, sleep=lambda s: None)
+        with mock.patch.object(hamlog, "eqsl_upload_one", up), mock.patch.object(hamlog, "time", no_wait):
             res = hamlog.eqsl_upload_round()
             self.assertEqual(inbox, ["eqsl"])                        # the inbox first (never downloaded before)
             self.assertEqual([c for c, _ in sent], ["OK1AA", "OK1BB", "OK1CC"])

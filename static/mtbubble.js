@@ -1,4 +1,4 @@
-// DECODERS › GRAVES › LIVE: info bubbles over the small waterfall (1 minute and shorter views).
+// DECODERS › GRAVES › LIVE: info bubbles over the small waterfall (2 minutes and shorter views).
 // Each echo of the last span gets a bubble with a leader line to where it is on the waterfall: the kind (UNDER / OVER /
 // HEAD, SAT, PLANE), its SNR and length; a meteor its estimated magnitude and meteoroid size (meteor_size.py), a
 // satellite its name and where it is, an aircraft its flight, level and type. Switched in GRAVES › SETTINGS › BUBBLES
@@ -10,7 +10,7 @@ const MTB_MAX = 24;                     // at most this many echoes labelled (th
 const MTB_KINDS = ["met", "sat", "plane"];
 var mtBub = { sig: "", ref: 0, span: 60, W: 0, seen: new Set() };
 const mtBubWanted = () => recall("mtBub") === "1";
-const mtBubOn = () => mtBubWanted() && mtSpan() <= 60;
+const mtBubOn = () => mtBubWanted() && mtSpan() <= 120;
 function mtBubKinds() {
   const r = recall("mtBubKinds");
   return new Set(r == null ? MTB_KINDS : r.split(",").filter((k) => MTB_KINDS.includes(k)));
@@ -161,10 +161,10 @@ function mtBubSetShow() {
   const on = mtBubWanted(), kinds = mtBubKinds(), span = mtSpan();
   $("mtBubOn").checked = on;
   for (const x of b.querySelectorAll("[data-bubkind]")) x.checked = kinds.has(x.dataset.bubkind);
-  const v = !on ? "off" : span > 60 ? `on · shown at 1 M and shorter (now ${MT_SPANS[span].toLowerCase()})` : "on";
+  const v = !on ? "off" : span > 120 ? `on · shown at 2 M and shorter (now ${MT_SPANS[span].toLowerCase()})` : "on";
   if ($("mtBubV").textContent !== v) $("mtBubV").textContent = v;
-  b.classList.toggle("lit", on && span <= 60);
-  b.classList.toggle("warn", on && span > 60);
+  b.classList.toggle("lit", on && span <= 120);
+  b.classList.toggle("warn", on && span > 120);
 }
 $("mtBubOn").addEventListener("change", (e) => {
   store("mtBub", e.target.checked ? "1" : "0");

@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% macro form(name, action, label, cls='') %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="name" value="{{ name }}"><button name="action" value="{{ action }}" class="{{ cls }}">{{ label }}</button></form>{% endmacro %}
+{% block main %}
+<div class="cards">{% for a in admins %}<section class="b"><h2>{{ a.name }}{% if a.name == admin %}<i>you</i>{% endif %}</h2><div class="keys">
+<details><summary>NEW LOGIN</summary><div class="pop"><p>The old password and TOTP code stop working.</p>{{ form(a.name, 'reset', 'YES, NEW LOGIN', 'red') }}</div></details>
+{% if a.name != admin %}<details><summary>DELETE</summary><div class="pop">{{ form(a.name, 'delete', 'YES, DELETE', 'red') }}</div></details>{% endif %}</div></section>{% endfor %}</div>
+<form method="post" class="b stack narrow"><h2>NEW ADMIN</h2><input type="hidden" name="csrf" value="{{ csrf }}"><input name="name" required maxlength="32" placeholder="name" aria-label="Name"><button name="action" value="add" class="go">ADD</button></form>
+{% endblock %}

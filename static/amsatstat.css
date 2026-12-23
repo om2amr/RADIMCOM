@@ -1,0 +1,23 @@
+/* SATELLITES: AMSAT status of the satellites (amsatstat.js) */
+.amst-dot { display: inline-block; flex: none; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; box-sizing: border-box; border: 1px solid var(--dim); }
+.amst-dot.heard { background: #4a9dff; border-color: #4a9dff; }
+.amst-dot.tlm { background: #f0c040; border-color: #f0c040; }
+.amst-dot.not { background: #e0483e; border-color: #e0483e; }
+.amst-dot.mixed { background: #b06ae0; border-color: #b06ae0; }
+.sats-list .amst-dot { margin: 0; }
+.satp-list td[data-amst] { white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* TRACK: a block of its own, the list takes the height left in the column */
+.satt-grid .sdg-b.k-amst { --bc: #4a9dff; flex: 1 0 auto; }
+.satt-grid #amstBox { display: flex; flex-direction: column; flex: 1 0 auto; min-height: 176px; }
+.satt-grid .amst-list { height: auto; flex: 1 0 112px; }
+.amst-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; font-size: 12px; white-space: normal; }
+.amst-sum .amst-dot { margin: 0; }
+.amst-send { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 5px 0; font-size: 12px; white-space: normal; }
+.amst-send select { max-width: 100%; }
+.amst-send button[data-heard] { min-width: 132px; }          /* as wide as "SEND 17:23 UTC?": nothing jumps */
+.amst-list { height: 112px; overflow: auto; }
+.amst-list table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.amst-list td { padding: 1px 6px 1px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.amst-list td:nth-child(1) { width: 82px; } .amst-list td:nth-child(2) { width: 112px; }
+.amst-list td:nth-child(3) { width: 82px; } .amst-list td:nth-child(4) { width: 56px; }
+.amst-src { color: var(--dim); font-size: 10.5px; }

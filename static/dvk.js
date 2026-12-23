@@ -220,7 +220,7 @@ function dvkFill() {
   $("dvkPlay").addEventListener("click", dvkPlay);
   const tab = document.querySelector('[data-set-tab="dvk"]');
   if (tab) tab.addEventListener("click", () => setTimeout(dvkLoad));
-  setTimeout(dvkLoad, 1500);                      // the key's tooltip (the message it sends), LOOP or not
+  vfoReady.then(dvkLoad);                         // the key's tooltip (the message it sends), LOOP or not
 })();
 
 // ---------- recording (the microphone of this page, as MIC TX opens it) ----------

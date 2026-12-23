@@ -123,10 +123,10 @@ function ft8Calls(msg) {
   });
   return w[0] === "CQ" ? [null, calls[0] || null] : [calls[0] || null, calls[1] || null];
 }
-/** The two country cells (FROM, TO) of an FT8 row, narrow at its right end (the table shares the width with the map):
- *  a flag + the short code (SK, DE, SCT), the whole name in the tooltip. */
+/** The two country cells (TO, FROM: the order of the message) of an FT8 row, narrow at its right end (the table shares
+ *  the width with the map): a flag + the short code (SK, DE, SCT), the whole name in the tooltip. */
 function ft8CtyCells(msg) {
-  return ft8Calls(msg).reverse().map((c) => {
+  return ft8Calls(msg).map((c) => {
     const v = c && callCountry(c);
     return v ? `<td class="cty" title="${escHtml(c)}: ${escHtml(v.name)}">${callCtyShort(c)}</td>` : `<td class="cty"></td>`;
   }).join("");

@@ -37,7 +37,7 @@ def boxes(n, W, y):
     return [(row(i, n, W)[0], y, row(i, n, W)[1]) for i in range(n)]
 
 
-# ---------------------------------------------------------------- main screen (layout B)
+# ---------------------------------------------------------------- main screen
 # screenshot 1914 x 1012 (main_annotated_base.png), placed at (OX, OY); each callout on the side nearest its part
 MAIN_OX, MAIN_OY = 420, 340
 MW = MAIN_OX + 1914 + 30 + 370 + 20
@@ -51,7 +51,7 @@ MAIN = {
     "out": "main_annotated.png",
     "size": (MW, None),
     "origin": (MAIN_OX, MAIN_OY),
-    "title": "RADIMCOM – main screen (layout B)",
+    "title": "RADIMCOM – main screen",
     "subtitle": "The head with the VFO window and the key groups, the right column with monitor, recording, tools and "
                 "TX, and the lower part with the tabs (here SPECTRUM in 3D). Details in docs/controls.md.",
     "callouts": [
@@ -131,7 +131,7 @@ MAIN = {
           (45, 970, 610, 16)),
         C("TABS", "SPECTRUM and the tabs the keys open: DECODERS, DX CLUSTER, HAMLOG, MEMORIES, SETTINGS …; "
           "× closes a tab.", mb[2], (40, 234, 700, 20)),
-        C("PASSBAND LABEL", "Tuned frequency, mode, filter width and SNR. Hover = audio spectrum of the VFO.",
+        C("PASSBAND LABEL", "Tuned frequency, mode, filter width and SNR.",
           mb[1], (420, 300, 95, 46)),
         C("MEMORY TAGS", "The memories in view as tags above the spectrum (here the FM stations).", mb[3],
           (40, 301, 1560, 72)),
@@ -141,40 +141,35 @@ MAIN = {
 }
 
 
-# ---------------------------------------------------------------- SATELLITES › TRACK (sat_track.png 1887 x 601)
-SW = 1950
-st, sb = boxes(6, SW, 110), boxes(4, SW, "B")
+# ---------------------------------------------------------------- SATELLITES › TRACK (sat_track.png 1424 x 575, the blocks only)
+SW = 1490
+st, sb = boxes(4, SW, 110), boxes(4, SW, "B")
 SAT = {
     "name": "satellites",
     "image": "sat_track.png",
     "out": "satellites_annotated.png",
     "size": (SW, None),
-    "origin": (31, 285),
+    "origin": (33, 290),
     "title": "RADIMCOM – SATELLITES › TRACK",
-    "subtitle": "Doppler correction and the rotor for one satellite. Opened by the SAT key (TRACKING group). "
-                "Details in docs/satellites.md.",
+    "subtitle": "Doppler correction and the rotor for one satellite, chosen on the PASSES or MAP page. Details in "
+                "docs/satellites.md.",
     "callouts": [
-        C("TABS", "The SATELLITES tab beside SPECTRUM and DECODERS; the SAT key switches to it and back.",
-          st[0], (6, 8, 292, 22)),
-        C("PAGES", "PASSES = timeline of passes, MAP = world map with footprints, TRACK = Doppler + rotor, "
-          "SETUP = station and the satellites on the timeline.", st[1], (12, 41, 222, 21)),
-        C("SATELLITE", "A satellite of the timeline (SETUP). Doppler and rotor work on this VFO and go on when "
-          "the page is closed.", st[2], (70, 80, 228, 32)),
-        C("DOPPLER (RECEIVE)", "The transponder tracked, the frequency the satellite sends, the VFO frequency with "
-          "the Doppler shift, the satellite's azimuth / elevation and range rate now.", st[3], (20, 143, 952, 118)),
-        C("AMSAT LISTS", "LINEAR, FM, IMAGE, MISC: active satellites from AMSAT with their frequencies, kept 12 h.",
-          st[4], (248, 41, 206, 21)),
-        C("ROTOR PLAN", "The pass being tracked and the plan of the rotor: normal, overlap (K3NG azimuth up to 450°) "
-          "or flipped (over the top), with the expected pointing error.", st[5], (984, 143, 870, 118)),
-        C("TRANSMITTERS", "From SatNOGS DB. A click tunes the VFO, sets the mode and keeps correcting the Doppler "
-          "shift; OFF stops the correction. Tuning by hand within the transponder keeps it.", sb[0],
-          (20, 268, 952, 142)),
-        C("TRACK / STOP", "TRACK follows the passes of the satellite and moves the rotor, a second press ends it. "
-          "STOP stops both motors and ends the tracking.", sb[1], (984, 277, 174, 24)),
-        C("POLAR PLOT", "The track of the next pass over the sky from AOS to LOS (north up, centre = zenith).",
-          sb[2], (995, 336, 215, 222)),
-        C("PASS DATA", "AOS, maximum elevation, LOS, length, nearest distance, Doppler range at 145.9 / 435 MHz, "
-          "age of the orbital elements and the time to AOS.", sb[3], (1218, 338, 304, 166)),
+        C("ROTOR KEYS", "TRACK follows the passes and moves the rotor, a second press ends it. STOP stops both motors. "
+          "RESET clears a fault after checking the rotor.", st[0], (117, 22, 164, 24)),
+        C("ROTOR PLAN", "The pass being tracked and the plan of the rotor: normal, overlap or flipped, with the "
+          "expected pointing error.", st[1], (6, 50, 696, 88)),
+        C("POLAR PLOT", "The track of the next pass over the sky from AOS to LOS (north up, centre = zenith). "
+          "A click turns the antenna there.", st[2], (728, 46, 214, 220)),
+        C("PASS DATA", "AOS, maximum elevation, LOS, nearest distance, Doppler range. Orbital elements older than 1 day "
+          "are orange, ⟳ downloads them again.", st[3], (950, 74, 310, 166)),
+        C("DOPPLER (RECEIVE)", "The frequency the satellite sends, the VFO with the Doppler shift, and the frequency and "
+          "mode to transmit on now.", sb[0], (6, 176, 696, 124)),
+        C("TRANSMITTERS", "From SatNOGS DB. A click tunes the VFO, sets the mode and keeps correcting the Doppler shift; "
+          "OFF stops it. Tuning by hand within the transponder keeps it.", sb[1], (8, 306, 692, 200)),
+        C("HEARD / NOT HEARD", "Your own public report to AMSAT, during the pass and 30 minutes after it (press twice).",
+          sb[2], (794, 354, 272, 22)),
+        C("AMSAT STATUS", "How many operators heard the satellite in the last 72 hours and their last 30 reports.",
+          sb[3], (722, 380, 696, 174)),
     ],
 }
 

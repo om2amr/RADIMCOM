@@ -26,6 +26,9 @@ class Follow:
     def get_vfo(self):
         return 14.2e6, self.mode
 
+    def air_mode(self):
+        return self.mode
+
     def transmitting(self):
         return self.tx_req
 

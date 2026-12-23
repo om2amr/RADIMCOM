@@ -98,8 +98,16 @@ def main():
     pskheard.register(app)                  # /api/pskheard: who heard our signal (PSK Reporter), FT8 TX › HEARD
     import mqtt
     mqtt.register(app)                      # /api/mqtt: one MQTT connection for the station (SETTINGS › NETWORK › MQTT)
+    import mqttsetup
+    mqttsetup.register(app)                 # /api/mqtt/setup: a remote MQTT broker or the built-in one (optional part)
+    import pi_mqtt
+    pi_mqtt.register(app)                   # the Pis and their decoders found through MQTT (broadcast = fallback)
+    import pi_msgs
+    pi_msgs.register(app)                   # /api/pimsgs: the single messages of the Pi decoders (COMPOSITE DECODER)
     import mqttwx
     wx = mqttwx.register(app)               # /api/mqtt/weather: MQTT WEATHER (your weather station)
+    import community
+    community.register(app, lambda: src_state["vfos"])   # /api/community: RADIMCOM community (SETTINGS › NETWORK › COMMUNITY)
     import wxsource
     wxsource.register(app, wx)              # /api/weather: the weather in the AD (SETTINGS › WEATHER: MQTT / Open-Meteo)
     import mobile

@@ -1,0 +1,24 @@
+/* COMPOSITE map: the Sources bar and the STATS window of the sources (comsrc.js) */
+#comMap .leaflet-control-zoom a { width: 22px; height: 22px; line-height: 22px; font-size: 14px; }
+.com-bar[data-bar="srcs"] { display: none; }
+body.map-only .com-bar[data-bar="srcs"], #comPane:fullscreen .com-bar[data-bar="srcs"] { display: flex; flex-wrap: wrap; }
+.com-bar button.com-src { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; white-space: nowrap; color: #6b7a8c; }
+.com-bar button.com-src .map-opts-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; border: 1px solid var(--sc); background: transparent; }
+.com-bar button.com-src.on { color: #dfe4ea; border-color: #6cb8ff; }
+.com-bar button.com-src.on .map-opts-dot { background: var(--sc); }
+.com-stats { position: absolute; z-index: 1200; width: max-content; max-width: 100%;   /* as wide as its values */  max-height: 70%; display: flex; flex-direction: column; background: rgba(14, 17, 22, .96); border: 1px solid #3a4a60; border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, .5); color: #dfe4ea; font: 12px/1.6 system-ui, sans-serif; cursor: default; }
+.com-stats-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 6px 3px 10px; border-bottom: 1px solid #2a3546; cursor: move; user-select: none; touch-action: none; }
+.com-stats-head b { color: #6cb8ff; font-size: 11px; letter-spacing: .04em; }
+.com-stats-x { font: 12px/1 system-ui, sans-serif; color: #cfd6df; background: #141b26; border: 1px solid #3a4a60; border-radius: 3px; padding: 3px 7px; cursor: pointer; }
+.com-stats-x:hover { color: #fff; border-color: #ff8a80; }
+.com-stats-body { overflow: hidden auto; min-height: 0; padding: 2px 6px 6px; scrollbar-width: thin; }
+#comMap .com-stats table { width: auto; table-layout: auto; border-collapse: collapse; font: inherit; font-variant-numeric: tabular-nums; }
+#comMap .com-stats th, #comMap .com-stats td { padding: 1px 6px; border: 0; text-align: right; white-space: nowrap; }
+#comMap .com-stats th { position: sticky; top: 0; background: #0e1116; color: #8fa3bd; font: 400 12px/1.6 system-ui, sans-serif; text-transform: none; letter-spacing: 0; }
+#comMap .com-stats :is(th, td):is(:nth-child(1), :nth-child(2), :nth-child(9)) { text-align: left; }
+/* only the names give way on a narrow map (the whole in the tooltip), never a number */
+.com-stats td:nth-child(1), .com-stats td:nth-child(9) { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.com-stats tr.off td { color: #6b7a8c; }
+.com-bar button.com-stats-key { color: #6cb8ff; }
+/* the settings of the map objects have four columns (Selected, Local, Remote decoders, Sharing): the lists fit the window */
+.map-opts-t td select { max-width: 86px; }

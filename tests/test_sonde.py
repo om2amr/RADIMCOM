@@ -449,5 +449,66 @@ class Log(unittest.TestCase):
             self.assertNotIn("from_log", r.sondes["W1234567"])
 
 
+class FrameCounter(unittest.TestCase):
+    def test_8bit_counter_is_continuous(self):
+        # the 8-bit frame counter of the M20 wraps 255 -> 0; the shown number goes on (252..260), also after a restart
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            d = sonde.SondeDecoder(lambda k, m: None, log_dir=tmp, tag="D")
+            seen = []
+            for i, raw in enumerate([252, 253, 254, 255, 0, 1, 2, 2, 1]):    # the last two: a repeated / late frame
+                rec = {"type": "M20", "serial": "M20-1", "frame": raw, "lat": 48.0, "lon": 16.0, "alt": 1000.0, "vh": 1.0, "dir": 90.0}
+                d._publish(rec, False, 1000.0 + i)
+                seen.append(rec["frame"])
+            self.assertEqual(seen, [252, 253, 254, 255, 256, 257, 258, 258, 257])
+            os.utime(d._log_files()[0])
+            r = sonde.SondeDecoder(lambda k, m: None, log_dir=tmp, tag="D")
+            rec = {"type": "M20", "serial": "M20-1", "frame": 2, "lat": 48.0, "lon": 16.0, "alt": 1000.0, "vh": 1.0, "dir": 90.0}
+            r._publish(rec, False, 1010.0)
+            self.assertEqual(rec["frame"], 258)
+            gap = dict(rec, frame=127)                # 130 s without a frame: the wrap is found by the time
+            r._publish(gap, False, 1140.0)
+            self.assertEqual(gap["frame"], 383)
+            rs = {"type": "RS41", "serial": "W1", "frame": 60000}
+            r._unwrap_frame(rs)
+            self.assertEqual(rs["frame"], 60000)
+
+
+class Builtin(unittest.TestCase):
+    """Without the rs1729 programs (lib\sonde not built) the built-in Python demodulators decode."""
+
+    def setUp(self):
+        self._avail = sonde_ext.available
+        sonde_ext.available = lambda: []
+
+    def tearDown(self):
+        sonde_ext.available = self._avail
+
+    def test_rs41(self):
+        d, out = run(gfsk(transmission(6)), station=lambda: (48.1, 17.1))
+        self.assertGreaterEqual(len(out), 5)
+        self.assertEqual((out[-1]["serial"], out[-1]["type"], out[-1]["sats"]), ("W1234567", "RS41", 11))
+        self.assertTrue(d.info()["builtin"])
+        self.assertEqual(d.info()["decoders"], list(sonde.BUILTIN))
+
+    def test_m20(self):
+        f = dict(alt=12345.67, ve=10.0, vn=-5.0, tow=43611, week=2445, lat=48.62, lon=17.35)
+        sym = [0, 1] * 300
+        for i in range(4):
+            sym += sonde.m20_build(dict(f, frame=i, alt=f["alt"] + 5 * i, tow=f["tow"] + i, vu=5.0)) + [0, 1] * 4000
+        fs = 2.4e6 / 64
+        _, out = run(band_limited_fsk(sym, 9600, fs, 4000, 15, 1000), fs=fs)
+        self.assertGreaterEqual(len(out), 3)
+        self.assertEqual((out[-1]["type"], out[-1]["lat"], out[-1]["lon"]), ("M20", 48.62, 17.35))
+
+    def test_types_off(self):
+        sonde_ext.set_enabled(["dfm09mod"])
+        try:
+            _, out = run(gfsk(transmission(3)))
+        finally:
+            sonde_ext.set_enabled(None)
+        self.assertEqual(out, [])
+
+
 if __name__ == "__main__":
     unittest.main()

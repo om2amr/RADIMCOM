@@ -84,15 +84,7 @@ body {
 /* left block: S-meter | flags, the multifunction display under both */
 /* stretched to the height of the VFO windows: the multifunction display grows, so its bottom is level with theirs */
 .r-left { display: grid; grid-template-columns: 266px 54px; grid-template-rows: auto 1fr; align-items: start; gap: 6px 10px; align-self: stretch; }
-/* VFO keys beside the S-meter: four under one another, centred on the S-meter with its window, as high as the other keys; the active one lit */
-.vfo-keys { align-self: center; display: grid; gap: 6px; }
-.vfo-keys .vfo-sel { min-width: 0; padding-left: 2px; padding-right: 2px; }
-/* squelch open on an inactive VFO: green LED line; transmitting: red LED (below, .vfo-keys .vfo-sel.tx) */
-.key.vfo-sel.busy { color: var(--green); box-shadow: var(--key-raised, none), inset 0 -2px 0 var(--green), 0 0 8px rgba(60, 240, 124, .35); }
 .meter-box { display: flex; flex-direction: column; align-items: stretch; gap: 4px; }
-/* dark window under the S-meter (as wide as the meter): S reading and the PC load */
-.meter-info { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 8px 4px;
-  border: 1px solid var(--line); border-radius: 6px; background: #080c10; }
 /* multifunction display: RDS now; without RDS the window stays, empty */
 /* fixed height (= RDS: 2 lines + padding), so error / rotor / RDS never change it */
 .mfd { grid-column: 1 / -1; align-self: stretch; position: relative; height: 42px; flex: 0 0 auto; padding: 3px 3px 2px; overflow: hidden;
@@ -113,13 +105,6 @@ body {
 .meter-pick svg { width: 100%; height: auto; display: block; pointer-events: none; }
 .meter-pick:hover { border-color: var(--muted); }
 .meter-pick.on { border-color: var(--yellow); color: var(--yellow); box-shadow: 0 0 0 1px var(--yellow); }
-.meter-val { font: 11px ui-monospace, Consolas, monospace; color: var(--muted); }
-#smeterText.over-s9, #smeterText.over-s9 b, #smeterText.over-s9 span { color: var(--red); }
-.meter-val b { color: var(--amber); font-weight: 600; }
-/* fixed columns, so the text stays in place when its length changes: "S9+60 dB", "-150.0 dBFS" */
-.meter-val b, .meter-val span { display: inline-block; text-align: right; }
-.meter-val b { width: 8ch; text-align: left; }   /* the S always starts at the same place */
-.meter-val span { width: 11ch; }
 /* CPU and memory of the PC under the S-meter: small, muted; the bar turns amber over 70 %, red over 90 % */
 .sys-load { display: flex; align-items: center; gap: 4px; font: 10px ui-monospace, Consolas, monospace; color: var(--muted); opacity: .8; }
 .sys-load b { font-weight: 400; width: 4ch; text-align: right; margin-right: 6px; }
@@ -208,7 +193,7 @@ body {
 .freq .unit-col .unit { margin-left: 0; }
 .freq .unit-col .vfo-cue, .freq .unit-col .vfo-rec { font-size: clamp(8px, .88cqw, 11px); }
 .freq .unit-col .vfo-rec { margin-bottom: auto; }   /* REC at the top, CUE stays at the unit */
-.freq .unit-col .vfo-mute { display: none; }        /* layout B only (layoutb.css); A has the speaker in the top row */
+.freq .unit-col .vfo-mute { display: none; }        /* shown by layoutb.css */
 /* REC: dark frame like CUE; red while recording, blinking while a file is written */
 .ann.vfo-rec { box-shadow: inset 0 0 0 1px #1e252d; }
 .ann.vfo-rec.on { color: var(--rec-red); box-shadow: inset 0 0 0 1px var(--rec-red); text-shadow: 0 0 5px var(--rec-red); }
@@ -567,36 +552,6 @@ body.dab-buf #modes [data-v="DAB"].active, body.dab-buf .vfo-row.active .ann.vfo
 /* SET key: a gear, as high as the other keys */
 .gear-icon { width: 18px; height: 18px; margin-block: calc((1.1em - 18px) / 2); fill: currentColor; transition: transform .3s; }
 #setKey.on .gear-icon { transform: rotate(60deg); }
-/* VIEW key (far left): a panel with its lower part; the arrow points down = hide, up (lit) = show again */
-.body-icon { width: 20px; height: 18px; margin-block: calc((1.1em - 18px) / 2); fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.body-chev { transform-box: fill-box; transform-origin: center; transition: transform .3s; }
-#bodyKey.on .body-chev { transform: rotate(180deg); }
-/* the lower part (tabs, spectrum …) slides closed under the head and back; what stays is the bottom strip of the
-   panel with its two screws (.radio-body::before), the content and the glass over it fade out */
-/* the transitions only while the key slides it (html.body-anim, set by app.js for the slide): a window resize must
-   change the height at once, as before */
-html.body-anim .radio-body { transition: height .3s ease, min-height .3s ease, padding .3s ease; }
-html.body-anim :where(.radio-body > *) { transition: opacity .3s ease; }
-html.body-anim .radio-body::after { transition: opacity .3s ease; }
-html.body-off .radio-body { height: 26px; min-height: 0; padding-top: 0; padding-bottom: 0; pointer-events: none; }
-html.body-off .radio-body > * { opacity: 0; visibility: hidden; }
-html.body-anim.body-off .radio-body > * { transition: opacity .3s ease, visibility 0s .3s; }
-html.body-off .radio-body::after { opacity: 0; }
-/* hidden lower part with the active VFO on DAB: the station card stays as a small display sunk into the panel
-   (a recessed window with glass like the glass of the head); app.js moves #dabHero into #dabMini (html.dab-mini-on) */
-.dab-mini { display: none; }
-html.body-off.dab-mini-on .radio-body { height: auto; min-height: 0; padding: 8px 30px 26px; pointer-events: auto; }
-/* the rest of the lower part out of the layout (hidden it would still take its height) */
-html.body-off.dab-mini-on .radio-body > :not(.dab-mini) { display: none; }
-html.body-off.dab-mini-on .radio-body > .dab-mini { display: block; opacity: 1; visibility: visible; position: relative; overflow: hidden;
-  border: 1px solid #000; border-radius: 3px; background: var(--glass, none), var(--well, #05080b); box-shadow: var(--well-shadow, inset 0 2px 6px #000); }
-/* glass reflection over the card, like over the displays of the head */
-.dab-mini::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: var(--glass, none); }
-.dab-mini .dab-hero { border: 0; border-radius: 0; padding: 10px 14px; background: none; }
-.dab-mini .dab-glow { opacity: .22; }
-.dab-mini .dab-art { width: 200px; border-radius: 6px; }
-.dab-mini .dab-title { font-size: 26px; }
-.dab-mini .dab-dls { font-size: 17px; }
 .pass-icon { width: 19px; height: 12px; fill: none; stroke: currentColor; stroke-width: 56; stroke-linecap: round; stroke-linejoin: round; }
 .pass-val { font-size: 9px; font-weight: 600; letter-spacing: 0; opacity: .85; }
 .key.toggle input { display: none; }
@@ -653,9 +608,6 @@ label.key.disabled { opacity: .4; cursor: default; }
   display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 8px 12px;
   background: #0b0e12; border-bottom: 1px solid var(--line);
 }
-/* BAND key: the row of band keys slides closed / open (app.js sets the height; the spectrum takes the space) */
-.r-bands { overflow: hidden; transition: height .22s ease, padding .22s ease, opacity .22s ease, border-width .22s ease; }
-.r-bands.bands-off { padding-top: 0; padding-bottom: 0; opacity: 0; border-bottom-width: 0; }
 .bgroup { display: flex; flex-direction: column; gap: 3px; }
 .bands { display: flex; gap: 4px; flex-wrap: wrap; }
 .r-bands .bands button { min-width: 44px; padding: 5px 8px; font-size: 11px; }
@@ -753,6 +705,7 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .zb-cells i.on { background: var(--yellow); border-color: var(--yellow); }
 .zb-cells i:hover { border-color: var(--yellow); }
 .zb-val { min-width: 26px; text-align: right; font: 700 11px ui-monospace, Consolas, monospace; color: var(--yellow); }
+.zb-val.deep { color: var(--green); }   /* deep zoom: the section from the channel (sdr.py _deep_rows) */
 /* waterfall speed bar: top right corner of the waterfall, over the image (above the overlay that takes the mouse) */
 /* vertical: value and + at the top, cells lit from the bottom up (faster = higher), − and the WF label at the bottom */
 .wf-zoom-bar { top: 34px; z-index: 4; cursor: default; flex-direction: column-reverse; height: auto; width: 32px; gap: 4px; padding: 5px 0; }
@@ -808,12 +761,6 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .audio-bubble { position: absolute; z-index: 3; pointer-events: none; width: 200px; height: 96px; padding: 4px; box-sizing: border-box;
   border-radius: 6px; background: rgba(8, 12, 16, .92); border: 1px solid rgba(255, 181, 71, .7); box-shadow: 0 2px 8px rgba(0, 0, 0, .6); }
 .scope .audio-bubble canvas { height: 88px; }
-.audio-bubble:has(.audio-bubble-cw:not([hidden])) { height: auto; }
-/* CW text decoded while the bubble is open (CW mode): the last two lines, newest at the end */
-.audio-bubble-cw { margin-top: 3px; padding-top: 3px; border-top: 1px solid rgba(255, 181, 71, .3); height: 30px; overflow: hidden;
-  display: flex; flex-direction: column; justify-content: flex-end; color: #e8ecf1; font: 600 12px/15px ui-monospace, Consolas, monospace;
-  white-space: pre-wrap; word-break: break-all; }
-.audio-bubble-cw:empty::before { content: "CW…"; color: #8b95a3; font-weight: 400; }
 
 /* ---------- tabs of the bottom part: SPECTRUM / DECODERS ---------- */
 .body-tabs { display: flex; gap: 2px; padding: 3px 8px 0; background: #0b0e12; border-bottom: 1px solid #44474d; }
@@ -851,7 +798,7 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .amsat-body tbody tr:nth-child(even) { background: #0b0e12; }
 .amsat-source { margin-top: 10px; color: var(--muted); font-size: 12px; }
 .amsat-pages .gap { margin-left: 10px; }
-/* own pass prediction (PASSES, SETUP); pass colour by the highest elevation, one hue: brighter = higher */
+/* own pass prediction (PASSES, SETUP); --pass-* = ground track / chip colours (pass bars: .tl-pass.e0…e6) */
 .amsat-body.satp-on { --pass-lo: #33669e; --pass-mid: #5d9bff; --pass-hi: #b8d8ff; padding: 8px; }
 .amsat-body .small, .amsat-body p.small { font-size: 12px; }
 .amsat-body.satp-on table { width: auto; margin: 0; }
@@ -862,12 +809,10 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .satp-hours { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
 .satp-legend { color: var(--muted); font-size: 12px; }
 .satp-legend .dot, .satp-list .dot { display: inline-block; width: 8px; height: 8px; margin: 0 4px 0 8px; border-radius: 2px; }
-.satp-legend .dot.lo { background: var(--pass-lo); }
-.satp-legend .dot.mid { background: var(--pass-mid); }
-.satp-legend .dot.hi { background: var(--pass-hi); }
+.satp-legend .dot { margin-left: 6px; }
 .satp-tl { overflow-x: hidden; }
 .satp-svg { display: block; }
-.satp-svg text, .satp-elsvg text, .satp-polar text { font: 11px system-ui, sans-serif; }
+.satp-svg text, .satp-polar text { font: 11px system-ui, sans-serif; }
 .tl-grid { stroke: #1a2029; }
 .tl-day { stroke: var(--line2); }
 .tl-row { stroke: #10141a; }
@@ -877,11 +822,16 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .tl-name { fill: var(--text); }
 .tl-name.old { fill: var(--amber); }
 .tl-pass { cursor: pointer; stroke: #000; stroke-width: 1; }
-.tl-pass.lo, .satp-list .dot.lo { fill: var(--pass-lo); background: var(--pass-lo); }
-.tl-pass.mid, .satp-list .dot.mid { fill: var(--pass-mid); background: var(--pass-mid); }
-.tl-pass.hi, .satp-list .dot.hi { fill: var(--pass-hi); background: var(--pass-hi); }
+/* pass colour by the highest elevation: under 10° dark red, 12° steps over orange and yellow, 70°+ green */
+.tl-pass.e0, .satp .dot.e0 { fill: #8b0000; background: #8b0000; }
+.tl-pass.e1, .satp .dot.e1 { fill: #e02a2a; background: #e02a2a; }
+.tl-pass.e2, .satp .dot.e2 { fill: #f06a1c; background: #f06a1c; }
+.tl-pass.e3, .satp .dot.e3 { fill: #f5a623; background: #f5a623; }
+.tl-pass.e4, .satp .dot.e4 { fill: #f2dc2e; background: #f2dc2e; }
+.tl-pass.e5, .satp .dot.e5 { fill: #a6d63a; background: #a6d63a; }
+.tl-pass.e6, .satp .dot.e6 { fill: #14c814; background: #14c814; }
 .tl-pass:hover { stroke: var(--text); }
-.tl-pass.sel { stroke: var(--yellow); stroke-width: 2; }
+.tl-pass.sel { stroke: #fff; stroke-width: 2; }
 .satp-lower { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-start; }
 .satp-list-wrap { flex: 1 1 380px; max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; }
 .amsat-body.satp-on .satp-list { width: 100%; border-collapse: collapse; font-size: 12px; }
@@ -908,14 +858,8 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .satp-facts { border-collapse: collapse; font-size: 12px; }
 .amsat-body.satp-on .satp-facts th { position: static; background: none; color: var(--muted); font-weight: normal; text-align: left; padding: 2px 10px 2px 0; }
 .satp-facts td { padding: 2px 8px 2px 0; }
-.satp-elchart { position: relative; margin-top: 8px; }
-.el-base { stroke: var(--line2); }
-.el-ax { fill: var(--muted); text-anchor: end; }
-.el-ax.t { text-anchor: middle; }
-.el-line { fill: none; stroke: var(--pass-mid); stroke-width: 2; stroke-linejoin: round; }
-.el-now { stroke: var(--yellow); stroke-width: 1.5; }
-.el-hover { stroke: var(--muted); stroke-dasharray: 3 3; }
-.el-hit { fill: transparent; }
+.amsat-body.satp-on .satp-facts .satp-old th, .amsat-body.satp-on .satp-facts .satp-old td { color: var(--orange); }      /* elements older than a day */
+.key.small.satp-tle { min-width: 0; height: 16px; padding: 0 5px; margin: -2px 0 -2px 4px; font-size: 12px; line-height: 14px; vertical-align: middle; }
 .satp-tip { position: absolute; top: -2px; padding: 3px 6px; border: 1px solid var(--line2); border-radius: 4px; background: #11161d; font-size: 12px; white-space: nowrap; pointer-events: none; }
 .satm { display: flex; flex-direction: column; gap: 8px; }
 .satm-chips { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
@@ -945,8 +889,11 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .set-recs { max-width: 1100px; }
 .set-recs .rec-dir { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
 .set-recs .rec-dir input { flex: 1; min-width: 0; font-family: ui-monospace, Consolas, monospace; }
-.sats-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 2px 12px; max-height: 360px; overflow: auto; margin-top: 6px; }
+.sats-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); grid-auto-rows: max-content; gap: 2px 12px; max-height: 360px; overflow: auto; margin-top: 6px; }
 .sats-list label { display: flex; gap: 6px; align-items: baseline; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sats-list label > * { flex: none; } .sats-list label > .muted { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.sats-filter #satFilter { flex: 1 1 200px; width: auto; min-width: 0; }
+.sats-bands { display: flex; gap: 4px; }
 .sats-list label.old b { color: var(--amber); }
 .dec-new { color: var(--green); margin-left: 4px; }   /* new decoder message while the SPECTRUM tab is open */
 /* the decoders cover the spectrum and waterfall; those keep running underneath (canvases keep their size) */
@@ -1284,7 +1231,9 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .acars td { vertical-align: top; }
 .acars td.tag { padding-right: 4px; }
 /* fixed column widths: the table looks the same whichever rows the filter shows */
-.acars table.acars-table { table-layout: fixed; min-width: 1520px; }
+/* the fixed columns take 1408 px; the Message column gets the rest, at least 440 px (it was 112 px: short texts
+   wrapped into many lines and stretched the whole row) */
+.acars table.acars-table { table-layout: fixed; min-width: 1848px; }
 .acars-table col.c-type { width: 76px; }
 .acars-table col.c-utc { width: 78px; }
 .acars-table col.c-freq { width: 76px; }
@@ -1353,9 +1302,7 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .ism-chip.on { opacity: 1; color: var(--text, #e6e9ee); border-color: color-mix(in srgb, var(--yellow) 55%, transparent);
   background: color-mix(in srgb, var(--yellow) 12%, transparent); }
 .ism-chip b { font-variant-numeric: tabular-nums; color: var(--yellow); margin-left: 2px; }
-.ism-stats { display: flex; align-items: center; gap: 8px; margin-left: auto; color: var(--muted); }
-.ism-stats b { color: var(--yellow); font-variant-numeric: tabular-nums; }
-#ismRate { width: 120px; height: 22px; color: var(--yellow); border-bottom: 1px solid var(--line2); }
+#ismRate { width: 100%; height: 26px; color: var(--yellow); border-bottom: 1px solid var(--line2); }
 .ism .ism-ico { display: inline-block; width: 1.4em; text-align: center; }
 .ism td.dev small { color: var(--muted); }
 .ism-mic { color: var(--green); font-weight: 700; margin-right: 5px; }
@@ -1368,38 +1315,14 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .ism-bars { display: inline-flex; align-items: flex-end; gap: 1px; height: 11px; vertical-align: -1px; }
 .ism-bars i { width: 3px; background: var(--line2); border-radius: 1px; }
 .ism-bars i.on { background: var(--green); }
-.dec-pane .ism-devs, .dec-pane .ism-tl { flex: 1 1 0; min-height: 150px; overflow: auto; }
 .ism-devs, .ism-tl { max-height: 520px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: #000; padding: 8px; }
-/* every row as high as the highest card: all cards equally high */
-.ism-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); grid-auto-rows: 1fr; gap: 8px; align-items: stretch; }
-/* 1.1beta1: a column for each type of device, compact cards in the look of the STATION blocks (tinted border and
- * background in the colour of the type, the title of the column in small capitals) */
-#ismDevGrid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; }
-.ism-col { --cat: #8d97a5; flex: 0 0 228px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.ism-col.cat-weather { --cat: #ffb547; } .ism-col.cat-tpms { --cat: #6db3ff; } .ism-col.cat-remote { --cat: #b693ff; }
-.ism-col.cat-security { --cat: #4fd6c8; } .ism-col.cat-alarm { --cat: #ff6b5b; } .ism-col.cat-meter { --cat: #ffe066; }
 .ism-col-h { padding: 3px 8px; border: 1.5px solid color-mix(in srgb, var(--cat) 55%, transparent); border-radius: 6px;
   background: color-mix(in srgb, var(--cat) 10%, transparent); font: 700 10.5px system-ui, sans-serif; letter-spacing: .08em;
   text-transform: uppercase; color: var(--cat); }
 .ism-col-h b { float: right; font-variant-numeric: tabular-nums; }
-#ismDevGrid .ism-dev { gap: 3px; padding: 5px 8px 6px; border: 1.5px solid color-mix(in srgb, var(--cat) 40%, transparent); border-radius: 6px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--cat) 8%, transparent), rgba(255, 255, 255, .015) 70%); }
-#ismDevGrid .ism-dev.pin { border-color: color-mix(in srgb, var(--yellow) 70%, transparent); }
-#ismDevGrid .ism-dh .ism-ico { display: none; }   /* the column says the type */
-#ismDevGrid .ism-dn b { font-size: 12px; color: var(--cat); }
-#ismDevGrid .ism-dn small { font-size: 10.5px; }
-#ismDevGrid .ism-big { height: 24px; }
-#ismDevGrid .ism-big .v { font-size: 19px; }
-#ismDevGrid .ism-big .wind { font-size: 15px; }
-#ismDevGrid .ism-compass { width: 20px; height: 20px; }
-#ismDevGrid .ism-more { height: 14px; font-size: 10.5px; }
-#ismDevGrid .ism-spark-box { height: 38px; }
-#ismDevGrid .ism-spark, #ismDevGrid .ism-act-svg { height: 28px; }
-#ismDevGrid .ism-df { font-size: 10.5px; }
 .ism-dist { color: var(--text); font-variant-numeric: tabular-nums; cursor: help; }
-/* the device types in the head row (after the frequencies); the info text gets the rest of the line, cut with … */
-#ismCard .ft8-head #ismBands, #ismCard .ft8-head #ismViews { flex: 0 0 auto; }
-#ismCard .ft8-head .ism-cats { flex: 0 1 auto; }
+/* the info text gets the rest of the line, cut with … */
+#ismCard .ft8-head #ismBands { flex: 0 0 auto; }
 #ismCard .ft8-head #ismInfo { flex: 1 1 120px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ism-dev { --cat: #8d97a5; position: relative; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px;
   border: 1px solid var(--line2); border-left: 3px solid var(--cat); border-radius: 8px;
@@ -1465,7 +1388,7 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .ism-batt.low { color: #ff6b5b; animation: ism-blink 1s steps(2) infinite; }
 .ism-batt.low::before { width: 3px; background: #ff6b5b; }
 @keyframes ism-blink { 50% { opacity: .3; } }
-.ism-tl-axis { position: relative; height: 16px; margin: 0 62px 4px 190px; border-bottom: 1px solid var(--line2); font-size: 10px; color: var(--muted); }
+.ism-tl-axis { position: relative; height: 16px; margin: 0 74px 4px 190px; border-bottom: 1px solid var(--line2); font-size: 10px; color: var(--muted); }
 .ism-tl-axis span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
 .ism-tl-axis span:first-child { transform: none; }
 .ism-tl-axis span:last-child { transform: translateX(-100%); }
@@ -1485,7 +1408,6 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .ism-devtab { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ism-tab-x { margin-left: 6px; opacity: .6; }
 .ism-tab-x:hover { opacity: 1; color: #ff6b5b; }
-.dec-pane .ism-det { flex: 1 1 0; min-height: 150px; overflow: auto; }
 .ism-det { position: relative; max-height: 640px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: #000; padding: 10px; }
 .ism-det-top { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
 .ism-det-head { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 28px; }
@@ -1527,7 +1449,7 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .ism-tl-track b { position: absolute; top: 50%; height: 10px; margin-top: -5px; min-width: 2px; border-radius: 2px;
   background: var(--cat); box-shadow: 0 0 4px color-mix(in srgb, var(--cat) 60%, transparent); }
 .ism-act-svg rect { fill: var(--cat); opacity: .8; }
-.ism-tl-int { flex: none; width: 62px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ism-tl-int { flex: none; width: 74px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 /* HFDL: channels decoded now, ground stations heard, the station / frequency table, messages */
 .hfdl-status { flex: none; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
 .hfdl-status summary { cursor: pointer; color: var(--muted); }
@@ -1561,7 +1483,9 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .hfdl .c-model { width: 160px; }
 .hfdl .c-fl { width: 56px; }
 .hfdl .c-spd { width: 60px; }
-.hfdl table.hfdl-table { min-width: 1700px; }
+/* the fixed columns take 1448 px; the data column gets the rest, at least 440 px (it was 252 px: texts wrapped into
+   many lines and stretched the whole row) */
+.hfdl table.hfdl-table { min-width: 1888px; }
 .hfdl td.reg, .hfdl td.flt, .hfdl td.model { white-space: normal; overflow-wrap: anywhere; }
 .hfdl td.reg a { color: var(--amber); }
 .hfdl td.flt a { color: var(--text); }
@@ -2316,7 +2240,7 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .set-audio .set-chain > .set-dyn { flex-basis: 300px; }
 .set-audio .set-chain > .set-alc { flex-basis: 250px; }
 .no-blk .setting[data-blk] > .set-i { right: 6px; }
-.no-blk .setting[data-blk]:has(> .set-i) > :first-child { padding-right: 26px; }
+.no-blk .setting[data-blk].with-i > :first-child { padding-right: 26px; }
 .dongle-list { width: 100%; border-collapse: collapse; font-size: 12px; }
 .dongle-list th { text-align: left; color: var(--muted); font-weight: normal; padding: 3px 6px; border-bottom: 1px solid var(--line); }
 .dongle-list td { padding: 4px 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -2372,10 +2296,12 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
 .set-panel .setting input[type=range]::-moz-range-thumb { background: var(--bc); }
 .set-panel .setting input[type=range]::-webkit-slider-runnable-track { background: color-mix(in srgb, var(--bc) 25%, var(--line2)); }
 .set-subpanel .setting[data-blk]::after { background: var(--bc); }
-/* the "i" left of the block number when the card has one */
+/* the "i" left of the block number when the card has one. The class with-i (app.js setInfoIcons), not :has(> .set-i):
+ * with ":has(…) > :first-child" each text written anywhere in SETTINGS made the browser compute the styles of the whole
+ * page again (~27 ms with a full FT8 table, many times a second: the sound and the S-meter stuttered) */
 .setting[data-blk] > .set-i { right: 32px; }
-.set-panel .setting:has(> .set-i) > :first-child { padding-right: 26px; }
-.set-subpanel .setting[data-blk]:has(> .set-i) > :first-child { padding-right: 56px; }
+.set-panel .setting.with-i > :first-child { padding-right: 26px; }
+.set-subpanel .setting[data-blk].with-i > :first-child { padding-right: 56px; }
 .set-i { flex: none; width: 16px; height: 16px; padding: 0; border: 1px solid var(--line2); border-radius: 50%; background: none; cursor: help;
   font: italic 700 10px/14px Georgia, "Times New Roman", serif; color: var(--muted); text-align: center; }
 .set-i:hover, .set-i.open { color: var(--yellow); border-color: var(--yellow); }
@@ -2479,10 +2405,9 @@ html.compact .r-bands .bands button { min-width: 36px; padding-left: 5px; paddin
 .satt-count { margin-left: auto; font-size: 22px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .satt-count b { color: var(--text); }
 .satt-count.live b { color: var(--green); }
-.satt-plots { flex-wrap: wrap; }
-.satt-plots .satp-elchart { flex: 1 1 260px; min-width: 0; margin-top: 0; }
-.satt-facts { display: flex; gap: 6px 24px; flex-wrap: wrap; margin-top: 6px; }
-.satt-facts .satp-facts { flex: 0 1 auto; }
+.satt-plots { flex-wrap: wrap; align-items: center; }
+.satt-plots .satp-polar { max-width: 100%; height: auto; aspect-ratio: 1; }     /* shrinks in a narrow block */
+.satt-plots .satt-facts { flex: 0 1 auto; min-width: 0; font-variant-numeric: tabular-nums; }     /* the facts beside the polar plot, under it when narrow */
 .satt-right { flex: 1 1 440px; min-width: 0; display: flex; flex-direction: column; }
 .satt-right .satp-detail { flex: none; }
 .satt h4 { margin: 2px 0 6px; color: var(--yellow); font-size: 12px; letter-spacing: 0.05em; }
@@ -2499,7 +2424,6 @@ html.compact .r-bands .bands button { min-width: 36px; padding-left: 5px; paddin
 .satt-live { font-variant-numeric: tabular-nums; }
 .sats-tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 4px 0 8px; }
 .sats-tabs .key .muted { margin-left: 4px; }
-.el-rot { fill: #ff4d4d; font: 700 11px system-ui, sans-serif; }
 
 /* =====================================================================================================
  * SKIN: brushed black anodized aluminium (variant 2 of data\ui_povrchy_nahlad.html).
@@ -2512,7 +2436,7 @@ html.compact .r-bands .bands button { min-width: 36px; padding-left: 5px; paddin
 :root, [data-skin="alu-dark"] {   /* also on the SKINS sample of this finish */
   /* horizontal hairline brushing: noise stretched along x */
   --alu-brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.002 .85' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .16 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23b)'/%3E%3C/svg%3E");
-  --alu-top: #2a2d31; --alu-mid: #1d1f22; --alu-bot: #141517;
+  --alu-top: #22252a; --alu-mid: #17191c; --alu-bot: #101113;
   --well: #040507;   /* bottom of a recessed window */
   /* a window milled ~2 mm into the panel, light from above: dark top wall, dimmer side walls, lit bottom wall,
      shaded floor; outside a sharp cut edge (dark above, a bright lip below) */
@@ -2577,7 +2501,7 @@ html.compact .r-bands .bands button { min-width: 36px; padding-left: 5px; paddin
 .klabel, .r-brand, .r-ver, .vol-ch, .vu { text-shadow: var(--engrave); }
 
 /* ---------- recessed windows with glass ---------- */
-.r-clock, .meter-info, .mfd {
+.r-clock, .mfd {
   border-color: #000; border-radius: 2px; background: var(--glass), var(--well); box-shadow: var(--well-shadow);
 }
 /* grey text on the aluminium: lighter, so it reads well */
@@ -2739,17 +2663,17 @@ html.compact .r-bands .bands button { min-width: 36px; padding-left: 5px; paddin
 /* LED window in every key of the head (function keys, VFO keys; the band keys have none): a small recessed window in the top left
  * corner, above the legend, dark while off, lit in the colour of --led while the key is on. It is a background layer,
  * so the key keeps its size. The lit key stays pressed in; the LED line along its bottom is gone. */
-.r-keys .keys button, .vfo-keys .vfo-sel, .spk, .rec {
+.r-keys .keys button, .spk, .rec {
   --led-at: left 4px top 2px / 8px 3px no-repeat;
   --led-glow: left -2px top -4px / 20px 15px no-repeat;
   --key-lit: inset 0 2px 3px rgba(0, 0, 0, .55), 0 1px 0 #08090a;
 }
 html.compact .r-keys .keys button { --led-at: left 3px top 2px / 6px 3px no-repeat; --led-glow: left -3px top -4px / 18px 15px no-repeat; }
-.r-keys .keys button, .vfo-keys .vfo-sel {
+.r-keys .keys button {
   background: linear-gradient(180deg, #050607 1px, #15181b 1px) var(--led-at),
     linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%);
 }
-.r-keys .keys button.active, .r-keys .keys button.on, .r-keys #atuKey.busy, .vfo-keys .vfo-sel.on {
+.r-keys .keys button.active, .r-keys .keys button.on, .r-keys #atuKey.busy {
   background: linear-gradient(var(--led), var(--led)) var(--led-at),
     radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
     linear-gradient(180deg, #3a3f47, #2a2e34);
@@ -2760,7 +2684,6 @@ html.compact .r-keys .keys button { --led-at: left 3px top 2px / 6px 3px no-repe
 /* each group of function keys has its own colour of the LED and of the lit legend (--kc; the band and VFO keys stay yellow).
  * Red is left out: it means clipping (AGC+) and learning (SP). */
 .r-keys .kgroup { --kc: var(--yellow); }
-.r-keys .kgroup[data-g="VIEW"] { --kc: #e6edf5; }
 .r-keys .kgroup[data-g="MODE"] { --kc: #ffd84a; }
 .r-keys .kgroup[data-g="FILTER"] { --kc: #ff9a3c; }
 .r-keys .kgroup[data-g="GAIN"] { --kc: #3cf07c; }
@@ -2771,29 +2694,10 @@ html.compact .r-keys .keys button { --led-at: left 3px top 2px / 6px 3px no-repe
 .r-keys .kgroup[data-g="TRACKING"] { --kc: #6db3ff; }
 .r-keys .kgroup[data-g="MENU"] { --kc: #2fe0c0; }
 .r-keys .kgroup[data-g="TX"] { --kc: #ff4b3e; }   /* PTT (FT-897 / LimeSDR): lit red while transmitting */
-/* TX: PTT as tall as two keys on the left, MIC over TUNE beside it */
-.r-keys .keys > #pttKey { grid-column: 1; grid-row: 1 / span 2; height: auto; }
-.r-keys .keys > #micKey { grid-column: 2; grid-row: 1; }
-.r-keys .keys > #tuneKey { grid-column: 2; grid-row: 2; }
 .r-keys .keys button { --led: var(--kc); }
 .r-keys .keys button.active, .r-keys .keys button.on, .r-keys #atuKey.busy { color: var(--kc); }
 /* blinking keys (AFI on, ATU listening): the group colour dimmed, legend and LED together */
 @keyframes afi-key-blink { 50% { color: color-mix(in srgb, var(--kc, #ffd84a) 40%, #000); --led: color-mix(in srgb, var(--kc, #ffd84a) 40%, #000); } }
-/* VFO key with the squelch open on an inactive VFO: green LED, the key not pressed */
-.vfo-keys .vfo-sel.busy { --led: var(--green); box-shadow: var(--key-raised);
-  background: linear-gradient(var(--led), var(--led)) var(--led-at),
-    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
-    linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
-.vfo-keys .vfo-sel.on.busy { box-shadow: var(--key-lit); }
-/* the VFO transmitting: only its LED red (the key itself as it is, pressed or not) */
-.vfo-keys .vfo-sel.tx { --led: var(--red);
-  background: linear-gradient(var(--led), var(--led)) var(--led-at),
-    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
-    linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
-.vfo-keys .vfo-sel.tx, .vfo-keys .vfo-sel.on.tx { color: var(--red); text-shadow: 0 0 6px rgba(255, 75, 62, .6); }
-.vfo-keys .vfo-sel.on.tx { background: linear-gradient(var(--led), var(--led)) var(--led-at),
-    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
-    linear-gradient(180deg, #3a3f47, #2a2e34); }
 /* speaker and REC keys: a wider LED window. Speaker: green = sound on, pressed with a red LED = muted.
  * REC / REC SQ: pressed with a red LED while recording (blinking while a file is written, steady while REC SQ waits). */
 .spk, .rec { --led-at: left 8px center / 13px 5px no-repeat; --led-glow: left 0 center / 29px 17px no-repeat; }
@@ -2849,8 +2753,7 @@ html.compact .r-keys .keys button { --led-at: left 3px top 2px / 6px 3px no-repe
 .r-glass > .r-aux { order: 2; display: flex; flex-direction: column; gap: 7px; padding: 8px 10px 8px;
   border-left: 1px solid rgba(255, 255, 255, .08); }
 #smeter { padding: 0; border: 0; border-radius: 2px; background: none; box-shadow: none; }
-.r-glass .meter-info, .r-glass .r-clock, .r-glass .mfd { border: 0; border-radius: 0; background: none; box-shadow: none; }
-.r-glass .meter-info { padding: 3px 0 0; }
+.r-glass .r-clock, .r-glass .mfd { border: 0; border-radius: 0; background: none; box-shadow: none; }
 .r-glass .r-clock { padding: 2px 2px 0; }
 .r-glass .mfd { flex: 1; height: auto; min-height: 42px; padding: 6px 0 0; border-top: 1px solid rgba(255, 255, 255, .08); }
 
@@ -2860,56 +2763,6 @@ html.compact .r-keys .keys button { --led-at: left 3px top 2px / 6px 3px no-repe
 .r-glass .vfo-row + .vfo-row { border-left: 1px solid rgba(255, 255, 255, .08); }
 .r-glass .vfo-row.active { background: linear-gradient(180deg, rgba(255, 216, 74, .06), rgba(255, 216, 74, 0) 45%);
   box-shadow: inset 0 -2px 0 rgba(255, 216, 74, .55); }
-
-/* VFO keys: one under each VFO window, as wide as it, the LED window at the left */
-.r-sel { display: grid; grid-template-columns: var(--glass-cols); }
-.r-sel .vfo-keys { grid-column: 2; align-self: auto; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; }
-/* under each window a pair of keys as high as the function keys, the LED in the top middle like theirs:
-   the VFO key and beside it CUE of that VFO (orange) */
-.vfo-pair { display: flex; gap: 4px; margin: 0 6px; }   /* the pair as wide as its VFO window */
-.vfo-keys .vfo-sel, .vfo-keys .vfo-cuekey, .vfo-keys .vfo-mutekey { height: 28px; padding: 5px 0 0; letter-spacing: .12em;
-  --led-at: center top 3px / 14px 3px no-repeat; --led-glow: center top -4px / 36px 14px no-repeat; }
-.vfo-keys .vfo-sel { flex: 1 1 auto; min-width: 0; }
-.vfo-keys .vfo-cuekey { flex: none; width: 54px; min-width: 0; letter-spacing: .04em; --led: var(--orange);
-  background: linear-gradient(180deg, #050607 1px, #15181b 1px) var(--led-at),
-    linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
-.vfo-keys .vfo-cuekey.on { color: var(--orange); text-shadow: 0 0 6px rgba(255, 140, 26, .6); box-shadow: var(--key-lit);
-  background: linear-gradient(var(--led), var(--led)) var(--led-at),
-    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
-    linear-gradient(180deg, #3a3f47, #2a2e34); }
-.vfo-keys .vfo-sel.on { text-shadow: 0 0 6px rgba(255, 216, 74, .55); }
-/* MUTE of the VFO between VFO and CUE: red LED, pressed while on (1.0beta2) */
-.vfo-keys .vfo-mutekey { flex: none; width: 54px; min-width: 0; letter-spacing: .04em; --led: var(--red);
-  background: linear-gradient(180deg, #050607 1px, #15181b 1px) var(--led-at),
-    linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
-.vfo-keys .vfo-mutekey.on { color: var(--red); text-shadow: 0 0 6px rgba(255, 75, 62, .6); box-shadow: var(--key-lit);
-  background: linear-gradient(var(--led), var(--led)) var(--led-at),
-    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
-    linear-gradient(180deg, #3a3f47, #2a2e34); }
-
-/* VFO banks (more than 4 VFOs): only the bank of the active VFO is shown; the BANK keys under the S-meter,
-   yellow LED = the bank shown, green LED = a squelch open in the hidden bank */
-.vfo-row.bank-off, .vfo-pair.bank-off { display: none; }
-.r-sel .vfo-banks { grid-column: 1; grid-row: 1; display: flex; gap: 4px; margin: 0 6px 0 8px; }
-.r-sel .vfo-banks[hidden] { display: none; }
-.vfo-banks .vfo-bank { flex: 1 1 0; min-width: 0; height: 28px; padding: 5px 0 0; letter-spacing: .08em;
-  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  --led: var(--yellow); --key-lit: inset 0 2px 3px rgba(0, 0, 0, .55), 0 1px 0 #08090a;
-  --led-at: center top 3px / 14px 3px no-repeat; --led-glow: center top -4px / 36px 14px no-repeat;
-  background: linear-gradient(180deg, #050607 1px, #15181b 1px) var(--led-at),
-    linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
-.vfo-banks .vfo-bank.on { color: var(--yellow); text-shadow: 0 0 6px rgba(255, 216, 74, .55); box-shadow: var(--key-lit);
-  background: linear-gradient(var(--led), var(--led)) var(--led-at),
-    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
-    linear-gradient(180deg, #3a3f47, #2a2e34); }
-.vfo-banks .vfo-bank.busy { --led: var(--green);
-  background: linear-gradient(var(--led), var(--led)) var(--led-at),
-    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
-    linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
-.vfo-banks .vfo-bank.on.busy {   /* the bank shown, a squelch open on another VFO of it: pressed in, green LED */
-  background: linear-gradient(var(--led), var(--led)) var(--led-at),
-    radial-gradient(closest-side, color-mix(in srgb, var(--led) 55%, transparent), transparent) var(--led-glow),
-    linear-gradient(180deg, #3a3f47, #2a2e34); }
 
 /* function keys: every group a module of two rows under its legend, the keys of one size */
 .r-keys { justify-content: space-between; align-items: flex-start; gap: 6px 6px; padding: 8px 0 10px; }
@@ -2961,7 +2814,6 @@ html.compact .r-keys { column-gap: 10px; padding-left: 0; padding-right: 0; }
 /* band keys: across the whole width, the keys of each group share its width */
 .r-bands { flex-wrap: nowrap; gap: 14px; padding: 8px 0 10px; border-top: 1px solid rgba(0, 0, 0, .75);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }
-.r-bands.bands-off { border-top-width: 0; }
 .r-bands .bgroup { flex: 1 1 auto; min-width: 0; }
 .r-bands .bands { flex-wrap: nowrap; }
 .r-bands .bands button { flex: 1 1 auto; }
@@ -3043,9 +2895,9 @@ html[data-skin="alu-light"] .r-bands, html[data-ink="dark"] .r-bands { border-to
  * ===================================================================================================== */
 /* black brushed aluminium: the default finish one shade deeper, finer hairlines, dimmer sheen */
 [data-skin="alu-black"] {
-  --alu-brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.002 .85' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .12 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23b)'/%3E%3C/svg%3E");
-  --alu-top: #1c1e21; --alu-mid: #131416; --alu-bot: #0c0d0e;
-  --alu-sheen: linear-gradient(100deg, rgba(255, 255, 255, 0) 15%, rgba(255, 255, 255, .035) 42%, rgba(255, 255, 255, 0) 68%);
+  --alu-brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='200'%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.002 .85' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23b)'/%3E%3C/svg%3E");
+  --alu-top: #141518; --alu-mid: #0d0e0f; --alu-bot: #08080a;
+  --alu-sheen: linear-gradient(100deg, rgba(255, 255, 255, 0) 15%, rgba(255, 255, 255, .03) 42%, rgba(255, 255, 255, 0) 68%);
 }
 /* light brushed (natural, clear-anodized) aluminium */
 [data-skin="alu-light"] {
@@ -3324,16 +3176,52 @@ html[data-ink="dark"] .r-top, html[data-ink="dark"] .r-keys { border-bottom-colo
 /* ADS-B card (DECODERS › ADS-B): AIRCRAFT, MAP and MESSAGES like AIS */
 #adsbInfo.err { color: #ff7b6b; }
 .adsb table { table-layout: fixed; }
-.adsb table.adsb-ac-table { min-width: 1240px; }
-.adsb table.adsb-msg-table { min-width: 1100px; }
+.adsb table.adsb-ac-table { min-width: 1304px; }
+.adsb table.adsb-msg-table { min-width: 900px; }
 .adsb .c-cty { width: 64px; } .adsb .c-icao { width: 74px; } .adsb .c-flt { width: 86px; } .adsb .c-sqk { width: 62px; }
 .adsb .c-reg { width: 120px; } .adsb .c-alt { width: 84px; } .adsb .c-vr { width: 62px; } .adsb .c-gs { width: 70px; } .adsb .c-trk { width: 70px; }
 .adsb .c-pos { width: 170px; } .adsb .c-dist { width: 62px; } .adsb .c-az { width: 48px; } .adsb .c-cat { width: 150px; }
-.adsb .c-sig { width: 66px; } .adsb .c-n { width: 54px; } .adsb .c-age { width: 58px; }
-.adsb .c-utc { width: 84px; } .adsb .c-df { width: 36px; } .adsb .c-kind { width: 200px; } .adsb .c-hex { width: 250px; }
+.adsb .c-sig { width: 66px; } .adsb .c-txo { width: 64px; } .adsb .c-n { width: 54px; } .adsb .c-age { width: 58px; }
+.adsb .c-utc { width: 84px; } .adsb .c-df { width: 36px; } .adsb .c-kind { width: 200px; }
+.adsb .adsb-msg-table .c-kind { width: 250px; }
+/* detail table of an aircraft in the MAP popup (adsbehs.js): fixed rows, "–" where the aircraft sent nothing */
+table.adsb-dt { table-layout: fixed; width: 432px; border-collapse: collapse; margin-top: 4px; font-size: 11px; }
+table.adsb-dt col.dt-ck { width: 92px; } table.adsb-dt col.dt-cv { width: 124px; }
+table.adsb-dt th { position: static; background: none; text-align: left; font-size: 9.5px; letter-spacing: .08em; color: #8fa3b8; font-weight: 600;
+  padding: 4px 4px 1px; border-bottom: 1px solid rgba(143, 163, 184, .25); }
+table.adsb-dt td { padding: 0 4px; line-height: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.adsb-dt td.dt-k { color: #8a939e; }
+table.adsb-dt td.dt-v { color: #e6edf3; font-variant-numeric: tabular-nums; }
+table.adsb-dt td.dt-none, table.adsb-dt td.dt-off { color: #5b6470; }
+table.adsb-dt td.dt-on { color: #7fd67f; }
+table.adsb-dt td.dt-warn { color: #ffb347; }
+table.adsb-dt td.dt-bad { color: #ff6b5e; font-weight: 600; }
+table.adsb-dt td.ext { color: #6cb8ff; }   /* from adsb.fi / adsb.lol: not received here */
+table.adsb-dt a.dt-l2 { margin-left: 8px; }
+/* detail panel of the selected aircraft on the MAP (adsbehs.js adsbDetailDraw): a Leaflet control, own scroll bar */
+.adsb-detail { position: relative; width: 452px; max-width: calc(100vw - 40px); overflow: auto; padding: 8px 10px 8px;
+  background: rgba(17, 21, 27, .96); color: #d6dde5; border: 1px solid var(--line); border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .5); font-size: 12px; line-height: 1.35; cursor: default; }
+.adsb-detail[hidden] { display: none; }
+.adsb-detail-x { position: absolute; top: 2px; right: 8px; color: #8a939e; font-size: 18px; text-decoration: none; }
+.adsb-detail-x:hover { color: #fff; }
+details.adsb-rd { margin-top: 6px; }
+details.adsb-rd > summary { cursor: pointer; font-size: 9.5px; letter-spacing: .08em; color: #8fa3b8; font-weight: 600;
+  padding: 2px 4px; border-bottom: 1px solid rgba(143, 163, 184, .25); user-select: none; }
+details.adsb-rd > summary:hover { color: #c8d4e0; }
+details.adsb-rd .rd-n { margin-left: 6px; color: #c79bff; letter-spacing: 0; font-weight: 400; }
+table.adsb-rt col.rt-r { width: 30px; } table.adsb-rt col.rt-k { width: 122px; }
+table.adsb-rt td.dt-r { color: #c79bff; font-variant-numeric: tabular-nums; }
+table.adsb-rt td.dt-v { white-space: normal; overflow-wrap: anywhere; }   /* a long register value wraps, never cut */
+table.adsb-rt td { vertical-align: top; }
+/* GNSS chip beside the ADS-B info (gnssjam.js): click = MAP with the GNSS JAM layer */
+.gj-chip { display: inline-block; padding: 0 6px; margin-left: 6px; border: 1px solid currentColor; border-radius: 3px;
+  font-size: 10px; letter-spacing: .05em; line-height: 16px; white-space: nowrap; cursor: pointer; }
+.gj-chip.gj-ok { color: #7fd67f; } .gj-chip.gj-warn { color: #ffb347; }
+.gj-chip.gj-bad { color: #ff6b5e; background: rgba(255, 60, 60, .14); font-weight: 600; }
+#adsbJamWin { padding: 0 4px; height: 20px; }
 .adsb td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adsb td.data { white-space: normal; overflow-wrap: anywhere; }
-.adsb td.hex { font-family: ui-monospace, Consolas, monospace; font-size: 11px; color: var(--muted); }
 .adsb td.num { text-align: right; }
 .adsb td a { color: #6cb8ff; text-decoration: underline dotted; }
 .adsb td.icao a { color: var(--text); }
@@ -3362,6 +3250,24 @@ html[data-ink="dark"] .r-top, html[data-ink="dark"] .r-keys { border-bottom-colo
 #adsbCard ::-webkit-scrollbar-button { display: none; }
 #adsbCard ::-webkit-scrollbar-corner { background: transparent; }
 @supports not selector(::-webkit-scrollbar) { #adsbCard, #adsbCard * { scrollbar-width: thin; } }
+/* ADS-B › MESSAGES: colour by type (adsbMsgKind); the bar on the left and the text of the message and data */
+.adsb-msg-table tr > td:first-child { box-shadow: inset 3px 0 0 var(--kc, transparent); }
+.adsb-msg-table tr td.kind, .adsb-msg-table tr td.data { color: var(--kc, var(--text)); }
+.adsb-msg-table tr.k-id { --kc: #e8b84a; }
+.adsb-msg-table tr.k-pos { --kc: #7fd67f; }
+.adsb-msg-table tr.k-vel { --kc: #6cc4ff; }
+.adsb-msg-table tr.k-st { --kc: #5fd6c8; }
+.adsb-msg-table tr.k-ehs { --kc: #c79bff; }
+.adsb-msg-table tr.k-srv { --kc: #8a939e; }
+.adsb-msg-table tr.k-ra { --kc: #ff6b5e; }
+.adsb-msg-table tr.k-ra td { background: rgba(255, 60, 60, .14); }
+/* ADS-B › WIND (adsbehs.js) */
+.adsb table.adsb-wind-table { min-width: 660px; }
+.adsb .c-lay { width: 100px; } .adsb .c-wdir { width: 56px; } .adsb .c-wkt { width: 46px; } .adsb .c-stdy { width: 64px; }
+.adsb .c-oat { width: 66px; } .adsb .c-isa { width: 58px; }
+.adsb .wnd-in { display: flex; align-items: center; gap: 8px; }
+.adsb .wnd-arr { display: inline-block; width: 14px; text-align: center; color: var(--amber); font-weight: 700; flex: none; }
+.adsb .wnd-bar { display: block; height: 6px; min-width: 2px; border-radius: 3px; background: #4f8fd6; }
 .leaflet-tooltip.ais-label { background: rgba(20, 24, 30, .85); color: #fff; border: 1px solid #444; box-shadow: none; padding: 0 4px;
   font-size: 10px; line-height: 12px; white-space: nowrap; }
 .leaflet-tooltip.ais-label::before { display: none; }
@@ -3547,7 +3453,7 @@ html.app-shell .r-master .r-logo { margin-top: 10px; }
 #sondeMap .leaflet-control-layers { background: rgba(10, 13, 18, .9); color: #dfe4ea; border: 1px solid var(--line2); }
 .sonde table { table-layout: fixed; }
 .sonde table.sonde-table { min-width: 1455px; }
-.sonde table.sonde-frame-table { min-width: 1290px; }
+.sonde table.sonde-frame-table { min-width: 1330px; }
 .sonde .sonde-frame-table .c-n { width: 104px; }   /* the frame counter of an M20 has 10 digits */
 .sonde .c-utc { width: 104px; } .sonde .c-type { width: 52px; } .sonde .c-ser { width: 132px; } .sonde .c-mhz { width: 84px; }
 .sonde .c-pos { width: 200px; } .sonde .c-alt { width: 70px; } .sonde .c-vv { width: 58px; } .sonde .c-vh { width: 54px; }
@@ -3631,7 +3537,7 @@ html.app-shell .r-master .r-logo { margin-top: 10px; }
 
 /* ===== SETTINGS › RADIMCOM: the whole receiver as a scheme (like the AGC+ diagram), one lane per VFO ===== */
 .set-panel.sdg-panel { display: block; }
-/* SETTINGS > RTL_TCP SERVER: one card per server, under each other, the whole width */
+/* SETTINGS > REMOTE DONGLES: one card per server, under each other, the whole width */
 .set-panel.rtl-panel { display: block; }
 .rtl-servers { display: flex; flex-direction: column; gap: 12px; }
 .rtl-card { border: 1px solid var(--line2); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
@@ -3670,6 +3576,15 @@ html.app-shell .r-master .r-logo { margin-top: 10px; }
   color: var(--red); background: rgba(255, 75, 62, .08); }
 .rtl-warn.amber { border-color: rgba(255, 181, 71, .5); color: var(--amber); background: rgba(255, 181, 71, .07); }
 .rtl-warn b { letter-spacing: .04em; }
+.rtl-comm-txt { display: inline-block; max-width: min(100%, 420px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.rtl-comm-back { position: fixed; inset: 0; z-index: 9000; background: rgba(0, 0, 0, .55); display: flex; align-items: center; justify-content: center; }
+.rtl-comm-win { font-size: 12px; background: var(--panel, #181a1f); border: 1px solid var(--border, #444); border-radius: 6px; padding: 12px 14px; width: min(560px, 94vw); max-height: 92vh; overflow-y: auto; }
+.rtl-comm-title { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+.rtl-comm-grid { display: grid; grid-template-columns: 90px minmax(0, 1fr); gap: 6px 10px; font-size: 12px; align-items: center; margin-bottom: 8px; }
+.rtl-comm-grid > label { color: var(--muted); }
+.rtl-comm-grid input:not([type=checkbox]), .rtl-comm-grid select { width: 100%; box-sizing: border-box; }
+.rtl-comm-ck { color: inherit !important; white-space: nowrap; }
+.rtl-comm-msg { min-height: 16px; margin-bottom: 6px; overflow-wrap: anywhere; }
 .rtl-btns { display: flex; gap: 6px; align-items: center; }
 .rtl-btns .key.danger { color: var(--red); }
 .sdg { gap: 10px; }
@@ -3762,6 +3677,8 @@ html.app-shell .r-master .r-logo { margin-top: 10px; }
 .set-subpanel.bypass > .setting { opacity: .45; }
 /* SETTINGS › VFO: network source card and the settings that source cannot use (greyed, reason in data-na) */
 .set-panel .setting.src-setting { --bc: var(--blue); border-style: dashed; }
+#srcFullRow { flex-wrap: wrap; row-gap: 2px; }          /* the I/Q rate under the switch, it does not fit beside it */
+#srcFullRow > .switch { flex: none; white-space: nowrap; }
 .src-addr { font-size: 12px; color: var(--text); word-break: break-all; }
 .src-kind { font-weight: 700; letter-spacing: .04em; }
 .src-kind.spyserver { color: var(--blue); }
@@ -4103,7 +4020,7 @@ html.app-shell .r-master .r-logo { margin-top: 10px; }
 .map-opts { background: rgba(10, 13, 18, .78); color: #dfe4ea; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 .map-opts .map-opts-btn { background: transparent; color: #dfe4ea; font-size: 16px; line-height: 30px; text-align: center; text-decoration: none; }
 .map-opts .map-opts-btn:hover { background: #1c2533; color: #fff; }
-.map-opts-panel { padding: 6px 10px 8px; font: 12px/1.5 system-ui, sans-serif; width: 500px; max-width: calc(100vw - 80px); box-sizing: border-box; border-top: 1px solid #2a3546; text-shadow: 0 0 2px #000; }
+.map-opts-panel { padding: 6px 10px 8px; font: 12px/1.5 system-ui, sans-serif; width: 620px; max-width: calc(100vw - 80px); box-sizing: border-box; border-top: 1px solid #2a3546; text-shadow: 0 0 2px #000; }
 .map-opts-panel[hidden] { display: none; }
 .map-opts-panel label { display: flex; align-items: center; gap: 6px; margin: 3px 0; cursor: pointer; white-space: nowrap; }
 .map-opts-panel select { font: inherit; color: #dfe4ea; background: #141b26; border: 1px solid #3a4a60; border-radius: 3px; padding: 1px 2px; cursor: pointer; }
@@ -4166,12 +4083,12 @@ html.app-shell .r-master .r-logo { margin-top: 10px; }
 .lg-split { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; align-items: start; min-width: 0; }
 /* the viewer beside the list (the list keeps room for the names), never wider than the page; both as high as the
    room left down to the bottom of the window (--lg-h, set by the script), each scrolls by itself */
-.lg-split:has(.lg-view:not([hidden])) { grid-template-columns: minmax(500px, 1fr) minmax(0, 1fr); }
+.lg-split.viewing { grid-template-columns: minmax(500px, 1fr) minmax(0, 1fr); }   /* viewing: app.js lgShow; not :has(), see .with-i */
 .lg-table.no-dirs th:nth-child(4), .lg-table.no-dirs td:nth-child(4) { display: none; }   /* Files: only for folders */
-.lg-split:has(.lg-view:not([hidden])) .lg-table :is(th, td):nth-child(6) { display: none; }   /* Changed: in the viewer's head */
+.lg-split.viewing .lg-table :is(th, td):nth-child(6) { display: none; }   /* Changed: in the viewer's head */
 .lg-table td, .lg-table th { padding-left: 6px; padding-right: 6px; }
 .lg-view-meta { color: var(--muted); font-size: 11px; white-space: nowrap; }
-@media (max-width: 1100px) { .lg-split:has(.lg-view:not([hidden])) { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1100px) { .lg-split.viewing { grid-template-columns: minmax(0, 1fr); } }
 .lg-list { min-width: 0; overflow: auto; max-height: var(--lg-h, 60vh); border: 1px solid var(--line); border-radius: 4px; }
 .lg-table td.file { max-width: 0; width: 100%; min-width: 35ch; }   /* the room left, at least the longest names
    (sstv_YYYYMMDD_HHMMSS_ScottieS2.png = 34); longer ones cut with … (whole in the tooltip) */
@@ -4435,15 +4352,6 @@ label.map-opts-sub2 { display: flex; align-items: center; gap: 6px; cursor: poin
 .prop-al summary .h { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .prop-al pre { margin: 4px 0 6px 0; padding: 6px 8px; white-space: pre-wrap; font: 11px ui-monospace, Consolas, monospace; color: var(--muted);
   border: 1px solid var(--line); border-radius: 6px; background: rgba(0, 0, 0, .3); }
-/* the chip under the S-meter: SFI · Kp · A · R S G, its colour by the worst of now */
-.prop-chip { display: flex; align-items: baseline; gap: 4px; font: 10px ui-monospace, Consolas, monospace; color: var(--ink-dim, var(--muted)); cursor: pointer; }
-.prop-chip[hidden] { display: none; }
-.prop-chip b { font-weight: 600; color: var(--text); margin-right: 4px; }
-.prop-chip b.ok { color: var(--green); } .prop-chip b.warn { color: var(--amber); } .prop-chip b.bad { color: var(--red); }
-.prop-chip b.rsg { margin-right: 0; padding: 0 3px; border-radius: 3px; border: 1px solid var(--line); font-weight: 400; color: var(--muted); }
-.prop-chip.warn b.rsg { border-color: var(--amber); color: var(--amber); }
-.prop-chip.bad b.rsg { border-color: var(--red); color: var(--red); }
-.prop-chip:hover b.rsg, .prop-chip:focus-visible b.rsg { border-color: var(--muted); }
 
 /* ===== WSPR decoder (DECODERS › WSPR): the FT8 table look ===== */
 .wspr-tbl col.c-dr { width: 58px; } .wspr-tbl col.c-call { width: 110px; } .wspr-tbl col.c-grid { width: 78px; } .wspr-tbl col.c-pwr { width: 120px; }
@@ -4493,6 +4401,7 @@ body.map-only #comStatus, #comPane:fullscreen #comStatus { display: flex; }
 .map-opts.open .map-opts-head > a.map-opts-btn { flex: 1; justify-content: flex-start; padding: 0 10px 0 8px; }
 /* settings: line and order of the label / list items */
 .map-opts-lbl td select { padding: 0 1px; }
+.map-opts-t td select { max-width: 86px; }   /* four columns (Selected, Local, Remote decoders, Sharing) fit the window */
 /* the lists: an object = one or two lines, the objects shaded in turn */
 .com-lt tbody.com-ml { cursor: pointer; box-shadow: inset 3px 0 0 var(--sc); }
 .com-lt tbody.com-ml:hover { background: rgba(255, 255, 255, .09); }
@@ -4686,6 +4595,126 @@ body.map-only #comStatus, #comPane:fullscreen #comStatus { display: flex; }
 .com-find input[type=text] { width: 16em; }
 .com-find label button { width: auto; display: inline-block; padding: 1px 10px; border: 1px solid #3a4a60; border-radius: 4px; background: #18202b; }
 .com-find-err { padding: 2px 10px 4px; color: #ff6b5e; }
+/* vector maps (vectormaps.js): the section of the map settings and the tooltips */
+.vm-find { width: 140px; height: 20px; box-sizing: border-box; font: inherit; color: #dfe4ea; background: #141b26; border: 1px solid #3a4a60; border-radius: 3px; padding: 1px 4px; }
+.vm-btn { font: 11px/1 system-ui, sans-serif; color: #dfe4ea; background: #1c2533; border: 1px solid #3a4a60; border-radius: 3px; padding: 3px 8px; cursor: pointer; }
+.vm-btn:disabled { opacity: .5; cursor: default; }
+.vm-maps td.vm-stale { color: #ffb020; font-size: 11px; }
+.vm-kind { margin: 2px 0; }
+.vm-kind > summary { cursor: pointer; display: flex; align-items: center; gap: 6px; }
+.vm-kind > summary input { margin: 0; }
+.vm-cats { padding-left: 18px; }
+.vm-cat > summary { cursor: pointer; display: flex; align-items: center; gap: 6px; margin: 1px 0; }
+.vm-cat > summary input { margin: 0; }
+.vm-objs { max-height: 260px; overflow-y: auto; padding-left: 18px; margin-bottom: 3px; }
+.vm-objs, .vm-ctry { scrollbar-width: thin; scrollbar-color: #3a4a60 transparent; }
+.vm-objs::-webkit-scrollbar, .vm-ctry::-webkit-scrollbar { width: 5px; }
+.vm-objs::-webkit-scrollbar-thumb, .vm-ctry::-webkit-scrollbar-thumb { background: #3a4a60; border-radius: 3px; }
+.vm-objs label { margin: 0; overflow: hidden; text-overflow: ellipsis; }
+.vm-cats label { margin: 1px 0; }
+.vm-kind > label { padding-left: 22px; }
+.vm-sw { display: inline-block; width: 14px; height: 9px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 25%, transparent); border-radius: 2px; flex: none; }
+.vm-sw.pt { width: 20px; height: 20px; border: 0; background: none; border-radius: 3px; }
+.vm-tip .muted { color: #8fa3bd; }
+.vm-lbl { background: none; border: none; }
+.vm-lbl span { display: block; transform: translate(-50%, -50%); white-space: nowrap; text-align: center; font: 600 10px/1.15 system-ui, sans-serif; color: var(--c); text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000; }
+.vm-lbl.pt span { transform: translate(-50%, 10px); }
+.vm-lbl small { display: block; font-weight: 400; font-size: 9px; color: #cfd6df; }
+.vm-pop .leaflet-popup-content-wrapper, .vm-pop .leaflet-popup-tip { background: rgba(20, 24, 30, .92); color: #fff; }
+.vm-pop .leaflet-popup-content { margin: 8px 10px; font: 12px/1.4 system-ui, sans-serif; }
+.vm-card .muted { color: #8fa3bd; }
+.vm-card-act { margin-top: 6px; }
+.vm-sw[data-vmswatch] { cursor: pointer; }
+.vm-sw[data-vmswatch]:hover { outline: 1px solid #dfe4ea; }
+.vm-sty { position: relative; margin: 2px 0 4px 22px; padding: 4px 22px 4px 6px; border: 1px solid #2a3546; border-radius: 4px; background: rgba(20, 27, 38, .6); }
+.vm-sty-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 2px 0; }
+.vm-sty-row select { max-width: 130px; }
+.vm-sty-row > span { width: 46px; color: #8fa3bd; font-size: 11px; }
+.vm-sty-x { position: absolute; top: 2px; right: 3px; padding: 0 4px; border: none; background: none; color: #8fa3bd; font-size: 13px; line-height: 1; cursor: pointer; }
+.vm-sty-x:hover { color: #fff; }
+.vm-tabs { display: flex; gap: 2px; margin: 0 0 6px; border-bottom: 1px solid #2a3546; }
+.vm-tab { padding: 3px 10px; border: 1px solid transparent; border-bottom: none; border-radius: 4px 4px 0 0; background: none; color: #8fa3bd; font-size: 12px; cursor: pointer; margin-bottom: -1px; }
+.vm-tab:hover { color: #dfe4ea; }
+.vm-tab.on { border-color: #2a3546; background: rgba(20, 27, 38, .9); color: #fff; }
+.vm-kind > summary, .vm-cat > summary { list-style: none; }
+.vm-kind > summary::-webkit-details-marker, .vm-cat > summary::-webkit-details-marker { display: none; }
+.vm-kind > summary::before, .vm-cat > summary::before { content: "▶"; width: 16px; flex: none; font-size: 12px; line-height: 1; text-align: center; color: #8fa3bd; transition: transform .15s; }
+.vm-kind[open] > summary::before, .vm-cat[open] > summary::before { transform: rotate(90deg); }
+.vm-kind > summary:hover::before, .vm-cat > summary:hover::before { color: #fff; }
+details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
+.vm-ctry { max-height: 260px; overflow-y: auto; margin: 2px 0 4px; border: 1px solid #2a3546; border-radius: 3px; }
+.vm-ctry .vm-maps { width: 100%; }
+.vm-ctry tr th { font-weight: 400; color: #8fa3bd; }
+.vm-ctry tr.vm-have { background: rgba(108, 184, 255, .14); }
+.vm-ctry tr.vm-have th { color: #fff; font-weight: 600; box-shadow: inset 3px 0 #6cb8ff; }
+.vm-ctry .vm-cn { padding-left: 22px; }
+.vm-ctry td:last-child { text-align: right; white-space: nowrap; }
+.vm-get { padding: 0 5px; border: 1px solid transparent; border-radius: 3px; background: none; color: #6cb8ff; cursor: pointer; font-size: 12px; }
+.vm-get:hover { border-color: #3a4a60; color: #fff; }
+.vm-get:disabled { opacity: .4; cursor: default; }
+.vm-ctry th, .vm-ctry td { padding: 1px 4px; }
+.vm-get.vm-dl { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 18px; padding: 0; border: 1px solid #2f6fb0; background: #1d4f82; color: #fff; }
+.vm-get.vm-dl:hover { background: #2f6fb0; border-color: #6cb8ff; }
+.vm-ctry tr.vm-have + tr:not(.vm-have) th, .vm-ctry tr.vm-have + tr:not(.vm-have) td { border-top: 1px solid #3a4a60; }
+.vm-ctry td { white-space: nowrap; }
+.vm-srcbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 4px; }
+.vm-srcbar label { margin: 0; }
+.vm-tab.off { opacity: .55; text-decoration: line-through; }
+.vm-tabs { flex-wrap: wrap; }
+.vm-tab { white-space: nowrap; padding: 3px 7px; }
+.vm-srcbar { flex-wrap: wrap; justify-content: flex-start; }
+.vm-grp { margin-left: 2px; }
+.vm-grp > summary { font-size: 11px; }
+.vm-grp-objs { padding-left: 22px; }
+.vm-grp-objs label { display: block; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vm-syms { display: flex; flex-wrap: wrap; gap: 2px; flex: 1 1 0; min-width: 0; }
+.vm-symopt { display: inline-flex; margin: 0; padding: 1px; border: 1px solid transparent; border-radius: 3px; cursor: pointer; }
+.vm-symopt input { display: none; }
+.vm-symopt img { width: 22px; height: 22px; display: block; }
+.vm-symopt:hover { border-color: #3a4a60; }
+.vm-symopt.on { border-color: #6cb8ff; background: rgba(108, 184, 255, .15); }
+.vm-sty-t { border-collapse: collapse; }
+.vm-sty-t th { width: 46px; padding: 3px 4px 3px 0; color: #8fa3bd; font-size: 11px; font-weight: 400; text-align: left; vertical-align: top; padding-top: 6px; }
+.vm-sty-t td { padding: 2px 3px; vertical-align: top; }
+.vm-sty-t select { width: auto; max-width: 110px; }
+.vm-sty-act { display: flex; flex-wrap: wrap; gap: 4px; }
+.vm-sty-wd { display: flex; flex-direction: column; gap: 2px; }
+.vm-note { color: #ffd479; font-style: italic; }
+.vm-fua-on { color: #ff5a5a; }
+.vm-fua-plan { color: #ffb020; }
+.vm-note-f label { display: block; margin: 2px 0; }
+.vm-note-f input, .vm-note-f textarea { display: block; width: 260px; box-sizing: border-box; font: inherit; }
+.vm-sty-t td { white-space: nowrap; }
+.vm-sty-h td { padding: 0 3px; color: #8fa3bd; font-size: 10px; }
+.vm-sty-cp { display: flex; flex-direction: column; gap: 2px; width: 58px; }
+.vm-sty-cp input[type=color] { width: 100%; }
+.leaflet-container .leaflet-control-attribution.vm-attr { cursor: pointer; }   /* the map sources folded into a ©, a click opens them (vectormaps.js) */
+.leaflet-container .leaflet-control-attribution.vm-attr:not(.open) { font-size: 0; padding: 0 6px; background: rgba(10, 13, 18, .7); border-radius: 4px; }
+.leaflet-container .leaflet-control-attribution.vm-attr:not(.open)::before { content: "©"; font-size: 12px; line-height: 18px; color: #9fb3c8; }
+.leaflet-container .leaflet-control-attribution.vm-attr.open { max-width: min(640px, 90%); }
+
+/* Zoom levels: a bargraph of the zooms 1-18 per layer (segments like the meters of the display), ends dragged */
+.vm-zoom td { vertical-align: middle; }
+.vm-zoom th { white-space: nowrap; }
+.vm-zoom .vm-zk { padding-right: 6px; white-space: nowrap; color: #8b95a1; font-size: .9em; }
+.vm-zoom .vm-zk label { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.vm-zoom tr.vm-zr1 > * { padding-top: 5px; border-top: 1px solid #1f2834; }
+.vm-zoom tr.vm-zr2 > td { padding-bottom: 5px; }
+.vm-zbw.off .vm-zb { opacity: .35; }
+.vm-kind > summary .vm-kn { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vm-kz { display: flex; flex-direction: column; gap: 1px; flex: none; }
+.vm-kz .vm-zb { height: 11px; }
+.vm-kz .vm-zb i { height: 7px; }
+.vm-kz .vm-zb i.cur { height: 11px; }
+.vm-kz b { width: 30px; font: 600 10px system-ui, sans-serif; color: #8b95a1; text-align: right; }
+.vm-kz .vm-zv { min-width: 30px; font-size: 10px; }
+.vm-kzdef { flex: none; }
+.vm-zbw { display: flex; align-items: center; gap: 6px; }
+.vm-zb { --c: #6cb8ff; display: flex; align-items: flex-end; gap: 2px; height: 15px; padding: 0 1px; cursor: ew-resize; touch-action: none; user-select: none; }
+.vm-zb i { display: block; width: 5px; height: 9px; border-radius: 1px; background: #2a3442; }
+.vm-zb i.on { background: var(--c); box-shadow: 0 0 3px color-mix(in srgb, var(--c) 60%, transparent); }
+.vm-zb i.cur { height: 15px; outline: 1px solid #f2fff4; outline-offset: -1px; }
+.vm-zv { min-width: 34px; font: 700 .85em ui-monospace, Consolas, monospace; color: #8b95a1; }
 .srcs-dir-tbl td.ping { min-width: 74px; }
 .srcs-dir-tbl td.ping i { display: inline-block; height: 6px; margin-right: 5px; border-radius: 2px; vertical-align: 1px; background: currentColor; }
 .srcs-dir-tbl td.ping.good { color: var(--green); } .srcs-dir-tbl td.ping.mid { color: var(--amber); }
@@ -4795,18 +4824,20 @@ body.map-only #comStatus, #comPane:fullscreen #comStatus { display: flex; }
 .sunnoise .sdg-b.k-tune .sn-fields input { width: 100%; height: 22px; padding: 0 4px; }
 .sunnoise .sn-keys { flex-wrap: wrap; }
 .sunnoise #snRunB small { display: block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-/* SATELLITES › TRACK: blocks in the look of the STATION scheme, SATELLITE | ROTOR over DOPPLER | PASS (rows of equal height) */
+/* SATELLITES › TRACK: blocks in the look of the STATION scheme, ROTOR over DOPPLER | PASS over AMSAT STATUS (columns of equal height) */
 .satt-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: stretch; }
 @media (max-width: 1100px) { .satt-grid { grid-template-columns: minmax(0, 1fr); } }
-.satt-grid > .sdg-b { max-width: none; gap: 4px; padding: 5px 8px 7px; font-size: 12px; color: var(--text); }
-.satt-grid > .sdg-b > small { color: var(--dim); font-size: 10.5px; line-height: 1.35; white-space: normal; }
-.satt-grid .sdg-b.k-sat { --bc: #6cc6ff; } .satt-grid .sdg-b.k-pass { --bc: #5d9bff; }
-.satt-grid #satTrackSat { align-self: flex-start; max-width: 100%; margin-top: 2px; }
+.satt-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.satt-col > #sattDopB { flex: 1 0 auto; }
+.satt-col > .sdg-b { max-width: none; gap: 4px; padding: 5px 8px 7px; font-size: 12px; color: var(--text); }
+.satt-col > .sdg-b > small { color: var(--dim); font-size: 10.5px; line-height: 1.35; white-space: normal; }
+.satt-grid .sdg-b.k-pass { --bc: #5d9bff; }
+.satt-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 2px; }
 .satt-grid .satt-live { border: 0; padding: 0; margin: 0; }
-.satt-grid #satDopLive { min-height: 106px; }          /* room for the 5 rows of a running correction: nothing jumps */
+.satt-grid #satDopLive { min-height: 127px; }          /* room for the 6 rows of a running correction: nothing jumps */
 .satt-grid #satRotBox { min-height: 86px; }            /* the 4 rows of a tracked pass */
 .satt-grid .satt-rhead { margin: 0; }
-.satt-grid .satp-detail { border: 0; padding: 0; margin: 0; }
+.satt-grid .satp-detail { flex: none; min-height: 246px; border: 0; padding: 0; margin: 0; }     /* as high as with a pass: nothing jumps */
 .satt-grid .sdg-b > .satt-count { position: absolute; top: 2px; right: 30px; font-size: 18px; line-height: 22px; overflow: visible; }
 .satt-grid .satt-tx-wrap { max-height: 260px; }
 /* SATELLITES › PASSES, SETUP, MAP: the same blocks (TIMELINE / SETUP grid of two columns, wide blocks over both) */
@@ -5143,6 +5174,23 @@ body.map-only #comStatus, #comPane:fullscreen #comStatus { display: flex; }
 .bpsk-tlm .bt-c { min-width: 0; }
 .bpsk-tlm .bt-c span { display: block; font-size: 10px; color: var(--dim); letter-spacing: .04em; }
 .bpsk-tlm .bt-c b { display: block; font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* DECODERS › CELLS (cellscan.js) */
+.cell-tbl { table-layout: fixed; min-width: 1400px; }
+.cell-tbl col.c-tech { width: 66px; } .cell-tbl col.c-mhz { width: 78px; } .cell-tbl col.c-chan { width: 168px; }
+.cell-tbl col.c-net { width: 150px; } .cell-tbl col.c-lac { width: 68px; } .cell-tbl col.c-ci { width: 82px; } .cell-tbl col.c-pci { width: 68px; } .cell-tbl col.c-bw { width: 84px; }
+.cell-tbl col.c-lvl { width: 40px; } .cell-tbl col.c-ppm { width: 66px; } .cell-tbl col.c-utc { width: 88px; }
+.cell-tbl td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cell-tbl tbody tr { cursor: pointer; }
+.cell-tbl tr.cell-stale { opacity: .5; }
+.cell-tbl tr.sel td { background: rgba(255, 255, 255, .12); }
+.adsb-detail.cell-detail { position: fixed; z-index: 3000; max-height: calc(100vh - 16px); box-sizing: border-box; width: 454px; }
+.cell-detail .cd-head { display: flex; align-items: center; gap: 8px; padding: 0 26px 2px 4px; font-size: 13px; }
+.cell-detail .cd-head button[data-tune] { margin-left: auto; }
+.cell-detail .cd-lists col.cd-k { width: 108px; }
+.cell-detail .cd-lists td { vertical-align: top; }
+.cell-detail .cd-lists td.dt-v { white-space: normal; overflow-wrap: anywhere; }
+.cell-detail .dt-on { color: #7fd67f; } .cell-detail .dt-off { color: #8a939e; }
+.cell-t { font-weight: 600; } .cell-gsm { color: #6cc6ff; } .cell-lte { color: #d4e157; } .cell-nbiot { color: #ff8a65; }
 /* DECODERS › NAVTEX (navtex.js) */
 .navtex-tbl col.c-id { width: 64px; }
 .navtex-tbl col.c-subj { width: 170px; }
@@ -5282,23 +5330,6 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .set-audio .dyn-now > span:first-child { color: var(--dim); }
 .set-tnf .def-row { gap: 6px; flex-wrap: wrap; }
 
-/* AD: satellite tracking of the VFO (satad.js): small polar plot, beside it the satellite and the frequency */
-.ad-sat { display: flex; align-items: center; gap: 8px; height: 100%; padding: 0 8px 0 2px; white-space: nowrap; overflow: hidden; }
-.ad-sat[hidden] { display: none !important; }
-.ad-sat-polar { flex: 0 0 auto; height: 100%; min-height: 40px; max-height: 64px; width: auto; aspect-ratio: 1; }
-.ad-sat-polar .pg-ring { stroke-width: 4; }
-.ad-sat-polar .pg-track { stroke: #5aa0ff; stroke-width: 7; }
-.ad-sat-polar .pg-end { stroke-width: 4; }
-.ad-sat-polar .pg-now { stroke-width: 4; }
-.ad-sat-polar .pg-rot line { stroke-width: 7; }
-.ad-sat-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.05; }
-.ad-sat-name { overflow: hidden; text-overflow: ellipsis; color: #8fc3ff; font: 700 12px system-ui, sans-serif; }
-.ad-sat-f { color: var(--amber); font: 700 12px/1 ui-monospace, Consolas, monospace; }
-.ad-sat-f small { margin-left: 3px; color: var(--muted); font: 700 9px system-ui, sans-serif; }
-.ad-sat .ad-sat-flag { display: inline-block; flex: none; white-space: nowrap; min-width: 0; padding: 1px 5px; border-radius: 3px; font-size: 9px; line-height: 1.2; box-shadow: none; }
-.ad-sat-count { color: var(--muted); font: 10px system-ui, sans-serif; }
-.ad-sat-count b { color: var(--text); font: 700 11px ui-monospace, Consolas, monospace; }
-.ad-sat-count.live b { color: var(--green); }
 
 /* STATION: a chained VFO – no dongle of its own; the raw A/D samples of the owner come in from the left (sdgPlaceChain) */
 .sdg-lane .sdg-b.sdg-chn::before, .sdg-lane .sdg-b.sdg-chn::after { display: none; }
@@ -5324,6 +5355,8 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .set-panel.dbg-panel { display: block; }
 .dbg-keys { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .dbg-keys label { display: flex; gap: 4px; align-items: center; font-size: 11px; color: var(--muted); }
+#dbgGpuNote { position: fixed; z-index: 3000; left: 50%; bottom: 12px; transform: translateX(-50%); max-width: 90vw; padding: 6px 12px;
+  border: 1px solid var(--amber); border-radius: 4px; background: #10141a; color: var(--amber); font: 12px system-ui, sans-serif; }
 .dbg-out { margin: 0; padding: 6px; min-height: 120px; max-height: 62vh; overflow: auto; border: 1px solid var(--line);
   border-radius: 4px; background: rgba(0, 0, 0, .35); font: 11px/1.35 ui-monospace, Consolas, monospace; white-space: pre;
   user-select: text; cursor: text; }
@@ -5706,6 +5739,22 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .spy-tag { display: inline-flex; align-items: center; gap: 1px; color: #5ee6e6; cursor: pointer; flex: none;
   filter: drop-shadow(0 0 3px rgba(94, 230, 230, .7)); }
 .spy-tag[hidden] { display: none; }
+/* LISTEN: a VFO of the community as a source (static/cmtyvfo.js) */
+.src-tag { min-width: 0; max-width: 13em; overflow: hidden; text-overflow: ellipsis; padding: 1px .45em; border-radius: 3px; cursor: pointer;
+  background: rgba(94, 230, 230, .16); color: #5ee6e6; font: 700 .9em/1.3 system-ui, sans-serif; }
+.src-tag[hidden] { display: none; }
+.src-tag:hover { background: rgba(94, 230, 230, .32); }
+.spy-cmst { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.spy-cmst.ok { color: var(--accent); }
+.spy-cmst.warn { color: var(--amber); }
+.spy-cmst.err { color: var(--red); }
+.spy-cl col.c-x { width: 46px; }
+.spy-cl td:last-child { padding-right: 0; text-overflow: clip; text-align: right; }
+.spy-x { min-width: 0; margin: 0; padding: 0 3px; border: 0; background: none; color: var(--muted); font: 700 12px/1 system-ui, sans-serif; cursor: pointer; }
+.spy-x:hover { color: var(--red); }
+.srcs-ret { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; font-size: 11px; color: var(--muted); }
+.cmty-blocked { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; }
+.cmty-blocked[hidden] { display: none; }
 .spy-tag svg { display: block; height: 1.15em; width: auto; }
 .spy-tag b { font: 800 .75em/1 system-ui, sans-serif; }
 .spy-tag.ctl { color: var(--amber); filter: drop-shadow(0 0 3px rgba(255, 181, 71, .8)); }
@@ -5768,9 +5817,6 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .r-keys .keys button.pass-key, html.compact .r-keys .keys button.pass-key { padding-top: 5px; padding-bottom: 0; }
 .r-keys .pass-icon { height: 7px; }
 .r-keys .pass-val { line-height: 8px; font-size: 8px; }
-/* the BANK, VFO, MUTE and CUE keys under the VFO windows: the same height and legend, their widths as they were */
-.vfo-keys .vfo-sel, .vfo-keys .vfo-cuekey, .vfo-keys .vfo-mutekey, .vfo-banks .vfo-bank {
-  height: 22px; padding-top: 4px; font: 700 10px/1.2 system-ui, sans-serif; }
 
 /* ===== SETTINGS › FT-897 (static/rig.js, rigfollow.py): two blocks side by side, the same height ===== */
 .set-panel.rig-panel { display: block; }
@@ -5842,14 +5888,15 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .bw-side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 #bwTestB canvas.bw-test { display: block; width: 100%; height: 84px; border-radius: 4px; background: rgba(8, 12, 16, .92); }
 #bwTestMsg.err { color: var(--red); }
-/* the keys of SETTINGS › FT-897 as the keys of the NEW RC head: 22 px high, at least 45 px wide, in their own bed */
+/* the keys of SETTINGS › FT-897 as the keys of the head: 22 px high, at least 45 px wide, in their own bed */
 .rig-panel .rc-keys { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(45px, auto); grid-template-rows: 22px; gap: 3px; flex: none; }
 .rig-panel .rc-keys .key { min-width: 0; height: 22px; padding: 0 6px; font: 700 10px/1.2 system-ui, sans-serif; letter-spacing: .04em; white-space: nowrap; }
 @media (max-width: 900px) { .rig-top { grid-template-areas: "cat" "radio" "ft8" "hunt" "mic" "bw" "mc"; } .bw-row { grid-template-columns: 1fr; } }
 /* MIC TX (static/mictx.js): the settings block (sliders, the voice band dragged in the spectrum) and the bubble of the voice going out (red: transmitting) */
 #rigPpm { width: 66px; }
 .rig-form input.rig-khz { width: 72px; }
-/* the VFO window while it transmits: the TX frequency in red (app.js renderVfoDisplaysNow) */
+/* the VFO window while it transmits: the TX frequency and, on an uplink / repeater input, its mode in red (app.js renderVfoDisplaysNow) */
+.vfo-row .vfo-anns .ann.vfo-mode.txm { color: var(--red); text-shadow: 0 0 5px rgba(255, 75, 62, .6); }
 .vfo-row .freq.txf .on, .vfo-row .freq.txf svg:nth-last-of-type(-n+3) .on { fill: var(--red); filter: drop-shadow(0 0 4px rgba(255, 75, 62, .6)); }
 .mic-sl { display: grid; grid-template-columns: max-content minmax(0, 1fr) 54px; gap: 2px 8px; align-items: center; font-size: 12px; }
 .mic-sl input[type=range] { width: 100%; min-width: 0; margin: 0; }
@@ -5908,7 +5955,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .ft8tx-dx { flex: 0 1 auto; font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; letter-spacing: 0; color: var(--yellow); }
 /* the audio waterfall: newest row on top, TX / RX bands, cursor with its Hz, scale */
 .ft8tx-wf { position: relative; flex: 1 1 0; min-height: 0; border-radius: 4px; overflow: hidden; background: #000; cursor: crosshair; }
-.ft8tx-wf canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.ft8tx-wf canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; will-change: transform; }
 .ft8wf-scale { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; height: 12px; pointer-events: none; }
 .ft8wf-scale span { position: absolute; bottom: 0; transform: translateX(-50%); font: 9px/12px ui-monospace, Consolas, monospace;
   color: rgba(255, 255, 255, .55); border-left: 1px solid rgba(255, 255, 255, .25); padding-left: 2px; }
@@ -5933,7 +5980,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 /* the small waterfall enlarged in a bubble while the mouse rests on it (ft8tx.js) */
 .ft8wf-zoom { position: fixed; z-index: 900; cursor: crosshair; border: 1px solid var(--line2); border-radius: 6px; overflow: hidden;
   background: #000; box-shadow: 0 6px 24px rgba(0, 0, 0, .7); }
-.ft8wf-zoom canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.ft8wf-zoom canvas { position: absolute; left: 0; top: 0; width: 100%; height: 100%; will-change: transform; }
 .ft8tx-prog { flex: none; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .07); overflow: hidden; }
 .ft8tx-prog i { display: block; height: 100%; width: 0; background: var(--red); }
 /* QSO messages: fixed columns, newest on top */
@@ -5994,6 +6041,7 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .hl-freq { grid-column: span 3; } .hl-band { grid-column: span 2; } .hl-mode { grid-column: span 3; } .hl-rst { grid-column: span 2; }
 .hl-name { grid-column: span 4; } .hl-qth { grid-column: span 4; } .hl-grid { grid-column: span 2; } .hl-pwr { grid-column: span 2; }
 .hl-cmt { grid-column: span 12; }
+.hl-sat { grid-column: span 4; } .hl-rx { grid-column: span 3; } .hl-rxb { grid-column: span 2; } .hl-smode { grid-column: span 3; }
 #hlPane .hl-call input { height: 28px; font: 800 17px ui-monospace, "Cascadia Mono", Consolas, monospace; color: #ffb547; letter-spacing: .04em; }
 .hl-date, .hl-time { align-self: end; }
 .hl-acts { margin-top: 5px; align-items: center; flex-wrap: nowrap !important; }
@@ -6191,6 +6239,154 @@ body.map-only .hl-mapbox.map-only-box { flex-direction: column; gap: 4px; }
 /* PO row (txmeter.js txpRow): the ADC row while the FT-897 transmits, the bar = PO meter, red with HIGH SWR */
 .vfo-foot.txp .vfo-lbl { color: var(--red, #ff4b3e); text-shadow: 0 0 6px rgba(255, 75, 62, .8); }
 .vfo-foot.txp .vfo-adcv { text-overflow: ellipsis; }
+
+/* SETTINGS › REMOTE DONGLES › SCAN LAN dialog: one STATION-style block per network, ticked = lit */
+.rtlsd { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-start; justify-content: center; padding-top: clamp(12px, 8vh, 72px);
+  background: rgba(0, 0, 0, .45); }
+.rtlsd[hidden] { display: none; }
+.rtlsd-box { width: 600px; max-width: 92vw; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 6px; background: #10151c;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, .6); font: 12px system-ui, sans-serif; color: var(--text); box-sizing: border-box; }
+/* A tall dialog (profile, upgrade): at most as high as the stage; head and keys stay, the body scrolls (narrow bar, no horizontal one).
+   The dialogs are outside the scaled stage, so the window height (vh) counts. */
+.rtlsd-box.rtlsd-fit { display: flex; flex-direction: column; max-height: calc(100vh - clamp(12px, 8vh, 72px) - 14px); }
+.rtlsd-fit > .rtlsd-head, .rtlsd-fit > .rtlsd-keys { flex: none; }
+.rtlsd-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; padding-right: 4px; }
+.rtlsd-body::-webkit-scrollbar { width: 5px; }
+.rtlsd-body::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 3px; }
+.rtlsd-head { margin-bottom: 8px; color: var(--orange); letter-spacing: .05em; }
+.rtlsd-list { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; }
+.rtlsd-list::-webkit-scrollbar { width: 5px; }
+.rtlsd-list::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 3px; }
+.rtlsd-net { display: grid; grid-template-columns: auto 120px 105px minmax(0, 1fr) 64px; align-items: center; gap: 8px; cursor: pointer; }
+.rtlsd-net > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rtlsd-net .tag { justify-self: end; font: 700 9px system-ui, sans-serif; letter-spacing: .06em; padding: 0 4px; border-radius: 3px;
+  border: 1px solid var(--line2); color: var(--muted); }
+.rtlsd-net .tag.lan { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 60%, transparent); }
+.rtlsd-keys { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+/* SDR SOURCES: the FOUND IN LAN tag of a dongle on a server found in the LAN (not in the server list) */
+.srcs-chip .rtl-tag { font: 700 9px system-ui, sans-serif; letter-spacing: .06em; padding: 0 4px; margin-left: 4px; }
+/* SDR SOURCES › + SERVER: one address field with ADD / CANCEL under the top row */
+.srcs-add { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.srcs-add[hidden] { display: none; }
+.srcs-add input { flex: 0 1 340px; min-width: 0; }
+/* the ⟳ dialog of SDR SOURCES: the saved servers above the networks */
+.rtlsd .sdg-sec { display: block; margin: 6px 0 4px; }
+.rtlsd-srvlist { max-height: 24vh; margin-bottom: 4px; }
+.rtlsd-net.rtlsd-srv { grid-template-columns: auto minmax(0, 1fr) 76px; }
+#srcsInfo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* SDR SOURCES: the state of a network source (green dot = running, STOPPED / OFFLINE grey) and its icon keys, one
+   column on the right of the block (✕, START / STOP, switch rtl_tcp <-> SpyServer) */
+/* the state LED: a small recessed window as the LED of the head keys, dark = stopped / offline, lit green = served */
+.srcs-dot { display: inline-block; width: 8px; height: 3px; margin-right: 5px; border-radius: 1px; vertical-align: 2px;
+  background: #050607; box-shadow: inset 0 1px 0 #000, 0 1px 0 rgba(255, 255, 255, .08); }
+.srcs-dot.run { background: var(--green); box-shadow: 0 0 5px color-mix(in srgb, var(--green) 70%, transparent); }
+.srcs-dot.stop { background: color-mix(in srgb, var(--red) 55%, #050607); }
+.srcs-chip.st-stop, .srcs-chip.st-off { border-color: var(--line2); background: rgba(255, 255, 255, .015); }
+.srcs-chip.st-stop .ser, .srcs-chip.st-off .ser { color: var(--muted); }
+.srcs-chip.st-off { border-style: dotted; }
+.srcs-chip .srcs-st { margin-left: 4px; }
+/* the keys of a block (✕, START / STOP, switch): small raised .key small, one column on the right */
+.srcs-chip .srcs-acts { position: absolute; top: 4px; right: 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.srcs-chip .srcs-acts .x { position: static; }
+.key.small.srcs-ic { display: grid; place-items: center; width: 16px; height: 15px; min-width: 0; padding: 0; font-size: 9px; line-height: 1; cursor: pointer; }
+.srcs-ic svg { width: 8px; height: 8px; fill: currentColor; }
+.key.small.srcs-ic[data-act="start"] { color: var(--green); }
+.key.small.srcs-ic[data-act="stop"] { color: var(--red); }
+.key.small.srcs-ic:hover { filter: brightness(1.2); }
+.key.small.srcs-ic:disabled { opacity: .4; cursor: wait; }
+.srcs-chip > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* REMOTE DONGLES: the row / card a double-click in SDR SOURCES points at flashes (as .blk-flash of SETTINGS) */
+.rtl-card.blk-flash { animation: blkFlash 2s ease-out; }
+.rtl-card tr.blk-flash td { animation: rtlRowFlash 2s ease-out; }
+@keyframes rtlRowFlash { 0%, 40% { background: color-mix(in srgb, var(--accent) 22%, transparent); } 100% { background: transparent; } }
+/* REMOTE DONGLES: the profile of a dongle (rtltcp-manager 1.8+): its cell in the table and the EDIT dialog */
+.rtl-dongles td.rtl-prof { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.rtlpf { width: 480px; }
+.rtlpf-grid { display: grid; grid-template-columns: 92px minmax(0, 1fr); align-items: center; gap: 4px 8px; margin-bottom: 4px; }
+.rtlpf-grid > label { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rtlpf-grid > span { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.rtlpf-grid input[type=number], .rtlpf-grid > span > input[type=text] { width: 86px; }
+.rtlpf-grid input.rtlpf-wide, .rtlpf-grid > input[type=text], .rtlpf-grid select { width: 100%; box-sizing: border-box; }
+.rtlpf-grid input[type=number] { justify-self: start; }
+.rtlpf-later { color: var(--dim); font-style: italic; margin: 2px 0 6px; }
+.rtlpf-msg { flex: 1; color: var(--red); align-self: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* SDR SOURCES: the profile line of a network dongle */
+.srcs-chip .srcs-prof { color: var(--amber); }
+.srcs-pool { align-items: stretch; }       /* a block with a profile line is taller: the others in its row as tall */
+.rtlpf-one { grid-template-columns: minmax(0, 1fr); }
+.rtlpf-warn { color: var(--amber); margin: 0; font-size: 11px; line-height: 1.3; grid-column: 2; }
+.rtl-sys { display: flex; align-items: center; gap: 6px; min-width: 0; white-space: nowrap; }
+.rtl-sys-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+.rtlug .rtlug-count { margin: 2px 0 4px; }
+.rtlug-list { display: flex; flex-wrap: wrap; gap: 3px 10px; max-height: 76px; overflow-y: auto; padding: 4px 6px; margin-bottom: 6px;
+  border: 1px solid var(--border, #2c333c); border-radius: 3px; font-family: var(--mono, monospace); font-size: 11px; scrollbar-width: thin; }
+.rtlug-list::-webkit-scrollbar { width: 5px; }
+.rtlug-list::-webkit-scrollbar-thumb { background: #3a424d; border-radius: 3px; }
+.rtlug-warn { margin: 2px 0 6px; padding-left: 16px; color: var(--amber); font-size: 12px; line-height: 1.35; }
+.rtlug-est { color: var(--amber); }
+.rtlug-stop { display: flex; align-items: center; gap: 6px; text-align: left; }
+
+/* SETTINGS › ADS-B RECEIVERS: one row per receiver (fr24.js) */
+/* SETTINGS › ADS-B RECEIVERS: one STATION block per receiver, as wide as the panel, its values in one row
+   (fr24.js fr24SetRender); a narrow panel puts them in two columns */
+.fr24-rx { margin: 6px 0; container-type: inline-size; }
+.fr24-rx > .sdg-sec { margin: 8px 0 4px; }
+.fr24-grid { display: flex; flex-direction: column; gap: 6px; }
+.fr24-b { font-size: 11px; flex-direction: row; align-items: center; gap: 12px; }
+.fr24-b > b { display: flex; align-items: center; gap: 5px; flex: 0 0 300px; min-width: 0; }
+.fr24-b > b input { margin: 0; flex: none; }
+.fr24-b > b .fr24-nm { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fr24-b > b .rtl-tag { flex: none; }
+.fr24-b .fr24-body { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+.fr24-b .fr24-kv { flex: 1 1 auto; min-width: 0; display: grid; align-items: baseline; gap: 1px 6px;
+  grid-template-columns: max-content minmax(0, 1.2fr) max-content minmax(0, .6fr) max-content minmax(0, 1fr)
+    max-content minmax(0, 1.4fr) max-content minmax(0, 1fr); }
+.fr24-b .fr24-kv > span { color: var(--muted); white-space: nowrap; }
+.fr24-b .fr24-kv > em { font-style: normal; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums; }
+.fr24-b .fr24-kv a { color: inherit; }
+.fr24-b.fr24-found { cursor: pointer; user-select: none; }
+.fr24-b .fr24-keys { display: flex; gap: 4px; flex: none; width: 96px; justify-content: flex-end; }
+.fr24-b .fr24-keys .key { min-width: 44px; }
+@container (max-width: 960px) {
+  .fr24-b { flex-direction: column; align-items: stretch; gap: 3px; }
+  .fr24-b > b { flex: none; }
+  .fr24-b .fr24-kv { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
+}
+.fr24-dlg { width: 420px; }
+.fr24-rx .fr24-n { text-align: right; font-variant-numeric: tabular-nums; }
+.fr24-rx a { color: inherit; }
+
+/* REMOTE DONGLES: SERVER / DECODER in the profile, the small window of a running ADS-B decoder (app.js rtlAdsbRow) */
+.rtlpf-sec { margin: 6px 0; gap: 5px; }
+.rtlpf-sec > .rtlpf-grid { margin-bottom: 0; }
+.rtlpf-sw { gap: 14px !important; }
+.rtlpf-grid > span.rtlpf-types { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 8px; }
+.rtlpf-types label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+.rtlpf-grid .rtlpf-sw label { color: var(--text); }
+.rtlpf-addr { font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rtlpf-grid > input:disabled, .rtlpf-grid > span input:disabled { opacity: .4; }
+.rtlpf-mode select { flex: 1 1 auto; min-width: 0; width: auto; }
+.rtlpf-mode .key { flex: none; }
+.rtlpf-start { display: flex; align-items: center; gap: 6px; margin-right: 6px; white-space: nowrap; cursor: pointer; }
+.rtl-adsb-tr > td { padding: 0 0 6px 0 !important; }
+.rtl-adsb { padding: 4px 8px; font-size: 11px; max-width: 100%; box-sizing: border-box; }
+.rtl-adsb-h { display: flex; gap: 8px; align-items: center; white-space: nowrap; min-width: 0; }
+.rtl-adsb-h b { flex: none; }
+.rtl-adsb-s { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.rtlpf-grid [hidden] { display: none; }
+.rtlpf-grid > label.rtlpf-chk { color: inherit; display: flex; align-items: center; gap: 6px; }
+.rtl-ism-t td.rtl-ism-v { overflow: hidden; text-overflow: ellipsis; }
+.rtl-adsb-views { display: inline-flex; gap: 3px; flex: none; }
+.rtl-adsb-views .key.on { color: var(--accent); }
+.rtl-adsb-l { max-height: 132px; overflow-y: auto; margin-top: 3px; scrollbar-width: thin; }
+.rtl-adsb-l::-webkit-scrollbar { width: 5px; }
+.rtl-adsb-l::-webkit-scrollbar-thumb { background: var(--line2); border-radius: 3px; }
+.rtl-adsb-l table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+.rtl-adsb-l th, .rtl-adsb-l td { padding: 1px 6px 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: normal; }
+.rtl-adsb-l th { color: var(--muted); text-align: left; position: sticky; top: 0; background: var(--panel, #12161b); }
+.rtl-adsb-l .r { text-align: right; }
+.rtl-adsb-log { margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* DECODERS › CW › CW TX (experimental, static/cwtx.js): one block between the head and the station table */
 .cwtx { flex: none; gap: 4px; padding: 5px 8px; margin-bottom: 6px; }
 .cwtx > b { display: flex; gap: 8px; min-width: 0; white-space: nowrap; }
@@ -6198,12 +6394,36 @@ body.map-only .hl-mapbox.map-only-box { flex-direction: column; gap: 4px; }
 .cwtx-info { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: right; color: var(--text);
   font-weight: 600; letter-spacing: 0; }
 .cwtx-info.err { color: var(--red); }
-.cwtx-row { display: flex; align-items: center; gap: 5px 6px; min-width: 0; }
+.cwtx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 6px; min-width: 0; }
 .cwtx-row > .key { flex: none; min-width: 0; padding: 3px 8px; font-size: 11px; }
 .cwtx-row > .wf-opt { flex: none; white-space: nowrap; }
 #cwTxWpm { width: 46px; }
 .cwtx-text { flex: 1 1 0; min-width: 120px; font: 700 12px ui-monospace, "Cascadia Mono", Consolas, monospace;
   text-transform: uppercase; }
+#cwTxHis { width: 100px; text-transform: uppercase; }
+#cwTxRst { width: 42px; }
+.cwtx-edit { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cwtx-edit[hidden] { display: none; }
+.cwtx-edit .cwtx-lab { flex: none; width: 92px; text-transform: uppercase; }
+.cwtx-edit .note { flex: 1 1 200px; min-width: 0; margin: 0; }
+.cw-st td.call.cwtx-pick { cursor: copy; }
+.cw-st td.call.cwtx-pick:hover { text-decoration: underline; }
 .cwtx-prog { height: 18px; overflow: hidden; white-space: pre; text-overflow: ellipsis; color: var(--dim);
   font: 600 13px/18px ui-monospace, "Cascadia Mono", Consolas, monospace; }
 .cwtx-prog .sent { color: #ffb547; }
+
+.rtl-dsec { border: 1px solid var(--line2); border-radius: 6px; padding: 4px 8px; margin-top: 6px; overflow-x: auto; }
+.rtl-more { display: flex; flex-direction: column; gap: 8px; }
+.rtl-head .key.on { color: var(--accent); }
+.rtl-card { background: hsla(var(--rtl-h, 200), 60%, 50%, .07); border-left: 3px solid hsla(var(--rtl-h, 200), 60%, 55%, .55); }
+.rtl-card .rtl-dsec { background: hsla(var(--rtl-h, 200), 60%, 50%, .05); }
+
+/* GLOBAL narrow scrollbars (a third of the default width) for every panel, window and list; the more specific rules above
+   (.scroller hidden, the panes of MEMORIES / ROTOR / COMPOSITE ...) still win. Do not add a wide scrollbar anywhere. */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: #3a424d; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #56606d; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+::-webkit-scrollbar-corner { background: transparent; }
+@supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: #3a424d transparent; } }

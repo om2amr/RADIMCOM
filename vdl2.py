@@ -13,7 +13,12 @@ as a separate process: it reads I/Q samples on its standard input and writes one
 dumpvdl2 needs a sample rate that is a multiple of 105 000 S/s, so the VFO runs at 2.1 MS/s (oversample 20)
 while VDL2 is on. The centre frequency and the channel list are fixed when dumpvdl2 starts; a change of the
 centre, the sample rate or the region restarts it. dumpvdl2 decodes at most 16 channels at once.
+
+A SpyServer VFO has only the rates of its server (device rate / 2^n, none a multiple of 105 kS/s): it runs at the
+lowest one that holds all channels (pick_rate) with FULL IQ, and the I/Q is resampled here to the multiple of
+105 kS/s just below it (iqresample.py).
 """
+import collections
 import datetime
 import json
 import os
@@ -25,6 +30,7 @@ import time
 
 import numpy as np
 
+import iqresample
 from airports import IATA_CITY, IATA_ICAO
 from paths import BASE
 
@@ -39,6 +45,22 @@ VDL2_CENTER = 136500000       # all channels of both regions within ±475 kHz, t
 SYMBOL_RATE = 105000
 EDGE_HZ = 20000               # a channel must be this far inside the received band
 STATION_FILE = "VDL2_Ground_Stations.txt"    # ground station list: root folder of a package, installer folder while developing
+RS_PASS_HZ = 475000 + EDGE_HZ # resampled band (SpyServer): flat over every channel of both regions around VDL2_CENTER
+RS_GAP_HZ = 50000             # at least this between the channels and where an alias starts (filter transition)
+RS_MAX_RATE = 2600000         # spyserver.MAX_RATE
+
+
+def out_rate(fs):
+    """The multiple of 105 kS/s dumpvdl2 gets from a source at fs (fs itself when it is one)."""
+    return int(fs) // SYMBOL_RATE * SYMBOL_RATE
+
+
+def pick_rate(rates):
+    """Sample rate a SpyServer VFO runs at under VDL2: the lowest of its rates whose resampled band holds all channels
+    (less network and CPU); None = none does."""
+    ok = [int(r) for r in rates or () if int(r) <= RS_MAX_RATE
+          and min(int(r), out_rate(r)) - RS_PASS_HZ >= RS_PASS_HZ + RS_GAP_HZ]
+    return min(ok) if ok else None
 
 
 def region_freqs(region):
@@ -67,6 +89,9 @@ class Vdl2Decoder:
         self.key = None           # (fs, centre, sample format) of the running dumpvdl2
         self.q = queue.Queue(maxsize=48)
         self.dropped = 0
+        self.log = collections.deque(maxlen=20)   # last lines dumpvdl2 printed (for errors)
+        self.in_rate = None       # SpyServer: the rate of the VFO that is resampled (set by app.py), None = none
+        self.rs = None            # (fs, centre, Resampler) of that stream
         self._last_state = 0.0
 
     # ---------- control ----------
@@ -98,7 +123,13 @@ class Vdl2Decoder:
         """raw: uint8 I/Q from an RTL dongle (or complex64 from LimeSDR); fs and centre of the dongle."""
         if not self.enabled:
             return
-        fmt = "U8" if raw.dtype == np.uint8 else "S16LE"
+        if self.in_rate and int(fs) == self.in_rate and fs % SYMBOL_RATE:
+            if self.rs is None or self.rs[:2] != (fs, center_hz):   # a new stream: the filter starts again
+                self.rs = (fs, center_hz, iqresample.Resampler(fs, out_rate(fs), RS_PASS_HZ))
+            raw, fs = self.rs[2].process(raw.astype(np.complex64, copy=False)), out_rate(fs)
+            if not len(raw):
+                return
+        fmt = "U8" if raw.dtype == np.uint8 else "S16_LE"   # dumpvdl2 2.7.0: "S16LE" of its --help is refused
         key = (int(fs), int(center_hz), fmt)
         if key != self.key:
             with self.lock:
@@ -135,7 +166,7 @@ class Vdl2Decoder:
         cmd = [EXE, "--iq-file", "-", "--sample-format", fmt, "--oversample", str(fs // SYMBOL_RATE),
                "--centerfreq", str(center), "--output", "decoded:json:file:path=-"] + [str(f) for f in self.channels]
         try:
-            self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                          cwd=os.path.dirname(EXE), creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except OSError as e:
             self.proc = None
@@ -147,7 +178,13 @@ class Vdl2Decoder:
         p, q = self.proc, self.q
         threading.Thread(target=self._writer, args=(p, q), name="vdl2-in", daemon=True).start()
         threading.Thread(target=self._reader, args=(p,), name="vdl2-out", daemon=True).start()
+        threading.Thread(target=self._stderr, args=(p,), name="vdl2-log", daemon=True).start()
         self._emit_state(force=True)
+
+    def _stderr(self, p):
+        """Last lines dumpvdl2 printed: the reason shown when it ends."""
+        for line in p.stderr:
+            self.log.append(line.decode("utf-8", "replace").rstrip())
 
     def _stop(self):
         p, self.proc, self.key = self.proc, None, None
@@ -187,7 +224,12 @@ class Vdl2Decoder:
             except Exception:
                 pass                # one odd message must not stop the decoder
         if self.proc is p and self.enabled:
-            self.error = f"dumpvdl2 ended (code {p.poll()})"
+            try:
+                code = p.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                code = None
+            last = next((x for x in reversed(self.log) if x and not x.startswith("dumpvdl2 ")), "")
+            self.error = f"dumpvdl2 ended (code {code})" + (f": {last}" if last else "")
             self.proc, self.key = None, None     # the next samples start it again
             self._emit_state(force=True)
 

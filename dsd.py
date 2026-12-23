@@ -82,6 +82,9 @@ ALIAS = re.compile(r"Slot (\d) - Talker Alias Block.*Talker Alias: (.*)")
 OTHER_TGT = re.compile(r"(?:TGT: |Dst/TG=| TG=| DST: )([^\s;]+)")
 OTHER_SRC = re.compile(r"(?:SRC: |Src=)([^\s;]+)")
 OTHER_ENC = re.compile(r"\bENC\b|\bEncrypted\b")
+# P25 phase 1: the data unit after "NAC/CC: 162;" on the sync line
+P25_DUID = re.compile(r"\b(HDU|LDU1|LDU2|TDULC|TDU|TSBK|MPDU|PDU)\b")
+P25_VOICE = ("HDU", "LDU1", "LDU2")
 # D-Star: on the same line as "Sync:", callsigns padded with spaces, then flags. The radio header has no CRC check in DSD-FME.
 DSTAR_IDS = re.compile(r" DST: (.*?) SRC: (.*?)(?: DATA| REPEATER| INTERRUPTED| CONTROL SIGNAL| URGENT|\s*$)")
 # Slow data: 5 characters per block, text and GPS blocks can alternate ("BlueD$$CRCV    B0CA,     K1ABC     >API52,DSTAR*:").
@@ -208,6 +211,15 @@ class CallTracker:
         cc = COLOR.search(rest)
         if cc:
             self.cc = int(cc[1])
+        if proto == "P25p1":
+            # only HDU / LDU1 / LDU2 carry a call; TDU, TDULC (status broadcasts of a trunked site, call termination)
+            # and TSBK are signalling without voice: they are not a call, a terminator ends the running one
+            duid = P25_DUID.search(rest)
+            if not duid or duid[1] not in P25_VOICE:
+                if duid and duid[1].startswith("TDU"):
+                    self._other(rest, t)
+                    self._end(0)
+                return
         if proto != "DMR":
             self._voice(0, proto, t)
             self._other(rest, t)
@@ -271,7 +283,7 @@ class CallTracker:
         if not call:
             return
         duration = call["last"] - call["time"]
-        if not call["src"] and not call["tgt"] and duration < MIN_CALL_S:
+        if not call["src"] and not call["tgt"] and not call["enc"] and duration < MIN_CALL_S:   # ENC: a decoded header
             return
         self.on_call(_public(call))
 

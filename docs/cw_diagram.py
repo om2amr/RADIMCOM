@@ -196,7 +196,7 @@ for x in oxs:
 outs = [
     ("Call sign", ["pattern in the text", "(the word after DE first)"]),
     ("cwchan event", ["new characters of each", "station → CW table rows"]),
-    ("cwtext event", ["the followed station →", "LOG data\\logs\\cw_*.txt,", "audio spectrum bubble"]),
+    ("cwtext event", ["the followed station →", "LOG data\\logs\\cw_*.txt"]),
     ("cwstate event (1/s)", ["stations, WPM, SNR, profile", "→ table, header,", "▲ marks in the spectrum"]),
     ("GET /api/cw", ["?id=N: the whole text", "of a station (opened row)"]),
 ]
@@ -230,7 +230,6 @@ no = [
     ("DNR (EXP, LIM)", "only shapes what you hear"),
     ("AFI, LPF, HPF", "audio filters for listening"),
     ("Squelch, MAIN, MUTE", "decoding goes on with the audio closed or muted"),
-    ("Audio bubble (CW mode)", "with the decoder off: a separate 'peek' decoder on the same baseband"),
 ]
 for i, (a, b) in enumerate(no):
     y = LY + 82 + i * 31

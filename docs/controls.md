@@ -33,20 +33,22 @@ receive it (e.g. an HF band to the VFO with the converter).
 
 ## VFO window
 
-Each VFO is one dark display window; a click on an inactive window or on its **VFO** key under the window selects
-that VFO. The active one is faintly lit with a yellow line towards its key, and its key is lit (yellow LED); the key of an
-inactive VFO with an open squelch gets a green LED, a transmitting one turns red. Beside each VFO key are the **MUTE** key
-of that VFO (red LED): that VFO is silent in this browser, as MAIN and as CUE – the receiver, its decoders, recording and the
-scanner go on, and its display shows the red struck-through speaker (the same as when a decoder mutes it); remembered in the
-browser – and the **CUE** key of that VFO (orange LED): that VFO stays audible at CUE level while another VFO is selected
-(the same as CUE in the window). Neither switches the VFO.
+The head shows one dark display window, the selected VFO. The keys **A–H** beside it (**VFO SELECT**) select the VFO: the
+selected one is lit yellow, one with an open squelch green, a transmitting one red, a recording one has a red frame; a key
+without an SDR is grey. The tooltip of a key tells the frequency, mode, gain and decoders of its VFO. All VFOs (up to
+eight in `vfos.json`) keep running and are heard (MAIN / CUE) whichever is selected.
 
-**Banks (VFO E–H):** with more than four VFOs in `vfos.json` (up to eight, A–H) the page shows them in two banks of four
-windows. The keys **BANK A–D** and **BANK E–H** under the S-meter switch which four windows (and their VFO / MUTE / CUE
-keys) are shown; the shown bank's key is lit (yellow LED), and a bank key gets a green LED when a VFO in that bank has an
-open squelch. Switching a bank selects the VFO last used in it. All eight VFOs keep running and are heard (MAIN / CUE)
-whichever bank is shown. A band key or memory outside the active VFO's range picks a VFO that can receive it, the owner of
-a chained VFO first, then one of the same bank.
+**MULTI VFO:** a right click on a key A–H shows the spectrum and waterfall of that VFO beside the selected one (up to 4 VFOs,
+their keys navy blue), another right click takes it away. A click on a tile selects its VFO, the places stay where they are.
+The tiles only show; tuning and zoom are in the spectrum of the selected VFO. Remembered in the browser. With 4 VFOs the page
+and the GPU process each take about 4–8 % of one core more, the server nothing.
+
+**MUTE** (red) and **CUE** (orange) in the last row of AUDIO, also in the window, belong to the selected VFO. MUTE: that VFO
+is silent in this browser, as MAIN and as CUE – the receiver, its decoders, recording and the scanner go on. CUE: that VFO
+stays audible at CUE level while another VFO is selected. Both are remembered in the browser.
+
+A band key or memory outside the range of the selected VFO picks a VFO that can receive it, the owner of a chained VFO
+first, then one of the same four (A–D, E–H).
 
 - **Top row:** VFO-x (boxed and yellow on the active VFO, green on an inactive one with an open squelch), the name of the
   memory / band plan / satellite transponder (lit on the active VFO; a memory with its own tag colour shows its name in that colour), a red struck-through speaker
@@ -90,16 +92,19 @@ a chained VFO first, then one of the same bank.
   demodulator), Ctrl+click within half the bandwidth of one removes it, **Alt+click** on one in the spectrum mutes it,
   **dragging** it in the spectrum moves it inside the shown section (heard on the way). A plain click on one tunes the
   VFO there. **Ctrl+click on the MW key** switches MULTIWATCH on and adds a demodulator on every memory shown in the
-  spectrum now (not on the first demodulator, not twice, up to 32). They all use the mode and bandwidth of the VFO and follow them; each has its own channel filter, ALC / LIM
-  and squelch with the level of the VFO (ASQ included); decoders, scanner, DNR, NF, HUM and NTH EXP stay on the
-  first demodulator, the added ones have no LPF / HPF. **ATU** works on them too (AM, LSB, USB, CW, with the ATU key
+  spectrum now (not on the first demodulator, not twice, up to 32). They all use the mode and bandwidth of the VFO and follow them; each has its own channel filter,
+  squelch with the level of the VFO (ASQ included) and the same audio processing as the first one (ALC, NTH, NF, DNR, HUM,
+  TNF, APF, SAM, AFI, BPF); decoders, scanner, the tone squelch and BIN stay on the first demodulator. NF, DNR and HUM
+  cost CPU on each one (in % of one core: NF ~4, HUM ~1.7, DNR ~1.2–1.6, NTH EXP ~0.5, BPF ~0.4). When MULTIWATCH takes more than half of the
+  time of a block, the highest numbers go without NF, DNR, HUM and NTH EXP, so the audio does not break up; *Now* in its
+  settings shows *CPU LIMIT* then, its tooltip from which number. **ATU** works on them too (AM, LSB, USB, CW, with the ATU key
   on): a demodulator added or dragged listens to its own channel as the first one does (AM < 1 s, CW 1–3 s, SSB 2–6.5 s)
   and moves onto the carrier; its tag shows *ATU* meanwhile, the list *ATU…*, and the tooltip of its frequency in the
   list the result (e.g. *ATU +130 Hz*, *no signal*). A carrier on the first or another demodulator is not taken. The audio of all, the first one included, sits in the stereo
   field where it is in the spectrum shown now (the left edge left, the right edge right, outside the shown section at
   the edge; zooming or panning moves them smoothly) and is mixed into the stereo audio of the VFO; the first one is mixed mono then
-  (no BIN). The marks: the first demodulator amber, the added ones alternately light green / light blue with their
-  number, the tag filled while the squelch is open, dimmed when muted. The MW key switches them all on / off (they are
+  (no BIN). The marks: the first demodulator (1) amber, the added ones light green (even) / light blue (odd) with their
+  number (2, 3 …, kept while others are added, moved or removed; a new one takes the lowest free number, a restart closes the gaps), the tag filled while the squelch is open, dimmed when muted. The MW key switches them all on / off (they are
   kept); WFM, wide FM, DSD, DRM and the scanner stop them. SETTINGS › VFO › AUDIO › **MULTIWATCH**: the list with
   number, frequency, level, place in the stereo field, **M** (mute), **S** (solo, also for the first one) and ✕,
   **CLEAR ALL**, and *Now* with the measured time per block and CPU. **REC SQ** records each demodulator into its own
@@ -108,7 +113,7 @@ a chained VFO first, then one of the same bank.
   (it would show 0 s in RECORDINGS); **REC** records the stereo mix you
   hear. Cost: one FFT of the dongle block for all of them
   and a small inverse FFT per demodulator; measured 6.2 % of a core for one, 15–17 % for 16 (1.536 MS/s); ~23 % for 32 (synthetic FM test).
-- **STEP**: tuning step: 10 Hz, 100 Hz, 1 kHz, 10 kHz in every mode, WFM included. WFM remembers its own chosen step, the other modes share one (in the browser). **Zoom** (1×–64×; at 32× and 64× the points come from a finer FFT of their own, 23 Hz each at 1.536 MS/s: 32× shows 48 kHz, every point of the waterfall line its own, 64× 24 kHz, each point twice) is the bar in the top right corner of the frequency scale: − / +, a click on a cell, or the mouse wheel over it. **Waterfall speed** (WF, 1/8 – 4×) is the same bar in the top right corner of the waterfall: below 1× several rows are averaged into one line (slower, longer history), above 1× each row is drawn taller (faster); the setting is kept in the browser. **Waterfall settings**: the gear in a square above the speed bar; with the mouse over it a half transparent window opens with the **colour scheme** (Classic, Inferno, Viridis, Turbo, Ice, Matrix; only new rows take the new colours), **colour range** and **colour offset**, and **GAIN COMP** (WF GAIN COMP, `wfcomp.py`, on by default): the RF gain of the tuner is taken off the waterfall and the spectrum, so their colours do not jump when AGC+ or you change the gain (each row keeps the correction of its time; each real step measured on the noise floor of the band; not with the tuner AGC; the S-meter and squelch stay in dBFS). Kept in the browser. **Spectrum settings**: the same gear and bar in the top right corner of the spectrum; the bar (dB) moves the **zero** (bottom edge of the spectrum) against the noise floor, −20 … +20 dB in 5 dB steps, the gear opens the **colour schemes** of the spectrum (background gradient / curve: Graphite, Waterfall, Night blue, Phosphor, Amber, Dusk, Ember, Steel). Kept in the browser. **Own colours:** a double click (or right click) on a scheme in SPECTRUM SETTINGS, WATERFALL SETTINGS or the GRAVES waterfall settings opens a bubble beside it: for the waterfall the colour stops from weak to strong signal (colour and position in %, the ends fixed at 0 / 100 %, **+** adds a stop after this one, **✕** removes one) and the background, for the spectrum the background top / middle / bottom and the curve (not *Waterfall*, which takes the waterfall's colours). Changes show at once (the waterfall in its new rows; also the spectrum *Waterfall* scheme and GRAVES when they use that scheme), are kept in the browser per scheme, and **RESET** brings back the built-in colours; ✕, Esc or a click outside closes it.
+- **STEP**: tuning step: 10 Hz, 100 Hz, 1 kHz, 10 kHz in every mode, WFM included. WFM remembers its own chosen step, the other modes share one (in the browser). **Zoom** (1×–1024×) is the bar in the top right corner of the frequency scale: − / + and a click on a cell go to the presets (1×, 2×, 4× … 1024×), the mouse wheel over it, or **Ctrl + wheel** (a touchpad pinch) over the spectrum and waterfall, zooms smoothly by 15 % a notch (values like 3.4×). A new zoom is shown at once and glides to it (about 70 ms): the spectrum, scale and (with WEBGL) the waterfall are drawn from the picture on the screen, stretched or squeezed, until the rows of the new section come from the server. Above 16× the points come from a finer FFT of their own (23 Hz each at 1.536 MS/s). Above 64×, when the section fits in the channel of the VFO (input / 64, at 2 MS/s from 128×), it is a **deep zoom**: its rows come from an FFT of the channel (8192 points, about 3 Hz each, a 0.34 s window, so it reacts a bit slower), 1024× shows about 2 kHz; the section is centred on the tuned frequency and moves with every tuning step (it cannot be dragged aside), and the zoom value is green (about +1 % of one core, only while zoomed in so far). When several FFT points make one point of the waterfall line (1× to 8×), the point is the larger of their mean and their strongest point scaled to the noise: the noise floor stays (+0.4 dB) and a narrow carrier is not averaged away (about +6 dB at 1×). With **WEBGL** on (waterfall settings) a waterfall wider than its place on the screen shows the strongest point of each screen column (by its place in the palette), not a blend of the neighbours, and the waterfall moves smoothly: a new row slides in a little on every frame (60 a second) over the time of one row, instead of the picture jumping a whole line (the newest row shows up to one row later). One row of the waterfall is one point of the screen, also on a scaled page. **Waterfall speed** (WF, 1/8 – 4×) is the same bar in the top right corner of the waterfall: below 1× several rows are averaged into one line (slower, longer history), above 1× each row is drawn taller (faster); the setting is kept in the browser. **Waterfall settings**: the gear in a square above the speed bar; with the mouse over it a half transparent window opens with the **colour scheme** (Classic, Inferno, Viridis, Turbo, Ice, Matrix; only new rows take the new colours), **colour range** and **colour offset**, and **GAIN COMP** (WF GAIN COMP, `wfcomp.py`, on by default): the RF gain of the tuner is taken off the waterfall and the spectrum, so their colours do not jump when AGC+ or you change the gain (each row keeps the correction of its time; each real step measured on the noise floor of the band; not with the tuner AGC; the S-meter and squelch stay in dBFS). Kept in the browser. **Spectrum settings**: the same gear and bar in the top right corner of the spectrum; the bar (dB) moves the **zero** (bottom edge of the spectrum) against the noise floor, −20 … +20 dB in 5 dB steps, the gear opens the **colour schemes** of the spectrum (background gradient / curve: Graphite, Waterfall, Night blue, Phosphor, Amber, Dusk, Ember, Steel). Kept in the browser. **Own colours:** a double click (or right click) on a scheme in SPECTRUM SETTINGS, WATERFALL SETTINGS or the GRAVES waterfall settings opens a bubble beside it: for the waterfall the colour stops from weak to strong signal (colour and position in %, the ends fixed at 0 / 100 %, **+** adds a stop after this one, **✕** removes one) and the background, for the spectrum the background top / middle / bottom and the curve (not *Waterfall*, which takes the waterfall's colours). Changes show at once (the waterfall in its new rows; also the spectrum *Waterfall* scheme and GRAVES when they use that scheme), are kept in the browser per scheme, and **RESET** brings back the built-in colours; ✕, Esc or a click outside closes it.
 - **DEC** (group DECODE): turns on the CW, FT8, PACKET, RTTY, SSTV, WEFAX, ACARS, ADS-B, HFDL, VDL2, AIS or ISM decoder (DAB and DSD are keys in MODE with their own tabs). The panels are in the
   **DECODERS** tab next to SPECTRUM; turning a decoder on opens it, a green dot signals a new message/image.
   **One decoder at a time** on a VFO: switching one on (its ON key, a band key, a memory, the ISM key) switches the running
@@ -138,7 +143,7 @@ a chained VFO first, then one of the same bank.
   - CW: a skimmer – a table of up to 16 stations decoded at once (frequency, call, country, WPM, SNR and as much of the
     text as the width takes); SPAN = filter passband, Wide ±3.4 kHz or Visible (the whole spectrum shown on the
     waterfall, up to 64 stations). A click opens a row: the whole text of the station,
-    its operator profile and TUNE; the opened station is the followed one (LOG, audio spectrum bubble, TUNE in the
+    its operator profile and TUNE; the opened station is the followed one (LOG, TUNE in the
     header), AUTO follows the strongest again, CLR empties the table (stations on the air come back with empty text). The decoder measures the noise and the mark level
     itself, so it does not depend on the ALC or the volume.
     Details: [CW decoder](decoders/cw.md).
@@ -179,6 +184,10 @@ a chained VFO first, then one of the same bank.
     ![ACARS card on 131.725 MHz: ADS-C position reports with route, track and speed, and plain ACARS messages, aircraft type and position from ADS-B](images/decoders_acars_legacy.png)
 
   - ISM: see [ISM decoder](decoders/ism.md).
+  - CELLS (GSM, LTE and NB-IoT cells): ON sweeps all the mobile bands of the VFO once and tunes it back, then the band it
+    receives is watched; SWEEP keys for one band or all. A click on a cell opens its details. See [CELLS](decoders/cells.md).
+  - GPS (1575.42 MHz, needs an active antenna and the bias tee): ON tunes the VFO to L1; FIX, GPS TIME with SYNC PC,
+    RECEIVER, SKY and SATELLITES blocks. See [GPS](decoders/gps.md).
   - HFDL (aircraft data link on HF, 2.9–22 MHz): band buttons centre the VFO on an HFDL band; all HFDL channels
     inside the band of the VFO are decoded at once and the audio of the VFO is muted. See [HFDL decoder](decoders/hfdl.md).
   - AIS (ships, 161.975 / 162.025 MHz): the 162.000 button centres the VFO between the two channels, both are decoded
@@ -189,7 +198,7 @@ a chained VFO first, then one of the same bank.
     RTL-SDR only, not supported on LimeSDR or Airspy.
 
 - **AUDIO**:
-  - One decoder on the IQ of a VFO: DAB, ACARS, VDL2, ISM, AIS, ADS-B, HFDL and SONDE exclude each other (switching one on
+  - One decoder on the IQ of a VFO: DAB, ACARS, VDL2, ISM, AIS, ADS-B, HFDL, SONDE, CELLS and GPS exclude each other (switching one on
     switches the others off; their sample rate, centre and gain come back).
   - While a decoder works on the raw IQ samples (VDL2, ISM, HFDL, AIS, ADS-B, ACARS, SONDE; the VFO has no audio then) or DAB
     plays, the keys that act only on the audio (S/M, NF, HPF, LPF, ALC, NTH, AFI, ASQ, TSQ-C, TSQ-D, DNR, HUM) are inactive, with
@@ -204,12 +213,12 @@ a chained VFO first, then one of the same bank.
   - BPF: audio high-pass (HPF) and low-pass (LPF) filter in all modes except DAB (LPF as steep as
     the channel filter: −6 dB at the cutoff, −80 dB 100 Hz above; HPF 36 dB per octave; together a band-pass). One key for both
     (until 1.4beta4 two keys, HPF and LPF): click = both on / off, lit while either is on; mouse wheel over the left half = HPF
-    cutoff, over the right half = LPF cutoff; right click (layout B) = AF SETTINGS, where the HPF / LPF labels switch each side
+    cutoff, over the right half = LPF cutoff; right click = AF SETTINGS, where the HPF / LPF labels switch each side
     alone. The cutoffs are also typed in SET.
   - QRM: local interference remover. A second antenna (another VFO) is the reference, and the comb of switching supplies
-    is taken out of the whole I/Q band of the VFO. Right click (layout B) = QRM quick group (DEEP depth and width). See
+    is taken out of the whole I/Q band of the VFO. Right click = QRM quick group (DEEP depth and width). See
     [QRM](qrm.md).
-    The audio spectrum bubble darkens what they cut off. You hear and REC the filtered audio, decoders still get the full audio.
+    The AF FFT darkens what they cut off. You hear and REC the filtered audio, decoders still get the full audio.
   - SP: remove spurs from local sources. A press forgets all stored spur lines of the VFO, learns the band received now
     (LEARN, ~5 s, the key blinks red) and switches the removal on (steady yellow); another press switches it off.
     Learn on a quiet band. The band-stop is set in SETTINGS › VFO › ADVANCED.
@@ -318,7 +327,7 @@ a chained VFO first, then one of the same bank.
 - **TX** group (the Yaesu FT-897, see [Yaesu FT-897](ft897.md)): **PTT** (as tall as two keys; hold it or SPACE to
   transmit, grey with the reason where the VFO cannot), **MIC** (arms the page's microphone: the radio goes to DIG for
   USB / LSB, PKT for FM) and **TUNE** (keys the radio for a tuner, at most 30 s: a 1 kHz tone in USB / LSB, the carrier
-  in FM). While anything transmits the page plays no VFO (MUTE lit) and the VFO window shows the TX frequency in red.
+  in FM; right click: **ATUNE**, the carrier over the whole ham band for a [tuner with memories](ft897.md#atune-the-tuner-learns-a-whole-band)). While anything transmits the page plays no VFO (MUTE lit) and the VFO window shows the TX frequency in red.
 - **Volume** (top right, MONITOR): vertical MAIN (active VFO) and CUE faders with a dB scale between them (+3 … −∞ dB; 0 = no gain),
   stereo L/R level meter with the dB numbers (0 dB = −6 dBFS), a peak hold of 1 s and a round CLIP LED above each column (0 dBFS reached).
   Below them the speaker key is MUTE (green LED = sound on, red = muted). Under it are three recording keys for the active VFO, which work independently of each other and go on with the page closed:
@@ -400,9 +409,9 @@ a chained VFO first, then one of the same bank.
 
     ![SETTINGS › GENERAL › S-METER: the seven S-meter layouts, amber needle chosen](images/settings_smeter.png)
 
-  - **VFO**: settings of one VFO. On the left the keys **VFO-A … VFO-D** (like the VFO keys under the VFO windows; one without an SDR is grey);
+  - **VFO**: settings of one VFO. On the left the keys **VFO-A … VFO-D** (one without an SDR is grey);
     the lit one is the active VFO and is joined to the card on the right, which holds its settings. A press on another key switches the
-    active VFO (as the keys under the VFO windows) and SETTINGS stays open. The card has the pages:
+    active VFO (as the keys A–H) and SETTINGS stays open. The card has the pages:
     - **RX CHAIN** (SDR DONGLE until 1.1beta1)
       - **Block diagram** at the top: the path of the signal antenna → upconverter → bias-tee → tuner → A/D (RTL2832) → USB → DC removal → SP spurs removal → spectrum / VFOs,
         with the crystal (ppm) clocking the tuner and the A/D, and AGC+, which reads the A/D level and sets the tuner gain (green dashed loop).
@@ -603,23 +612,17 @@ a chained VFO first, then one of the same bank.
 
   ![SCAN tab: the tiles MEMORY, VISIBLE BAND, RANGE (2280 airband channels) and FM BCAST, the memory group chips, START, REC and the auto squelch summary, and the CHANNELS page with SCAN, SQ, ASQ and PRIO of each airband memory](images/scan.png)
 
-- **VIEW** (far left of the key row): hides the whole lower part with the tabs (SPECTRUM, DECODERS …) with a slide and shows it again; lit while hidden. A key that opens a tab (DECODE, MEM, SCAN …) shows it again. Remembered in the browser. With the active VFO on DAB the station card (logo or slide, name, PTY / bitrate chips, NOW ON AIR) stays under the keys as a small display behind glass.
-- **MENU → BAND**: shows or hides the row of band keys; the spectrum and waterfall take the freed space. Remembered in the browser.
 
-**AD (additional display)**: the part of the glass under the clock shows one thing at a time, by priority:
+**AD (additional display)**: the part of the glass under the S-meter shows one thing at a time, by priority:
 
 1. **Error messages** (red), e.g. a refused setting, TX, a recording error, DAB on a dongle that cannot do it. A message stays until it is
-   accepted by the small framed **OK**; the frame of the window blinks red (period 0.5 s) meanwhile. More waiting messages show *+n*, the next one comes after OK.
-   (Errors used to show for 5 s under the logo.)
-2. **Satellite tracking** while the Doppler correction tunes this VFO (`static/satad.js`): a small polar plot of the pass
-   (north up, the satellite now as a yellow dot, the antenna as a red cross) and beside it the satellite, the frequency
-   received now and the state of the rotor tracking.
-3. **Rotor AZ / EL** while **MONITOR** is on (RCTRL › SETTINGS), with the requested direction while the rotor is on its way (or LINK OFF, NOT CONNECTED, FAULT).
-4. **DAB now on air** while a DAB station plays: the DAB / DAB+ tag, the station name, the SNR of the ensemble (green from 12 dB, yellow from 8 dB, red below)
+   accepted by **OK**; it is a red window in the middle of the screen. More waiting messages show *+n*, the next one comes after OK.
+2. **Rotor AZ / EL** while **MONITOR** is on (RCTRL › SETTINGS), with the requested direction while the rotor is on its way (or LINK OFF, NOT CONNECTED, FAULT).
+3. **DAB now on air** while a DAB station plays: the DAB / DAB+ tag, the station name, the SNR of the ensemble (green from 12 dB, yellow from 8 dB, red below)
    and the DLS text (artist / song) under them; a text wider than the window runs to its end and back (the whole text is in the tooltip).
-5. **RDS** (station name, RadioText, PI, PTY, TP/TA); empty without RDS.
+4. **RDS** (station name, RadioText, PI, PTY, TP/TA); empty without RDS.
 
-The clock (top right) switches between local time and UTC with a click; the date under it is of the same zone. Small bars under the S-meter show the CPU load and
+The clock (under the logo) switches between local time and UTC with a click. Bars in SETTINGS › DEBUG › GLOBAL show the CPU load and
 memory use of the PC running RADIMCOM (amber over 70 %, red over 90 %). A click on the RADIMCOM logo opens the project on GitHub. When a newer version is released, the logo turns red; hovering shows the new version and a click opens its release page in a new tab.
 The page is laid out for at least 1920 × 820 px and scaled to the browser window, so the layout does not reflow in small windows.
 

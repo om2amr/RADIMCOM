@@ -26,7 +26,6 @@ AZ_SPEED = 5.5           # deg/s of true azimuth, measured 5.5-6.5 (slower when 
 EL_SPEED = 2.3           # deg/s, measured 2.3-2.5
 LEAD_S = 2.0             # the antenna is sent this far ahead of the satellite
 STEP_S = 1.0             # plan samples
-PREP_EXTRA_S = 30.0      # the move to the start of the pass begins this much earlier than it needs
 EDGE_DEG = 2.0           # how far a planned K3NG azimuth may be outside 0-450 (it is clamped to the stop)
 PREFER_DEG = 2.0         # a mode later in MODES must be better by more than this to be used
 MODES = ("normal", "overlap", "flipped", "over top")
@@ -151,14 +150,15 @@ class Tracker:
         self.on = False
         self.norad = None
         self.name = ""
-        self.state = ""          # waiting, moving to the start, tracking
+        self.state = ""          # moving to the start, at the start (waiting for AOS), tracking
         self.pas = None          # the planned pass {"aos", "los", "max_el", ...}
         self.plan = None         # plan_pass() of it, with "t" (sample times)
-        self.prep_at = None      # when the move to the start begins
+        self.prep_at = None      # when the move to the start began (as soon as the pass was planned)
         self.now = {}            # the satellite and the command now
         self.note = ""           # what the rotor said to the last command
         self.stopped = ""
         self._planned_at = 0.0
+        self._plan_cal = None    # rotor.az_cal the plan was made with
 
     def start(self, norad, force=False):
         sat = sattrack.satellites().get(int(norad))
@@ -252,7 +252,8 @@ class Tracker:
         t = np.arange(t0, p["los"] + STEP_S, STEP_S)
         t[-1] = min(t[-1], p["los"])
         lk = sattrack.look(sat["sat"], t, setup)
-        cal = self._cal()
+        az_cal = self.rotor.az_cal
+        cal = Cal(*az_cal)
         raw_now = self.rotor.raw
         pos = None if raw_now is None or self.rotor.el is None else (raw_now, self.rotor.el)
         plan = plan_pass(t, lk["az"], np.maximum(lk["el"], 0.0), cal, pos)
@@ -261,11 +262,14 @@ class Tracker:
         with self.lock:
             self.pas = p
             self.plan = plan
-            self.prep_at = round(p["aos"] - move_time(cal, pos, (plan["raw"][0], plan["el"][0])) - PREP_EXTRA_S, 1)
+            self._plan_cal = az_cal
+            self.prep_at = round(now, 1)     # the move to the start begins as soon as the pass is planned
 
     def _tick(self):
         now = self.clock()
-        if self.plan is None or now > self.pas["los"] + 2:
+        # The plan holds K3NG azimuths, so a new calibration needs a new plan. TRACK plans before it turns the rotor link
+        # on, and the link is what loads the calibration.
+        if self.plan is None or now > self.pas["los"] + 2 or self.rotor.az_cal != self._plan_cal:
             if self.plan is None and self.pas is None and self.state.startswith("no pass") and now - self._planned_at < 600:
                 return          # nothing in 24 hours: looked for again every 10 minutes
             self._planned_at = now
@@ -274,15 +278,15 @@ class Tracker:
             return
         p = self.plan
         t = p["t"]
-        if now < self.prep_at:
-            state, i = "waiting for the pass", None
-        elif now < t[0]:
-            state, i = "moving to the start", 0
+        cal = self._cal()
+        if now < t[0]:      # the rotor goes to the start of the pass at once and waits there for AOS
+            at = (self.rotor.raw is not None and self.rotor.el is not None
+                  and max(abs(self.rotor.raw - p["raw"][0]) * cal.scale, abs(self.rotor.el - p["el"][0])) <= rotor_module.DEADBAND_DEG)
+            state, i = ("at the start, waiting for AOS" if at else "moving to the start"), 0
         else:
             state = "tracking"
             i = int(min(max(round((now + LEAD_S - t[0]) / STEP_S), 0), len(t) - 1))
         j = int(min(max(round((now - t[0]) / STEP_S), 0), len(t) - 1))
-        cal = self._cal()
         cur = {"sat_az": round(float(p["sat_az"][j]), 1), "sat_el": round(float(p["sat_el"][j]), 1)} if now >= t[0] else {}
         if i is not None:
             raw, el = float(p["raw"][i]), float(p["el"][i])

@@ -33,6 +33,10 @@ Memories (`data\memories.json`) are shared by all VFOs, so `/api/memories` gives
 | GET | `/` | web page |
 | GET | `/api/vfos` | list of VFOs: `[{"name", "port", "serial", "note", "chain", "rotor"}]`; `chain` = name of the VFO whose dongle a chained VFO uses, otherwise `null`; `rotor` = true on the VFO whose receiver holds the rotor (the first one) |
 | GET | `/api/update` | newer version on GitHub Releases, checked once after start: `{"state": "checking" / "done" / "failed" / "off", "current", "latest", "newer", "name", "url", "published", "kind" ("setup" / "zip" / "dev"), "folder", "setup_name", "setup_url", "setup_size"}`. Nothing is installed from the page: the page links the setup, the user runs it into the same folder. Off with `"update_check": false` in `vfos.json`. A receiver started without `vfos.json` answers it itself (`"update_check"` in its config) |
+| GET | `/api/pimsgs?kind=ais\|sonde\|ism&since=N` | the single messages of the Pi decoders (rtltcp-manager 1.4.8+) the launcher gets through MQTT: `{run, n, sources: [{host, serial, total, last}], msgs: [{n, host, serial, rx, d}]}` with the messages after number `n`=`since` (the newest 500 of each kind and dongle are kept; `run` changes when the launcher restarts and the numbers start again). AIS messages are decoded again from their NMEA sentences, so `d` has the fields of `/api/ais`. Empty without an MQTT broker |
+| GET | `/api/sondepi?since={"host\|serial": n}` | the radiosonde decoders on the Pis (a dongle given to their `sonde` decoder): `servers: [{server, host, addr, cpu_pct, temp_c, dongles: [{serial, mode, running, stopped, sonde, settings, seq, frames}]}]`, `station`. Only servers with the decoder installed; asked only while a COD page is open |
+| POST | `/api/sondepi` | `{server, serial, action: "start" \| "stop" \| "settings", settings}`: gives the dongle to the Pi's radiosonde decoder (or back to rtl_tcp) and sets its decoder settings; this PC only |
+| GET | `/api/rtltcp/servers` | as before; servers heard through MQTT or the broadcast of rtltcp-manager are listed with `found: true`, a running ADS-B decoder of a Pi is added to the ADS-B receivers |
 
 ## Receiver: state and control
 
@@ -55,7 +59,7 @@ Memories (`data\memories.json`) are shared by all VFOs, so `/api/memories` gives
 | GET | `/api/sat/transmitters?norad=` | active transmitters of the satellite with a downlink, from SatNOGS DB (kept in `data\sat_transmitters.json`, downloaded again after 7 days; `&refresh=1` now): `{"transmitters": [{"uuid", "description", "type", "downlink_low", "downlink_high", "uplink_low", "uplink_high", "mode", "rx_mode", "invert", "baud"}], "fetched", "error"}`, transponders first; `rx_mode` is the RADIMCOM mode used to receive it |
 | GET | `/api/sat/doppler` | Doppler correction of this VFO: `{"on", "step" (Hz: the VFO is retuned when it is off by more than this, by the mode), "norad", "name", "label", "uuid", "f_nominal", "f_sat", "span", "last_set", "error", "stopped", "rate", "factor", "az", "el", "f_rx", "shift"}`; `f_sat` is the frequency sent by the satellite (moved by tuning the VFO by hand), `f_rx` the one received now, `shift` = `f_rx − f_sat` (Hz), `rate` the range rate (km/s), `stopped` why it stopped |
 | POST | `/api/sat/doppler` | `{"start": {"norad", "uuid"}}` (a transmitter of `/api/sat/transmitters`; the middle of a transponder) or `{"start": {"norad", "f_hz"}}`, with `"set_mode": false` to keep the mode; `{"stop": true}` stops it. Answers like GET; 409 when the VFO refuses, 400 for a wrong start. |
-| GET | `/api/sat/rotor` | satellite tracking with the rotor (only on the receiver that holds the rotor, see `/api/vfos` `rotor`; the others answer 409 `{"error", "host"}`): `{"on", "norad", "name", "state" (waiting for the pass, moving to the start, tracking), "pass": {"aos", "los", "max_el", ...}, "plan": {"mode" (normal, overlap, flipped, over top), "max_err", "mean_err" (simulated pointing error, degrees), "raw0", "raw1", "raw_min", "raw_max" (K3NG azimuth 0–450), "el_max", "options": [{"mode", "max_err", "raw0", "raw1", "move_s"}], "path": [[t, k3ng_az, el]] every 5 s}, "prep_at" (when the move to the start begins), "now": {"sat_az", "sat_el", "cmd_az", "cmd_el", "cmd_raw", "err"}, "note", "stopped", "control", "rotor_on"}` |
+| GET | `/api/sat/rotor` | satellite tracking with the rotor (only on the receiver that holds the rotor, see `/api/vfos` `rotor`; the others answer 409 `{"error", "host"}`): `{"on", "norad", "name", "state" (moving to the start, at the start, waiting for AOS, tracking), "pass": {"aos", "los", "max_el", ...}, "plan": {"mode" (normal, overlap, flipped, over top), "max_err", "mean_err" (simulated pointing error, degrees), "raw0", "raw1", "raw_min", "raw_max" (K3NG azimuth 0–450), "el_max", "options": [{"mode", "max_err", "raw0", "raw1", "move_s"}], "path": [[t, k3ng_az, el]] every 5 s}, "prep_at" (when the move to the start began: at once, when the pass was planned), "now": {"sat_az", "sat_el", "cmd_az", "cmd_el", "cmd_raw", "err"}, "note", "stopped", "control", "rotor_on"}` |
 | POST | `/api/sat/rotor` | `{"start": {"norad", "force": false}}` (`force`: orbital elements older than 14 days) or `{"stop": true}`; only from this RADIMCOM page. 409 when the elements are too old. The rotor moves only while the rotor control is on (`/api/rotor` `{"start": true}`; the TRACK key of the page sends both), otherwise it only calculates; while tracking, `goto` in `/api/rotor` is refused |
 | GET | `/api/sat/setup` | station and choice, shared by all VFOs: `{"setup": {"locator", "lat", "lon", "alt_m", "min_el", "sats": [norad], "map_sats": [norad]}, "tle": {"fetched", "error"}, "groups": [{"key", "title"}] (CelesTrak groups downloaded), "sats": [{"norad", "name", "tle_age_days", "groups": [key]}]}` (all satellites of the orbital elements) |
 | POST | `/api/sat/setup` | any of `{"locator"}` or `{"lat", "lon"}`, `{"alt_m"}`, `{"min_el"}` (0–60), `{"sats": [norad]}`, `{"map_sats": [norad]}` (up to 20), `{"refresh_tle": true}` (download the orbital elements now); answers like GET, 400 with `error` for a wrong value, 502 if the download fails |
@@ -95,6 +99,7 @@ Main fields:
 | `dab`, `dab_channel`, `dab_sids`, `dab_error` | DAB on/off, Band III channel (e.g. `12C`), last station of each channel (`{"12C": "0x5464"}`, `null` = stopped), welle-cli error |
 | `logs` | daily logs on/off: `{"ft8", "wefax", "cw", "rtty", "sstv", "acars", "dsd", "ism", "packet", "pocsag", "sonde", "hfdl", "ais"}` (`acars` covers both the ACARS and the VDL2 log) |
 | `trsp_name`, `trsp_sat` | transmitter and satellite of the Doppler correction (`/api/sat/doppler`) while it is on, empty otherwise |
+| `trsp_hz` | only while it is on: the frequency as the satellite sends it, without Doppler (Hz) |
 | `tx_capable`, `tx_enabled`, `can_tx`, `tx`, `tx_info` | transmitter (LimeSDR) |
 | `wf` | waterfall format: `bins`, `db_min`, `db_step`, `rows_per_s` |
 
@@ -117,7 +122,10 @@ the newest data of its station; `aisstate` the decoder state. ADS-B: `adsb_freq`
 range map (kept in `data\adsb_range.json`): `qth`, `since`, `bin_deg` (2), `bands` (`10000`, `20000`, `30000`, `max`: sector → the farthest
 position in it) and `max_km` of each band. The event `adsb` comes once a second with `ac` (the
 aircraft changed since the last one, without `trail`), `msgs` (new messages, at most 60), `gone` (ICAO addresses dropped after 10 min) and `info`;
-`adsbstate` the decoder state.
+`adsbstate` the decoder state. CELLS (GSM / LTE / NB-IoT cells): the state has `cellscan`; `GET /api/cellscan` gives the decoder state (`enabled`, `phase`, `scans`, `last_scan`,
+`error`, `next_in` seconds to the next scan, `sweep` = `null` or `{"band", "step", "steps", "all"}`), the `bands` this VFO can sweep (`[{"id", "label"}]`), `stale_s` and the cells in `list`: `key`,
+`tech` (`GSM`, `LTE`, `NB-IoT`), `freq_hz`, `freq_off_hz`, `band`, `chan`, `pci` (the BSIC of a GSM cell, see `id_name`), `level_db`, `first`, `last`, `seen` and, when decoded, `mcc`, `mnc`, `op`, `lac` / `tac`, `ci`,
+`bw_mhz`, `ports`, `mode`, `plmns`, `arfcns`, `neigh`… `POST /api/cellscan` with `{"sweep": "800"}` (a band id or `"all"`) starts a sweep (409 with `error` when it cannot), `{"sweep": null}` stops it and tunes back; `DELETE` clears the list.
 
 ### POST /api/set
 
@@ -171,6 +179,7 @@ Send any combination of these keys:
 | `dab_sid` | remembers the station of the current DAB channel (`"0x5464"`, `null` = stopped) |
 | `dab`, `dab_channel` | DAB on / off and channel. `dab: true` starts welle-cli and switches the VFO to 2.048 MS/s on the channel centre (ACARS and VDL2 off, RTL-SDR only); `dab: false` restores the sample rate; `dab_channel` alone retunes a running DAB |
 | `hfdl`, `hfdl_band` | HFDL decoder on / off; `hfdl_band` (index into `hfdl_bands`) centres and tunes the VFO on the middle of that band and turns HFDL on (ACARS, VDL2, DAB and ISM off). HFDL decodes all channels inside the band of the VFO and mutes its audio; not on a chained VFO |
+| `cellscan`, `cellscan_sweep` | CELLS decoder on / off (the other IQ decoders off); switching it on sweeps all the mobile bands of the VFO once and tunes it back, with `cellscan_sweep: false` in the same request it stays on its frequency; not on a chained VFO |
 | `ais`, `ais_center` | AIS decoder on / off; `ais_center: true` centres and tunes the VFO on 162.000 MHz in FM (between the two AIS channels, both are decoded) and turns AIS on (ACARS, VDL2, DAB, ISM and HFDL off). AIS decodes the channels inside the band of the VFO and mutes its audio; not on a chained VFO |
 | `ism_raw` | ISM: also show packages no decoder read (rtl_433 pulse analyzer), saved per VFO |
 | `ism`, `ism_hz` | ISM decoder on / off and preset (one of `ism_freqs`). `ism: true` starts rtl_433, mutes the audio and switches the VFO to 2.048 MS/s on that preset in AM (ACARS, VDL2 and DAB off, RTL-SDR only); `ism: false` restores the sample rate; `ism_hz` alone re-centres a running decoder |
@@ -189,7 +198,7 @@ On connect a `status` event with the full state, then:
 | `wf` | waterfall row |
 | `meter` | S-meter level in dBFS, `{"db": -73.5}`, for every block of samples (as often as `wf`) |
 | `ft8`, `ft8cycle`, `ft8stclear` | FT8 decode (with `ts`, and `call` / `grid` / `lat` / `lon` of the transmitting station when the message has them); start of a 15 s cycle; the station map was cleared |
-| `cwchan`, `cwtext`, `cwstate` | CW: new characters of a station (`id`, `t`, per-character confidence `c` 0–9); the same for the followed station only (`t`, `c`: log, audio bubble); decoder state once a second (followed station, `channels` with the end of their text and timing `profile`) |
+| `cwchan`, `cwtext`, `cwstate` | CW: new characters of a station (`id`, `t`, per-character confidence `c` 0–9); the same for the followed station only (`t`, `c`: log); decoder state once a second (followed station, `channels` with the end of their text and timing `profile`) |
 | `rttytext`, `rttystate` | RTTY text (`q`: one character per text character, "1" sure / "0" after recent framing errors); decoder state |
 | `rttyviz` | RTTY tuning indicator data, 10× a second, only for about 3 s after each `POST /api/rtty {"action": "viz"}` |
 | `packet`, `packetstate` | PACKET: one valid AX.25 frame (see `/api/packet`); decoder state (counters, AFC, error) |
@@ -204,6 +213,7 @@ On connect a `status` event with the full state, then:
 | `vdl2state` | VDL2 decoder state |
 | `dabstate` | DAB state (channel, welle-cli connected, dongle on channel, error) |
 | `adsb`, `adsbstate` | ADS-B: changed aircraft and new messages once a second; decoder state (see `/api/adsb`) |
+| `cellscan`, `cellscanstate` | CELLS: a cell found or updated; decoder state (see `/api/cellscan`) |
 | `ism`, `ismstate` | ISM device message (the same `id` again = the repeat count `n` of a message grew); decoder state (`enabled`, `error`, `count`, `dropped`, `running`, `raw`, `raw_count`, `channels` = centres of the rtl_433 channels, `channel_rates` = their sample rates); a RAW row has `raw: true`, `view` (triq.org link) and `flex`. A decoded message has `fields` (its values, numbers as numbers) and `dev` (device key `model|id|channel`); `ismstate` has `rate` (messages per minute, the last 60 minutes, the oldest first) |
 | `ismdev` | an ISM device after a new message of it: `key`, `model`, `dev_id`, `channel`, `first`, `last`, `n`, `fields`, `freq_hz`, `rssi`, `snr`, `mod`, `protocol`, `mic`, `new` (not heard on this PC in 60 days), `times` (message times of the last hour), `series` ([t, °C, %] per 5 min, 24 h), `act` ([t, messages] per 5 min, 24 h) |
 | `ismnames` | names, pins and hidden ISM devices changed: `{key: {name, pin, hide}}` (`data\ism_devices.json`, all VFOs) |
@@ -337,6 +347,44 @@ Airspaces, airports, navaids, reporting points and obstacles drawn on the decode
 | POST | `/api/vectormaps/fua` | downloads the activated airspaces of Slovakia (LPS SR, gis.lps.sk/vfrm: AUP / UUP and national areas) as the map `fua_SK`, kind `fua` (parts `active`, `planned`; `start`, `end` UTC, `lower`, `upper`, `type`, `activity`), and answers `{"map": {...}}`; while it exists `GET /api/vectormaps` has it downloaded again in the background every 2 minutes; 502 when the site fails |
 | POST | `/api/vectormaps/note` | `{"key": "openaip:<id>", "name", "note"}` stores the own name and note of an object (key `src:srcId` as in `hidden`; both empty removes them) in `data\vectormaps_notes.json` and answers `{"notes": {...}}`; `GET /api/vectormaps` also answers `notes` |
 | POST | `/api/vectormaps/view` | `{"cats": {"kind" or "kind.cat": bool}, "lbl": {kind: bool}, "maxFL", "style", "srcs": {source: bool}, "maps": {id: bool}, "hidden": ["<src>:<srcId>", ...]}` stores what is shown into every map file (only the files that change are rewritten); answers `{"view"}` |
+
+## Community (community.py)
+
+The account and the connection to the community server; its protocol is in [server/README.md](../server/README.md). The POST requests
+work only from the page of this RADIMCOM and answer the same as `GET /api/community`.
+
+| Method | Path | |
+|---|---|---|
+| GET | `/api/community` | the account, what is shared and the connection; never the password or the token |
+| POST | `/api/community` | what is shared: `share`, `receive`, `listed`, `share_vfo`, `connect` (bool), `prec` (`grid6` / `grid4` / `exact` / `hidden`), `qth`, `msg`, `device` (name of this PC, 1–20 of `A-Z a-z 0-9 _ -`, not `Pi-…`) |
+| GET | `/api/community/info` | the terms of the server |
+| GET | `/api/community/dec` | `?kind=adsb\|sonde\|ism&since=N`: the decoded data of the other members, `{"on", "n", "msgs"}`; subscribed only while asked |
+| GET | `/api/community_out` | on a VFO, from this PC only: `?kinds=adsb,sonde,ism,fr24`, the new decoded data of its own receivers for the launcher to send |
+| GET | `/api/community/users` | the state; with `?rev=N` of the last answer also the members when something changed. `devs` of a member = its devices: `host`, `pi`, `up`, `ts` |
+| GET | `/api/community/user/<userid>` | one member with `devs` and the `vfos` of each; 404 when not in the list |
+| GET | `/api/community/vfo` | sharing of the VFOs with the members: `why` (empty = ready), `ip`, `ports` (`{"5555": true}` = reachable), `error`, `blocked` |
+| POST | `/api/community/vfo/listen` | `{"uid", "host", "vfo"}`: asks the owner, tries the connection and offers the VFO in SDR SOURCES; the answer is its device |
+| POST | `/api/community/vfo/block` | `{"uid", "on"}`: a member may not listen to any VFO here |
+| POST | `/api/community/vfo/ticket` | from this PC only: `{"src": "cmty:…"}` → `{"addr", "ticket"}` for a VFO process |
+| POST | `/api/sources/return` | `{"vfo"}`: the VFO that listens to a member gets its own source and settings back |
+| POST | `/api/community/register`, `activate`, `password`, `ask_key`, `delete`, `forget` | the account |
+
+## Remote dongle servers (rtltcp)
+
+### POST /api/rtltcp/community
+
+The optional community mode of a server (rtltcp-manager 1.5.2+, see [Community](../docs/community.md)); only from the page of this
+RADIMCOM and only for a server of `vfos.json`.
+
+```json
+{"server": "192.168.1.50", "action": "get" | "send" | "off", "settings": {…}}
+```
+
+- `get`: the saved settings (`server`, `port`, `tls`, `tls_verify`, `user`, `userid`, `grid6`, `prec`, `decoders`, `ctl_enabled`, `has_password`; never the password).
+- `send`: saves `settings` in `data\rtltcp_community.json` and sends them to the server, which switches the community on. An empty password keeps the saved one.
+- `off`: the server leaves the community.
+
+The manager takes the same settings at `POST /community` (and shows them, without the password, at `GET /community` and as `community` in `/status.json`).
 
 ## Examples
 

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% macro url(topic='', live=false) %}{{ url_for('admin.mqtt', topic=topic or none, q=q or none, live=1 if live else none) }}{% endmacro %}
+{% macro livekey() %}<a class="key{% if live %} on{% endif %}" href="{{ url(topic, not live) }}" title="{{ 'Stop the refresh, e.g. to read or copy a message' if live else 'Refresh the page every 3 seconds' }}">{{ '● LIVE' if live else 'LIVE' }}</a>{% endmacro %}
+{% block head %}{% if live %}<meta http-equiv="refresh" content="3;url={{ url_for('admin.mqtt', topic=topic or none, q=q or none, live=1, auto=1) }}">
+{% endif %}{% endblock %}
+{% block main %}
+{% if not reading %}<p class="b bad">Not connected to the broker: open the page again in a moment.</p>{% endif %}
+{% if topic %}
+<div class="bar"><a class="key" href="{{ url() }}">ALL TOPICS</a>{{ livekey() }}<span>{{ messages | length }} messages, the newest first, times in UTC</span></div>
+<h1 class="path">{% for name, filter in path %}{% if not loop.first %}<i>/</i>{% endif %}<a href="{{ url(filter, live) }}" title="{{ filter }}">{{ name or '(empty)' }}</a>{% endfor %}</h1>
+{% for m in messages %}
+<section class="b{% if loop.first %} lit{% endif %}"><h2><span>{{ 'STORED BEFORE, TIME NOT KNOWN' if m.stored else m.ts | clock }}</span><i>{{ m.kind }} · {{ m.size }} B</i></h2>
+{% if m.topic != topic %}<p><a href="{{ url(m.topic, live) }}">{{ m.topic }}</a></p>{% endif %}
+<pre{% if loop.first %} class="tall"{% endif %}>{{ m.text if loop.first else m.text[:text_max] }}{% if not loop.first and m.text | length > text_max %}…{% endif %}</pre></section>
+{% else %}<p class="none">No message yet.</p>{% endfor %}
+{% else %}
+<form class="bar"><input name="q" value="{{ q }}" placeholder="part of a topic" aria-label="Search">{% if live %}<input type="hidden" name="live" value="1">{% endif %}<button>SHOW</button>{{ livekey() }}
+  <span>{{ topics | length }} topics{% if more %}, more than the server keeps{% endif %}. Topics without a stored message appear with their first message.</span></form>
+<div class="b scroll"><table class="topics"><tr><th>TOPIC</th><th class="w-n">MESSAGES</th><th class="w-n">LAST SIZE</th><th class="w-last">LAST MESSAGE (UTC)</th></tr>
+{% for t in topics %}<tr><td title="{{ t.topic }}"><a href="{{ url(t.topic, true) }}">{{ t.topic }}</a></td><td>{{ t.n }}</td><td>{{ t.size }} B</td><td>{{ 'stored before' if t.stored else t.ts | clock }}</td></tr>{% endfor %}</table></div>
+<form class="bar"><input name="topic" class="wide" placeholder="or a filter: radimcom/v1/community/+/device/+/status" aria-label="Topic or filter"><input type="hidden" name="live" value="1"><button>OPEN</button></form>
+{% endif %}
+{% endblock %}

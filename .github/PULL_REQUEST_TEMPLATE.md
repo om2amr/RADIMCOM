@@ -4,13 +4,18 @@
 
 ## How it was tested
 
-<!-- There is no automated test suite. Say what you tried, with which SDR hardware, mode and decoder. -->
+<!-- Say what you tried, with which SDR hardware, mode and decoder (for rpi/: which Pi and OS), and the result of the unit tests. -->
+
+## Changelog
+
+<!-- The text for CHANGELOG.md and installer/INSTALL.txt. The maintainer copies it there after the merge: do not edit those files. -->
 
 ## Checklist
 
 - [ ] One topic only
 - [ ] `README.md` and `API/API.md` updated if behaviour or the HTTP API changed
-- [ ] `CHANGELOG.md` and `installer/INSTALL.txt` updated if users will notice the change
+- [ ] Change log text written above, `CHANGELOG.md` and `installer/INSTALL.txt` not edited
+- [ ] `.venv\Scripts\python -m unittest discover -s tests` passes; new tests are `unittest.TestCase`, not pytest
 - [ ] Version number not changed
 - [ ] Nothing from my own station committed (data, logs, recordings, dongle serial numbers)
 - [ ] New third-party components added to `NOTICE.md`

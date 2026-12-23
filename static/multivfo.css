@@ -1,0 +1,40 @@
+/* MULTI VFO (multivfo.js): the spectrum + waterfall of up to 4 VFOs side by side in .scope. The selected VFO keeps the
+   main spectrum / waterfall (moved into its place by --mv-x/y/w/h), the others are tiles (.mv-tile). */
+.scope.mv > #axis, .scope.mv > .spectrum-wrap, .scope.mv > .waterfall-wrap { position: absolute; left: var(--mv-x); width: var(--mv-w); min-height: 0; }
+.scope.mv > #axis { top: var(--mv-y); }
+.scope.mv > .spectrum-wrap { top: calc(var(--mv-y) + 39px); height: calc((var(--mv-h) - 39px) * .36); }
+.scope.mv > .waterfall-wrap { top: calc(var(--mv-y) + 39px + (var(--mv-h) - 39px) * .36); height: calc((var(--mv-h) - 39px) * .64); }
+.scope.mv > #zoomBar { top: calc(var(--mv-y) + 2px); right: calc(100% - var(--mv-x) - var(--mv-w) + 6px); }
+/* low places: the dB and WF bars without their cells (− / + and the wheel stay), so the RUN / PAUSE key is not covered */
+.scope.mv :is(#specZoomBar, #wfZoomBar) .zb-cells { display: none; }
+
+.mv-tile { position: absolute; display: flex; flex-direction: column; overflow: hidden; cursor: pointer; background: #050506; }
+.mv-tile[hidden] { display: none; }
+.mv-body { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; }
+.mv-spec { position: absolute; left: 0; right: 0; top: 0; height: 36%; }
+.mv-wf { position: absolute; left: 0; right: 0; bottom: 0; height: 64%; border-top: 1px solid #44474d; }
+/* the lines between the places */
+.mv-frame { position: absolute; z-index: 6; pointer-events: none; box-sizing: border-box; border: 0 solid #59606a; }
+.mv-frame[hidden] { display: none; }
+.mv-frame.l { border-left-width: 2px; }
+.mv-frame.t { border-top-width: 2px; }
+
+/* the passband and the tuned frequency, as in the main spectrum */
+.mv-pass { position: absolute; top: 0; bottom: 0; min-width: 6px; box-sizing: border-box; background: rgba(255, 181, 71, .07);
+  border: solid rgba(255, 181, 71, .6); border-width: 0 1px; pointer-events: none; }
+.mv-tune { position: absolute; top: 0; bottom: 0; width: 1px; background: #ff5d5d; pointer-events: none; }
+.mv-lbl { position: absolute; top: 6px; transform: translateX(-50%); padding: 2px 6px; border: 1px solid rgba(255, 181, 71, .7);
+  border-radius: 5px; background: rgba(10, 13, 18, .85); color: #ffb547; font: 600 10px/12px system-ui, sans-serif;
+  text-align: center; white-space: pre; pointer-events: none; }
+.mv-badge { position: absolute; left: 6px; bottom: 6px; z-index: 3; padding: 2px 8px; border-radius: 4px; border: 1px solid #3f62e6;
+  background: rgba(10, 16, 48, .88); color: #a9bbff; font: 700 11px/14px system-ui, sans-serif; letter-spacing: .06em; pointer-events: none; }
+.mv-badge.main { border-color: var(--yellow); background: rgba(10, 13, 18, .85); color: var(--yellow); }
+.mv-badge[hidden], .mv-off[hidden],:is(.mv-pass, .mv-tune, .mv-lbl)[hidden] { display: none; }
+.mv-off { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 4px; padding: 0 12px; background: rgba(5, 5, 6, .8); color: #8b95a1; font: 700 18px system-ui, sans-serif; letter-spacing: .1em; }
+.mv-off small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11px system-ui, sans-serif; letter-spacing: 0; }
+
+/* the key of a VFO shown beside the selected one: navy blue frame and glow; red (TX, REC) and the yellow key stay */
+html .key.key[data-mv]:not(.on, .tx, .vfo-rec-on) { --led: #2c4fd8; border-color: #2c4fd8;
+  box-shadow: var(--key-raised, none), inset 0 0 0 1px rgba(44, 79, 216, .75), 0 0 9px rgba(44, 79, 216, .85); }
+html .key.key[data-mv]:not(.on, .tx, .vfo-rec-on, .busy) { color: #9db1ff; text-shadow: 0 0 6px rgba(80, 115, 255, .7); }

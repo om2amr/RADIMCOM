@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebRC – RADIMCOM in the browser</title>
+<link rel="icon" type="image/png" href="/static/favicon.png">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: #0b0f14; color: #d4dde8; font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 48px 20px; }
+  h1 { margin: 0; font-size: 28px; color: #fff; }
+  h1 b { color: #ffb547; }
+  p { margin: 6px 0 24px; color: #93a1b1; }
+  [hidden] { display: none !important; }
+  form { display: flex; gap: 8px; }
+  input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid #3a4655; border-radius: 6px; background: #10161d; color: #fff; font: inherit; }
+  button { font: inherit; cursor: pointer; }
+  form button { padding: 10px 18px; border: 0; border-radius: 6px; background: #ffb547; color: #10151b; font-weight: 600; }
+  #list { display: grid; gap: 8px; }
+  #list button { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 12px 14px; border: 1px solid #2b3440; border-radius: 8px;
+    background: #10161d; color: inherit; text-align: left; }
+  #list button:hover:not(:disabled), #list button.on { border-color: #ffb547; }
+  #list button:disabled { opacity: .5; cursor: default; }
+  #list b { color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #list small { color: #93a1b1; }
+  #list i { font-style: normal; color: #ffb547; font-size: 12px; align-self: center; }
+  #msg { min-height: 1.5em; margin-top: 14px; color: #ff8a7a; }
+  #msg.wait { color: #ffb547; }
+</style>
+</head>
+<body>
+<main>
+  <h1>RADIMCOM <b>WebRC</b></h1>
+  <p id="sub">A receiver in your browser, for invited members.</p>
+  <form id="login" hidden>
+    <input id="code" type="password" autocomplete="current-password" placeholder="Access code" aria-label="Access code" required>
+    <button>LOG IN</button>
+  </form>
+  <div id="list" hidden></div>
+  <div id="msg" role="status"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const say = (t, wait) => { $("msg").textContent = t; $("msg").className = wait ? "wait" : ""; };
+const mhz = (hz) => (hz / 1e6).toLocaleString("en", { maximumFractionDigits: 3 });
+
+async function show() {
+  const r = await fetch("/webrc/info");
+  $("login").hidden = r.ok;
+  $("list").hidden = !r.ok;
+  if (!r.ok) { $("code").focus(); return; }
+  const d = await r.json();
+  $("sub").textContent = `${d.user}: pick a receiver.`;
+  $("list").replaceChildren(...d.servers.map((s) => {
+    const b = document.createElement("button"), n = document.createElement("b"), t = document.createElement("small"), i = document.createElement("i");
+    n.textContent = n.title = s.name;
+    t.textContent = `${s.device} · ${mhz(s.min_hz)}–${mhz(s.max_hz)} MHz`;
+    i.textContent = s.busy ? "IN USE" : s.id === d.server ? "RUNNING" : "";
+    b.disabled = s.busy;
+    b.className = s.id === d.server ? "on" : "";
+    b.append(n, i, t);
+    b.onclick = () => start(s);
+    return b;
+  }));
+  if (!d.servers.length) say("No receivers in the list yet.");
+}
+
+async function start(s) {
+  for (const b of $("list").children) b.disabled = true;
+  say(`Starting ${s.name}…`, true);
+  const r = await post("/webrc/source", { id: s.id });
+  if (!r.ok) { await show(); say((await r.json()).error); return; }
+  for (let i = 0; i < 40; i++) {                       // the receiver process needs a few seconds, then it connects
+    await new Promise((f) => setTimeout(f, 1000));
+    const a = await fetch("/v/api/state").catch(() => null);
+    if (!a || !a.ok) continue;
+    const d = await a.json();
+    if (d.status === "running") { location.href = "/"; return; }
+    if (d.error) break;
+  }
+  await post("/webrc/stop", {});                       // the place is free for the others
+  await show();
+  say(`${s.name} does not answer, try another one.`);
+}
+
+$("login").onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await post("/webrc/login", { code: $("code").value });
+  if (!r.ok) { say(r.status === 429 ? "Too many attempts, wait a minute." : (await r.json()).error); return; }
+  say("");
+  show();
+};
+show();
+</script>
+</body>
+</html>

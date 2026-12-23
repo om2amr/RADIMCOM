@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-layout="b"><!-- data-layout: the rules of the head in layoutb.css hang on it -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,14 +11,20 @@
 <link rel="stylesheet" href="/static/setcat.css"><!-- SETTINGS: the category blocks (setcat.js) -->
 <link rel="stylesheet" href="/static/settree.css"><!-- SETTINGS as a tree (settree.js) -->
 <link rel="stylesheet" href="/static/tabtree.css"><!-- SATELLITES and DECODERS: a tree of the pages (tabtree.js) -->
+<link rel="stylesheet" href="/static/comsrc.css"><!-- COMPOSITE map: Sources bar, STATS window (comsrc.js) -->
 <link rel="stylesheet" href="/static/cod.css"><!-- COMPOSITE DECODER tab (cod.js) -->
+<link rel="stylesheet" href="/static/cod_ism.css"><!-- COMPOSITE DECODER › ISM (cod_ism.js) -->
+<link rel="stylesheet" href="/static/cod_map.css"><!-- COMPOSITE DECODER: the MAP of a page = the COMPOSITE map, one kind -->
+<link rel="stylesheet" href="/static/cod_core.css"><!-- COMPOSITE DECODER: decoder pages (cod_core.js) -->
+<link rel="stylesheet" href="/static/cmtytab.css"><!-- COMMUNITY tab (cmtytab.js) -->
 <link rel="stylesheet" href="/static/hlstats.css"><!-- HAMLOG › LOG › STATS (hlstats.js) -->
 <link rel="stylesheet" href="/static/ft8logged.css"><!-- FT8: the QSO LOGGED bubble over the map (ft8logged.js) -->
-<link rel="stylesheet" href="/static/keyshide.css"><!-- experimental: fold the function keys away (keyshide.js) -->
-<link rel="stylesheet" href="/static/layoutb.css"><!-- LAYOUT B of the head (A/B test, layoutb.js) -->
-<link rel="stylesheet" href="/static/afset.css"><!-- AF SETTINGS under TX CONTROL in B (afset.js) -->
+<link rel="stylesheet" href="/static/layoutb.css"><!-- the head (layoutb.js) -->
+<link rel="stylesheet" href="/static/afset.css"><!-- AF SETTINGS under TX CONTROL (afset.js) -->
 <link rel="stylesheet" href="/static/globe.css"><!-- the decoder maps as a globe (globe.js) -->
+<link rel="stylesheet" href="/static/satglobe.css"><!-- SATELLITES › MAP: the globe (satglobe.js) -->
 <link rel="stylesheet" href="/static/ft8globe.css"><!-- DECODERS › FT8: the globe of the stations (ft8globe.js) -->
+<link rel="stylesheet" href="/static/community.css"><!-- SETTINGS › COMMUNITY (community.js) -->
 <link rel="stylesheet" href="/static/mqttwx.css"><!-- SETTINGS › MQTT and the weather in the AD (mqttwx.js) -->
 <link rel="stylesheet" href="/static/dvk.css"><!-- DVK key + SETTINGS › TRANSCEIVER › DVK (dvk.js) -->
 <link rel="stylesheet" href="/static/txmon.css"><!-- TX MON key + SETTINGS › FT-897 sub-pages (txmon.js) -->
@@ -27,12 +33,14 @@
 <link rel="stylesheet" href="/static/hamcal.css"><!-- SETTINGS › CALENDAR (hamcal.js) -->
 <link rel="stylesheet" href="/static/mtbubble.css"><!-- GRAVES: info bubbles over the LIVE waterfall (mtbubble.js) -->
 <link rel="stylesheet" href="/static/mthist.css"><!-- GRAVES: LIVE over the whole width, HISTORY = echoes | detail (mthist.js) -->
+<link rel="stylesheet" href="/static/amsatstat.css"><!-- SATELLITES: AMSAT status, HEARD (amsatstat.js) -->
 <link rel="stylesheet" href="/static/audiolat.css"><!-- SETTINGS › RADIMCOM › AUDIO LATENCY (audiolat.js) -->
+<link rel="stylesheet" href="/static/gnss.css"><!-- DECODERS › GPS (gnss.js) -->
+<link rel="stylesheet" href="/static/multivfo.css"><!-- MULTI VFO: more VFOs in the spectrum (multivfo.js) -->
 <!-- SET → SKINS: the chosen finish is applied before the first paint (app.js keeps it up to date) -->
 <script>try { const d = document.documentElement, k = localStorage.getItem("skin"), c = localStorage.getItem("skinPaint");
   if (k) d.dataset.skin = k; if (c) d.style.setProperty("--paint", c);
-  if (localStorage.getItem("skinInk")) d.dataset.ink = localStorage.getItem("skinInk");
-  if (localStorage.getItem("layout") !== "a") d.dataset.layout = "b"; } catch (e) { d.dataset.layout = "b"; }</script>
+  if (localStorage.getItem("skinInk")) d.dataset.ink = localStorage.getItem("skinInk"); } catch (e) { /* no storage */ }</script>
 </head>
 <body>
 <!-- the whole page is a "virtual window" (min. 1920×820 px) that app.js scales down/up to the size of the
@@ -57,22 +65,11 @@
     <div class="r-glass">
     <div class="meter-box">
       <svg id="smeter" class="meter-face" viewBox="0 0 260 100" aria-label="S-meter"></svg>
-      <!-- dark window under the S-meter: S reading and the load of the PC -->
-      <div class="meter-info">
-        <div id="smeterText" class="meter-val"></div>
-        <!-- RADIMCOM / whole PC: the bright part of a bar = RADIMCOM (server + window), the dim one = the whole PC -->
-        <div id="sysLoad" class="sys-load" hidden>
-          <span class="sys-remote" id="sysRemote" hidden title="The numbers are of the server PC (this page is opened from another PC)">SRV</span><span>CPU</span><i class="sys-bar"><i id="sysCpuPc" class="pc"></i><i id="sysCpuBar"></i></i><b id="sysCpu"></b>
-          <span>MEM</span><i class="sys-bar"><i id="sysMemPc" class="pc"></i><i id="sysMemBar"></i></i><b id="sysMem"></b>
-        </div>
-        <!-- space weather in short (PROP): solar flux, Kp, A, NOAA R / S / G; green / amber / red by the worst; a click opens PROPAGATION -->
-        <div id="propChip" class="prop-chip" hidden role="button" tabindex="0"></div>
-      </div>
     </div>
 
     <!-- right cell of the glass: the clock (digits, under them the date and LOC / UTC), under it the AD = additional display.
-         The AD shows one thing, by priority: 1. error messages (red, confirmed by OK), 1b. the satellite the Doppler
-         correction of this VFO follows (satad.js), 2. rotor AZ / EL (MONITOR in
+         The AD shows one thing, by priority: 1. error messages (red, confirmed by OK; in a window in
+         the middle of the screen), 2. rotor AZ / EL (MONITOR in
          RCTRL › SETTINGS), 3. DAB now on air (station, SNR, DLS text), 4. DSD calls on air (a line per slot), 5. RDS -->
     <div class="r-aux">
     <div class="r-clock" id="clockBox" role="button" tabindex="0" title="Click to switch UTC / local time">
@@ -84,7 +81,7 @@
         <span class="ad-err-text" id="adErrText"></span><span class="ad-err-more" id="adErrMore"></span>
         <button class="ad-ok" id="adErrOk" title="Accept the message">OK</button>
       </div>
-      <div class="ad-sat" id="adSat" hidden></div>
+      <div class="ad-news" id="adNews" hidden><span class="ad-news-t"><small>COMMUNITY</small><span id="adNewsText"></span></span><button class="ad-ok" id="adNewsOk" title="Read: the announcement goes away here, it stays in the COMMUNITY tab">OK</button></div><!-- an announcement (cmtytab.js) -->
       <div class="ad-rot" id="adRot" hidden title="Rotor of the station (MONITOR in RCTRL › SETTINGS)">
         <span class="ad-rot-v"><span class="ad-rot-tag">ROTOR</span><small>AZ</small><b id="adRotAz">–</b><small>EL</small><b id="adRotEl">–</b></span>
         <span class="ad-rot-tgt" id="adRotTgt"></span>
@@ -128,8 +125,6 @@
     </div>
 
     </div>
-    <!-- VFO keys under the glass, each one under its own VFO window (filled by app.js); a click on a VFO window selects it too -->
-    <div class="r-sel"><div class="vfo-banks" id="vfoBanks" hidden><button class="key vfo-bank" data-bank="0">BANK A–D</button><button class="key vfo-bank" data-bank="1">BANK E–H</button></div><div class="vfo-keys" id="vfoKeys"></div></div>
   </div>
 
   <!-- master section at the right: logo, type and version, MONITOR faders with the level meter, mute, RECORD -->
@@ -205,7 +200,7 @@
         <!-- the station's callsign (SETTINGS › STATION); the line keeps its height while it is empty -->
         <span class="r-call" id="logoCall"></span>
         <!-- version under the logo (installer and update_check read it from .r-ver); a newer one blinks beside it, DONATE under it -->
-        <span class="r-vers"><span class="r-ver">Ver. 1.4</span><a class="r-upd" id="updLink" href="https://github.com/om2amr/RADIMCOM/releases" target="_blank" rel="noopener noreferrer" hidden></a></span>
+        <span class="r-vers"><span class="r-ver">Ver. 1.5</span><a class="r-upd" id="updLink" href="https://github.com/om2amr/RADIMCOM/releases" target="_blank" rel="noopener noreferrer" hidden></a></span>
         <button class="r-don" id="donBtn" type="button" title="Support RADIMCOM – buy us a coffee">☕ DONATE</button>
         </div>
         <!-- only in RADIMCOM.exe (app window): FULL SCREEN key in the POWER line, over the faders (amber LED while on) -->
@@ -244,9 +239,6 @@
 
   <!-- function keys: one module of two rows for each group -->
   <div class="r-keys">
-    <div class="kgroup" data-g="VIEW"><span class="klabel">VIEW</span><div class="keys">
-      <button id="bodyKey" class="key" aria-label="Hide the lower part" aria-controls="radioBody" title="Hide / show the whole lower part with the tabs (SPECTRUM, DECODERS, SATELLITES …); lit while it is hidden"><svg class="body-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3.5" width="18" height="17" rx="2"/><path d="M3 9.5H21"/><path class="body-chev" d="M9 13.5L12 16.5L15 13.5"/></svg></button>
-    </div></div>
     <div class="kgroup" data-g="MODE"><span class="klabel">MODE</span><div class="keys" id="modes"></div></div>
     <div class="kgroup" data-g="FILTER"><span class="klabel">FILTER</span><div class="keys" id="bandwidths"></div></div>
     <div class="kgroup" data-g="GAIN"><span class="klabel">GAIN</span><div class="keys">
@@ -274,13 +266,14 @@
       <button id="humKey" class="key" title="HUM – mains hum filter in AM/LSB/USB: narrow notches at 50 Hz (or 60 Hz) and all its multiples, following the exact mains frequency of the transmitter. Base and width in SETTINGS › VFO › AUDIO">HUM</button>
       <button id="tnfKey" class="key" title="TNF – tracking notch filters (AM, SSB and CW): Shift+click in the spectrum or waterfall puts a notch on that frequency, Shift+click near a notch removes it. The notches stay on their frequencies while you tune. Click = all on/off; width and CLEAR in SETTINGS › VFO › AUDIO">TNF</button>
       <button id="apfKey" class="key" title="APF – audio peak filter in CW: a narrow resonance on the CW pitch lifts a weak signal out of the noise. Width 50 / 100 / 200 Hz in SETTINGS › VFO › AUDIO (mouse wheel on the key changes it)">APF</button>
-      <button id="afftKey" class="key" title="AFFT: the AF FFT group under TX CONTROL – the audio spectrum of the active VFO, as the bubble over the passband label (layout B). Click = open / close">AFFT</button>
+      <button id="afftKey" class="key" title="AFFT: the AF FFT group under TX CONTROL – the audio spectrum of the active VFO. Click = open / close">AFFT</button>
       <button id="binKey" class="key" title="BIN – binaural audio in CW / SSB / AM: the right ear gets the signal 90° shifted, so the signal sits in the middle of the head and the noise spreads around (headphones)">BIN</button>
     </div></div>
     <div class="kgroup" data-g="DECODE"><span class="klabel">DECODE</span><div class="keys">
       <button id="decKey" class="key" aria-controls="decPane" title="DEC: decoders on/off – shows or hides the DECODERS tab, one page for each decoder (CW, FT8, PACKET, POCSAG, RTTY, SSTV, WEFAX | ACARS, ADS-B, HFDL, VDL2 | AIS | SONDE | ISM); DAB and DSD are modes with their own tabs">DEC</button>
       <button id="comKey" class="key" aria-controls="comPane" title="COM: the COMPOSITE MAP tab – one map with everything that has a position from the decoders running on all VFOs (ADS-B, ACARS / VDL2, HFDL, AIS, SONDE); pick the sources to show. The same aircraft heard by more VFOs or decoders is joined into one">COM</button>
       <button id="codKey" class="key" aria-controls="codPane" title="COD: the COMPOSITE DECODER tab – the decoders of all VFOs joined, a page for each kind (ISM, ADS-B …)">COD</button>
+      <button id="cmtyKeyB" class="key" aria-controls="cmtyPane" title="COMMUNITY: the other stations with RADIMCOM">COMMUNITY</button>
       <button id="atcKey" class="key atc-off" aria-disabled="true" title="ATC – an AI tool for the airband voice: speech recognition (a local Whisper model fine-tuned on ATC radio, it runs on this computer, nothing goes to the internet) turns each transmission into text, finds the callsign in it (ryanair nine zulu zulu → RYR9ZZ) and selects that aircraft on the COMPOSITE map, also when only a part of the callsign was understood.
 
 Works only in AM on the airband (118–137 MHz); elsewhere the key is grey and does nothing. Set the squelch: one transmission = from the squelch opening to its closing.
@@ -307,7 +300,6 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       <button id="memKey" class="key mem-key" aria-controls="memPane" title="Memories: the MEMORIES tab (channels to recall and edit, groups, import, export)">MEM</button>
       <button id="scanKey" class="key" aria-controls="scanPane" title="SCAN: the SCAN tab – scanning the memories on this VFO (source, START / PAUSE / SKIP / LOCKOUT, squelch and ASQ of each channel)">SCAN</button>
       <button id="hlKey" class="key" aria-controls="hlPane" title="LOG: the HAMLOG tab – one log of the station for every QSO: FT8 of RADIMCOM by itself, SSB / CW / FM … typed in, the logs of WSJT-X, JTDX, Swisslog, N1MM, GridTracker imported; earlier QSOs with a call as you type it, QRZ.com, a spot to the DX cluster, ADIF export">LOG</button>
-      <button id="bandKey" class="key" aria-controls="bandGroups" title="BAND: show / hide the row of band keys (HF HAM, HF BROADCAST, VHF / UHF HAM, OTHER)">BAND</button>
     </div></div>
   </div>
 
@@ -317,8 +309,6 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 
 <!-- spectrum and waterfall (SPECTRUM tab), decoders (DECODERS tab), lists of satellites (SATELLITES tab) and settings (SETTINGS tab) -->
 <section class="radio radio-body" id="radioBody">
-  <!-- hidden lower part (VIEW) with the active VFO on DAB: the station card (#dabHero) moves here, a small display sunk into the panel -->
-  <div class="dab-mini" id="dabMini"></div>
   <!-- IQ PLAYER (iqplay.py, static/iqplay.js): shown while the active VFO plays an IQ file instead of its dongle;
        thanks to Dano OM1ATS for the idea -->
   <div class="iqp-bar" id="iqpBar" hidden>
@@ -346,6 +336,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
     <button data-tab="hl" id="hlTab" hidden>HAMLOG</button>
     <button data-tab="com" id="comTab" hidden>COMPOSITE MAP</button>
     <button data-tab="cod" id="codTab" hidden>COMPOSITE DECODER</button>
+    <button data-tab="cmty" id="cmtyTab" hidden>COMMUNITY</button>
     <button data-tab="mem" id="memTab" hidden>MEMORIES</button>
     <button data-tab="recs" id="recsTab" hidden>RECORDINGS</button>
     <button data-tab="scan" id="scanTab" hidden>SCAN <span id="scanTabDot" class="dec-new" hidden>●</span></button>
@@ -369,6 +360,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <div class="wf-schemes spec-schemes" id="specSchemes"></div>
           <label class="wf-cfg-row" title="BANDPLAN: the bands of the band plan as coloured strips with their names on the frequency axis, their description in the tooltip there"><span><input type="checkbox" id="specBandplan" checked> SHOW BANDPLAN INFO</span></label>
           <label class="wf-cfg-row" title="MEMORIES: the ▲ marks and name tags of the memories at the top edge of the spectrum (each memory can also hide its own tag in MEMORIES)"><span><input type="checkbox" id="specMems" checked> SHOW MEMORIES</span></label>
+          <label class="wf-cfg-row" title="GLOW: a soft glow around the curve of the spectrum in its colour. Off: a sharp curve and less work for the graphics card"><span><input type="checkbox" id="specGlow"> GLOW</span></label>
         </div>
       </div>
       <!-- zero level of the spectrum (bottom edge) in dB against the noise floor, the same bar as the waterfall speed -->
@@ -404,8 +396,6 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
     </div>
     <!-- frequency under the mouse: shown after 1 s without movement over the spectrum/waterfall -->
     <div class="hover-freq" id="hoverFreq" hidden></div>
-    <!-- audio spectrum: shown while the mouse is over the passband label -->
-    <div class="audio-bubble" id="audioBubble" hidden><canvas id="audioBubbleCanvas"></canvas><div class="audio-bubble-cw" id="audioBubbleCw" hidden></div></div>
     <div class="audio-bubble mic-bubble" id="micBubble" hidden><canvas id="micBubbleCanvas"></canvas></div><!-- MIC TX: the voice going out (static/mictx.js) -->
     <!-- DAB and DSD tabs: shown while the mode DAB / DSD is selected under MODE; they cover the spectrum like DECODERS -->
     <div class="dec-pane mode-pane" id="dabPane" hidden>
@@ -416,7 +406,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <span id="dabEnsemble" class="dab-ens"></span>
         <span id="dabInfo" class="muted"></span>
       </div>
-      <p class="note">Digital radio in Band III (174–240 MHz), decoded by welle-cli. Audio comes through MAIN volume; REC / REC SQ record the station playing (its MP3 as it comes, named by the station). RTL-SDR only.
+      <p class="note">Digital radio in Band III (174–240 MHz), decoded by welle-cli. Audio comes through MAIN volume; REC / REC SQ record the station playing (its MP3 as it comes, named by the station). RTL-SDR, or a SpyServer that sends at least 1.8 MS/s (FULL IQ, resampled to 2.048 MS/s; ~20–40 Mbit/s, so a server on the LAN).
         The last channel and the last station of each channel are remembered. Channels of your region: e.g. Slovakia / Czechia 12C, 12D, 7D, Austria 5C, 5D, 8B, 11C.</p>
       <div class="dab-main">
         <div class="dab-list" id="dabServices"><div id="dabEmpty" class="ft8-empty">Searching the ensemble…</div></div>
@@ -542,7 +532,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <select id="cwSpan"><option value="filter">Filter</option><option value="wide">Wide ±3.4 kHz</option><option value="visible">Visible</option></select>
         </label>
         <span class="txt-info" id="cwInfo"></span>
-        <button id="cwAuto" class="key small" hidden title="The strongest station is the followed one again (automatic): its text goes to the log and the audio spectrum bubble">AUTO</button>
+        <button id="cwAuto" class="key small" hidden title="The strongest station is the followed one again (automatic): its text goes to the log">AUTO</button>
         <label class="wf-opt log-opt" title="Write to the daily log data\logs\cw\YYYY\MM\DD\cw_YYYY-MM-DD.txt (UTC, shared by all VFOs); the text of the followed station"><input type="checkbox" data-log="cw">LOG</label>
         <button id="cwTune" class="key small" title="Switches to CW and tunes exactly to the followed station (amber row)">TUNE</button>
         <button id="cwClear" class="key small" title="Empty the table; stations still on the air come back within half a second with empty text">CLR</button>
@@ -558,6 +548,11 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <button id="cwTxSend" class="key small" title="Send the text once (PTT for the whole text, at most 110 s)">SEND</button>
           <button id="cwTxStop" class="key small" title="Stop: the mark on the air ends with its normal fall, PTT off">STOP</button>
         </div>
+        <div class="cwtx-row cwtx-pre" id="cwTxPre">
+          <label class="wf-opt" title="The other station's callsign for the texts; empty = the call decoded from the followed station (amber row)">HIS CALL <input id="cwTxHis" maxlength="12" spellcheck="false" autocomplete="off"></label>
+          <label class="wf-opt" title="The report the other station gets in the REPORT text (599 is sent as 5NN). A click on a CALL of the table fills it in, estimated from the SNR, and puts the report text into the field; empty = from the followed station, else 599">RST <input id="cwTxRst" maxlength="3" inputmode="numeric" spellcheck="false" autocomplete="off"></label>
+        </div>
+        <div class="cwtx-edit" id="cwTxEdit" hidden></div>
         <div class="cwtx-prog" id="cwTxProg"></div>
       </div>
       <div class="cw-list" id="cwList">
@@ -768,7 +763,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <table class="ft8-tbl">
           <colgroup><col class="c-utc"><col class="c-snr"><col class="c-dt"><col class="c-hz"><col class="c-km"><col class="c-f"><col><col class="c-cty"><col class="c-cty"></colgroup>
           <thead><tr><th>UTC</th><th title="Signal-to-noise ratio in 2.5 kHz">SNR dB</th><th class="num" title="Time offset from the PC clock">DT s</th>
-            <th class="num" title="Audio offset in the 0–3 kHz passband">AF Hz</th><th class="num" title="Distance from our locator to the centre of the sending station's locator (from this message or one heard before), great circle">km</th><th class="num">kHz</th><th class="ft8-msg-th">Message<span class="ft8-only" id="ft8Only" title="Show only some decodes (messages to me always stay). The NEW kinds add up; CQ/73 narrows them to the stations free to call (CQ, or a QSO ending with RR73 / RRR / RR / 73), which a double click answers at once"><span class="lbl">ONLY</span><label title="NEW DXCC or NEW BAND (needs NEEDED)"><input type="checkbox" data-fo="dx">DXCC/BAND</label><label title="NEW GRID: the locator not yet on this band (needs NEEDED)"><input type="checkbox" data-fo="grid">GRID</label><label title="NEW CALL: never worked (needs NEEDED)"><input type="checkbox" data-fo="call">CALL</label><label title="Only stations that can be called at once (a double click): calling CQ, or just ending a QSO with RR73 / RRR / RR / 73"><input type="checkbox" data-fo="cq">CQ/73</label></span></th><th class="cty" title="Country of the sending station, from its callsign prefix">From</th><th class="cty" title="Country of the called station, from its callsign prefix">To</th></tr></thead>
+            <th class="num" title="Audio offset in the 0–3 kHz passband">AF Hz</th><th class="num" title="Distance from our locator to the centre of the sending station's locator (from this message or one heard before), great circle">km</th><th class="num">kHz</th><th class="ft8-msg-th">Message<span class="ft8-only" id="ft8Only" title="Show only some decodes (messages to me always stay). The NEW kinds add up; CQ/73 narrows them to the stations free to call (CQ, or a QSO ending with RR73 / RRR / RR / 73), which a double click answers at once"><span class="lbl">ONLY</span><label title="NEW DXCC or NEW BAND (needs NEEDED)"><input type="checkbox" data-fo="dx">DXCC/BAND</label><label title="NEW GRID: the locator not yet on this band (needs NEEDED)"><input type="checkbox" data-fo="grid">GRID</label><label title="NEW CALL: never worked (needs NEEDED)"><input type="checkbox" data-fo="call">CALL</label><label title="Only stations that can be called at once (a double click): calling CQ, or just ending a QSO with RR73 / RRR / RR / 73"><input type="checkbox" data-fo="cq">CQ/73</label></span></th><th class="cty" title="Country of the called station, from its callsign prefix">To</th><th class="cty" title="Country of the sending station, from its callsign prefix">From</th></tr></thead>
           <tbody id="ft8Rows"></tbody>
         </table>
         <div id="ft8Empty" class="ft8-empty">No messages yet.</div>
@@ -877,6 +872,61 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       </div>
     </section>
 
+    <!-- CELLS (cellscan.py: GSM / LTE / NB-IoT cell information); its script is static/cellscan.js -->
+    <section class="card ft8 cellscan" id="cellscanCard" data-dec="cellscan" hidden>
+      <div class="ft8-head">
+        <label class="key small toggle" data-dec-on="cellscan" title="CELLS on/off: ON sweeps all the mobile bands of this VFO once and tunes it back, then every ~12 s it looks at the band the VFO receives"><input id="cellscanOn" type="checkbox">ON</label>
+        <span class="muted" id="cellscanSweep" hidden>SWEEP</span>
+        <div class="bands" id="cellscanBands"></div>
+        <button id="cellscanStop" class="key small" title="Stop the sweep and tune the VFO back" hidden>STOP</button>
+        <input id="cellscanFilter" class="pkt-filter" type="search" placeholder="filter" title="Show only cells containing this text (GSM, LTE, operator, MCC-MNC, LAC, cell id, frequency)">
+        <span id="cellscanInfo" class="muted"></span>
+        <span id="cellscanCount" class="muted"></span>
+        <button id="cellscanAddAll" class="key small" title="Stores every cell of the table (with a filter: the shown ones) as a memory in the group CELLS; carriers already stored are left out" disabled>＋ ADD ALL</button>
+        <button id="cellscanClear" class="key small" title="Clear the list of cells">CLR</button>
+      </div>
+      <p class="note">What the base stations broadcast about themselves to every phone; no calls and no data. <b>ON</b> sweeps all the
+        mobile bands the VFO receives and tunes it back (a few minutes; tuning by hand ends it), then it looks at the 2.4 MHz the VFO
+        is on. A <b>SWEEP</b> key repeats one band, or all.
+        <b>GSM</b>: network, location area and cell id. <b>LTE</b>: physical cell id and bandwidth (the network is sent over the whole
+        10–20 MHz of the carrier, more than an RTL dongle takes). <b>NB-IoT</b>: networks, tracking area and cell id; they
+        also tell whose the LTE cell around it is (marked ≈). LTE-M has no carrier of
+        its own: it runs inside an LTE cell.</p>
+      <div class="ft8-table">
+        <table class="ft8-tbl cell-tbl">
+          <colgroup><col class="c-tech"><col class="c-mhz"><col class="c-chan"><col class="c-net"><col class="c-lac"><col class="c-ci"><col class="c-pci"><col class="c-bw"><col class="c-lvl"><col class="c-ppm"><col class="c-det"><col class="c-utc"></colgroup>
+          <thead><tr><th>System</th><th class="num">MHz</th><th>Channel</th><th title="Operator, MCC-MNC">Network</th><th class="num" title="Location area code (GSM), tracking area code (NB-IoT)">LAC/TAC</th>
+            <th class="num" title="Cell identity">Cell</th><th class="num" title="BSIC of a GSM cell, physical cell id (PCI) of LTE / NB-IoT">BSIC/PCI</th><th class="num">Width</th>
+            <th class="num" title="Level over the quietest tenth of the received band (dB); low for an LTE carrier that fills the whole band">dB</th>
+            <th class="num" title="Frequency offset of the carrier as received (ppm): the error of the dongle's crystal, as base stations are exact">ppm</th><th title="What else the cell sends about itself; a click on the row shows everything">Details</th><th title="Last seen">UTC</th></tr></thead>
+          <tbody id="cellscanRows"></tbody>
+        </table>
+        <div id="cellscanEmpty" class="ft8-empty">No cells yet. Press a SWEEP key, or tune the VFO into a mobile band.</div>
+      </div>
+    </section>
+
+    <!-- GPS (gnss.py + lib\gnss\pocket_trk.exe of PocketSDR: position, time, satellites); static/gnss.js, gnss.css -->
+    <section class="card ft8 gnss" id="gnssCard" data-dec="gnss" hidden>
+      <div class="ft8-head">
+        <label class="key small toggle" data-dec-on="gnss" title="GPS on/off: tunes the VFO to 1575.42 MHz when it is not there and starts the receiver (an active GPS antenna needs the bias tee)"><input id="gnssOn" type="checkbox">ON</label>
+      </div>
+      <div class="gnss-grid">
+        <div class="sdg-b gnss-b off" id="gnssFix"><b>FIX</b><span class="v" id="gnssLat">–</span><span class="v" id="gnssLon">–</span><span id="gnssLoc">–</span><span class="muted" id="gnssAcc">–</span></div>
+        <div class="sdg-b gnss-b off" id="gnssTimeB"><b>GPS TIME</b><span class="v gnss-utc" id="gnssUtc">–</span><span class="v" id="gnssPc" title="The clock of this PC minus the GPS time (UTC): the PC time a sample came minus its GPS time (the USB delay of the dongle, some ms, is left in)">–</span><span class="gnss-sync"><button class="key small" id="gnssSync" title="Set the clock of this PC to GPS time (Windows asks for the administrator consent once, unless RADIMCOM runs as administrator)" disabled>SYNC PC</button><span class="muted" id="gnssSyncInfo"></span></span></div>
+        <div class="sdg-b gnss-b off" id="gnssRcv"><b>RECEIVER</b><span class="v" id="gnssPhase">off</span><span id="gnssErr">–</span><span id="gnssPpm" title="The error of the dongle's clock from the drift of the receiver clock (+ = fast): the PPM correction of this dongle is the opposite">dongle clock –</span><span class="muted" id="gnssDrop"></span></div>
+        <div class="sdg-b gnss-b off gnss-sky" id="gnssSkyB"><b>SKY</b><canvas id="gnssSky" title="The satellites over the horizon (rings 0°, 30°, 60° elevation, north up); filled = used in the fix, the colour = C/N0"></canvas></div>
+        <div class="sdg-b gnss-b off gnss-sats" id="gnssSatB"><b>SATELLITES</b>
+          <div class="gnss-table"><table class="ft8-tbl gnss-tbl">
+            <colgroup><col class="c-prn"><col class="c-cn0"><col class="c-fd"><col class="c-el"><col class="c-az"><col class="c-lock"><col class="c-nav"><col class="c-used"></colgroup>
+            <thead><tr><th class="num">PRN</th><th title="Carrier to noise density (dB-Hz): 35 and more is a good signal">C/N0</th><th class="num" title="Doppler as received (Hz): the satellite's motion and the dongle's clock error">Doppler</th>
+              <th class="num" title="Elevation">El</th><th class="num" title="Azimuth">Az</th><th class="num" title="Seconds in lock">Lock</th><th title="Navigation data: the time of week decoded">NAV</th><th title="Used in the position fix">FIX</th></tr></thead>
+            <tbody id="gnssRows"></tbody>
+          </table>
+          <div id="gnssEmpty" class="ft8-empty">No satellites yet. Switch GPS ON: the first ones come in seconds, the first fix in 1–3 minutes.</div></div>
+        </div>
+      </div>
+    </section>
+
     <!-- NAVTEX (navtex.py: SITOR-B maritime safety information); its script is static/navtex.js -->
     <section class="card ft8 navtex" id="navtexCard" data-dec="navtex" hidden>
       <div class="ft8-head">
@@ -955,7 +1005,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               <b>±8 kHz</b> (the satellites: long streaks over kHz). A meteor is a short flash at its Doppler, an aircraft a
               long sloping streak, a satellite a long streak sweeping over kHz. The chart under it is the strongest bin
               above its floor, dashed the threshold THR; the <b>mouse wheel</b> over the chart moves THR by 0.5 dB.
-              <b>BUBBLES</b> (SETTINGS) label the echoes on the waterfall at 1 M and shorter.</li>
+              <b>BUBBLES</b> (SETTINGS) label the echoes on the waterfall at 2 M and shorter.</li>
             <li><b>HISTORY</b>: every echo of the last 48 hours with its detail and sound (data\meteor_hist), in pages;
               a click on a row shows its detail beside the table. <b>STATS</b>: the last hour per minute, the last day per
               15 minutes (from that archive), 48 hours per hour and the year.</li>
@@ -1024,11 +1074,11 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <div class="sdg-b k-bub" id="mtBubB"><b>BUBBLES</b><i class="sdg-ico"><svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="7.5" rx="2"/><path d="M5 10l-1 3.5 4-3.5M4.5 5.5h7M4.5 7.8h4.5"/></svg></i>
             <span class="v" id="mtBubV">off</span>
             <div class="chips">
-              <label class="key small toggle" title="BUBBLES: on the LIVE waterfall (1 M and shorter) a bubble at each echo with its kind, SNR and length; a meteor with its estimated magnitude and meteoroid size, a satellite with its name, an aircraft with its flight. Click a bubble: the detail of the echo"><input id="mtBubOn" type="checkbox">BUBBLES</label>
+              <label class="key small toggle" title="BUBBLES: on the LIVE waterfall (2 M and shorter) a bubble at each echo with its kind, SNR and length; a meteor with its estimated magnitude and meteoroid size, a satellite with its name, an aircraft with its flight. Click a bubble: the detail of the echo"><input id="mtBubOn" type="checkbox">BUBBLES</label>
               <label class="key small toggle" title="Bubbles at meteors (underdense, overdense, head echo)"><input data-bubkind="met" type="checkbox">METEORS</label>
               <label class="key small toggle" title="Bubbles at satellites"><input data-bubkind="sat" type="checkbox">SAT</label>
               <label class="key small toggle" title="Bubbles at aircraft"><input data-bubkind="plane" type="checkbox">PLANE</label></div>
-            <small>LIVE waterfall at 1 M and shorter; mag and size are estimates (within a factor of a few)</small></div>
+            <small>LIVE waterfall at 2 M and shorter; mag and size are estimates (within a factor of a few)</small></div>
         </div></div>
         <!-- ? (mtHowBtn): how an echo is classified, the rules of meteor.py / meteor_sat.py / meteor_weak.py -->
         <div class="mt-page mt-howp" data-mt-page="how" hidden>
@@ -1187,7 +1237,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
     <section class="card ft8 acars" id="acarsCard" data-dec="acars vdl2" hidden>
       <div class="ft8-head">
         <label class="key small toggle" data-dec-on="acars" title="ACARS (classic VHF link, AM 2400 bit/s) – 131.525–131.825 MHz. Mutes the audio of the VFO."><input id="acarsOn" type="checkbox">ON</label>
-        <label class="key small toggle" data-dec-on="vdl2" title="VDL Mode 2 (digital link, ACARS + CPDLC) – 136.100–136.975 MHz. Sets the VFO to 2.1 MS/s around 136.500 MHz and mutes its audio; turns classic ACARS off. RTL-SDR only, not supported on LimeSDR."><input id="vdl2On" type="checkbox">ON</label>
+        <label class="key small toggle" data-dec-on="vdl2" title="VDL Mode 2 (digital link, ACARS + CPDLC) – 136.100–136.975 MHz. Sets the VFO to 2.1 MS/s around 136.500 MHz and mutes its audio; turns classic ACARS off. RTL-SDR, or a SpyServer that sends at least 1.05 MS/s (FULL IQ, resampled to a multiple of 105 kS/s)."><input id="vdl2On" type="checkbox">ON</label>
         <div class="bands" id="acarsBands"></div>
         <button id="acarsInfoKey" class="key small" title="Show / hide the description of the decoder (the table or map takes its place)">INFO</button>
         <span id="vdl2Info" class="muted" hidden></span>
@@ -1435,16 +1485,20 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <div class="bands" id="adsbBands"></div>
         <button id="adsbInfoKey" class="key small" title="Show / hide the description of the decoder (the table or map takes its place)">INFO</button>
         <span id="adsbInfo" class="muted"></span>
+        <span id="adsbGnss" class="gj-chip" hidden></span>
         <span id="adsbPaused" class="scroll-paused" hidden title="A click on a message holds the list still. Turn the mouse wheel over the messages to resume.">SCROLL PAUSED</span>
         <div class="bands" id="adsbViews">
           <button class="key small on" data-view="ac" title="Aircraft heard: the newest data of each">AIRCRAFT</button>
           <button class="key small" data-view="map" title="Aircraft with a position, their tracks and the QTH on a map">MAP</button>
           <button class="key small" data-view="msgs" title="The newest decoded Mode S / ADS-B messages">MESSAGES</button>
+          <button class="key small" data-view="wind" title="Wind and temperature aloft over the station, layer by layer, from the Mode S EHS registers the radars read out of the aircraft (the last 30 min)">WIND</button>
         </div>
         <label class="wf-opt" id="adsbRangeOpt" title="Range map: the farthest position decoded in each 2° sector, for aircraft up to 10000, 20000, 30000 ft and at any altitude. Collected all the time ADS-B runs and kept in data\adsb_range.json (also after a restart)"><input type="checkbox" id="adsbRange">RANGE</label>
-        <label class="wf-opt" id="adsbFr24MapOpt" title="Map: the aircraft of the ADS-B RECEIVER (SETTINGS › ADS-B RECEIVER) as a cyan layer with their trails, those the decoder does not show. Only drawn: the list, range and log stay of the decoder (FR24 beside the filter joins them into the list too)"><input type="checkbox" id="adsbFr24Map">ADS-B RECEIVER</label>
+        <label class="wf-opt" id="adsbFr24MapOpt" title="Map: the aircraft of the local FR24 receiver (SETTINGS › ADS-B RECEIVERS) as a cyan layer with their trails, those the decoder does not show. Only drawn: the list, range and log stay of the decoder (FR24 beside the filter joins them into the list too)"><input type="checkbox" id="adsbFr24Map">FR24 RECEIVER</label>
+        <label class="wf-opt" id="adsbJamOpt" hidden title="GNSS jamming map: cells of about 28 km coloured by the GNSS accuracy (NACp, NIC) the aircraft in them reported: green OK, amber more than 2 % low, red more than 10 % degraded (as gpsjam.org). Only aircraft with ADS-B version 1 / 2 count; kept for 24 h while ADS-B runs"><input type="checkbox" id="adsbJam">GNSS JAM</label>
+        <select id="adsbJamWin" class="key small" hidden title="GNSS JAM: the last hour or the last 24 hours"><option value="1h">1 h</option><option value="24h">24 h</option></select>
         <button id="adsbRangeClr" class="key small" title="Start the range map again (click twice: the collected range is deleted)">CLR RANGE</button>
-        <label class="wf-opt" id="adsbFr24Opt" title="ADS-B RECEIVER (SETTINGS › ADS-B RECEIVER): its aircraft join those decoded here, marked F; those only it hears are drawn cyan on the MAP. Not counted in the messages, the range or the log"><input type="checkbox" id="adsbFr24">FR24</label>
+        <label class="wf-opt" id="adsbFr24Opt" title="Local FR24 receiver (SETTINGS › ADS-B RECEIVERS): its aircraft join those decoded here, marked F; those only it hears are drawn cyan on the MAP. Not counted in the messages, the range or the log"><input type="checkbox" id="adsbFr24">FR24</label>
         <input id="adsbFilter" class="pkt-filter" type="search" placeholder="filter" title="Show only aircraft / messages containing this text (ICAO address, flight, squawk, country, category)">
         <label class="wf-opt log-opt" title="Write to the daily log data\logs\adsb\YYYY\MM\DD\adsb_YYYY-MM-DD.txt (UTC, shared by all VFOs; one line per aircraft at most once a minute)"><input type="checkbox" data-log="adsb">LOG</label>
         <button id="adsbClear" class="key small" title="Clear the aircraft, the messages and the counters">CLR</button>
@@ -1466,14 +1520,31 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         Only positions confirmed by an earlier position of the same aircraft count. CLR RANGE (twice) starts it again.
         Registration and type of each aircraft are looked up once on adsb.fi (adsb.lol when adsb.fi does not answer; needs internet);
         an aircraft heard here without a position of its own (radar replies only, or no position messages yet) gets the position
-        adsb.fi sees, every 30 s: <span class="ext">blue</span> in the list and a blue aircraft on the map.</p>
+        adsb.fi sees, every 30 s: <span class="ext">blue</span> in the list and a blue aircraft on the map.
+        <b>EHS</b>: the radars read registers out of the transponders (Comm-B, DF20 / DF21) and their replies are decoded here too:
+        selected altitude and QNH (BDS 4,0), track, ground speed, roll and true airspeed (5,0), magnetic heading, IAS and Mach (6,0)
+        and the rare meteo report (4,4). 5,0 and 6,0 do not say which register they are; one is accepted only when it agrees with
+        the speed and track the aircraft sends in ADS-B. <b>WIND</b>: true airspeed and heading (magnetic + declination of the
+        WMM2025 model) against ground speed and track of each aircraft flying straight give the wind at its altitude, the speed of
+        sound (TAS / Mach) gives the temperature; the WIND view averages them in 2000 ft layers over the last 30 min.
+        <b>TCAS RA</b>: a resolution advisory of the collision avoidance (CLIMB, DESCEND, LEVEL OFF…, with the threat when it
+        is sent) from the Comm-B register 3,0, the air-air reply DF16 and the ADS-B RA broadcast: the aircraft turns red with
+        <span class="sq-emerg">RA</span> by the squawk for a minute. The voice of TCAS is only in the cockpit and is never transmitted.
+        <b>TX kHz</b>: every transponder sends on its own frequency within 1090 ± 1 MHz; the phase of the samples inside the pulses
+        of each decoded message gives it (median of the last 48, includes the dongle's error, 1 ppm = 1.1 kHz). The narrow humps
+        beside 1090.000 on the spectrum are these carriers.
+        <b>Comm-B 1,7</b>: the list of registers an aircraft supports; once it is known, the others are no longer considered
+        for its replies (fewer wrong EHS values). <b>GNSS</b>: the accuracy of their own GNSS position the aircraft report
+        (NACp, NIC): the chip beside the info counts the low ones heard in the last minute, the <b>GNSS JAM</b> layer of the MAP
+        colours 28 km cells of the last hour / 24 h by them (as gpsjam.org). Jamming shows as many low ones in one area; spoofing
+        (a good accuracy of a wrong position) is not seen this way.</p>
       <div class="ais-status">
         <div id="adsbStatus" class="muted"></div>
       </div>
       <div class="ft8-table" id="adsbAcBox">
         <table class="adsb-ac-table">
-          <colgroup><col class="c-cty"><col class="c-icao"><col class="c-flt"><col class="c-reg"><col class="c-sqk"><col class="c-alt"><col class="c-vr"><col class="c-gs"><col class="c-trk"><col class="c-pos"><col class="c-dist"><col class="c-az"><col class="c-cat"><col class="c-sig"><col class="c-n"><col class="c-age"></colgroup>
-          <thead><tr><th>Country</th><th title="24-bit ICAO address; click for globe.adsb.fi">ICAO</th><th title="Flight number / call sign; click for adsb.lol">Flight</th><th title="Registration and aircraft type from adsb.fi (looked up once for each aircraft; needs internet)">Reg / Type</th><th title="Mode A code (7500 hijack, 7600 radio failure, 7700 emergency: red)">Squawk</th><th title="Barometric altitude, feet (GNSS height when only that is known: marked G); ▲▼ climbing / descending">Alt ft</th><th title="Vertical rate, feet per minute">V/S</th><th title="Ground speed, knots (IAS / TAS when only that is known)">GS kt</th><th title="Track over ground (heading when only that is known)">Track</th><th title="Newest position decoded here; in blue: from adsb.fi / adsb.lol for an aircraft without a position of its own (looked up every 30 s). Click to show it on the MAP">Position</th><th title="Distance from the station location">Dist</th><th title="Azimuth from the station location">Az</th><th title="Emitter category">Category</th><th title="Level of the last message, dBFS">Signal</th><th title="Number of messages">Msgs</th><th title="Time since the last message">Seen</th></tr></thead>
+          <colgroup><col class="c-cty"><col class="c-icao"><col class="c-flt"><col class="c-reg"><col class="c-sqk"><col class="c-alt"><col class="c-vr"><col class="c-gs"><col class="c-trk"><col class="c-pos"><col class="c-dist"><col class="c-az"><col class="c-cat"><col class="c-sig"><col class="c-txo"><col class="c-n"><col class="c-age"></colgroup>
+          <thead><tr><th>Country</th><th title="24-bit ICAO address; click for globe.adsb.fi">ICAO</th><th title="Flight number / call sign; click for adsb.lol">Flight</th><th title="Registration and aircraft type from adsb.fi (looked up once for each aircraft; needs internet)">Reg / Type</th><th title="Mode A code (7500 hijack, 7600 radio failure, 7700 emergency: red)">Squawk</th><th title="Barometric altitude, feet (GNSS height when only that is known: marked G); ▲▼ climbing / descending">Alt ft</th><th title="Vertical rate, feet per minute">V/S</th><th title="Ground speed, knots (IAS / TAS when only that is known)">GS kt</th><th title="Track over ground (heading when only that is known)">Track</th><th title="Newest position decoded here; in blue: from adsb.fi / adsb.lol for an aircraft without a position of its own (looked up every 30 s). Click to show it on the MAP">Position</th><th title="Distance from the station location">Dist</th><th title="Azimuth from the station location">Az</th><th title="Emitter category">Category</th><th title="Level of the last message, dBFS">Signal</th><th title="TX offset: carrier of the transponder above / below 1090.000 MHz in kHz, the median of its last 48 messages (a transponder may send in 1090 ± 1 MHz; the narrow humps beside 1090.000 on the spectrum). Includes the error of the dongle's oscillator: 1 ppm = 1.1 kHz">TX kHz</th><th title="Number of messages">Msgs</th><th title="Time since the last message">Seen</th></tr></thead>
           <tbody id="adsbAcRows"></tbody>
         </table>
         <div id="adsbAcEmpty" class="ft8-empty">No aircraft yet. Turn ADS-B on with a 1090 MHz antenna (a 6.9 cm whip will do for the nearest aircraft);
@@ -1485,11 +1556,20 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       </div>
       <div class="ft8-table" id="adsbMsgBox" hidden>
         <table class="adsb-msg-table">
-          <colgroup><col class="c-utc"><col class="c-sig"><col class="c-icao"><col class="c-df"><col class="c-kind"><col class="c-data"><col class="c-hex"></colgroup>
-          <thead><tr><th>UTC</th><th title="Level of the message, dBFS">Signal</th><th>ICAO</th><th title="Downlink format">DF</th><th>Message</th><th>Data</th><th title="The message in hex (with the corrected bits)">Hex</th></tr></thead>
+          <colgroup><col class="c-utc"><col class="c-sig"><col class="c-icao"><col class="c-df"><col class="c-kind"><col class="c-data"></colgroup>
+          <thead><tr><th>UTC</th><th title="Level of the message, dBFS">Signal</th><th>ICAO</th><th title="Downlink format">DF</th><th title="Colour by type: amber identification, green position, blue velocity, teal state / squawk, violet EHS registers, grey radar replies, red TCAS RA and emergencies">Message</th><th>Data</th></tr></thead>
           <tbody id="adsbMsgRows"></tbody>
         </table>
         <div id="adsbMsgEmpty" class="ft8-empty">No messages yet.</div>
+      </div>
+      <div class="ft8-table" id="adsbWindBox" hidden>
+        <table class="adsb-wind-table">
+          <colgroup><col class="c-lay"><col class="c-wdir"><col class="c-wkt"><col class="c-wnd"><col class="c-stdy"><col class="c-oat"><col class="c-isa"><col class="c-n"><col class="c-age"></colgroup>
+          <thead><tr><th title="Altitude layer (flight level = hundreds of feet, standard pressure)">Layer</th><th title="Direction the wind blows from">From</th><th title="Wind speed, knots">kt</th><th title="Arrow: where the wind blows to; bar: speed">Wind</th><th title="How steady the samples are: 100 % = all of the same direction and speed">Steady</th><th title="Outside air temperature, °C, from the speed of sound (TAS / Mach)">OAT °C</th><th title="Difference from the standard atmosphere (ISA), °C">ISA ±</th><th title="Wind samples in the last 30 min">Count</th><th title="Time since the newest sample">Seen</th></tr></thead>
+          <tbody id="adsbWindRows"></tbody>
+        </table>
+        <div id="adsbWindEmpty" class="ft8-empty">No wind yet. It comes from the EHS registers 5,0 and 6,0 the radars read out of the aircraft:
+          an aircraft flying straight, with its ADS-B velocity heard, gives a sample every few radar turns.</div>
       </div>
     </section>
 
@@ -1529,11 +1609,28 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       </div>
     </section>
 
-    <section class="card ft8 dsd ism" id="ismCard" data-dec="ism" hidden>
-      <div class="ft8-head">
-        <button id="ismKey" class="key small" data-dec-on="ism" title="ISM: 433 / 868 MHz devices such as weather sensors and remote controls (rtl_433). Sets the VFO to 2.048 MS/s and mutes its audio; turns ACARS, VDL2 and DAB off. RTL-SDR only.">ON</button>
-        <div class="bands" id="ismBands"></div>
-        <!-- the device types (chips: show / hide) right after the frequencies; the info text takes what is left (… when long) -->
+    <!-- the look of the ISM page of the COMPOSITE DECODER (cod_ism.css): blocks on top, one line of chips / views / filter, then the view -->
+    <section class="card ft8 dsd ism cod-ism" id="ismCard" data-dec="ism" hidden>
+      <div class="sdg-b k-dec"><b>DECODER</b>
+        <div class="ft8-head">
+          <button id="ismKey" class="key small" data-dec-on="ism" title="ISM: 433 / 868 MHz devices such as weather sensors and remote controls (rtl_433). Sets the VFO to 2.048 MS/s and mutes its audio; turns ACARS, VDL2 and DAB off. RTL-SDR only.">ON</button>
+          <div class="bands" id="ismBands"></div>
+          <button id="ismInfoKey" class="key small" title="Show / hide the description of the decoder">INFO</button>
+          <span id="ismInfo" class="muted"></span>
+          <label class="wf-opt log-opt" title="Write to the daily log data\logs\ism\YYYY\MM\DD\ism_YYYY-MM-DD.txt (UTC, shared by all VFOs; a repeated message once)"><input type="checkbox" data-log="ism">LOG</label>
+          <label class="wf-opt" title="RAW: also show packages of pulses no decoder of rtl_433 could read (grey rows): modulation guess, pulses, length and the demodulated bits, with a small picture of the pulses; ⧉ opens them at triq.org/pdv. Many of them are noise or unknown devices. Not written to the log."><input type="checkbox" id="ismRaw">RAW</label>
+          <button id="ismClear" class="key small" title="Clear the list, the devices and the statistics">CLR</button>
+        </div>
+      </div>
+      <p class="note" id="ismNote" hidden>Devices on 433 and 868 MHz: weather sensors, remote controls, tyre sensors and more, decoded by rtl_433.
+        The VFO runs at 2.048 MS/s and its audio is muted; RADIMCOM cuts narrow channels of 256 kHz out of it for rtl_433 (433.92, 433.42 and 434.42 MHz, or 868.30 and 868.95 MHz), which decodes about twice as many messages as the whole band at once. The buttons centre the VFO.
+        Gain stays the VFO's: a nearby sensor can overload the dongle at high gain. RTL-SDR only.
+        Names, pins and hidden devices are kept in data\ism_devices.json (all VFOs); NEW = a device never heard on this PC in the last 60 days (data\ism_known.json).</p>
+      <div class="cod-grid cod-ism-top">
+        <div class="sdg-b k-dec"><b>OVERVIEW</b><div class="cod-kv" id="ismKv"></div></div>
+        <div class="sdg-b k-dec"><b>MESSAGES PER MINUTE · LAST HOUR</b><span class="v" id="ismRateNow">0/min</span><canvas id="ismRate"></canvas></div>
+      </div>
+      <div class="ism-bar cod-ism-bar">
         <div class="ism-cats" id="ismCats"></div>
         <div class="bands" id="ismViews">
           <button class="key small on" data-view="msgs" title="All received messages, the latest activity on top">MESSAGES</button>
@@ -1541,47 +1638,33 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <button class="key small" data-view="tl" title="When each device sent: at 1 h a dot for each message, at 6 h / 24 h a block for each 5 minutes with messages (brighter = more)">TIMELINE</button>
           <button class="key small ism-devtab" id="ismDevTab" data-view="dev" title="The tab of one device: its values as charts over 1 h, 6 h or 24 h (a click on a card in DEVICES opens it, ✕ closes it). Drag over a chart to zoom all charts in, double click to zoom out." hidden></button>
         </div>
-        <!-- INFO and the message count after the views (1.1beta1) -->
-        <button id="ismInfoKey" class="key small" title="Show / hide the description of the decoder">INFO</button>
-        <span id="ismInfo" class="muted"></span>
         <div class="bands" id="ismRange" title="Time shown: the curves and activity on the cards (DEVICES), the timeline (TIMELINE) and the charts of a device tab" hidden>
           <button class="key small" data-h="1">1 h</button><button class="key small" data-h="6">6 h</button><button class="key small" data-h="24">24 h</button>
         </div>
-        <label class="wf-opt log-opt" title="Write to the daily log data\logs\ism\YYYY\MM\DD\ism_YYYY-MM-DD.txt (UTC, shared by all VFOs; a repeated message once)"><input type="checkbox" data-log="ism">LOG</label>
-        <label class="wf-opt" title="RAW: also show packages of pulses no decoder of rtl_433 could read (grey rows): modulation guess, pulses, length and the demodulated bits, with a small picture of the pulses; ⧉ opens them at triq.org/pdv. Many of them are noise or unknown devices. Not written to the log."><input type="checkbox" id="ismRaw">RAW</label>
         <label class="wf-opt" title="Also show the devices hidden with ⊘ on their card"><input type="checkbox" id="ismHidden">HIDDEN</label>
-        <button id="ismClear" class="key small" title="Clear the list, the devices and the statistics">CLR</button>
-      </div>
-      <div class="ism-bar">
         <input id="ismFilter" class="pkt-filter" type="search" placeholder="filter" title="Show only messages and devices containing this text (model, name, ID, values)">
-        <div class="ism-stats"><canvas id="ismRate"></canvas><span id="ismStatText"></span></div>
+        <span class="muted cod-ism-count" id="ismCount"></span>
       </div>
-      <p class="note" id="ismNote" hidden>Devices on 433 and 868 MHz: weather sensors, remote controls, tyre sensors and more, decoded by rtl_433.
-        The VFO runs at 2.048 MS/s and its audio is muted; RADIMCOM cuts narrow channels of 256 kHz out of it for rtl_433 (433.92, 433.42 and 434.42 MHz, or 868.30 and 868.95 MHz), which decodes about twice as many messages as the whole band at once. The buttons centre the VFO.
-        Gain stays the VFO's: a nearby sensor can overload the dongle at high gain. RTL-SDR only.
-        Names, pins and hidden devices are kept in data\ism_devices.json (all VFOs); NEW = a device never heard on this PC in the last 60 days (data\ism_known.json).</p>
+      <div class="cod-msgs" id="ismMsgBox"><div class="ft8-table">
+        <table class="ft8-tbl">
+          <colgroup><col class="c-utc"><col class="c-freq"><col class="c-dev"><col class="c-id"><col class="c-ch"><col class="c-level"><col></colgroup>
+          <thead><tr><th>UTC</th><th title="Frequency in MHz">Freq</th><th>Device</th><th title="Device ID sent in the message; some devices pick a new one when the battery is changed">ID</th><th title="Channel set on the device">Ch</th><th title="Signal level and signal to noise ratio; the tooltip has the modulation">RSSI / SNR</th><th>Data</th></tr></thead>
+          <tbody id="ismRows"></tbody>
+        </table>
+        <div id="ismEmpty" class="ft8-empty">No messages yet. Many sensors send only once a minute or less often.</div>
+      </div></div>
       <div class="ism-devs" id="ismDevBox" hidden>
-        <div class="ism-grid" id="ismDevGrid"></div>
+        <div class="ism-secs" id="ismDevGrid"></div>
         <div id="ismDevEmpty" class="ft8-empty">No devices yet. Many sensors send only once a minute or less often.</div>
-      </div>
-      <div class="ism-det" id="ismDetBox" hidden>
-        <div class="ism-det-top">
-          <div class="ism-det-head" id="ismDetHead"></div>
-        </div>
-        <div class="ism-det-charts" id="ismDetCharts"></div>
       </div>
       <div class="ism-tl" id="ismTlBox" hidden>
         <div class="ism-tl-axis" id="ismTlAxis"></div>
         <div id="ismTlRows"></div>
         <div id="ismTlEmpty" class="ft8-empty">No device heard in the last hour.</div>
       </div>
-      <div class="ft8-table" id="ismMsgBox">
-        <table>
-          <colgroup><col class="c-utc"><col class="c-freq"><col class="c-dev"><col class="c-id"><col class="c-ch"><col class="c-level"><col></colgroup>
-          <thead><tr><th>UTC</th><th title="Frequency in MHz">Freq</th><th>Device</th><th title="Device ID sent in the message; some devices pick a new one when the battery is changed">ID</th><th title="Channel set on the device">Ch</th><th title="Signal level and signal to noise ratio; the tooltip has the modulation">RSSI / SNR</th><th>Data</th></tr></thead>
-          <tbody id="ismRows"></tbody>
-        </table>
-        <div id="ismEmpty" class="ft8-empty">No messages yet. Many sensors send only once a minute or less often.</div>
+      <div class="ism-det" id="ismDetBox" hidden>
+        <div class="ism-det-top"><div class="ism-det-head" id="ismDetHead"></div></div>
+        <div class="ism-det-charts" id="ismDetCharts"></div>
       </div>
     </section>
 
@@ -1695,6 +1778,10 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             <label class="hl-f hl-name">NAME<input id="hlName" autocomplete="off" maxlength="40" title="Operator's name (filled from earlier QSOs with the call)"></label>
             <label class="hl-f hl-qth">QTH<input id="hlQth" autocomplete="off" maxlength="60" title="Town / place (filled from earlier QSOs with the call)"></label>
             <label class="hl-f hl-grid">GRID<input id="hlGrid" autocomplete="off" maxlength="8" spellcheck="false" title="Maidenhead locator: distance and beam heading from it"></label>
+            <label class="hl-f hl-sat">SATELLITE<input id="hlSat" autocomplete="off" spellcheck="false" maxlength="20" placeholder="SO-50" title="Satellite QSO: the satellite as LoTW names it (SO-50, AO-91, RS-44, ARISS…); filled while Doppler (SATELLITES › TRACK) or the rotor tracking is on. With a satellite FREQ is the uplink (TX) and RX the downlink"></label>
+            <label class="hl-f hl-rx">RX MHz<input id="hlRx" inputmode="decimal" autocomplete="off" title="Satellite QSO: the downlink (receive) frequency in MHz, as the satellite sends it (without Doppler); the RX band is set from it"></label>
+            <label class="hl-f hl-rxb">RX BAND<input id="hlRxBand" autocomplete="off" title="Satellite QSO: the downlink band (2m, 70cm…)"></label>
+            <label class="hl-f hl-smode">SAT MODE<input id="hlSatMode" autocomplete="off" maxlength="8" spellcheck="false" placeholder="U/V" title="Satellite mode: uplink band / downlink band (V = 2m, U = 70cm, L = 23cm, S = 13cm, H = 15m, A = 10m), e.g. U/V = up on 70cm, down on 2m"></label>
             <label class="hl-f hl-cmt">COMMENT<input id="hlCmt" autocomplete="off" maxlength="120" title="Comment of the QSO (rig, antenna, anything)"></label>
           </div>
           <div class="chips hl-acts">
@@ -1790,6 +1877,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       </div>
     </div>
     <div class="set-pane cod-pane" id="codPane" hidden aria-label="Composite decoder"></div><!-- COMPOSITE DECODER: the pages (cod.js) -->
+    <div class="set-pane cmty-pane" id="cmtyPane" hidden aria-label="Community"></div><!-- COMMUNITY: the members (cmtytab.js) -->
     <div class="set-pane com-pane" id="comPane" hidden aria-label="Composite map">
       <div class="com-srcs" id="comSrcs" hidden></div><!-- the sources: switched in the map settings (Sources) -->
       <div class="com-body"><div id="comMap"></div><div id="comSide" class="com-side"></div></div>
@@ -2240,11 +2328,12 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <button class="key small" data-set-tab="wx" role="tab" aria-selected="false" title="Which weather the AD under the S-meter shows: your station over MQTT or Open-Meteo for the QTH">WEATHER</button>
           <button class="key small" data-set-tab="src" role="tab" aria-selected="false" title="Which source each VFO receives from: a local dongle, an rtl_tcp server, a SpyServer or the dongle of another VFO (the former SDR setup)">SDR SOURCES</button>
           <button class="key small" data-set-tab="vfo" role="tab" aria-selected="false">VFO</button>
-          <button class="key small" data-set-tab="rtl" role="tab" aria-selected="false">RTL_TCP SERVER</button>
+          <button class="key small" data-set-tab="rtl" role="tab" aria-selected="false">REMOTE DONGLES</button>
           <button class="key small" data-set-tab="spy" role="tab" aria-selected="false" title="Share the dongle of a VFO (or of all VFOs) with SDR#, SDR++ or SDR Console as a SpyServer">SPYSERVER</button>
-          <button class="key small" data-set-tab="fr24" role="tab" aria-selected="false" title="The local ADS-B receiver of the station (a Flightradar24 box, a Raspberry Pi with dump1090 / readsb…): its aircraft on the COMPOSITE map and in the ADS-B decoder (FR24)">ADS-B RECEIVER</button>
+          <button class="key small" data-set-tab="fr24" role="tab" aria-selected="false" title="ADS-B receivers of the station (the local Flightradar24 receiver, dump1090 / readsb boxes, the ADS-B decoders of the Raspberry Pis): their aircraft on the COMPOSITE map and in the ADS-B decoder (FR24)">ADS-B RECEIVERS</button>
           <button class="key small" data-set-tab="cal" role="tab" aria-selected="false" title="Meteor showers (IMO) and ham contests (built-in, own, WA7BNM) of the next 12 months">CALENDAR</button>
           <button class="key small" data-set-tab="mqtt" role="tab" aria-selected="false" title="One MQTT connection for the station; MQTT WEATHER: your weather station in the AD under the S-meter">MQTT</button>
+          <button class="key small" data-set-tab="cmty" role="tab" aria-selected="false" title="RADIMCOM community: your account, what the other members see of your station (off by default)">COMMUNITY</button>
           <button class="key small" data-set-tab="rig" role="tab" aria-selected="false" title="The Yaesu FT-897 follows the frequency and mode of a VFO over CAT">FT-897</button>
           <button class="key small" data-set-tab="dvk" role="tab" aria-selected="false" title="DVK – digital voice keyer: the recorded messages the DVK key transmits">DVK</button>
           <button class="key small" data-set-tab="logs" role="tab" aria-selected="false" title="Logs and data files: browse, read, delete, export, import; which logs run; the histories of the maps">DATA/LOG</button>
@@ -2269,11 +2358,6 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               <div class="row"><span>Finish of the panel</span><small>remembered in this browser</small></div>
               <div class="skin-picks" id="skinPicks"></div>
               <p class="note">Keys, displays and the screen stay the same; only the chassis changes.</p>
-              <div class="row"><span>Layout of the head</span><small>remembered in this browser</small></div>
-              <div class="lb-picks" id="lbPicks">
-                <button class="key small" data-layout="b" title="NEW RC (default): the S-meter with the clock, one VFO window (the selected VFO) with the keys A–H beside it, messages in a window in the middle of the screen, keys without LEDs">NEW RC</button>
-                <button class="key small" data-layout="a" title="OLD RC: the original head – the S-meter, all VFO windows side by side and the clock with the additional display, the VFO keys under the windows">OLD RC</button>
-              </div>
             </div>
             <div class="setting">
               <div class="row"><span>Paint – RAL colour</span><span id="ralText" class="value"></span></div>
@@ -2472,7 +2556,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 <div class="row src-bw" id="srcFullRow" hidden><label class="switch"><input id="srcFull" type="checkbox"><span></span> Full IQ</label>
                   <span class="value" id="srcFullInfo"></span></div>
                 <div class="row src-bw" id="srcBitsRow" hidden><span>Sample bit depth</span><select id="srcBits">
-                  <option value="16">16 bit</option><option value="8">8 bit (half the data)</option></select></div>
+                  <option value="16">16 bit</option><option value="8">8 bit (half the data)</option><option value="compact" hidden>compact</option></select></div>
               </div>
               <div class="setting" id="deviceSetting" data-blk="1">
                 <div class="row"><span>Dongle</span><button id="devRefresh" class="key small" title="Search for connected dongles again">⟳</button></div>
@@ -2856,7 +2940,9 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   one removes it, Alt+click on it in the spectrum mutes it, dragging it in the spectrum moves it (heard on the
                   way); up to 32 per VFO, kept after a restart. FM (narrow),
                   AM, LSB, USB and CW, with the mode and bandwidth of the first demodulator. Each has its own channel filter,
-                  ALC and squelch (the level of the first one); decoders, DNR, NF, HUM and NTH EXP stay on the first one. The
+                  squelch (the level of the first one) and the same audio processing (ALC, NTH, NF, DNR, HUM, BPF …); decoders, the
+                  tone squelch and BIN stay on the first one. When it is too much for the CPU (CPU LIMIT), the highest numbers
+                  go without NF, DNR, HUM and NTH EXP. The
                   audio of all sits left / right where it is in the shown spectrum. One FFT of the band is shared by all of them.
                   REC SQ records each one into its own file named by its frequency (the first one alone in its file, also
                   a muted one); REC records the mix you hear.</p>
@@ -3015,11 +3101,16 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             <div class="srcs-top">
               <span class="sdg-sec">SOURCES · DRAG ONE ONTO A VFO, OR CLICK IT AND THEN A VFO</span>
               <span class="grow"></span>
-              <input type="text" class="mono" id="srcsServers" spellcheck="false" placeholder="network servers: 192.168.1.50, 10.0.0.7:1234, host:5555 …"
-                title="host:port: RADIMCOM asks the server and tells rtl_tcp from SpyServer by itself (a SpyServer then shows as sdr://host:port). A host alone = the rtltcp-manager list of its dongles. Separate several with commas; both kinds can be in the list.">
-              <button class="key small" id="srcsFind" title="Look for the dongles of these network servers">FIND</button>
+              <button class="key small" id="srcsAddKey" title="Add a network server that is not found in the LAN by itself (outside the LAN, plain rtl_tcp, a SpyServer, rtltcp-manager older than 1.7). Servers found in the LAN are listed without it.">+ SERVER</button>
               <button class="key small" id="srcsDirKey" title="Public SpyServers of the Airspy directory (airspy.com/directory): click one to add it">DIRECTORY</button>
-              <button class="key small" id="srcsRefresh" title="Look for the sources again (USB and network)">⟳</button>
+              <button class="key small" id="srcsRefresh" title="Refresh the sources: local USB dongles, the chosen saved servers and a scan of the chosen networks (a dialog asks which)">⟳</button>
+            </div>
+            <!-- + SERVER: one network server by its address; saved with APPLY (vfos.json "rtltcp_servers") -->
+            <div class="srcs-add" id="srcsAdd" hidden>
+              <input type="text" class="mono" id="srcsAddAddr" spellcheck="false" placeholder="192.168.1.50 · 10.0.0.7:1234 · sdr://host:5555"
+                title="A host alone = rtltcp-manager (all its dongles); host:port = RADIMCOM asks the server and tells rtl_tcp from SpyServer by itself (a SpyServer is saved as sdr://host:port)">
+              <button class="key small accent" id="srcsAddGo">ADD</button>
+              <button class="key small" id="srcsAddCancel">CANCEL</button>
             </div>
             <!-- DIRECTORY: the public SpyServers (airspy.com/directory, sources.directory); a click adds one to the servers -->
             <div class="srcs-dir" id="srcsDir" hidden>
@@ -3074,7 +3165,10 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         </div>
         <div class="set-panel rtl-panel" data-set-panel="rtl" role="tabpanel" hidden>
           <div class="setting">
-            <div class="row"><span>rtl_tcp servers (remote dongles)</span><span class="muted" id="rtlInfo"></span></div>
+            <div class="row"><span>Remote dongle servers (rtl_tcp / spyserver)</span><span><span class="muted" id="rtlInfo"></span>
+              <button class="key small" id="rtlCheckAll" title="UPDATES › CHECK on every server where it is ready (enabled, set up, key saved): apt-get update and a simulated upgrade, nothing is installed">CHECK ALL</button>
+              <button class="key small" id="rtlScan" title="Manual scan of chosen networks of this PC (ports 1233–1240; a dialog lists the networks), only on this key, for servers that do not announce themselves yet: rtltcp-manager older than 1.7 and plain rtl_tcp. rtltcp-manager 1.7+ is found without a scan: it sends a UDP broadcast to port 1232 every 10 s.">SCAN LAN</button></span></div>
+            <div class="muted small" id="rtlScanInfo" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
             <div class="rtl-servers" id="rtlServers"><span class="muted">loading…</span></div>
             <p class="note">The servers in SDR setup and those the VFOs use. Ping = TCP connect from this PC. Link = how the
               server reaches this PC. Power from the Raspberry Pi firmware (under-voltage slows the CPU and can drop samples).
@@ -3148,23 +3242,23 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             </div>
           </div>
         </div>
-        <!-- ===== ADS-B RECEIVER: the local Flightradar24 receiver, its BaseStation stream (fr24.py, static/fr24.js) ===== -->
+        <!-- ===== ADS-B RECEIVERS: FR24 receiver, dump1090 / readsb boxes, Pi decoders, their BaseStation streams (fr24.py, static/fr24.js) ===== -->
         <div class="set-panel fr24-panel" data-set-panel="fr24" role="tabpanel" hidden>
           <div class="setting">
-            <div class="row"><span>ADS-B RECEIVER</span><span class="muted" id="fr24Info"></span></div>
-            <div class="sats-row">
-              <label>IP address <input id="fr24Host" size="18" spellcheck="false" placeholder="192.168.1.10"></label>
-              <label>Port <input id="fr24Port" type="number" min="1" max="65535" step="1" value="30003" style="width: 6em"></label>
-              <label class="switch"><input id="fr24On" type="checkbox" checked><span></span> Use it</label>
-              <button class="key small accent" id="fr24Save">SAVE</button>
-              <a id="fr24Web" class="muted" href="#" target="_blank" rel="noopener" hidden>web page of the receiver</a>
+            <div class="row"><span>ADS-B receivers</span><span class="muted" id="fr24Info"></span></div>
+            <div class="sats-row"><button type="button" class="key small accent" id="fr24New"
+              title="Set up one more receiver (its BaseStation stream: IP address and port)">ADD NEW ADS-B RECEIVER</button>
               <span class="note" id="fr24Msg"></span></div>
+            <div class="fr24-rx" id="fr24Rx"></div>
             <table class="fr24-stat" id="fr24Stat"></table>
-            <p class="note">The local ADS-B receiver of the station (a Flightradar24 box, a Raspberry Pi with dump1090 / readsb…) decodes ADS-B on its own antenna and
-              sends every message as a line of the BaseStation (SBS-1) format on TCP port 30003. RADIMCOM reads it here:
-              its aircraft are a source of the COMPOSITE map (FR24) and, with FR24 ticked in DECODERS › ADS-B, they join the
-              aircraft decoded by the VFO. One setting for the whole station (<code>data\fr24.json</code>); the connection
-              is held only while the map, the ADS-B decoder or this page wants the data.</p>
+            <p class="note">Every receiver (the Flightradar24 receiver of the station, any dump1090 / readsb box, the ADS-B
+              decoder of a Raspberry Pi in SETTINGS › REMOTE DONGLES) decodes ADS-B on its own antenna and sends every message
+              as a line of the BaseStation (SBS-1) format, usually on TCP port 30003. RADIMCOM reads the ticked ones: their
+              aircraft, joined by the ICAO address, are a source of the COMPOSITE map (FR24) and, with FR24 ticked in
+              DECODERS › ADS-B, they join the aircraft decoded by the VFO. A Raspberry Pi whose ADS-B decoder runs is added
+              here by itself (AUTO), ticked; untick it to leave it out. One list for the whole station
+              (<code>data\fr24.json</code>); the connections are held only while the map, the ADS-B decoder or this page
+              wants the data.</p>
           </div>
         </div>
         <!-- ===== STATION: callsign, operator, QTH, location, antenna in one place (station.py, static/station.js) ===== -->
@@ -3254,13 +3348,22 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             <div class="mqtt-top">
               <div class="sdg-b mqtt-b" id="mqttConnB">
                 <b><span>MQTT · WHOLE STATION</span><span class="mqtt-st" id="mqttSt">…</span></b>
-                <div class="mqtt-form">
+                <div class="seg mqtt-mode" id="mqttMode" role="radiogroup" aria-label="MQTT broker">
+                  <button class="key small" data-mqmode="remote" role="radio" title="The station connects to an MQTT server elsewhere (e.g. Mosquitto)">REMOTE MQTT BROKER</button>
+                  <button class="key small" data-mqmode="local" role="radio" title="RADIMCOM runs its own MQTT broker, so no Mosquitto is needed, and the station uses it">RUN LOCAL MQTT BROKER</button></div>
+                <div class="mqtt-form" id="mqttRemoteForm">
                   <label title="The MQTT server (broker): a name or an IP address">Server <input id="mqttServer" spellcheck="false" placeholder="192.168.1.20"></label>
                   <label title="1883 = plain MQTT, 8883 = MQTT over TLS">Port <input id="mqttPort" type="number" min="1" max="65535" step="1" placeholder="1883"></label>
                   <label title="Empty = the server lets anybody in">User <input id="mqttUser" spellcheck="false" autocomplete="off"></label>
                   <label title="Never shown again once saved; left empty = the stored password stays">Password <input id="mqttPass" type="password" autocomplete="new-password"></label>
                   <label title="An encrypted connection (usually port 8883); the certificate of the server is checked against the CA certificates of Windows"><input id="mqttTls" type="checkbox"> TLS</label>
                   <label title="Off = no connection (the settings stay)"><input id="mqttOn" type="checkbox" checked> Use it</label>
+                </div>
+                <div class="mqtt-form" id="mqttLocalForm" hidden>
+                  <label title="1883 = the usual MQTT port">Port <input id="mbPort" type="number" min="1" max="65535" step="1" placeholder="1883"></label>
+                  <label title="Required: every client (the remote dongles, Home Assistant …) logs in with it">User <input id="mbUser" placeholder="required" spellcheck="false" autocomplete="off"></label>
+                  <label title="Never shown again once saved; left empty = the stored password stays">Password <input id="mbPass" placeholder="required" type="password" autocomplete="new-password"></label>
+                  <label title="On = other computers (the Raspberry Pi servers, a weather station) can connect; Windows may ask to allow it in the firewall. Off = only this PC (127.0.0.1)"><input id="mbLan" type="checkbox" checked> Allow the LAN</label>
                 </div>
                 <div class="mqtt-kv" id="mqttKv"></div>
                 <div class="mqtt-ctl"><button class="key small accent" id="mqttSave">SAVE</button>
@@ -3287,6 +3390,61 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               dir). Pressure in Pa becomes hPa. The weather shows in the AD under the S-meter when nothing else is shown there
               and the station sends no RDS; the arrows are the trend of the last 30 min (one value a minute, kept over a
               restart). Cost: nothing while no server is set; connected ~0 % CPU, ~2 MB.</p>
+          </div>
+        </div>
+        <!-- ===== COMMUNITY: the account and what the station shares (community.py, static/community.js) ===== -->
+        <div class="set-panel mqtt-panel cmty-panel" data-set-panel="cmty" role="tabpanel" hidden>
+          <div class="setting">
+            <div class="cmty-top">
+              <div class="sdg-b mqtt-b" id="cmtyAccB">
+                <b><span>ACCOUNT</span><span class="mqtt-st" id="cmtySt">…</span></b>
+                <div class="mqtt-kv" id="cmtyAccKv"></div>
+                <div class="mqtt-form" id="cmtyRegF" hidden>
+                  <label title="Your callsign or a nick: 2 to 16 letters without accents, digits or _. The userid is made of it and of four digits from your locator">Nick <input id="cmtyNick" maxlength="16" spellcheck="false" autocomplete="off"></label>
+                  <label title="Only the admin sees it: for the key and for a lost login">E-mail <input id="cmtyEmail" inputmode="email" maxlength="254" spellcheck="false"></label>
+                  <label title="A few words to the admin (who you are)">Note <input id="cmtyNote" maxlength="300"></label>
+                </div>
+                <div class="mqtt-ctl" id="cmtyRegC" hidden><label title="The terms are below"><input id="cmtyTerms" type="checkbox"> I accept the terms</label>
+                  <button class="key small accent" id="cmtyReg" title="Sends the nick, locator, e-mail and note to the server; the admin decides">REGISTER</button><span class="note" id="cmtyMsg"></span></div>
+                <div class="mqtt-ctl cmty-key" id="cmtyKeyF" hidden><label title="8 characters from the admin, valid 7 days">Key <input id="cmtyKey" maxlength="12" spellcheck="false" autocomplete="off" placeholder="XXXX-XXXX"></label>
+                  <button class="key small accent" id="cmtyAct">ACTIVATE</button></div>
+                <div class="mqtt-ctl cmty-acc" id="cmtyAccC" hidden>
+                  <button class="key small" id="cmtyPw" title="The server makes a new password of the MQTT login; the old one stops working">NEW PASSWORD</button>
+                  <button class="key small" id="cmtyAsk" title="The login does not work: ask the admin for a new key">ASK FOR A KEY</button>
+                  <button class="key small" id="cmtyDel" title="Deletes the account and your data on the server">DELETE</button>
+                  <button class="key small" id="cmtyForget" title="Forgets the application in this RADIMCOM">FORGET</button>
+                  <span class="note" id="cmtyAccMsg"></span></div>
+              </div>
+              <div class="sdg-b mqtt-b" id="cmtyShareB">
+                <b><span>WHAT I SHARE</span><span class="mqtt-st" id="cmtyShareSt"></span></b>
+                <div class="mqtt-form">
+                  <label title="On = the members see you online with the things chosen below. Off = nothing is sent"><input id="cmtyShare" type="checkbox"> Share my station with the community</label>
+                  <label title="On = the COMMUNITY tab shows the other members. Both this and Share off = no connection at all"><input id="cmtyReceive" type="checkbox"> Show me the other members</label>
+                  <div class="cmty-recv" title="Only what this RADIMCOM receives itself; nothing from a Raspberry Pi or the internet. Needs: Share my station"><span>I send:</span> <label title="Aircraft your VFOs decode"><input id="cmtySend_adsb" type="checkbox"> ADS-B (VFO)</label> <label title="Aircraft of your own ADS-B receiver (SETTINGS › ADS-B RECEIVERS), not of a Raspberry Pi"><input id="cmtySend_fr24" type="checkbox"> ADS-B (FR24)</label> <label title="Radiosondes your VFOs decode"><input id="cmtySend_sonde" type="checkbox"> Sondes</label> <label title="433 / 868 MHz devices your VFOs decode: the kinds ticked below"><input id="cmtySend_ism" type="checkbox"> ISM</label></div>
+                  <div class="cmty-recv" title="Which ISM devices are sent; also those of your neighbours"><span>ISM kinds:</span> <label title="Weather stations and temperature sensors"><input id="cmtyCat_weather" type="checkbox"> Weather</label> <label title="Tyre pressure sensors of cars"><input id="cmtyCat_tpms" type="checkbox"> TPMS</label> <label title="Remote controls, buttons, bells"><input id="cmtyCat_remote" type="checkbox"> Remotes</label> <label title="Door, window and motion sensors"><input id="cmtyCat_security" type="checkbox"> Security</label> <label title="Smoke, heat and water alarms"><input id="cmtyCat_alarm" type="checkbox"> Alarms</label> <label title="Energy, gas and water meters"><input id="cmtyCat_meter" type="checkbox"> Meters</label> <label title="Everything else"><input id="cmtyCat_other" type="checkbox"> Other</label></div>
+                  <div class="cmty-recv" title="Shown in the COMPOSITE DECODER and on the COM map, loaded only while one of them is open; needs: Show me the other members"><span>Community data:</span> <label title="Aircraft the other members hear"><input id="cmtyRecv_adsb" type="checkbox"> ADS-B</label> <label title="Radiosondes the other members hear"><input id="cmtyRecv_sonde" type="checkbox"> Sondes</label> <label title="433 / 868 MHz devices the other members hear"><input id="cmtyRecv_ism" type="checkbox"> ISM</label></div>
+                  <label title="Off = you are not in the list of the members; only your userid is sent, without the position, texts and VFOs"><input id="cmtyListed" type="checkbox"> Show me in the list of members</label>
+                  <label title="Frequency, mode, bandwidth, gain, decoders, device and antenna of each VFO. Of a VFO that follows a satellite only the satellite, the mode, the frequency without Doppler, device and antenna"><input id="cmtyVfo" type="checkbox"> Show what my VFOs receive</label>
+                  <label title="What the members see; the exact position never leaves RADIMCOM unless you choose it">Position <select id="cmtyPrec"><option value="grid6">locator, 6 characters (4 × 2.5 km)</option><option value="grid4">locator, 4 characters (100 × 200 km)</option><option value="exact">exact (10 m)</option><option value="hidden">hidden</option></select></label>
+                  <label title="The name of this PC among your devices; the other members see it. Change it only when two of your PCs use one account. A Raspberry Pi names itself Pi-…">This PC <input id="cmtyDev" maxlength="20" spellcheck="false" autocomplete="off" placeholder="radimcom"></label>
+                  <label title="The name of the place, as you want it shown; empty = not sent">Place<input id="cmtyQth" maxlength="60"></label>
+                  <label title="A short text for the others, e.g. what you listen to; empty = not sent">Message <input id="cmtyText" maxlength="140"></label>
+                </div>
+                <div class="cmty-blocked" id="cmtyBlocked" hidden></div><!-- members that may not listen to my VFOs (cmtyvfo.js) -->
+                <div class="mqtt-ctl"><button class="key small accent" id="cmtySave">SAVE</button><span class="note" id="cmtySaveMsg"></span></div>
+              </div>
+              <div class="sdg-b mqtt-b" id="cmtyConnB">
+                <b><span>CONNECTION · LAST MESSAGE</span><span class="mqtt-st" id="cmtyConnSt"></span></b>
+                <div class="mqtt-kv" id="cmtyConnKv"></div>
+                <pre class="cmty-pre" id="cmtySent" title="Exactly what the members see"></pre>
+                <div class="mqtt-ctl" id="cmtyLinkC"><button class="key small" id="cmtyLink"></button><span class="note" id="cmtyLinkMsg"></span></div>
+              </div>
+            </div>
+            <details class="cmty-terms"><summary>TERMS OF THE COMMUNITY SERVER</summary><pre class="cmty-pre" id="cmtyTermsText"></pre></details>
+            <p class="note">Members of the community see each other's stations. Off by default: nothing is sent before you register,
+              activate the account and tick Share. Never sent: your e-mail, names of the VFOs, serial numbers and addresses of the
+              sources. Your PCs and Raspberry Pis use one account; each is a device of it. Settings and login: <code>data\community.json</code>.
+              Cost: nothing while it is off.</p>
           </div>
         </div>
         <!-- ===== FT-897: the radio follows a VFO over CAT (rigfollow.py, static/rig.js) ===== -->
@@ -3597,11 +3755,15 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             </div>
           </div>
           <div class="set-subpanel" data-set-subpanel="dbg:global" role="tabpanel">
-          <!-- A/D converters of all VFOs and the load of the PC (layoutb.js; in LAYOUT B the CPU / MEM bars move here) -->
+          <!-- A/D converters of all VFOs and the load of the PC (layoutb.js, app.js pollSysLoad) -->
           <div class="setting lb-dbg">
-            <div class="row"><span>A/D converters · load of the PC</span><small>the ADC bars of the VFO windows; in layout B also CPU / MEM</small></div>
+            <div class="row"><span>A/D converters · load of the PC</span><small>the ADC bars of the VFO windows, CPU / MEM of the PC</small></div>
             <div class="lb-adc" id="lbAdc"></div>
-            <div class="lb-sys" id="lbSysSlot"></div>
+            <!-- RADIMCOM / whole PC: the bright part of a bar = RADIMCOM (server + window), the dim one = the whole PC -->
+            <div class="lb-sys"><div id="sysLoad" class="sys-load" hidden>
+              <span class="sys-remote" id="sysRemote" hidden title="The numbers are of the server PC (this page is opened from another PC)">SRV</span><span>CPU</span><i class="sys-bar"><i id="sysCpuPc" class="pc"></i><i id="sysCpuBar"></i></i><b id="sysCpu"></b>
+              <span>MEM</span><i class="sys-bar"><i id="sysMemPc" class="pc"></i><i id="sysMemBar"></i></i><b id="sysMem"></b>
+            </div></div>
           </div>
           <div class="setting">
             <div class="row"><span>Where RADIMCOM spends its time</span><span class="muted" id="dbgInfo"></span></div>
@@ -3609,13 +3771,15 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               <button class="key small" id="dbgRun" title="Start / stop measuring. It keeps measuring on the other tabs too: go where it is slow, come back, COPY">START</button>
               <button class="key small" id="dbgReset" title="Start the numbers again from now">RESET</button>
               <button class="key small" id="dbgCopy" title="Copy the whole text">COPY</button>
+              <button class="key small" id="dbgGpu" title="What in the page loads the GPU process of the window: about 1.5 minutes on the SPECTRUM tab, parts of the page disappear one after another. Only in the RADIMCOM window; another tab stops it">GPU TEST</button>
               <label title="Measure every global function of the page (own time and with the calls inside). Takes effect at START"><input type="checkbox" id="dbgFns" checked> FUNCTIONS</label>
               <label title="The servers of the VFOs look 50 times a second where each thread works (file:line)"><input type="checkbox" id="dbgPy" checked> PYTHON LINES</label>
             </div>
             <pre class="dbg-out" id="dbgOut"></pre>
             <p class="note">Page: frames, everything that ran (functions, events of the servers, timers, frames, clicks),
               requests, what the browser reports as slow. Servers: CPU of each process and of each thread of every VFO,
-              with the lines of code where it works. Measuring costs a little itself; STOP when done.</p>
+              with the lines of code where it works. Measuring costs a little itself; STOP when done. GPU TEST: what the
+              painting of the page costs, part by part.</p>
           </div>
           </div>
         </div>
@@ -3695,7 +3859,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       </div>
     </div>
   </div>
-  <div class="hint">Click = tune · drag = pan waterfall · wheel or ← → = step · ↑ ↓ = next memory in view · click the frequency = enter it manually</div>
+  <div class="hint" id="wfHint">Click = tune · drag = pan waterfall · wheel or ← → = step · ↑ ↓ = next memory in view · click the frequency = enter it manually</div>
 </section>
 
 </main>
@@ -3714,6 +3878,192 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 </div>
 
 <!-- IQ PLAYER: OPEN window, the folders and IQ files of the disk of the receiver's PC (static/iqplay.js) -->
+<!-- SETTINGS › REMOTE DONGLES › SCAN LAN and SDR SOURCES › ⟳: which networks of this PC the manual scan looks at and
+     (SDR SOURCES only) which saved servers are asked; the ticks are remembered (static/app.js, data\rtltcp_scan.json) -->
+<div class="rtlsd" id="rtlScanDlg" hidden role="dialog" aria-label="Scan the LAN for rtl_tcp servers">
+  <div class="rtlsd-box">
+    <div class="rtlsd-head"><b id="rtlScanTitle">SCAN LAN · NETWORKS</b></div>
+    <div id="rtlScanSrvSec" hidden>
+      <span class="sdg-sec">SAVED SERVERS · ASK FOR THEIR DONGLES</span>
+      <div class="rtlsd-list rtlsd-srvlist" id="rtlScanSrv"></div>
+      <span class="sdg-sec">NETWORKS · SCAN FOR rtl_tcp SERVERS</span>
+    </div>
+    <div class="rtlsd-list" id="rtlScanNets"><span class="muted">loading…</span></div>
+    <p class="note" id="rtlScanUsbNote" hidden>The USB dongles of this PC are always looked for again (a dongle open in a
+      running VFO is taken from that VFO). Servers heard by broadcast are listed in any case.</p>
+    <p class="note">Each network is a /24 around an address of this PC. Every host is asked on ports 1233–1240 (about
+      250 hosts × 8 ports, 0.5 s timeout, 15–20 s per network). The ticks are remembered.</p>
+    <div class="rtlsd-keys"><button class="key small accent" id="rtlScanGo">SCAN</button>
+      <button class="key small" id="rtlScanCancel">CANCEL</button></div>
+  </div>
+</div>
+<!-- SETTINGS › REMOTE DONGLES › EDIT: the profile of one dongle, kept on its rtltcp-manager (1.8+); a VFO that gets the
+     dongle as a new source in SDR SOURCES takes it over (static/app.js rtlProfOpen, sources.py profile_init) -->
+<div class="rtlsd" id="rtlProfDlg" hidden role="dialog" aria-label="Profile of a remote dongle">
+  <form class="rtlsd-box rtlsd-fit rtlpf" id="rtlProfForm" autocomplete="off">
+    <div class="rtlsd-head"><b id="rtlProfTitle">DONGLE PROFILE</b></div>
+    <div class="rtlsd-body">
+    <div class="rtlpf-grid">
+      <label>Name</label><input type="text" name="name" maxlength="30" placeholder="short label, e.g. ROOF VHF">
+      <label>Note</label><input type="text" name="note" maxlength="120" placeholder="e.g. behind the LNA, coax 10 m">
+    </div>
+    <div class="sdg-b lit k-dev rtlpf-sec">
+      <b>ANTENNA</b>
+      <div class="rtlpf-grid">
+        <label>Name</label><input type="text" name="ant_name" maxlength="40" placeholder="e.g. Discone on the roof">
+        <label>Type</label><select name="ant_type"></select>
+        <label>Range</label><span><input type="text" name="f_min" inputmode="decimal"> – <input type="text" name="f_max" inputmode="decimal"> MHz</span>
+        <label>Gain</label><span><input type="text" name="gain" inputmode="decimal"> dBi</span>
+      </div>
+    </div>
+    <div class="sdg-b lit k-dev rtlpf-sec">
+      <b title="One choice for the dongle: served to the VFOs (rtl_tcp, SPY Server) or a decoder running on the server itself (rtltcp-manager 1.4.1 or newer), which takes the whole dongle and sends only its results (a few kB/s)">SERVER / DECODER</b>
+      <div class="rtlpf-grid">
+        <label>Mode</label>
+        <span class="rtlpf-mode"><select name="mode"><option value="rtl_tcp">rtl_tcp</option><option value="spyserver">SPY SERVER · Airspy</option><option value="spyserver_own">SPY SERVER · RADIMCOM</option><option value="adsb">ADS-B 1090 MHz (dump1090)</option><option value="rtl433">ISM 433 / 868 MHz (rtl_433)</option><option value="sonde">RADIOSONDE decoder</option><option value="ais">AIS decoder</option></select>
+          <button class="key small" type="button" id="rtlProfDecInstall" hidden>INSTALL</button></span>
+        <label>PPM</label><input type="number" name="ppm" min="-1000" max="1000" step="1">
+        <label data-mode="rtl_tcp spyserver" title="Sample rate of the dongle for a VFO that gets it (empty = the VFO's default)">Sample rate</label>
+        <select name="bw" data-mode="rtl_tcp spyserver"></select>
+        <p class="rtlpf-warn" id="rtlProfRateWarn" data-mode="rtl_tcp spyserver" hidden></p>
+        <label data-mode="rtl_tcp spyserver">Upconverter</label>
+        <span data-mode="rtl_tcp spyserver"><input type="checkbox" name="up" title="An upconverter in front of the dongle (HF)"> LO <input type="text" name="lo" inputmode="decimal"> MHz</span>
+        <select name="spy_engine" hidden><option value="airspy">Airspy SPY Server</option><option value="radimcom">RADIMCOM SpyServer</option></select>
+        <p class="rtlpf-warn" id="rtlProfSpyCost" data-mode="spyserver" hidden></p>
+        <label data-mode="spyserver" data-own title="Centre of the dongle when the SPY Server starts, in MHz (without Control the clients tune only around it)">Center MHz</label>
+        <input type="text" name="spy_center" data-mode="spyserver" data-own inputmode="decimal" placeholder="100">
+        <label data-mode="spyserver" title="TCP port of the SPY Server of this dongle on the Pi (empty = its rtl_tcp port + 4321); forward the same port on the router">Port</label>
+        <input type="number" name="spy_port" data-mode="spyserver" min="1024" max="65535" step="1" placeholder="auto">
+        <label data-mode="spyserver" title="How many clients at once (each takes its upload)">Clients</label>
+        <input type="number" name="spy_max" data-mode="spyserver" min="1" max="64" step="1" placeholder="4">
+        <label data-mode="spyserver" title="Widest I/Q a client may ask for, in kHz (empty = the whole band)">Max kHz</label>
+        <input type="number" name="spy_bw" data-mode="spyserver" min="1" max="3200" step="any" placeholder="all">
+        <label data-mode="spyserver">Options</label>
+        <span data-mode="spyserver" class="rtlpf-sw">
+          <label class="switch" title="On: a client may move the centre frequency and set the gain (also RADIMCOM's VFO). Off: the clients tune only inside the band the server holds"><input type="checkbox" name="spy_control"><span></span> Control</label>
+          <label class="switch" title="List this server in the public Airspy directory (the map and list in SDR#, airspy.com/directory)"><input type="checkbox" name="spy_list"><span></span> Directory</label>
+          <label class="switch" data-own title="On: the controlling client may set the gain of the dongle (needs Control). Off: the tuner's AGC stays"><input type="checkbox" name="spy_gain"><span></span> Gain</label></span>
+        <label data-mode="spyserver" data-own>Members</label>
+        <span data-mode="spyserver" data-own class="rtlpf-sw">
+          <label class="switch" title="LISTEN: members of the community may listen to this dongle (first press ALLOW LISTEN in the COMMUNITY row of this server). From outside your LAN only they get in, the Directory is off; your own client on the LAN comes first"><input type="checkbox" name="spy_cmty"><span></span> Community</label></span>
+        <label data-mode="spyserver" title="Frequency range offered to the clients, in MHz (empty = the limit of the dongle)">MHz</label>
+        <span data-mode="spyserver"><input type="text" name="spy_fmin" inputmode="decimal"> – <input type="text" name="spy_fmax" inputmode="decimal"></span>
+        <label data-mode="spyserver" title="Antenna shown in the directory (empty = the antenna above)">Antenna</label>
+        <input type="text" name="spy_ant" data-mode="spyserver" maxlength="60" placeholder="empty = ANTENNA above">
+        <label data-mode="spyserver" title="Description shown in the directory">Description</label>
+        <input type="text" name="spy_desc" data-mode="spyserver" maxlength="120" placeholder="description">
+        <label data-mode="spyserver">Address</label><b class="rtlpf-addr" data-mode="spyserver" id="rtlProfSpyAddr"></b>
+        <p class="rtlpf-warn" id="rtlProfSpyWarn" data-mode="spyserver" hidden></p>
+        <label data-mode="rtl433" title="The channel rtl_433 listens at (it reads one narrow channel: devices on other frequencies are not heard)">Channel</label>
+        <select name="ism_preset" data-mode="rtl433"><option value="433.92">433.92 MHz (most devices, EU ISM)</option><option value="433.42">433.42 MHz (Somfy and others)</option><option value="434.42">434.42 MHz (car keys)</option><option value="868.3">868.3 MHz (sensors)</option><option value="868.95">868.95 MHz (wM-Bus meters)</option></select>
+        <label data-mode="rtl433" title="Sample rate of the dongle for the decoder: 250 kS/s is the cheapest (it takes the narrow channel as it is); 1.024 MS/s hears a wider part of the band for ~3x the CPU">Sample rate</label>
+        <select name="ism_rate" data-mode="rtl433"><option value="250000">250 kS/s (cheapest)</option><option value="1024000">1.024 MS/s</option></select>
+        <label data-mode="adsb" title="Tuner gain of the dongle for the decoder (dB); AGC = the tuner's automatic gain">Tuner gain</label><select name="adsb_gain" data-mode="adsb"></select>
+        <label data-mode="rtl433" title="Tuner gain of the dongle for the decoder (dB); AGC = the tuner's automatic gain (the default: a fixed gain overloads on sensors a few metres away)">Tuner gain</label><select name="ism_gain" data-mode="rtl433"></select>
+        <label data-mode="rtl433" title="Messages with a lower signal-to-noise ratio are dropped: noise read as a device (e.g. a tyre sensor of a passing car); real sensors nearby read 12-14 dB">Minimum SNR</label>
+        <select name="ism_snr" data-mode="rtl433"><option value="0">off</option><option value="6">6 dB</option><option value="9">9 dB</option><option value="12">12 dB</option></select>
+        <label data-mode="rtl433" title="rtl_433's pulse analyzer (-A): packages no decoder read are listed as RAW rows (a pulse view link, modulation guess). Costs a little more CPU">RAW packages</label>
+        <label data-mode="rtl433" class="rtlpf-chk"><input type="checkbox" name="ism_raw"> show packages no decoder read</label>
+        <label data-mode="sonde" title="Empty: the decoder searches 400–406 MHz by itself. A frequency: no search, it listens exactly there all the time">Frequency MHz</label>
+        <input type="text" name="sonde_mhz" data-mode="sonde" inputmode="decimal" placeholder="search 400–406">
+        <label data-mode="sonde" title="The types the decoder listens for; none ticked = all. Each ticked type costs about 1/9 of the CPU of all of them">Sonde types</label>
+        <span data-mode="sonde" class="rtlpf-types" id="rtlProfSondeTypes"></span>
+        <label data-mode="sonde" title="Tuner gain of the dongle for the decoder (dB); AGC = the tuner's automatic gain">Tuner gain</label>
+        <select name="sonde_gain" data-mode="sonde"></select>
+        <label data-mode="sonde" title="Sondes decoded at once while searching (each takes CPU); a fixed frequency is one channel">Max channels</label>
+        <select name="sonde_max" data-mode="sonde"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select>
+        <label title="Applied once after each boot of the server (not when only its service restarts), with the server / decoder chosen above. START / STOP change the running state at once; it lasts until the next boot.">After boot</label>
+        <select name="boot"><option value="on">ON</option><option value="off">OFF</option><option value="">Last state</option></select>
+        <p class="rtlpf-warn" id="rtlProfDecWarn" hidden></p>
+      </div>
+    </div>
+    <p class="note">Kept on the server (/etc/rtltcp/profiles.json). A VFO that gets this dongle as a new source in SDR SOURCES
+      takes over ppm, upconverter, sample rate and antenna; a VFO that keeps its source keeps its own settings.</p>
+    </div>
+    <div class="rtlsd-keys"><span class="rtlpf-msg" id="rtlProfMsg"></span><label class="rtlpf-start" title="SAVE also starts the chosen server / decoder on the Pi at once (unchecked: the profile is only saved)"><input type="checkbox" name="start" checked> Start after save</label><button type="submit" class="key small accent" id="rtlProfSave">SAVE</button>
+      <button type="button" class="key small" id="rtlProfCancel">CANCEL</button></div>
+  </form>
+</div>
+<!-- SETTINGS › REMOTE DONGLES › UPDATES › UPGRADE: the confirmation of an apt-get upgrade on a server (rtltcp-manager 2.1+,
+     static/app.js rtlUpgOpen) -->
+<div class="rtlsd" id="rtlUpgDlg" hidden role="dialog" aria-label="Upgrade of a server">
+  <form class="rtlsd-box rtlsd-fit rtlpf rtlug" id="rtlUpgForm" autocomplete="off">
+    <div class="rtlsd-head"><b id="rtlUpgTitle">UPGRADE</b></div>
+    <div class="rtlsd-body">
+    <span class="sdg-sec">PACKAGES</span>
+    <p class="rtlug-count" id="rtlUpgCount"></p>
+    <div class="rtlug-list" id="rtlUpgList"></div>
+    <span class="sdg-sec">WARNING</span>
+    <ul class="rtlug-warn" id="rtlUpgWarn"></ul>
+    <div class="rtlpf-grid">
+      <label>Time</label><span><b class="rtlug-est" id="rtlUpgEst"></b> <span class="muted">(an estimate)</span></span>
+      <label>Dongles</label><label class="rtlug-stop"><input type="checkbox" name="stop"> stop them during the upgrade (started again afterwards)</label>
+    </div>
+    </div>
+    <div class="rtlsd-keys"><span class="rtlpf-msg" id="rtlUpgMsg"></span><button type="submit" class="key small accent">UPGRADE</button>
+      <button type="button" class="key small" id="rtlUpgCancel">CANCEL</button></div>
+  </form>
+</div>
+<!-- SETTINGS › REMOTE DONGLES › UPDATES › KEY: the key of a server's system actions (rtltcp-manager 2.0+), saved only
+     in data\rtltcp_keys.json (static/app.js rtlKeyOpen) -->
+<!-- SETTINGS › MQTT: after a change of the broker, send it to the remote dongles (static/mqttbroker.js mqttDlgOpen) -->
+<div class="rtlsd" id="mqttDlg" hidden role="dialog" aria-label="Send the MQTT settings to the remote dongles">
+  <form class="rtlsd-box rtlsd-fit" id="mqttDlgForm" autocomplete="off">
+    <div class="rtlsd-head"><b>SEND MQTT SETTINGS TO THE REMOTE DONGLES?</b></div>
+    <div class="rtlsd-body"><p class="note" id="mqttDlgText"></p><div class="mqtt-dlg-list" id="mqttDlgList"></div></div>
+    <div class="rtlsd-keys"><span class="note" id="mqttDlgMsg"></span><button type="submit" class="key small accent" id="mqttDlgSend">SEND</button>
+      <button type="button" class="key small" id="mqttDlgNo">NOT NOW</button></div>
+  </form>
+</div>
+<!-- SETTINGS › ADS-B RECEIVERS: one receiver set up by hand (the form of the former FR24 RECEIVER; static/fr24.js) -->
+<div class="rtlsd" id="fr24Dlg" hidden role="dialog" aria-label="ADS-B receiver">
+  <form class="rtlsd-box rtlpf fr24-dlg" id="fr24Form" autocomplete="off">
+    <div class="rtlsd-head"><b id="fr24DlgTitle">NEW ADS-B RECEIVER</b></div>
+    <div class="rtlpf-grid">
+      <label>Name</label><input type="text" name="name" maxlength="30" spellcheck="false" placeholder="FR24">
+      <label>IP address</label><input type="text" name="host" spellcheck="false" placeholder="192.168.1.10" required>
+      <label>Port</label><input type="number" name="port" min="1" max="65535" step="1" value="30003">
+      <label>Use it</label><span><label class="switch"><input type="checkbox" name="on" checked><span></span></label>
+        <a id="fr24DlgWeb" class="muted" href="#" target="_blank" rel="noopener" hidden>web page of the receiver</a></span>
+    </div>
+    <p class="note">The Flightradar24 receiver of the station, or any dump1090 / readsb box: its BaseStation (SBS-1)
+      stream, usually TCP port 30003.</p>
+    <div class="rtlsd-keys"><span class="rtlpf-msg" id="fr24DlgMsg"></span><button type="submit" class="key small accent">SAVE</button>
+      <button type="button" class="key small" id="fr24DlgCancel">CANCEL</button></div>
+  </form>
+</div>
+<div class="rtlsd" id="rtlKeyDlg" hidden role="dialog" aria-label="Key of a server's updates">
+  <form class="rtlsd-box rtlpf" id="rtlKeyForm" autocomplete="off">
+    <div class="rtlsd-head"><b id="rtlKeyTitle">UPDATES KEY</b></div>
+    <div class="rtlpf-grid">
+      <label>Key</label><input type="password" name="key" maxlength="64" placeholder="sudo cat /etc/rtltcp/syskey">
+    </div>
+    <p class="note">Printed by <code>sudo bash rpi/enable_sysupdate.sh on</code> on the server. RADIMCOM keeps it in
+      data\rtltcp_keys.json and sends it only to that server; the page never gets it back.</p>
+    <div class="rtlsd-keys"><span class="rtlpf-msg" id="rtlKeyMsg"></span><button type="submit" class="key small accent">SAVE</button>
+      <button type="button" class="key small" id="rtlKeyRemove">REMOVE</button>
+      <button type="button" class="key small" id="rtlKeyCancel">CANCEL</button></div>
+  </form>
+</div>
+<div class="rtlsd" id="rtlPwrDlg" hidden role="dialog" aria-label="Switch a Pi on or off">
+  <form class="rtlsd-box rtlpf" id="rtlPwrForm" autocomplete="off">
+    <div class="rtlsd-head"><b id="rtlPwrTitle">POWER</b><span class="rtl-tag" id="rtlPwrState"></span></div>
+    <div class="rtlpf-grid">
+      <label>Socket topic</label><input type="text" name="topic" maxlength="200" spellcheck="false" placeholder="radimcom/v1/local/rtltcp/&lt;host&gt;/socket/set">
+      <label>ON payload</label><input type="text" name="on" maxlength="50" value="ON">
+      <label>OFF payload</label><input type="text" name="off" maxlength="50" value="OFF">
+      <label>OFF delay (s)</label><input type="number" name="delay_s" min="0" max="600" value="15" title="Wait this long after the Pi stopped answering ping">
+    </div>
+    <p class="note">ON publishes the ON payload to the topic (Home Assistant switches the socket). OFF first sends <code>poweroff</code>
+      to the Pi, waits until it no longer answers ping, waits the delay and then publishes the OFF payload. A Pi that does not
+      answer ping gets the OFF message at once.</p>
+    <div class="rtlsd-keys"><span class="rtlpf-msg" id="rtlPwrMsg"></span>
+      <button type="button" class="key small accent" id="rtlPwrOn">SWITCH ON</button>
+      <button type="button" class="key small danger" id="rtlPwrOff">SHUT DOWN + OFF</button>
+      <button type="submit" class="key small">SAVE</button>
+      <button type="button" class="key small" id="rtlPwrCancel">CLOSE</button></div>
+  </form>
+</div>
 <div class="iqp-dlg" id="iqpDlg" hidden role="dialog" aria-label="Open an IQ file">
   <div class="iqp-dlg-box">
     <div class="iqp-dlg-head"><b>IQ PLAYER · OPEN FILE</b><button id="iqpDlgClose" class="key small" title="Close">✕</button></div>
@@ -3739,18 +4089,22 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/callcty.js"></script><!-- country of a callsign from its prefix (FT8, WSPR) -->
 <script src="/static/bandplan.js"></script>
 <script src="/static/com_defaults.js?v=20261120-1814"></script><!-- COMPOSITE map: default settings (first open, Restore default) -->
+<script src="/static/meterball.js"></script><!-- how the needle of the S-meter moves (before app.js) -->
 <script src="/static/pwrscale.js"></script><!-- PWR scale of the S-meters while the FT-897 transmits (before app.js) -->
 <script src="/static/vectormaps.js"></script><!-- vector maps of the decoder maps (before app.js) -->
 <script src="/static/mapmemo.js"></script><!-- COMPOSITE map: Map memory, the Maps bar (before app.js) -->
 <script src="/static/stca.js"></script><!-- COMPOSITE map: multiselect (Alt / Ctrl + click), STCA, the STCA bar (before app.js) -->
+<script src="/static/gravesgl.js"></script><!-- DECODERS › GRAVES: the LIVE waterfall in WebGL2 (before app.js) -->
 <script src="/static/logocall.js"></script><!-- the callsign under the logo in the letters of the logo --><script src="/static/app.js"></script>
-<script src="/static/keyshide.js"></script><!-- experimental: fold the function keys away (keyshide.css) -->
+<script src="/static/amsatstat.js"></script><!-- SATELLITES: AMSAT status of the satellites, HEARD = our report (amsatstatus.py, amsatstat.css) -->
 <script src="/static/deccat.js"></script><!-- DECODERS: the category blocks, the keys of one category -->
 <script src="/static/setcat.js"></script><!-- SETTINGS: the category blocks, the keys of one category -->
 <script src="/static/settree.js"></script><!-- SETTINGS as a tree: category › page › sub-page › card (settree.css) -->
 <script src="/static/tabtree.js"></script><!-- SATELLITES and DECODERS: a tree of the pages on the left (tabtree.css) -->
 <script src="/static/q65.js"></script><!-- DECODERS › Q65 / JT65 (q65.py) -->
 <script src="/static/bpsk.js"></script><!-- DECODERS › BPSK (bpsk.py, funcube.py) -->
+<script src="/static/cellscan.js"></script><!-- DECODERS › CELLS (cellscan.py) -->
+<script src="/static/gnss.js"></script><!-- DECODERS › GPS (gnss.py) -->
 <script src="/static/navtex.js"></script><!-- DECODERS › NAVTEX (navtex.py) -->
 <script src="/static/iqplay.js"></script><!-- IQ PLAYER (iqplay.py) -->
 <script src="/static/atc.js"></script><!-- AUDIO › ATC: airband speech to text, subtitle in the AD (atc.py) -->
@@ -3759,6 +4113,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/rig.js"></script><!-- SETTINGS › FT-897 (rigfollow.py) -->
 <script src="/static/ft8tx.js"></script><!-- DECODERS › FT8 › TX, SETTINGS › FT-897 › FT8 TX (ft8qso.py) -->
 <script src="/static/mictx.js"></script><!-- the MIC key, SETTINGS › FT-897 › MIC TX (mictx.py) -->
+<script src="/static/atune.js"></script><!-- ATUNE: right click on the TUNE key (atune.py) -->
 <script src="/static/bwtest.js"></script><!-- SETTINGS › FT-897 › BW TEST (bwtest.py) -->
 <script src="/static/miccheck.js"></script><!-- SETTINGS › FT-897 › MIC CHECK (miccheck.py) -->
 <script src="/static/dvk.js"></script><!-- DVK key, SETTINGS › TRANSCEIVER › DVK (dvk.py) -->
@@ -3769,31 +4124,48 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/hamlog.js"></script><!-- HAMLOG tab, LOG key (hamlog.py) -->
 <script src="/static/hlstats.js"></script><!-- HAMLOG › LOG › STATS: detailed statistics (hamlogstats.py) -->
 <script src="/static/cod.js"></script><!-- COMPOSITE DECODER tab, COD key (cod.css) -->
+<script src="/static/cod_pi.js"></script><!-- sondes and ships of the Pi decoders, for COD and the COMPOSITE MAP -->
+<script src="/static/cod_map.js"></script><!-- COMPOSITE DECODER: the COMPOSITE map in the decoder pages -->
+<script src="/static/comsrc.js"></script><!-- COMPOSITE map: Sources bar and STATS window (after cod_pi.js and cod_map.js: it takes their filter and keys) -->
+<script src="/static/cod_core.js"></script><!-- COMPOSITE DECODER: the frame of the decoder pages, SOURCES -->
+<script src="/static/cod_cm.js"></script><!-- COMMUNITY data in the COMPOSITE DECODER and on the COM map -->
+<script src="/static/cod_ism.js"></script><!-- COMPOSITE DECODER › UTILITY › ISM: all VFOs and remote decoders joined -->
+<script src="/static/cod_air.js"></script><!-- COMPOSITE DECODER › ADS-B and RADIOSONDE: all VFOs and the Pi decoders joined -->
+<script src="/static/cod_ais.js"></script><!-- COMPOSITE DECODER › SEA › AIS -->
 <script src="/static/nc.js"></script><!-- QRM local interference remover: key + RX CHAIN card + quick group (noisecancel.py) -->
 <script src="/static/ft8huntset.js"></script><!-- SETTINGS › FT-897 › HUNT: the calling priority (ft8hunt.py) -->
 <script src="/static/ft8logged.js"></script><!-- FT8: the QSO LOGGED bubble over the map (HAMLOG card look) -->
 <script src="/static/pskheard.js"></script><!-- DECODERS › FT8 › FT8 TX › HEARD: who heard us, PSK Reporter (pskheard.py) -->
-<script src="/static/globe.js"></script><!-- the decoder maps as a globe with the gray line (WebGL2), used by the next two -->
+<script src="/static/globe.js"></script><!-- the decoder maps as a globe with the gray line (WebGL2), used by the next three -->
 <script src="/static/ft8globe.js"></script><!-- DECODERS › FT8: the stations map as a globe with the gray line (WebGL2) -->
 <script src="/static/decglobe.js"></script><!-- DECODERS › WSPR and HFDL › MAP: their maps as the globe -->
+<script src="/static/satglobe.js"></script><!-- SATELLITES › MAP: the satellites above the globe at their altitude -->
 <script src="/static/colorsedit.js"></script><!-- colour editor of the spectrum / waterfall schemes (double click on a scheme) -->
 <script src="/static/specphoto.js"></script><!-- SPECTRUM SETTINGS › Photo: own picture as the spectrum background -->
-<script src="/static/fr24.js"></script><!-- SETTINGS › ADS-B RECEIVER, COMPOSITE source FR24, ADS-B FR24 (fr24.py) -->
+<script src="/static/adsbehs.js"></script><!-- ADS-B › WIND, the EHS and TCAS RA lines of an aircraft (ehs.py) -->
+<script src="/static/gnssjam.js"></script><!-- ADS-B › GNSS chip and the GNSS JAM layer of the MAP (gnssjam.py) -->
+<script src="/static/fr24.js"></script><!-- SETTINGS › ADS-B RECEIVERS, COMPOSITE source FR24, ADS-B FR24 (fr24.py) -->
+<script src="/static/mqttbroker.js"></script><!-- SETTINGS › MQTT: remote / local broker (mqttbroker.py) -->
 <script src="/static/mqttwx.js"></script><!-- SETTINGS › MQTT, the weather in the AD (mqtt.py, mqttwx.py) -->
+<script src="/static/community.js"></script><!-- SETTINGS › COMMUNITY (community.py) -->
+<script src="/static/cmtytab.js"></script><!-- COMMUNITY tab and key (community_users.py, cmtytab.css) -->
+<script src="/static/cmtyvfo.js"></script><!-- LISTEN: the VFO of a member as a source here (community_vfo.py) -->
+<script src="/static/cmtydec.js"></script><!-- COMMUNITY switch in the ADS-B, SONDE and ISM decoders -->
 <script src="/static/wxset.js"></script><!-- SETTINGS › WEATHER: MQTT or Open-Meteo in the AD (wxsource.py) -->
 <script src="/static/station.js"></script><!-- SETTINGS › STATION: callsign, operator, QTH, location (station.py) -->
 <script src="/static/acphoto.js"></script><!-- COMPOSITE map: a small photo of the selected aircraft (Planespotters.net) -->
 <script src="/static/aurora.js"></script><!-- PROPAGATION › AURORA: OVATION oval on a polar map (spacewx.py) -->
 <script src="/static/meteor_rec.js"></script><!-- DECODERS › GRAVES › REC (meteor_rec.py) -->
 <script src="/static/tooltip.js"></script><!-- the dark tooltip of every title="" -->
-<script src="/static/satad.js"></script><!-- AD: satellite tracking of the VFO (polar plot, name, frequency) -->
 <script src="/static/rotdial.js"></script><!-- the rotor dial of RCTRL › SETTINGS, SUN NOISE and GRAVES -->
 <script src="/static/snfast.js"></script><!-- SUN NOISE › SUN SCAN · FAST: continuous sweeps there and back -->
 <script src="/static/txmeter.js"></script><!-- VFO window: the RF GAIN row turns into TX with the modulation while transmitting -->
-<script src="/static/layoutb.js"></script><!-- LAYOUT B of the head (A/B test): SETTINGS › GENERAL › SKINS › LAYOUT -->
-<script src="/static/afset.js"></script><!-- AF SETTINGS under TX CONTROL in B: right click on BPF (afset.css) -->
+<script src="/static/layoutb.js"></script><!-- the head: its keys, clock and master column -->
+<script src="/static/dbggpu.js"></script><!-- SETTINGS › DEBUG › GPU TEST: what loads the GPU process of the window (sysload.py) -->
+<script src="/static/afset.js"></script><!-- AF SETTINGS under TX CONTROL: right click on BPF (afset.css) -->
 <script src="/static/spectrum3d.js"></script><!-- 3D SPECTRUM: SPECTRUM SETTINGS › 3D SPECTRUM (WebGL2) -->
 <script src="/static/wfgl.js"></script><!-- WebGL2 waterfalls: WATERFALL SETTINGS › WEBGL -->
+<script src="/static/multivfo.js"></script><!-- MULTI VFO: right click on a VFO key = its spectrum and waterfall beside the selected one (after wfgl.js) -->
 <script src="/static/cwtx.js"></script><!-- DECODERS › CW › CW TX (experimental, cwtx.py) -->
 <script src="/static/hoverline.js"></script><!-- the green line of the frequency bubble over the waterfall and spectrum -->
 <script src="/static/contest.js"></script><!-- HAMLOG › CONTEST: contest log (contest.py, contest.css) -->

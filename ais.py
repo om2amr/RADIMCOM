@@ -36,6 +36,7 @@ BAUD = 9600
 OUT_FS = 48000           # rate of one channel after decimation (5 samples per bit)
 EDGE_HZ = 15000          # a channel must be this far inside the received band
 DC_HZ = 5000             # and this far from the centre (DC spike of the dongle)
+NEED_HZ = 9000           # half the width of a channel that has to be received (a narrow I/Q of a SpyServer)
 SETTLE_S = 1.0           # the VFO must stay this long at a new centre / rate before the channels are set up
 MAX_HISTORY = 500
 MAX_SHIPS = 2000
@@ -45,10 +46,17 @@ MAX_FRAME = 130          # 1008 bits + FCS = 128 bytes
 FLAGS = {"A": "AIS 1 (161.975 MHz)", "B": "AIS 2 (162.025 MHz)"}
 
 
-def channels_in(fs, center_hz):
-    """AIS channels (Hz) inside the band received at sample rate fs around center_hz."""
+def channels_in(fs, center_hz, band=None):
+    """AIS channels (Hz) inside the band received at sample rate fs around center_hz; band: (from, to) Hz of a narrow I/Q in it."""
     half = fs / 2 - EDGE_HZ
-    return [f for f in CHANNELS if abs(f - center_hz) < half and abs(f - center_hz) > DC_HZ]
+    lo, hi = band or (0, math.inf)
+    return [f for f in CHANNELS if abs(f - center_hz) < half and abs(f - center_hz) > DC_HZ and lo <= f - NEED_HZ and f + NEED_HZ <= hi]
+
+
+def iq_width(tune_hz):
+    """The band (Hz) around tune_hz that holds both channels, for a source that sends only a part of its band; 0 = tuned elsewhere."""
+    far = max(abs(f - tune_hz) for f in CHANNELS)
+    return 2 * (far + NEED_HZ) if far <= 60000 else 0
 
 
 # ---------------------------------------------------------------- DSP: one AIS channel
@@ -435,7 +443,7 @@ class AisDecoder:
         self.history = collections.deque(maxlen=MAX_HISTORY)
         self.next_id = 1
         self.lock = threading.RLock()
-        self.key = None               # (fs, centre) of the running channels
+        self.key = None               # (fs, centre, channels) running
         self.pending = None           # (key, since): a new centre / rate waiting for the VFO to settle
         self.chans = {}               # Hz -> _Channel
         self.q = queue.Queue(maxsize=16)
@@ -479,11 +487,11 @@ class AisDecoder:
 
     # ---------- samples from the receiver thread ----------
 
-    def feed_raw(self, raw, fs, center_hz):
-        """raw: uint8 I/Q from an RTL dongle or complex64 from LimeSDR / Airspy; fs and centre of the SDR."""
+    def feed_raw(self, raw, fs, center_hz, band=None):
+        """raw: uint8 I/Q from an RTL dongle or complex64 from LimeSDR / Airspy; fs and centre of the SDR; band: see channels_in."""
         if not self.enabled:
             return
-        key = (int(fs), int(round(center_hz)))
+        key = (int(fs), int(round(center_hz)), tuple(channels_in(fs, center_hz, band)))
         if key != self.key:
             now = time.monotonic()
             if not self.pending or self.pending[0] != key:
@@ -496,7 +504,7 @@ class AisDecoder:
                 if not self.enabled:
                     return
                 self.pending = None
-                self._setup(*key)
+                self._setup(*key, band)
         if not self.chans:
             return
         try:
@@ -504,10 +512,14 @@ class AisDecoder:
         except queue.Full:
             self.dropped += 1
 
-    def _setup(self, fs, center):
-        self.key = (fs, center)
-        self.channels = channels_in(fs, center)
-        if not self.channels:
+    def _setup(self, fs, center, channels, band):
+        self.key = (fs, center, channels)
+        self.channels = list(channels)
+        if not self.channels and channels_in(fs, center):
+            self.chans = {}
+            self.error = (f"the source sends only {(band[1] - band[0]) / 1e3:.0f} kHz around {sum(band) / 2e6:.3f} MHz, too narrow for both channels: "
+                          f"tune to 161.975 or 162.025 MHz (one channel)")
+        elif not self.channels:
             self.chans = {}
             self.error = (f"no AIS channel within ±{(fs / 2 - EDGE_HZ) / 1e3:.0f} kHz of {center / 1e6:.3f} MHz: "
                           f"centre the VFO on 162.000 MHz (both channels) or tune to 161.975 / 162.025 MHz")

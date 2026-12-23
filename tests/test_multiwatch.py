@@ -106,6 +106,71 @@ class MultiWatchTest(unittest.TestCase):
         self.assertEqual(len(m["ch"]), multiwatch.MAX)
         self.assertEqual(multiwatch.parse({"mw_add": ["145000000"]}), {"mw_add": [145e6]})
 
+    def test_audio_processing_as_the_first_one(self):
+        """BPF, NF … of the VFO act on an added demodulator: it sounds as the first one's Channel on the same signal."""
+        rng = np.random.default_rng(3)
+        silent = np.zeros(S // sdr.DECIM, np.float32)
+
+        def tones(**keys):
+            rx = FakeRx("USB", 2700)
+            rx.cfg.update(keys)
+            mw = multiwatch.MultiWatch(rx)
+            mw.apply({"mw_click": CENTER - 200_000})
+            out = []
+            for i in range(30):
+                t = (np.arange(S) + i * S) / FS
+                x = sum(0.05 * np.exp(2j * np.pi * (-200_000 + f) * t) for f in (600.0, 2000.0))
+                x = x + 0.001 * (rng.standard_normal(S) + 1j * rng.standard_normal(S))
+                out.append(mw.process(x.astype(np.complex64), silent, "USB", 2700, 0.0, False))
+            a = np.concatenate(out[15:]).mean(axis=1)
+            sp = np.abs(np.fft.rfft(a * np.hanning(len(a))))
+            return [20 * np.log10(sp[int(round(f * len(a) * sdr.DECIM / FS)) + np.arange(-3, 4)].max() + 1e-9)
+                    for f in (600.0, 2000.0)]
+
+        low, high = tones()
+        self.assertAlmostEqual(low, high, delta=2)
+        low, high = tones(lpf=True, lpf_hz=1000.0)
+        self.assertGreater(low - high, 40)
+        low, high = tones(hpf=True, hpf_hz=1200.0)
+        self.assertGreater(high - low, 25)
+        plain, notched = tones(), tones(notch=True, audio_agc=False)
+        off = tones(audio_agc=False)
+        self.assertGreater(off[0] - notched[0], 10)             # NF takes the steady tones out
+        self.assertGreater(plain[0], notched[0])
+
+    def test_overload_guard(self):
+        rx = FakeRx("USB", 2700)
+        mw = multiwatch.MultiWatch(rx)
+        mw.demods = [None] * 10
+        on, off = ((True, False, False, False), "USB", 2700.0, 10), ((False,) * 4, "USB", 2700.0, 10)
+        for load in (0.9, 0.9, 0.9, 0.2, 0.9):             # the first block after a change does not count
+            mw._shed(on, load)
+        self.assertEqual(mw.full, multiwatch.MAX)
+        mw._shed(on, 1.0)
+        self.assertEqual(mw.full, 5)
+        mw._shed(off, 0.9)                                      # keys changed: all again
+        for _ in range(5):
+            mw._shed(off, 0.9)
+        self.assertEqual(mw.full, multiwatch.MAX)               # nothing costly on: nothing to take away
+
+    def test_numbers_stay(self):
+        """Adding, moving or removing one leaves the numbers of the others; a new one takes the lowest free number."""
+        rx = FakeRx("FM", 12500)
+        mw = multiwatch.MultiWatch(rx)
+        ids = lambda: {d["hz"] - CENTER: d["id"] for d in rx.cfg["mw"]["ch"]}
+        for off in (-100_000, 200_000, 300_000, -300_000):      # the last one below all others
+            mw.apply({"mw_click": CENTER + off})
+        self.assertEqual(ids(), {-100_000: 1, 200_000: 2, 300_000: 3, -300_000: 4})
+        mw.apply({"mw_move": {"id": 1, "hz": CENTER + 400_000}})
+        mw.apply({"mw_click": CENTER + 200_000})
+        self.assertEqual(ids(), {400_000: 1, 300_000: 3, -300_000: 4})
+        mw.apply({"mw_click": CENTER - 200_000})
+        self.assertEqual([d["id"] for d in mw.info()["ch"]], [1, 2, 3, 4])
+        self.assertEqual(ids()[-200_000], 2)
+        rx.cfg["mw"]["ch"] = [{"hz": CENTER + 1e5, "mute": False, "id": 9}, {"hz": CENTER + 2e5, "mute": False, "id": 4}]
+        multiwatch.MultiWatch(rx)                               # an older list with gaps: closed at the start
+        self.assertEqual(ids(), {200_000: 1, 100_000: 2})
+
     def test_move_keeps_the_demodulator(self):
         rx = FakeRx("FM", 12500)
         mw = multiwatch.MultiWatch(rx)
@@ -122,6 +187,17 @@ class MultiWatchTest(unittest.TestCase):
         self.assertIs(mw.demods[0], d0)                     # the same Channel: AGC and squelch go on
         self.assertEqual(rx.cfg["mw"]["solo"], CENTER + 250_000)
         self.assertAlmostEqual(peak_hz(out.mean(axis=1), FS / sdr.DECIM), 1200, delta=15)
+
+    def test_holds_only_with_a_demodulator(self):
+        """The MW key alone, without a demodulator, must not hold the dongle against a SpyServer client (app.spy_hold)."""
+        mw = multiwatch.MultiWatch(FakeRx("AM", 8000))
+        self.assertFalse(mw.holds())
+        mw.apply({"mw_on": True})
+        self.assertFalse(mw.holds())
+        mw.apply({"mw_click": CENTER - 200_000})
+        self.assertTrue(mw.holds())
+        mw.apply({"mw_on": False})
+        self.assertFalse(mw.holds())
 
     def test_off_passes_audio_through(self):
         rx = FakeRx("WFM", 200000)

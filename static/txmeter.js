@@ -88,7 +88,7 @@ function txpRow(row, s, txHere) {
   if (!hovered(foot)) foot.title = tip;
 }
 
-// HIGH SWR (rigfollow.py): the radio's flag ended a transmission at once and TX is blocked. The message goes under the
+// HIGH SWR (rigfollow.py): the radio's flag, set for SWR_GRACE_S, ended a transmission and TX is blocked. The message goes under the
 // clock (adError); its OK tells the VFO holding the radio (/api/rig/swr_ok) that TX may go again. Called per VFO window.
 let swrShown = null;              // {t, v, msg} of the message shown
 function swrFault(v, s) {

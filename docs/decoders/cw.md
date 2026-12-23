@@ -40,8 +40,8 @@ The text is coloured by confidence: white = sure, amber = uncertain, grey = gues
 or the marks were barely above the noise). Characters made only of noise blips are not written.
 
 The **followed** station (amber row) is the strongest one automatically, or the one last opened; **AUTO** goes back to
-the strongest. Its text goes to the **LOG** (`data\logs\cw_YYYY-MM-DD.txt`) and, in CW mode, to the audio spectrum
-bubble; **TUNE** in the header tunes to it. **CLR** empties the table; stations still on the air come back within
+the strongest. Its text goes to the **LOG** (`data\logs\cw_YYYY-MM-DD.txt`);
+**TUNE** in the header tunes to it. **CLR** empties the table; stations still on the air come back within
 half a second with empty text.
 
 The stations are also marked at the bottom of the **spectrum**: a ▲ at the frequency with the call (or the speed

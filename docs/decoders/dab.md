@@ -21,7 +21,7 @@ DAB and DAB+ are broadcast in Band III (174–240 MHz). One channel (e.g. 12C = 
 - The station playing is also in the **AD window** under the S-meter (in the place of RDS): DAB / DAB+ tag, station name, SNR in the colour of the signal quality and the DLS text, running when it is wider than the window. Errors and the rotor MONITOR have priority over it.
 - The right side shows **SIGNAL** (SNR with a quality mark, frequency correction and FIC errors), **ENSEMBLE** (name, country, ID, stations, local time and UTC) and **MULTIPLEX CAPACITY** (the share of each station; the one playing is yellow).
 - Another mode in MODE, any band button or recalling a memory that is not DAB ends DAB and restores the previous sample rate. DAB turns ACARS and
-  VDL2 off (one dongle cannot be in two bands). RTL-SDR only; not on LimeSDR, Airspy or a chained VFO.
+  VDL2 off (one dongle cannot be in two bands). RTL-SDR, or a SpyServer that sends at least 1.8 MS/s; not on LimeSDR, Airspy or a chained VFO.
 - No stations: the channel has no ensemble at your place, or the signal is weak. Use a vertical antenna for Band III,
   a manual RF gain (too much gain overloads the dongle) and check the SNR (DAB+ needs roughly 8 dB or more).
 

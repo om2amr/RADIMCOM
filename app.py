@@ -61,7 +61,11 @@ from wspr import WSPR_FREQS, WsprDecoder
 from msk144 import MSK144_FREQS, Msk144Decoder
 import q65 as q65_mod
 import bpsk as bpsk_mod
+import community_out
+import community_vfo
 import navtex as navtex_mod
+import cellscan as cellscan_mod
+import gnss as gnss_mod
 import atc as atc_mod
 import iqplay
 import meteor
@@ -82,11 +86,13 @@ from wefax import WefaxDecoder
 from sstv import SstvDecoder
 from acars import ACARS_FREQS, AcarsDecoder
 from vdl2 import VDL2_CENTER, VDL2_RATE, VDL2_REGIONS, Vdl2Decoder, region_freqs
+from vdl2 import RS_GAP_HZ as VDL2_RS_GAP_HZ, RS_PASS_HZ as VDL2_RS_PASS_HZ, pick_rate as vdl2_pick_rate
 from dsd import PROTOCOLS as DSD_PROTOCOLS, SLOTS as DSD_SLOTS, DsdDecoder
 import drm as drm_mod
 from sdr import DRM_MODE
 from sdr import NOTCH_DB_MIN, NOTCH_DB_MAX, NOTCH_TAU_MIN_S, NOTCH_TAU_MAX_S   # NF card
-from dab import CHANNEL_HZ, DAB_CHANNELS, DAB_DEFAULT, DAB_RATE, DabDecoder
+from dab import CHANNEL_HZ, DAB_CHANNELS, DAB_DEFAULT, DAB_MIN_RATE, DAB_RATE, DabDecoder
+from dab import pick_rate as dab_pick_rate
 import ism as ism_mod
 from ism import ISM_DEFAULT, ISM_FREQS, ISM_RATE, IsmDecoder
 import hfdl as hfdl_mod
@@ -99,7 +105,7 @@ import fr24 as fr24_mod
 import noisecancel
 from tonesq import norm_ctcss, norm_dcs
 from sdr import (WF_FFT, DSD_BW, DSD_FILTERS, SAM_SIDEBANDS, HUM_BASES, HUM_WIDTH_MIN_HZ, HUM_WIDTH_MAX_HZ, AFI_MAX_HZ, AFI_MIN_HZ, DNR_LEVEL_MAX, DNR_LEVEL_MIN, NB_LEVEL_MAX, NB_LEVEL_MIN, NB_WIDTH_MAX_US, NB_WIDTH_MIN_US, EXP_DEPTH_MAX_DB, EXP_DEPTH_MIN_DB, EXP_SENS_MAX, EXP_SENS_MIN, EXP_HOLD_MAX_MS, EXP_HOLD_MIN_MS, ALC_HANG_MIN_MS, ALC_HANG_MAX_MS, ALC_DECAY_MIN_MS, ALC_DECAY_MAX_MS, ASQ_MAX_DB, ASQ_MIN_DB, DECIM, DSD_MODE, HPF_MAX_HZ, HPF_MIN_HZ, LPF_MAX_HZ, LPF_MIN_HZ, MODES, SQUELCH_OFF,
-                 SAGC_PARAMS, UPCONV_MAX_HZ, ZOOMS, Receiver, list_devices, lowpass, sagc_params)
+                 SAGC_PARAMS, UPCONV_MAX_HZ, ZOOMS, Receiver, list_devices, lowpass, sagc_params, zoom_of)
 
 
 def vfo_from_args():
@@ -207,15 +213,46 @@ if "smart_agc" not in cfg and not cfg.get("chain"):
 # VDL2, DAB and ISM need the rates and raw samples of an RTL dongle (over USB or rtl_tcp)
 RTL_DONGLE = cfg.get("driver", "rtl") in ("rtl", "rtltcp")
 if not RTL_DONGLE:
-    cfg["vdl2"] = cfg["dab"] = cfg["ism"] = False
+    cfg["ism"] = False
+SPY_IQ_RATES = ()        # SpyServer: the rates whose whole band comes as I/Q (the others only as its spectrum)
 if cfg.get("driver") == "spyserver":
     # SpyServer: the rates its server allows (asked once at start; spyserver.py)
     import spyserver
-    DRIVER_SAMPLE_RATES["spyserver"] = spyserver.rates_for(cfg.get("serial", "")) or (int(cfg.get("sample_rate") or 912000),)
+    if community_vfo.is_member_src(cfg.get("serial")):       # the VFO of a member of the community: its address and code of now
+        try:
+            _addr, _ticket = community_vfo.resolve(cfg["serial"])
+            DRIVER_SAMPLE_RATES["spyserver"], SPY_IQ_RATES = spyserver.rates_for(_addr, ticket=_ticket)
+            if SPY_IQ_RATES:
+                cfg["cmty_rates"] = [DRIVER_SAMPLE_RATES["spyserver"], SPY_IQ_RATES]
+        except RuntimeError as e:                             # at the start of RADIMCOM the launcher is not ready yet
+            DRIVER_SAMPLE_RATES["spyserver"] = ()
+            print(f"VFO {cfg['vfo']}: {e}")
+        if not DRIVER_SAMPLE_RATES["spyserver"] and cfg.get("cmty_rates"):
+            DRIVER_SAMPLE_RATES["spyserver"], SPY_IQ_RATES = map(tuple, cfg["cmty_rates"])      # as they were the last time
+    else:
+        DRIVER_SAMPLE_RATES["spyserver"], SPY_IQ_RATES = spyserver.rates_for(cfg.get("serial", ""))
+    if not DRIVER_SAMPLE_RATES["spyserver"]:
+        DRIVER_SAMPLE_RATES["spyserver"] = SPY_IQ_RATES = (int(cfg.get("sample_rate") or 912000),)
 if cfg.get("driver") in DRIVER_SAMPLE_RATES:
     SAMPLE_RATES = DRIVER_SAMPLE_RATES[cfg["driver"]]
     if cfg["sample_rate"] not in SAMPLE_RATES:
         cfg["sample_rate"] = SAMPLE_RATES[0]
+# DAB also on a SpyServer that sends a band wide enough (its rate resampled to 2.048 MS/s in dab.py, FULL IQ on)
+DAB_IN_RATE = DAB_RATE if RTL_DONGLE else dab_pick_rate(SPY_IQ_RATES) if cfg.get("driver") == "spyserver" else None
+DAB_NA = ("" if DAB_IN_RATE else
+          f"DAB needs a SpyServer band of at least {DAB_MIN_RATE / 1e6:g} MS/s (this one allows up to "
+          f"{max(SPY_IQ_RATES, default=0) / 1e6:g} MS/s)" if cfg.get("driver") == "spyserver" else
+          f"DAB is not supported on {cfg.get('driver')} (RTL-SDR or SpyServer only)")
+if not DAB_IN_RATE:
+    cfg["dab"] = False
+# VDL2 likewise: a SpyServer rate resampled to a multiple of 105 kS/s in vdl2.py
+VDL2_IN_RATE = VDL2_RATE if RTL_DONGLE else vdl2_pick_rate(SPY_IQ_RATES) if cfg.get("driver") == "spyserver" else None
+VDL2_NA = ("" if VDL2_IN_RATE else
+           f"VDL2 needs a SpyServer band of at least {-(-(2 * VDL2_RS_PASS_HZ + VDL2_RS_GAP_HZ) // 105000) * 0.105:g} MS/s "
+           f"(this one allows up to {max(SPY_IQ_RATES, default=0) / 1e6:g} MS/s)" if cfg.get("driver") == "spyserver" else
+           f"VDL2 is not supported on {cfg.get('driver')} (RTL-SDR or SpyServer only)")
+if not VDL2_IN_RATE:
+    cfg["vdl2"] = False
 if cfg.get("vdl2") and cfg.get("center_hz") == 136850000:
     cfg["center_hz"] = float(VDL2_CENTER)     # VDL2 left on with the centre of older versions: now a channel, on the DC spike
     cfg["tune_hz"] = float(VDL2_CENTER)
@@ -307,11 +344,26 @@ def _adsb_log(aircraft):
         logs["adsb"].write(f"{_mhz(adsb_mod.FREQ_HZ)}{lvl} " + " ".join(f) + f" | {a['n']} msgs")
 
 
+community_buf = None
+
+
+def _pi_hosts():
+    """The addresses of the Raspberry Pi servers: their receivers are not sent to the community by this PC."""
+    import rtltcp
+    out = set()
+    for s in rtltcp.servers_in_use(_vfos_cfg()):
+        host = rtltcp.split_server(s)[0]
+        out |= {host, rtltcp.ip_of(host)}
+    return out
+
+
 def decoder_event(kind, data):
     """Decoder event to the browser and (if LOG is on) a line to the daily log."""
     if kind == "adsb":
         _adsb_log(data.pop("log", []))
     hub.event(kind, data)
+    if community_buf is not None:
+        community_buf.event(kind, data)     # what the community may get (community_out.py)
     if kind in ("ft8", "wspr"):
         try:
             spotting.decode(kind, data)     # PSK Reporter / WSPRnet, if set in SETTINGS › GENERAL › SPOTS
@@ -398,6 +450,8 @@ msk_dec = Msk144Decoder(on_decode=lambda d: decoder_event("msk144", d))
 q65_dec = q65_mod.Q65Decoder(on_decode=lambda d: decoder_event("q65", d), on_cycle=lambda i: hub.event("q65cycle", i))
 bpsk_dec = bpsk_mod.BpskDecoder(on_decode=lambda d: decoder_event("bpsk", d), on_stat=lambda d: hub.event("bpskstat", d))
 navtex_dec = navtex_mod.NavtexDecoder(on_event=decoder_event)
+cell_scan = cellscan_mod.CellScanner(on_event=decoder_event)
+gnss_rx = gnss_mod.Gnss(on_event=decoder_event)       # DECODERS › UTILITY › GPS (pocket_trk of PocketSDR)
 atc_stt = atc_mod.AtcStt(on_event=decoder_event, on_state=lambda: hub.event("status", state()))   # ATC key: airband speech to text
 meteors = meteor.MeteorCounter(_tag, on_echo=lambda e: decoder_event("meteor", e))
 
@@ -414,11 +468,6 @@ def wefax_retune(old_hz, new_hz):
 
 wefax = WefaxDecoder(on_event=decoder_event, on_retune=wefax_retune)
 cw = CwDecoder(on_event=decoder_event, mode="skimmer")    # always the skimmer: all stations in the table
-# Peek CW decoder for the audio spectrum bubble (the CW decoder itself is off): runs only while a browser keeps
-# renewing it (POST /api/cw {"action": "peek"}); its text goes only to the bubble, not to the log or the CW card.
-cw_peek = CwDecoder(on_event=lambda kind, data: hub.event("cwpeek", data) if kind == "cwtext" else None)
-cw_peek_until = 0.0
-CW_PEEK_HOLD = 4.0       # s without renewal and the peek decoder stops
 rtty = RttyDecoder(on_event=decoder_event)
 _qth_cache = [0.0, None]
 
@@ -470,9 +519,10 @@ vdl2 = Vdl2Decoder(on_acars=acars.accept_vdl2, on_atn=acars.accept_atn, on_state
 
 
 def dab_tune(hz):
-    """welle-cli asks for a DAB ensemble: the VFO goes there at 2.048 MS/s (called from the rtl_tcp thread)."""
-    if cfg.get("tune_hz") != hz or cfg.get("sample_rate") != DAB_RATE:
-        receiver.update({"sample_rate": DAB_RATE, "center_hz": float(hz), "tune_hz": float(hz)})
+    """welle-cli asks for a DAB ensemble: the VFO goes there at 2.048 MS/s, a SpyServer at DAB_IN_RATE (called from the
+    rtl_tcp thread)."""
+    if cfg.get("tune_hz") != hz or cfg.get("sample_rate") != DAB_IN_RATE:
+        receiver.update({"sample_rate": DAB_IN_RATE, "center_hz": float(hz), "tune_hz": float(hz)})
     cfg["dab_channel"] = dab.channel
     save_config_later()
 
@@ -484,7 +534,7 @@ ais = AisDecoder(on_event=decoder_event, on_state=lambda i: hub.event("aisstate"
 adsb = AdsbDecoder(on_event=decoder_event, on_state=lambda i: hub.event("adsbstate", i), station=own_station,
                    range_path=data("adsb_range.json"))     # the range map is one for the station (all VFOs)
 adsb.ext_on = bool(cfg.get("adsb_fr24"))   # FR24 ticked in the ADS-B card: the ADS-B RECEIVER joins its aircraft in
-fr24 = fr24_mod.Fr24Feed(station=own_station, keep=lambda: adsb.enabled and adsb.ext_on)   # SETTINGS › ADS-B RECEIVER
+fr24 = fr24_mod.Fr24Feed(station=own_station, keep=lambda: (adsb.enabled and adsb.ext_on) or bool(community_buf and community_buf.wanted("fr24")))   # SETTINGS › ADS-B RECEIVER
 fr24.on_update = adsb.ext_update
 _saved_logged.update(wefax=getattr(wefax, "saved", None), sstv=getattr(sstv, "saved", None))
 
@@ -505,14 +555,19 @@ def audio_muted():
             or sonde.enabled)      # SONDE: the audio of a sonde is only noise (single or MULTI)
 
 
+CMTY_SRC = community_vfo.label(cfg.get("serial")) if cfg.get("driver") == "spyserver" else ""
+
+
 def state():
     capable = tx_capable()
     return rig_tx_state(dict(receiver.state(), ft8=ft8.enabled, ft8_error=ft8.error, wspr=wspr_dec.enabled, wspr_error=wspr_dec.error, wspr_info=wspr_dec.info, wspr_prog=wspr_dec.progress(), msk144=msk_dec.enabled, msk144_error=msk_dec.error, msk144_info=msk_dec.info, meteor=meteors.enabled, meteor_error=meteors.error, meteor_info=meteors.info, wefax=wefax.enabled, cw=cw.enabled, rtty=rtty.enabled, packet=packet.enabled, pocsag=pocsag.enabled, sonde=sonde.enabled, sonde_multi=sonde.multi,
-                sstv=sstv.enabled, acars=acars.enabled, vdl2=vdl2.enabled, vdl2_error=vdl2.error, vdl2_region=vdl2.region, cpdlc=acars.cpdlc_on,
-                dsd=dsd.info(), dab=dab.enabled, dab_error=dab.error, dab_channel=dab.channel, dab_sids=cfg.get("dab_sids") or {}, ism=ism.enabled, ism_error=ism.error, ism_raw=ism.raw, hfdl=hfdl.enabled, hfdl_error=hfdl.error, ais=ais.enabled, ais_error=ais.error, adsb=adsb.enabled, adsb_error=adsb.error, ism_hz=cfg.get("ism_hz", ISM_DEFAULT), audio_muted=audio_muted(), recording=recorder.state(), iq_rec=iq_recorder.state(), retro=retro.state(), **q65_dec.status(), **bpsk_dec.status(), **navtex_dec.status(), **atc_stt.status(), **drm_dec.status(),logs={k: log_on(k) for k in LOG_KEYS},
+                sstv=sstv.enabled, acars=acars.enabled, vdl2=vdl2.enabled, vdl2_error=vdl2.error, vdl2_na=VDL2_NA, vdl2_region=vdl2.region, cpdlc=acars.cpdlc_on,
+                dsd=dsd.info(), dab=dab.enabled, dab_error=dab.error, dab_na=DAB_NA, dab_channel=dab.channel, dab_sids=cfg.get("dab_sids") or {}, ism=ism.enabled, ism_error=ism.error, ism_raw=ism.raw, hfdl=hfdl.enabled, hfdl_error=hfdl.error, ais=ais.enabled, ais_error=ais.error, adsb=adsb.enabled, adsb_error=adsb.error, ism_hz=cfg.get("ism_hz", ISM_DEFAULT), audio_muted=audio_muted(), recording=recorder.state(), iq_rec=iq_recorder.state(), retro=retro.state(), **q65_dec.status(), **bpsk_dec.status(), **navtex_dec.status(), **cell_scan.status(), **gnss_rx.status(), **atc_stt.status(), **drm_dec.status(),logs={k: log_on(k) for k in LOG_KEYS},
                 **doppler_trsp(), antenna=cfg.get("antenna", ""),
                 **(globals()["nc_session"].state() if "nc_session" in globals() else {}),   # NC (noisecancel.py)
                 spy=receiver.spy_server.brief() if receiver.spy_server else None,   # SpyServer clients: VFO display icon (spyshare.py)
+                spy_cm=receiver.spy_server.member_state() if receiver.spy_server else None,    # shared with the community (community_vfo.py)
+                cmty_src=CMTY_SRC,                       # "Dano · VFO A": the VFO of a member this one listens to
                 tx_capable=capable, tx_enabled=bool(cfg.get("tx_enabled", False)),
                 can_tx=capable and bool(cfg.get("tx_enabled", False)) and hasattr(receiver.sdr, "tx_start")))
 
@@ -536,6 +591,7 @@ def rig_tx_state(d):
     tt = rf.tx_target()
     d["rig_rpt_hz"] = tt[0] if tt else None     # PTT goes to this repeater input / satellite uplink (rigfollow.tx_target)
     d["rig_tx_what"] = tt[2] if tt else ""
+    d["rig_tx_mode"] = (rf.air_mode() if on else tt[1]) if tt else ""   # LSB for USB on an inverting transponder
     d["rig_swr_fault"] = rf.swr_fault             # HIGH SWR ended TX: the message under the clock (txmeter.js)
     if rf.ptt_here():
         d.update(rig_ptt=True, tx=bool(d.get("tx")) or on, can_tx=on or not why)
@@ -553,7 +609,8 @@ def rig_tx_state(d):
 def doppler_trsp():
     """Satellite and transponder shown in blue in the name frame of the VFO while the Doppler correction tunes it."""
     if doppler is not None and doppler.on:
-        return {"trsp_sat": doppler.name, "trsp_name": doppler.label or "Doppler"}
+        return {"trsp_sat": doppler.name, "trsp_name": doppler.label or "Doppler",
+                "trsp_hz": round(doppler.f_sat)}                   # as the satellite sends it, without Doppler (community.py)
     return {"trsp_name": "", "trsp_sat": ""}
 
 
@@ -581,11 +638,6 @@ def on_baseband(base, fs, dial_hz):
     wefax.feed(base, fs, dial_hz)
     if cw.enabled:
         cw.feed(base, fs, dial_hz, cw_band())
-    if cw_peek.enabled:
-        if cw.enabled or cfg["mode"] != "CW" or time.monotonic() > cw_peek_until:
-            cw_peek.set_enabled(False)
-        else:
-            cw_peek.feed(base, fs, dial_hz, cw_band())
     if rtty.enabled:
         rtty.feed(base, fs, dial_hz, cw_band())
     if packet.enabled:
@@ -676,6 +728,8 @@ receiver = Receiver(
     on_dsd=dsd.process,
     on_drm=drm_dec.process,
 )
+if CMTY_SRC:                                     # the VFO of a member: its owner sets the gain, AGC+ here would be blind
+    receiver.owner_gain, cfg["smart_agc"] = True, False
 receiver.on_wide = lambda db: hub.event("wide", {"db": round(db, 2)})   # SUN NOISE › Meter WIDE: the noise of the whole band
 receiver.on_voice = lambda audio, env, fs: atc_stt.feed(audio, env, fs, cfg["tune_hz"], cfg["mode"])   # ATC: before LPF / HPF
 receiver.want_rows = lambda: hub.wants("wf")   # no spectrum / waterfall rows built while no browser takes them
@@ -691,6 +745,8 @@ msk_dec.set_enabled(cfg.get("msk144", False))
 q65_dec.configure(cfg)
 bpsk_dec.configure(cfg)
 navtex_dec.configure(cfg)
+cell_scan.configure(cfg)
+gnss_rx.configure(cfg)
 meteors.set_enabled(cfg.get("meteor", False))
 wefax.slant_ppm = float(cfg.get("wefax_slant_ppm", 0.0))
 wefax.afc_vfo = bool(cfg.get("wefax_afc_vfo", True))
@@ -721,8 +777,11 @@ def on_raw(raw, fs, center_hz):
     dab.feed_raw(raw, fs, center_hz, receiver.lo)
     ism.feed_raw(raw, fs, center_hz)
     hfdl.feed_raw(raw, fs, center_hz)
-    ais.feed_raw(raw, fs, center_hz)
+    if ais.enabled:
+        ais.feed_raw(raw, fs, center_hz, receiver.raw_band())
     adsb.feed_raw(raw, fs, center_hz)
+    cell_scan.feed_raw(raw, fs, center_hz)
+    gnss_rx.feed_raw(raw, fs, center_hz)
     if sonde.enabled and sonde.multi:
         sonde.feed_wide(raw, fs, center_hz, visible_view(fs, center_hz))
     if cw.enabled and cw.span == "visible":
@@ -732,22 +791,26 @@ def on_raw(raw, fs, center_hz):
 def visible_view(fs, center_hz):
     """(lo, hi) Hz of the spectrum shown on the waterfall (the whole band before the first line)."""
     start = receiver.view_start
-    zoom = max(1, int(cfg.get("zoom", 1)))
     if start is None:
         return center_hz - fs / 2, center_hz + fs / 2
     bin_hz = fs / WF_FFT
     lo = center_hz - fs / 2 + start * bin_hz
-    return lo, lo + WF_FFT // zoom * bin_hz
+    return lo, lo + fs / zoom_of(cfg)
 
 
 receiver.on_raw = on_raw
+# a VFO of a member comes as narrow as the voice needs (compact.py), these take more of the channel
+receiver.wide_dec = lambda: any(d.enabled for d in (cw, rtty, packet, pocsag, sonde, bpsk_dec, navtex_dec, wefax, acars, meteors))
+receiver.raw_bw = lambda: ais_mod.iq_width(cfg["tune_hz"]) if ais.enabled else 0   # SpyServer with Full IQ off: both AIS channels
 receiver.on_spurs = save_config_later
 vdl2.set_region(cfg.get("vdl2_region", "eu"))
 vdl2.set_enabled(cfg.get("vdl2", False))
 acars.set_vdl2(vdl2.enabled)
 if cfg.get("dab_channel") in CHANNEL_HZ:
     dab.channel = cfg["dab_channel"]          # the page shows the saved channel also while DAB is off
-if cfg.get("dab") and RTL_DONGLE and not OWNER:
+dab.in_rate = DAB_IN_RATE or DAB_RATE
+vdl2.in_rate = VDL2_IN_RATE if VDL2_IN_RATE != VDL2_RATE else None   # a SpyServer rate: resampled in vdl2.py
+if cfg.get("dab") and DAB_IN_RATE and not OWNER:
     dab.set_enabled(True, cfg.get("dab_channel", DAB_DEFAULT))
 
 
@@ -778,6 +841,17 @@ def sync_cpdlc():
 sync_cpdlc()
 
 app = Flask(__name__, static_folder="static")
+
+
+def remote_source():
+    """The host of a receiver at another place this VFO listens to ("" = our station): nothing it hears is reported as ours."""
+    import rtltcp
+    return rtltcp.remote_source(cfg.get("driver"), cfg.get("serial"))
+
+
+community_buf = community_out.register(app, adsb, lambda: cfg.get("driver"),
+                                       lambda: bool(globals().get("doppler") and doppler.on) or bool(remote_source()),
+                                       fr24, lambda: _pi_hosts())
 app.register_blueprint(vectormaps.bp)   # vector maps of the decoder maps (/api/vectormaps…)
 
 
@@ -818,7 +892,7 @@ def api_whatsnew():
 @app.route("/api/state")
 def api_state():
     return jsonify(dict(state(), sample_rates=SAMPLE_RATES, modes=MODES, ft8_freqs=FT8_FREQS, wspr_freqs=WSPR_FREQS, msk144_freqs=MSK144_FREQS, acars_freqs=ACARS_FREQS,
-                        vdl2_freqs=region_freqs(vdl2.region), vdl2_region_freqs={r: region_freqs(r) for r in VDL2_REGIONS}, vdl2_center=VDL2_CENTER, vdl2_rate=VDL2_RATE, tx_bands=TX_BANDS,
+                        vdl2_freqs=region_freqs(vdl2.region), vdl2_region_freqs={r: region_freqs(r) for r in VDL2_REGIONS}, vdl2_center=VDL2_CENTER, vdl2_rate=VDL2_IN_RATE or VDL2_RATE, tx_bands=TX_BANDS,
                         dab_channels=DAB_CHANNELS, ism_freqs=ISM_FREQS, hfdl_bands=hfdl_mod.BANDS,
                         hfdl_stations=hfdl_mod.STATIONS, ais_center=ais_mod.CENTER_HZ, ais_channels=sorted(ais_mod.CHANNELS), adsb_freq=adsb_mod.FREQ_HZ))
 
@@ -1096,7 +1170,6 @@ def api_cw():
 
 @app.route("/api/cw", methods=["POST"])
 def api_cw_cmd():
-    global cw_peek_until
     body = request.get_json(force=True)
     action = body.get("action")
     if action == "clear":
@@ -1109,17 +1182,6 @@ def api_cw_cmd():
         cw.set_options(span=body.get("span"))
         cfg["cw_opts"] = {"span": cw.span}
         save_config_later()
-    elif action == "peek":
-        # bubble open (on, renewed every ~2 s) / closed (off); a new opening starts with empty text
-        if body.get("on") and not cw.enabled and cfg["mode"] == "CW":
-            cw_peek_until = time.monotonic() + CW_PEEK_HOLD
-            if not cw_peek.enabled:
-                cw_peek.clear()
-                cw_peek.set_enabled(True)
-        elif cw_peek.enabled:
-            cw_peek_until = 0.0
-            cw_peek.set_enabled(False)
-        return jsonify({"peek": cw_peek.enabled})
     return jsonify(cw.info())
 
 
@@ -1238,6 +1300,8 @@ meteor.register(app, meteors, own_station)    # /api/meteors: DECODERS › GRAVE
 meteor_rec_mod.register(app, meteor_rec)      # /api/meteors/rec: GRAVES REC (the echoes into RECORDINGS)
 q65_mod.register(app, q65_dec)      # /api/q65: DECODERS › Q65 / JT65 (jt9 of WSJT-X)
 bpsk_mod.register(app, bpsk_dec)    # /api/bpsk: DECODERS › BPSK (satellite telemetry: FUNcube AO-40 FEC, AX.25)
+cellscan_mod.register(app, cell_scan, receiver)    # /api/cellscan: DECODERS › CELLS (GSM / LTE / NB-IoT cells)
+gnss_mod.register(app, gnss_rx, receiver)    # /api/gnss: DECODERS › GPS (position, time, satellites)
 navtex_mod.register(app, navtex_dec)    # /api/navtex: DECODERS › NAVTEX (SITOR-B maritime safety information)
 drm_mod.register(app, drm_dec)      # /api/drm: the DRM tab (DRM mode: Dream's state, the stations heard)
 atc_mod.register(app, atc_stt, lambda on: (cfg.__setitem__("atc", on), save_config_later()))   # /api/atc: ATC key
@@ -1255,14 +1319,45 @@ def _atc_aircraft(own=False):
 atc_stt.set_sources(_atc_aircraft, [v["port"] for v in ALL_VFOS if VFO and v["name"] != VFO["name"]],
                     lambda: _atc_adsbfi())       # adsb.fi only when no VFO has aircraft of its own
 iqplay.register(app, receiver, recorder, lambda: (save_config_later(), hub.event("status", state())))   # /api/iqplay: IQ PLAYER
-spotting.register(app, same_host, _tag)   # /api/spotting: SETTINGS › GENERAL › SPOTS (PSK Reporter from FT8, WSPRnet from WSPR)
+spotting.register(app, same_host, _tag, remote_source)   # /api/spotting: SETTINGS › GENERAL › SPOTS (PSK Reporter from FT8, WSPRnet from WSPR)
 import station  # noqa: E402
 station.register(app, same_host)          # /api/station: SETTINGS › STATION (callsign, operator, QTH, location, antenna)
 import spyshare  # noqa: E402
+
+
+receiver.save_cfg = save_config_later
+
+
+def spy_hold():
+    """Why a SpyServer client must not tune this VFO now ("" = it may); asked while a client is connected (spyshare.py)."""
+    g = globals()
+    if "rig_follow" not in g:
+        return "starting"                # not known yet whether the radio follows this VFO
+    if rig_follow.holds():
+        return "FT-897"                  # the radio follows the VFO: a client would retune the transmitter
+    if cfg.get("tx_enabled") and tx_capable():
+        return "TX"                      # LimeSDR: the VFO frequency is the TX frequency
+    for name, on in (*SCAN_RAW_DECODERS, ("ACARS", lambda: acars.enabled), ("SONDE", lambda: sonde.enabled)):
+        if on():
+            return name
+    if g.get("doppler") and doppler.on:
+        return "satellite"
+    if receiver.scan.on:
+        return "SCAN"
+    if any(t.on for t in recorder.tracks.values()) or iq_recorder.on:
+        return "REC"
+    if receiver.mw.holds():
+        return "MULTIWATCH"
+    return f"VFO {', '.join(CHAINED)}" if CHAINED else ""     # they use this dongle too
+
+
 receiver.spy_server = spyshare.SpyShare(   # SETTINGS › SPYSERVER: this VFO's dongle for SDR# / SDR++ (one port per VFO)
     receiver, cfg, spyshare.default_port(next((i for i, v in enumerate(ALL_VFOS) if VFO and v["name"] == VFO["name"]), 0)),
-    lambda: (save_config_later(), hub.event("status", state())), owner=OWNER["name"] if OWNER else None)
+    lambda: (save_config_later(), hub.event("status", state())), owner=OWNER["name"] if OWNER else None, guard=spy_hold, foreign=CMTY_SRC)
 spyshare.register(app, receiver.spy_server, save_config_later)   # /api/spyshare
+if sattrack is not None:
+    import amsatstatus  # noqa: E402
+    amsatstatus.register(app, same_host, remote_source)  # /api/sat/amsat: AMSAT status of the satellites, HEARD = our report
 import rigfollow  # noqa: E402
 
 
@@ -1278,8 +1373,9 @@ def rig_tx_changed(tx):
 rig_follow = rigfollow.RigFollow(   # SETTINGS › FT-897: the radio follows one VFO over CAT (data\rig.json, whole station)
     data(rigfollow.RIG_FILE), VFO["name"] if VFO else "A",
     lambda: (cfg["tune_hz"], cfg["mode"], ft8.enabled or wspr_dec.enabled or msk_dec.enabled or q65_dec.enabled or rtty.enabled),
-    allowed=tx_band, on_change=rig_tx_changed,
-    get_uplink=lambda: globals().get("doppler") and doppler.uplink()).start()   # satellite uplink of the Doppler correction
+    allowed=tx_band, on_change=rig_tx_changed, foreign=bool(CMTY_SRC),
+    get_uplink=lambda: globals().get("doppler") and doppler.uplink(),   # satellite uplink of the Doppler correction
+    sat_block=lambda: globals().get("doppler") and doppler.tx_block()).start()
 rigfollow.register(app, rig_follow, ALL_VFOS, same_host)   # /api/rig
 import ft8qso  # noqa: E402
 ft8_station = ft8qso.Ft8Station(   # DECODERS › FT8 › TX: FT8 contacts through the FT-897 held by this VFO
@@ -1316,6 +1412,12 @@ dvk.register(app, dvk.Dvk(data(), mic_tx), same_host)   # /api/dvk: DVK key, SET
 bw_test = bwtest.BwTest(data(bwtest.RESULT_FILE), rig_follow, mic_tx, bw_capture, VFO["name"] if VFO else "A",
                         {v["name"]: v.get("port") for v in ALL_VFOS})
 bwtest.register(app, bw_test, bw_capture, same_host)   # /api/bwtest, /api/bwtest/rx
+import atune  # noqa: E402
+atune.register(app, atune.Atune(   # /api/atune: ATUNE, the tuning carrier over the whole ham band (an automatic tuner learns it)
+    rig_follow, mic_tx, bw_capture, lambda hz: rotor_set_freq(hz), TX_BANDS, TX_EDGE_HZ,
+    busy_fn=lambda: ("FT8 TX is on (HALT it first)" if ft8_station.armed else "CW TX is on (DECODERS › CW)" if rig_follow.cw_tx
+                     else "BW TEST is running" if bw_test.thread is not None and bw_test.thread.is_alive()
+                     else "SCAN is running" if receiver.scan.on and not receiver.scan.paused else "")), same_host)
 import txaudio  # noqa: E402
 txaudio.register(app)   # /api/txfft: the AF FFT of the page while transmitting
 import txmon  # noqa: E402
@@ -1324,6 +1426,17 @@ import outvol  # noqa: E402
 outvol.register(app, data(outvol.SETTINGS_FILE), lambda: ft8_station.cfg["device"], same_host)   # /api/outvol
 import dbgstats  # noqa: E402
 dbgstats.register(app)      # /api/debug/threads: SETTINGS › DEBUG (CPU of each thread, where they work)
+import sonde_remote  # noqa: E402
+
+
+def _sondepi_servers():
+    import rtltcp
+    vc = _vfos_cfg()
+    rtltcp.listen_start()
+    return rtltcp.servers_in_use(vc) + rtltcp.servers_found(vc)
+
+
+sonde_remote.register(app, _sondepi_servers, own_station, same_host)   # /sondepi: radiosondes decoded on the Pis
 audiolat.register(app)      # /api/audio/latency: SETTINGS › RADIMCOM › AUDIO LATENCY (stamps of the audio blocks)
 import mobile  # noqa: E402
 mobile.register(app, hub, state)   # /api/m/events, /api/m/mp3: the light page /m (phone), only while a phone is on
@@ -1430,10 +1543,24 @@ def api_vdl2():
     return jsonify(vdl2.info())
 
 
+def spy_full_iq(key, on, changes):
+    """SpyServer: DAB and VDL2 need the whole band (FULL IQ), not the narrow I/Q of a channel. on: FULL IQ on, the
+    setting before kept as <key>_prev_full_iq (a decoder just switched off may have given it back in changes);
+    off: that setting back."""
+    if cfg.get("driver") != "spyserver":
+        return
+    if on:
+        cfg[f"{key}_prev_full_iq"] = bool(changes.pop("spy_full_iq", cfg.get("spy_full_iq", False)))
+        changes["spy_full_iq"] = True
+    elif f"{key}_prev_full_iq" in cfg:
+        changes["spy_full_iq"] = cfg.pop(f"{key}_prev_full_iq")
+
+
 def set_vdl2(on, changes):
     """VDL2 on: the VFO goes to 2.1 MS/s around 136.500 MHz (all VDL2 channels of the region), classic ACARS off.
-    VDL2 off: the previous sample rate comes back. RTL-SDR only, not on a chained VFO."""
-    if on and (not RTL_DONGLE or OWNER):
+    VDL2 off: the previous sample rate comes back. RTL-SDR, or a SpyServer with a band wide enough (at VDL2_IN_RATE,
+    FULL IQ on while VDL2 runs); not on a chained VFO."""
+    if on and (not VDL2_IN_RATE or OWNER):
         on = False
     if on == vdl2.enabled:
         return
@@ -1443,9 +1570,12 @@ def set_vdl2(on, changes):
         if cfg.get("acars"):
             cfg["acars"] = False
             acars.set_enabled(False)
-        changes.update(sample_rate=VDL2_RATE, center_hz=float(VDL2_CENTER), tune_hz=float(VDL2_CENTER), mode="AM")
-    elif cfg.get("vdl2_prev_rate") in SAMPLE_RATES and cfg["vdl2_prev_rate"] != VDL2_RATE:
-        changes["sample_rate"] = cfg.pop("vdl2_prev_rate")
+        changes.update(sample_rate=VDL2_IN_RATE, center_hz=float(VDL2_CENTER), tune_hz=float(VDL2_CENTER), mode="AM")
+        spy_full_iq("vdl2", True, changes)
+    else:
+        if cfg.get("vdl2_prev_rate") in SAMPLE_RATES and cfg["vdl2_prev_rate"] != VDL2_IN_RATE:
+            changes["sample_rate"] = cfg.pop("vdl2_prev_rate")
+        spy_full_iq("vdl2", False, changes)
     vdl2.set_enabled(on)
     acars.set_vdl2(on)
 
@@ -1454,12 +1584,16 @@ def set_vdl2(on, changes):
 # (DAB plays its own) and most hold the dongle on their band, so at most one of them runs; switching one on switches the
 # others off (their sample rate, centre and gain come back). Request key -> decoder.
 IQ_ONE = {"dab": "dab", "acars": "acars", "vdl2": "vdl2", "ism": "ism", "ais": "ais", "ais_center": "ais", "adsb": "adsb",
-          "hfdl": "hfdl", "hfdl_band": "hfdl", "sonde": "sonde"}
+          "hfdl": "hfdl", "hfdl_band": "hfdl", "sonde": "sonde", "cellscan": "cellscan", "gnss": "gnss"}
 
 
 def iq_only(keep, changes):
     """Switches off every IQ decoder of IQ_ONE except keep; True when one was on."""
     was = False
+    if keep != "cellscan" and cell_scan.apply({"cellscan": False} if cell_scan.enabled else {}, cfg):
+        was = True
+    if keep != "gnss" and gnss_rx.apply({"gnss": False} if gnss_rx.enabled else {}, cfg):
+        was = True
     if keep != "dab" and dab.enabled:
         set_dab(False, changes); was = True
     if keep != "vdl2" and cfg.get("vdl2"):
@@ -1485,8 +1619,9 @@ def iq_only(keep, changes):
 
 def set_dab(on, changes, channel=None):
     """DAB on: welle-cli starts and the VFO goes to the ensemble at 2.048 MS/s (ACARS and VDL2 off).
-    DAB off: the previous sample rate comes back. RTL-SDR only, not on a chained VFO."""
-    if on and (not RTL_DONGLE or OWNER):
+    DAB off: the previous sample rate comes back. RTL-SDR, or a SpyServer with a band wide enough (FULL IQ on while
+    DAB runs, its previous setting back after); not on a chained VFO."""
+    if on and (not DAB_IN_RATE or OWNER):
         on = False
     if on == dab.enabled:
         if on and channel and channel != dab.channel:
@@ -1501,12 +1636,14 @@ def set_dab(on, changes, channel=None):
         cfg["dab_prev_rate"] = changes.pop("sample_rate", cfg["sample_rate"])    # VDL2 or ISM off may have just given it back
         ch = channel if channel in CHANNEL_HZ else cfg.get("dab_channel", DAB_DEFAULT)
         f = float(CHANNEL_HZ.get(ch, CHANNEL_HZ[DAB_DEFAULT]))
-        changes.update(sample_rate=DAB_RATE, center_hz=f, tune_hz=f)
+        changes.update(sample_rate=DAB_IN_RATE, center_hz=f, tune_hz=f)
+        spy_full_iq("dab", True, changes)
         dab.set_enabled(True, ch)
     else:
         dab.set_enabled(False)
-        if cfg.get("dab_prev_rate") in SAMPLE_RATES and cfg["dab_prev_rate"] != DAB_RATE:
+        if cfg.get("dab_prev_rate") in SAMPLE_RATES and cfg["dab_prev_rate"] != DAB_IN_RATE:
             changes["sample_rate"] = cfg.pop("dab_prev_rate")
+        spy_full_iq("dab", False, changes)
     sync_dsd(changes.get("mode"))
 
 
@@ -1587,11 +1724,13 @@ def set_ais(on):
     on = bool(on) and not OWNER
     cfg["ais"] = on
     ais.set_enabled(on)
+    receiver.update({"raw_bw": True})        # a narrow I/Q of a SpyServer gets the width AIS needs, or its own back
 
 
 @app.route("/api/adsb", methods=["GET"])
 def api_adsb():
-    return jsonify(dict(adsb.info(), messages=adsb.messages()[-300:], aircraft=adsb.aircraft_list()))
+    return jsonify(dict(adsb.info(), messages=adsb.messages()[-300:], aircraft=adsb.aircraft_list(), wind=adsb.winds(),
+                           gnss=adsb.gnss_info()))
 
 
 @app.route("/api/adsb", methods=["POST"])
@@ -2480,6 +2619,8 @@ def api_ism():
     if request.args.get("dev"):                # one device with its 24 h history (its tab in DEVICES)
         d = ism.device_history(request.args["dev"])
         return jsonify(d) if d else (jsonify(error="unknown device"), 404)
+    if request.args.get("devices"):            # COMPOSITE DECODER › ISM: the devices and names only, no message rows
+        return jsonify(dict(ism.info(), devices=ism.device_list(), names=ism_mod.load_names()))
     return jsonify(dict(ism.info(), messages=ism.messages(), devices=ism.device_list(), names=ism_mod.load_names()))
 
 
@@ -2585,9 +2726,50 @@ def api_rtltcp_servers():
     from concurrent.futures import ThreadPoolExecutor
     vc = _vfos_cfg()
     servers = rtltcp.servers_in_use(vc)
-    with ThreadPoolExecutor(max_workers=max(1, min(8, len(servers)))) as ex:
-        out = list(ex.map(lambda s: rtltcp.server_status(s, vc), servers))
-    return jsonify({"servers": out, "latest_manager": rtltcp.latest_manager()[0]})
+    rtltcp.listen_start()                             # hears the UDP announcements of rtltcp-manager 1.4.8+ (no LAN scan)
+    found = rtltcp.servers_found(vc)                  # + the Pis found through MQTT (pi_mqtt.py)
+    with ThreadPoolExecutor(max_workers=max(1, min(8, len(servers) + len(found)))) as ex:
+        out = list(ex.map(lambda s: rtltcp.server_status(s, vc), servers + found))
+    for x in out[len(servers):]:
+        x["found"] = True                             # heard / found in the LAN, not saved in the SDR sources
+    for x in out:
+        x["syskey"] = bool(rtltcp.sys_key(x["server"]))   # only whether a key is saved, never the key
+        x["stop_pref"] = rtltcp.stop_pref(x["server"])    # the last choice of the UPGRADE dialog (None: by the board)
+        st = x.get("status") or {}
+        for dec in st.get("decoders") or []:              # manager 2.3: a running ADS-B decoder -> ADS-B RECEIVERS
+            if dec.get("kind") == "adsb" and dec.get("running") and isinstance(dec.get("port"), int):
+                try:
+                    fr24.auto_add(x["server"], x["host"], dec["port"], f"ADS-B {st.get('hostname') or x['host']}")
+                except (OSError, ValueError):
+                    pass
+    import rtltcp_community
+    return jsonify({"servers": out, "latest_manager": rtltcp.latest_manager()[0], "scan": rtltcp.scan_state(),
+                    "listen": rtltcp.listen_state(), "community_station": rtltcp_community.station_public()})
+
+
+@app.route("/api/rtltcp/scan", methods=["POST"])
+def api_rtltcp_scan():
+    """SETTINGS › REMOTE DONGLES › SCAN LAN: one manual scan of the local network (for servers that do not announce)."""
+    import rtltcp
+    if not same_host(request):
+        return jsonify({"error": "not allowed"}), 403
+    body = request.get_json(force=True, silent=True) or {}
+    extra = _vfos_cfg().get("rtltcp_scan")
+    if isinstance(body.get("nets"), list):            # the networks ticked in the dialog; only offered ones count
+        offered = [n["net"] for n in rtltcp.networks(extra)]
+        ticked = [n for n in offered if n in {str(x) for x in body["nets"]}]
+        rtltcp.save_scan_selection(offered, ticked)
+        rtltcp.scan_start(nets=ticked)
+    else:
+        rtltcp.scan_start(extra)
+    return jsonify({"scan": rtltcp.scan_state()})
+
+
+@app.route("/api/rtltcp/networks")
+def api_rtltcp_networks():
+    """The SCAN LAN dialog: every network of this PC with the remembered tick."""
+    import rtltcp
+    return jsonify({"networks": rtltcp.networks(_vfos_cfg().get("rtltcp_scan"))})
 
 
 def _rtltcp_post(action):
@@ -2597,7 +2779,8 @@ def _rtltcp_post(action):
         return None, None, (jsonify({"error": "not allowed"}), 403)
     body = request.get_json(force=True, silent=True) or {}
     server = str(body.get("server", ""))
-    if server not in rtltcp.servers_in_use(_vfos_cfg()):
+    vc = _vfos_cfg()
+    if server not in rtltcp.servers_in_use(vc) and server not in rtltcp.servers_found(vc):
         return None, None, (jsonify({"error": "unknown server"}), 400)
     return rtltcp, (server, body), None
 
@@ -2612,6 +2795,80 @@ def api_rtltcp_restart():
     return jsonify(res), (200 if res.get("ok") else 502)
 
 
+@app.route("/api/rtltcp/sys/<action>", methods=["POST"])
+def api_rtltcp_sys(action):
+    """{"server": …, "stop_dongles": bool}: UPDATES › CHECK (apt-get update + simulated upgrade, manager 2.0+),
+    UPGRADE and RECOVER (2.1+) on the server, with its saved key. "key" is the KEY dialog (below)."""
+    if action == "key":
+        return api_rtltcp_sys_key()
+    rtltcp, args, err = _rtltcp_post("sys")
+    if not err and action not in rtltcp.SYS_ACTIONS:
+        return jsonify({"error": "unknown action"}), 404
+    if err:
+        return err
+    stop = args[1].get("stop_dongles") is True
+    if action == "upgrade":
+        rtltcp.save_stop_pref(args[0], stop)
+    res = rtltcp.server_sys(args[0], action, stop)
+    return jsonify(res), (200 if res.get("ok") else 502)
+
+
+def api_rtltcp_sys_key():
+    """{"server": …, "key": "…"}: UPDATES › KEY: saves the key of a server in data\rtltcp_keys.json ("" removes it)."""
+    rtltcp, args, err = _rtltcp_post("syskey")
+    if err:
+        return err
+    res = rtltcp.save_sys_key(args[0], args[1].get("key", ""))
+    return jsonify(res), (200 if res.get("ok") else 400)
+
+
+@app.route("/api/rtltcp/mqtt", methods=["POST"])
+def api_rtltcp_mqtt():
+    """{"server": …, "action": "station" | "off"}: the MQTT of an rtltcp-manager (1.4.6+): publishes its status and decoder
+    messages to the broker of SETTINGS > MQTT ("station") or stops doing so."""
+    rtltcp, args, err = _rtltcp_post("mqtt")
+    if err:
+        return err
+    res = rtltcp.server_mqtt(args[0], str(args[1].get("action", "")))
+    return jsonify(res), (200 if res.get("ok") else 502)
+
+
+@app.route("/api/rtltcp/run", methods=["POST"])
+def api_rtltcp_run():
+    """{"server": …, "serial": "SDR1_060", "action": "start" | "stop"}: serve one dongle or not."""
+    rtltcp, args, err = _rtltcp_post("run")
+    if err:
+        return err
+    res = rtltcp.server_run(args[0], str(args[1].get("serial", "")), str(args[1].get("action", "")))
+    return jsonify(res), (200 if res.get("ok") else 502)
+
+
+@app.route("/api/rtltcp/profile", methods=["POST"])
+def api_rtltcp_profile():
+    """{"server": …, "serial": "SDR1_060", "profile": {...} | null}: the profile of one dongle, kept on its rtltcp-manager
+    (1.8+): what a VFO takes over when it gets the dongle as a new source (SETTINGS › SDR SOURCES)."""
+    rtltcp, args, err = _rtltcp_post("profile")
+    if err:
+        return err
+    profile = args[1].get("profile")
+    if isinstance(profile, dict) and (profile.get("spy") or {}).get("engine") == "radimcom":
+        res = rtltcp.server_spy_files(args[0])         # RADIMCOM's own SpyServer goes to the Pi first
+        if not res.get("ok"):
+            return jsonify(res), 502
+    res = rtltcp.server_profile(args[0], str(args[1].get("serial", "")), profile)
+    return jsonify(res), (200 if res.get("ok") else 502)
+
+
+@app.route("/api/rtltcp/server", methods=["POST"])
+def api_rtltcp_server():
+    """{"server": …, "serial": "SDR1_060", "to": "rtl_tcp" | "spyserver"}: what serves one dongle."""
+    rtltcp, args, err = _rtltcp_post("server")
+    if err:
+        return err
+    res = rtltcp.server_switch(args[0], str(args[1].get("serial", "")), str(args[1].get("to", "")))
+    return jsonify(res), (200 if res.get("ok") else 502)
+
+
 @app.route("/api/rtltcp/update", methods=["POST"])
 def api_rtltcp_update():
     """{"server": …}: installs rpi/rtltcp_manager.py of this RADIMCOM on the server."""
@@ -2619,6 +2876,22 @@ def api_rtltcp_update():
     if err:
         return err
     res = rtltcp.server_update(args[0])
+    return jsonify(res), (200 if res.get("ok") else 502)
+
+
+@app.route("/api/rtltcp/community", methods=["POST"])
+def api_rtltcp_community():
+    """{"server": …, "action": "get" | "send" | "station" | "on" | "off", "settings": {…}}: the optional community mode of an rtltcp-manager
+    (1.5.2+, rtltcp_community.py): "get" gives the saved settings (no password), "send" saves and sends them (the server
+    shares its decoders with the community server), "station" sends the account of this RADIMCOM, "off" switches it off."""
+    rtltcp, args, err = _rtltcp_post("community")
+    if err:
+        return err
+    import rtltcp_community
+    action = str(args[1].get("action", ""))
+    if action == "get":
+        return jsonify(rtltcp_community.public())
+    res = rtltcp_community.apply(args[0], action, args[1].get("settings"))
     return jsonify(res), (200 if res.get("ok") else 502)
 
 
@@ -2630,7 +2903,8 @@ def api_rtltcp_power():
         return jsonify({"error": "not allowed"}), 403
     body = request.get_json(force=True, silent=True) or {}
     server = str(body.get("server", ""))
-    if server not in rtltcp.servers_in_use(_vfos_cfg()):
+    vc = _vfos_cfg()
+    if server not in rtltcp.servers_in_use(vc) and server not in rtltcp.servers_found(vc):
         return jsonify({"error": "unknown server"}), 400
     res = rtltcp.server_power(server, str(body.get("action", "")))
     return jsonify(res), (200 if res.get("ok") else 502)
@@ -2688,6 +2962,14 @@ def api_sat_transmitters():
     except (KeyError, ValueError):
         return jsonify({"error": "norad must be a number"}), 400
     return jsonify(sattrack.transmitters(norad, refresh=bool(request.args.get("refresh"))))
+
+
+@app.route("/api/sat/bands")
+def api_sat_bands():
+    """Satellites with a frequency in the 2 m / 70 cm amateur band (band filter of SATELLITES › SETUP)."""
+    if sattrack is None:
+        return jsonify(SGP4_MISSING), 503
+    return jsonify(sattrack.bands())
 
 
 @app.route("/api/sat/doppler", methods=["GET", "POST"])
@@ -2826,7 +3108,8 @@ def api_memory_add():
 # ---------- SCAN tab: memory scanner (scanner.py runs in the receiver thread) ----------
 
 SCAN_RAW_DECODERS = (("DAB", lambda: dab.enabled), ("VDL2", lambda: vdl2.enabled), ("ISM", lambda: ism.enabled),
-                     ("HFDL", lambda: hfdl.enabled), ("AIS", lambda: ais.enabled), ("ADS-B", lambda: adsb.enabled))
+                     ("HFDL", lambda: hfdl.enabled), ("AIS", lambda: ais.enabled), ("ADS-B", lambda: adsb.enabled),
+                     ("CELLS", lambda: cell_scan.enabled), ("GPS", lambda: gnss_rx.enabled))
 
 
 def scan_store(entry):
@@ -3182,7 +3465,7 @@ def forward_to_owner(changes):
 
 # the decoders of the DECODERS tab: at most one runs on a VFO (switching one on switches the others off)
 ONE_DECODER = ("cw", "ft8", "packet", "pocsag", "rtty", "sstv", "wefax", "wspr", "msk144", "meteor", "q65", "bpsk", "acars", "adsb", "hfdl", "vdl2", "ais",
-               "sonde", "ism", "navtex")
+               "sonde", "ism", "navtex", "cellscan", "gnss")
 # NC noise canceller: another VFO's antenna as the noise reference (noisecancel.py)
 nc_session = receiver.nc = noisecancel.Session(receiver, VFO, ALL_VFOS, cfg, save_config_later, ONE_DECODER + ("dab",))
 
@@ -3385,14 +3668,16 @@ def api_set():
         if "ppm" in body:
             changes["ppm"] = int(body["ppm"])
         if "spy_full_iq" in body:             # SpyServer FULL IQ (off = narrow I/Q + the FFT of the server)
+            if (dab.enabled or vdl2.enabled) and not body["spy_full_iq"]:
+                raise ValueError(f"{'DAB' if dab.enabled else 'VDL2'} needs FULL IQ (the whole band): switch it off first")
             changes["spy_full_iq"] = bool(body["spy_full_iq"])
         if "spy_bits" in body:                # SpyServer sample bit depth: 8 or 16
             changes["spy_bits"] = 8 if int(body["spy_bits"]) == 8 else 16
         if "zoom" in body:
-            z = int(body["zoom"])
-            if z not in ZOOMS:
+            z = float(body["zoom"])               # any zoom from 1× to the last preset (the wheel zooms smoothly)
+            if not ZOOMS[0] <= z <= ZOOMS[-1]:
                 raise ValueError("unsupported zoom")
-            changes["zoom"] = z
+            changes["zoom"] = int(z) if z == int(z) else round(z, 3)
         if "net_pause" in body:
             changes["net_pause"] = bool(body["net_pause"])   # SpyServer: disconnect / connect (network icon)
         if "bias_tee" in body:
@@ -3431,6 +3716,12 @@ def api_set():
         save_config_later()
         hub.event("status", state())
     if bpsk_dec.apply(body, cfg):
+        save_config_later()
+        hub.event("status", state())
+    if cell_scan.apply(body, cfg):
+        save_config_later()
+        hub.event("status", state())
+    if gnss_rx.apply(body, cfg):
         save_config_later()
         hub.event("status", state())
     if navtex_dec.apply(body, cfg):
@@ -3675,6 +3966,8 @@ def api_set():
     if receiver.scan.on and not receiver.scan.paused and ("tune_hz" in changes or "mode" in changes):
         receiver.scan.command("pause", why="tuned by hand")   # tuning by hand holds the scan (START continues)
     receiver.update(changes)
+    if receiver.spy_server and ("tune_hz" in changes or "center_hz" in changes):
+        receiver.spy_server.owner_tuned()      # a member of the community over its time limit makes room (spyshare.py)
     if "mode" in changes:
         sync_dsd(changes["mode"])
     if set(changes) - {"reset"}:
@@ -3941,14 +4234,47 @@ def api_audio():
 def exit_with_parent():
     """The VFO process ends when the launcher ends (its input is closed)."""
     sys.stdin.read()
+    if save_timer and save_timer.is_alive():       # a change of the last 2 s (the frequency …) is not lost
+        save_timer.cancel()
+        save_timer.function()
     recorder.stop_all()
     iq_recorder.stop()
+    gnss_rx.shutdown()
     rotor_link.stop()
     if doppler is not None:
         doppler.stop()
     if sat_tracker is not None:
         sat_tracker.stop()
+    stop_devices()
     os._exit(0)
+
+
+def stop_devices():
+    """Closes the FT-897 port and stops the dongle before the process ends. A USB / serial read still pending at os._exit
+    may never be cancelled by the driver (seen 2026-12-22 on VFO A: the process hung in the kernel for ever, kept the
+    dongle and its ports and, with Store Python, stopped every other Python from starting until a reboot). In a thread
+    with a time limit, so that the close itself cannot hold the end. Every step goes to the server log with its time: if
+    the process ever hangs again, the last line names the device."""
+    t0 = time.monotonic()
+
+    def step(what):
+        print(f"closing: {what} ({time.monotonic() - t0:.2f} s)", flush=True)
+
+    def go():
+        try:
+            step("FT-897 port")
+            rig_follow.stop()
+        finally:
+            step("dongle")
+            receiver.stop()
+            if receiver.thread:                  # cancel (up to 3 s) + close of the dongle
+                receiver.thread.join(4)
+            step("devices closed, the process ends")
+    t = threading.Thread(target=go, name="stop-devices", daemon=True)
+    t.start()
+    t.join(9)
+    if t.is_alive():
+        step("a device did not close in 9 s, the process ends anyway")
 
 
 if __name__ == "__main__":
@@ -3974,5 +4300,6 @@ if __name__ == "__main__":
     finally:
         recorder.stop_all()
         iq_recorder.stop()
+        gnss_rx.shutdown()
         rotor_link.stop()
-        receiver.stop()
+        stop_devices()

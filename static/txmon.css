@@ -1,14 +1,8 @@
 /* TX MON: the key beside DVK (static/txmon.js, txmon.py) and the FT-897 sub-pages CAT · FT8 · AUDIO */
 
-/* layout A, TX group: DVK | TX MON half wide over PTT (as wide as the two), MIC over TUNE beside them */
-.r-keys .keys > #dvkKey { grid-column: 1; grid-row: 1; min-width: 0; }
-.r-keys .keys > #txMonKey { grid-column: 2; grid-row: 1; min-width: 0; }
-.r-keys .keys > #pttKey { grid-column: 1 / span 2; grid-row: 2; }
-.r-keys .keys > #micKey { grid-column: 3; grid-row: 1; }
-.r-keys .keys > #tuneKey { grid-column: 3; grid-row: 2; }
-.r-keys .keys > :is(#dvkKey, #txMonKey) { padding-left: 2px; padding-right: 2px; font-size: 9px; letter-spacing: 0; }
-/* layout B, TX CONTROL: MIC | TUNE, DVK | TX MON, PTT whole wide */
+/* TX CONTROL: MIC | TUNE, DVK | TX MON, PTT whole wide */
 html[data-layout="b"] .rig > .r-master .vol > #dvkKey { grid-column: auto; }
+#tuneKey.atune { padding-left: 2px; padding-right: 2px; letter-spacing: 0; }   /* ATUNE as wide as TUNE (atune.js) */
 #dvkKey, #txMonKey { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* something is being heard: the legend glows */
 #txMonKey.on.txmon-live { text-shadow: 0 0 6px color-mix(in srgb, var(--kc, #ff4b3e) 80%, transparent); }

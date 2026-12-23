@@ -1,11 +1,11 @@
 // ---------- MIC key (TX group): the page's microphone transmitted by the FT-897 through its DATA input (mictx.py) ----------
-// Loaded after app.js and uses its globals ($, vbase, escHtml, adError, passLabelBox, fitCanvas, fmtBw, audioBubbleHide,
+// Loaded after app.js and uses its globals ($, vbase, escHtml, adError, passLabelBox, fitCanvas, fmtBw,
 // AB_AXIS_H). app.js calls micTxStatus(s) with every status of the active VFO and micTxPtt(v, on) from pttDown / pttUp;
 // rig.js calls micTxSetLoad() when SETTINGS › FT-897 opens.
 // MIC armed: the server switches the radio to DIG (USB, LSB) or PKT (FM) and this page opens the microphone (echo
 // cancelling, noise suppression and auto gain off) at the server's in_rate. While PTT is held the samples go to the VFO
 // holding the radio in ~50 ms blocks, one request at a time; each answer carries the spectrum of the processed voice,
-// drawn in a bubble under the passband label (like the audio spectrum bubble of the mouse over the label).
+// drawn in a bubble under the passband label.
 // The microphone works only on localhost or HTTPS (a browser rule): from another PC the page is opened on the HTTPS
 // port (port + 1000, tlsserve.py).
 
@@ -151,7 +151,6 @@ function micTxPtt(v, on) {
     if (micSend && micSend.test) micTestStop(true);
     micCap.ctx.resume();
     micSend = { v, rate: micCap.rate, q: [], n: 0, busy: false, meter: null, err: "", disp: null };
-    audioBubbleHide();
     $("micBubble").hidden = false;
     micRaf = requestAnimationFrame(micDraw);
   } else if (micSend) {
@@ -354,10 +353,11 @@ function tuneRender() {
   k.classList.toggle("on", on || tuneBusy);
   k.classList.toggle("idle", !micTx);
   k.setAttribute("aria-pressed", on ? "true" : "false");
+  if (typeof atuneRender === "function" && atuneRender(k)) return;   // ATUNE (static/atune.js)
   k.title = !micTx ? "TUNE: key the FT-897 for an antenna tuner (select the VFO it follows, SETTINGS › FT-897)"
     : on ? "TUNE: transmitting — click (or SPACE) to stop"
     : `TUNE: click to key the FT-897 for an antenna tuner, at most ${TUNE_MAX_S} s — USB / LSB a steady 1 kHz tone ` +
-      `(the TONE level of SETTINGS › FT-897 › AUDIO › MIC TX AUDIO), FM the bare carrier` + (mode ? ` (the VFO is ${mode})` : "");
+      `(the TONE level of SETTINGS › FT-897 › AUDIO › MIC TX AUDIO), FM the bare carrier` + (mode ? ` (the VFO is ${mode})` : "") + "\nRight click: ATUNE (the whole ham band, for a tuner with memories)";
 }
 
 async function tuneStart() {
@@ -399,6 +399,7 @@ function tuneEnd(p) {
 const tuneKeyEl = document.getElementById("tuneKey");
 if (tuneKeyEl) tuneKeyEl.addEventListener("click", () => {
   if (ptt && ptt.tune) pttUp();
+  else if (typeof atuneClick === "function" && atuneClick()) return;   // ATUNE (static/atune.js)
   else tuneStart();
 });
 

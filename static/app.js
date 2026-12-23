@@ -9,68 +9,17 @@ const $ = (id) => document.getElementById(id);
 // window gets longer (wider / taller) and the layout stretches.
 const STAGE_W = 1920, STAGE_H = 820;
 let uiScale = 1;
-// Lower part hidden (VIEW key): the stage is only as high as the head + the bottom strip with the screws
-// (26 px) + the .rig padding (2 × 6 px), so the window can be made as low as the head and then it scales down
-// as a whole (same aspect ratio), like the full panel does under STAGE_H.
-const BODY_STRIP_H = 26 + 12;
-const keysWrap = () => {   // the key row overflowed into a second line
-  const g = document.querySelectorAll(".r-keys > .kgroup");
-  return g.length > 1 && g[g.length - 1].offsetTop !== g[0].offsetTop;
-};
-// Stage width the key row needs on one line. The system font differs (SF Pro on macOS is wider than Segoe UI
-// on Windows), so it is measured: the sum of the groups, their gaps and the margins of the row.
-const keysNeedW = (vw) => {
-  const keys = document.querySelector(".r-keys"), cs = getComputedStyle(keys);
-  const g = [...keys.querySelectorAll(":scope > .kgroup")];
-  const row = g.reduce((s, e) => s + e.getBoundingClientRect().width / uiScale, 0)
-    + (parseFloat(cs.columnGap) || 0) * (g.length - 1) + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
-  return Math.ceil(vw - keys.clientWidth + row) + 12;   // a little reserve for rounding of another font
-};
 function fitStage() {
-  const w = window.innerWidth, h = window.innerHeight, root = document.documentElement;
-  const head = document.getElementById("radioHead");
-  const headOnly = root.classList.contains("body-off") && head;
-  let baseW = STAGE_W;   // design width of the panel; wider if the keys do not fit on one line in it
-  const apply = (k) => {
-    uiScale = k || 1;
-    // hidden lower part: the panel keeps its width (baseW), a low window shrinks it whole and centres it;
-    // the full panel stretches over the whole window width as before
-    const vw = headOnly ? baseW : w / uiScale;
-    root.style.setProperty("--stage-x", headOnly ? `${Math.max(0, (w - vw * uiScale) / 2)}px` : "0px");
-    root.style.setProperty("--k", uiScale);
-    root.style.setProperty("--vw", `${vw}px`);
-    root.style.setProperty("--vh", `${h / uiScale}px`);
-    // compact keys in a narrow stage, and also in a wider one where the full-size keys do not fit on one line
-    root.classList.remove("compact");
-    if (vw <= 2100 || keysWrap()) root.classList.add("compact");
-  };
-  // the keys wrap even compact (a wider system font): the stage gets as wide as they need, so the whole
-  // panel is drawn a little smaller instead of a second row of keys
-  const widen = () => {
-    if (!head || !keysWrap()) return false;
-    baseW = Math.max(baseW, keysNeedW(parseFloat(root.style.getPropertyValue("--vw"))));
-    return true;
-  };
-  if (!headOnly) {
-    const k = Math.min(w / STAGE_W, h / STAGE_H);
-    apply(k);
-    if (widen()) apply(Math.min(k, w / baseW));
-    // the window keeps the ratio of the screen: the page looks like in full screen, only smaller
-    // (with STAGE_H the lower part would be lower than in full screen)
-    const sw = (window.screen && screen.width) || STAGE_W, sh = (window.screen && screen.height) || STAGE_H;
-    tellAspect(sw, sh);
-    return;
-  }
-  // the head height depends on the stage width (compact keys): fit, measure again, fit once more
-  let stageH = 0;
-  for (let i = 0; i < 4; i++) {
-    const mini = root.classList.contains("dab-mini-on") ? $("radioBody").offsetHeight - 26 : 0;   // DAB card under the head
-    const hh = head.offsetHeight + BODY_STRIP_H + mini;
-    if (hh === stageH && !widen()) break;
-    stageH = hh;
-    apply(Math.min(w / baseW, h / stageH));
-  }
-  tellAspect(baseW, stageH);
+  const root = document.documentElement, w = window.innerWidth, h = window.innerHeight - (Number(root.dataset.topbar) || 0);   // topbar: the bar of WebRC
+  uiScale = Math.min(w / STAGE_W, h / STAGE_H) || 1;
+  const vw = w / uiScale;   // the panel over the whole window width
+  root.style.setProperty("--k", uiScale);
+  root.style.setProperty("--vw", `${vw}px`);
+  root.style.setProperty("--vh", `${h / uiScale}px`);
+  root.classList.toggle("compact", vw <= 2100);   // compact keys in a narrow stage
+  // the window keeps the ratio of the screen: the page looks like in full screen, only smaller
+  // (with STAGE_H the lower part would be lower than in full screen)
+  tellAspect((window.screen && screen.width) || STAGE_W, (window.screen && screen.height) || STAGE_H);
 }
 // RADIMCOM.exe (WebView2 window): the window keeps the aspect ratio of the stage when it is resized
 let lastAspect = "";
@@ -131,6 +80,8 @@ let stepHz = 1000;
 let vbase = ""; // receiver address of the active VFO ("" = server of this page, mode without VFOs)
 let vfos = []; // [{name, port, serial, note, base, st, rows, online}]
 let active = null; // active VFO
+let vfoReadyDone;   // resolved by init(): vbase is set and the active VFO has answered
+const vfoReady = new Promise((r) => { vfoReadyDone = r; });   // first requests to the VFO wait for this, not for a fixed time
 
 // "?map=packet|hfdl|ais|adsb|acars|ft8|wspr|sonde&vfo=A": this tab shows only that map (opened by the □ key of the map) – no audio,
 // no spectrum, and it saves nothing to the browser, so the settings of the main window stay as they are
@@ -146,17 +97,18 @@ function recall(key) { try { return localStorage.getItem(key); } catch (e) { ret
 
 const LOCALE = "en-US";
 
-function fmtKHz(hz, decimals = 2) {
-  return (hz / 1000).toLocaleString(LOCALE, { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: false });
-}
+// One formatter per number of decimals, kept: toLocaleString with options costs about 40 times more per call, and
+// these run hundreds of times a second.
+const FMT_FIXED = [];
+const fmtFixed = (x, decimals) => (FMT_FIXED[decimals] ||= new Intl.NumberFormat(LOCALE,
+  { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: false })).format(x);
+const FMT_BW = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
 
-function fmtMHz(hz, decimals = 3) {
-  return (hz / 1e6).toLocaleString(LOCALE, { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: false });
-}
+function fmtKHz(hz, decimals = 2) { return fmtFixed(hz / 1000, decimals); }
 
-function fmtBw(hz) {
-  return hz >= 1000 ? `${(hz / 1000).toLocaleString(LOCALE, { maximumFractionDigits: 1 })} kHz` : `${hz} Hz`;
-}
+function fmtMHz(hz, decimals = 3) { return fmtFixed(hz / 1e6, decimals); }
+
+function fmtBw(hz) { return hz >= 1000 ? `${FMT_BW.format(hz / 1000)} kHz` : `${hz} Hz`; }
 
 /** "7100" -> kHz, "7.1" -> MHz (numbers below 100 are taken as MHz), "145.5" or "433.5" -> MHz
  *  (decimal number up to 2000), "7.1M", "7100k", "7100000Hz". */
@@ -456,11 +408,78 @@ $("steps").addEventListener("click", (e) => {
   store(STEP_KEYS[set], stepHz);
   renderControls();
 });
+// Zoom: any value from 1× to the last preset. The presets (st.zooms) are the zoom bar's cells and its − / +; the wheel over
+// the bar, and Ctrl + wheel (or a touchpad pinch) over the spectrum / waterfall, zoom smoothly by ZOOM_GLIDE a notch.
+// While the wheel glides the server gets the zoom at most every ZOOM_SEND_MS (each one cuts a new section), the last always.
+const ZOOM_GLIDE = 1.15, ZOOM_SEND_MS = 100;
+let zoomSentAt = 0, zoomTimer = 0;
 function setZoom(z) {
+  const zs = st.zooms;
+  z = Math.min(zs[zs.length - 1], Math.max(1, z));
+  z = Math.abs(z - Math.round(z)) < 0.02 ? Math.round(z) : Math.round(z * 1000) / 1000;
+  if (z === st.zoom) return;
   st.zoom = z;
+  localChangeAt = Date.now();   // a state from the server sent before this does not put the old zoom back
+  zoomGlide();
   renderControls();
-  send({ zoom: z });
+  clearTimeout(zoomTimer);
+  const go = () => { zoomSentAt = performance.now(); send({ zoom: st.zoom }); };
+  const wait = ZOOM_SEND_MS - (performance.now() - zoomSentAt);
+  if (wait <= 0) go(); else zoomTimer = setTimeout(go, wait);
 }
+// ZOOM GLIDE: a new zoom is shown at once and glides to it (ZOOM_GLIDE_MS), drawn from what is on the screen (the
+// waterfall stretched / squeezed by the graphics card, wfgl.js; the spectrum's points; the scale and overlays through
+// viewNow) until the server's rows of the new section come, then from those. zoomAnim: the section shown { c, span },
+// the target { tc, tspan } (as sdr.py will cut it: centred on the tuned frequency, inside the band).
+const ZOOM_GLIDE_MS = 70, ZOOM_WAIT_MS = 1500;
+let zoomAnim = null;
+function zoomGlide() {
+  if (!view || !st.sample_rate) return;
+  const fs = st.sample_rate, span = fs / st.zoom, lo = st.center_hz - fs / 2;
+  const tc = Math.min(Math.max(st.tune_hz, lo + span / 2), lo + fs - span / 2);
+  const now = performance.now();
+  if (!zoomAnim) { const v = viewNow(); zoomAnim = { c: v.c, span: v.span, at: now, raf: 0 }; }
+  Object.assign(zoomAnim, { tc, tspan: span, since: now });
+  if (window.wfGl) wfGl.mapFn = wfGlideMap;
+  if (zoomAnim.timer) { clearTimeout(zoomAnim.timer); zoomAnim.timer = 0; zoomAnim.at = now; }
+  if (!zoomAnim.raf) zoomAnim.raf = requestAnimationFrame(zoomTick);
+}
+function zoomTick() {
+  const a = zoomAnim;
+  if (!a) return;
+  a.raf = a.timer = 0;
+  const now = performance.now(), k = 1 - Math.exp(-(now - a.at) / ZOOM_GLIDE_MS);
+  a.at = now;
+  a.span *= Math.pow(a.tspan / a.span, k);
+  a.c += (a.tc - a.c) * k;
+  const there = Math.abs(a.span / a.tspan - 1) < 0.002 && Math.abs(a.c - a.tc) < a.tspan * 0.002;
+  if (there) { a.span = a.tspan; a.c = a.tc; }
+  // the rows of the new section have come (or never will): drawn from them as before
+  const caught = there && view && Math.abs(view.span / a.span - 1) < 0.01 && Math.abs(view.c - a.c) < a.span * 0.01;
+  if (caught || now - a.since > ZOOM_WAIT_MS) zoomAnim = null;
+  drawOverlays();
+  drawSpectrum();
+  if (window.wfGl) wfGl.later();
+  if (zoomAnim && !there) a.raf = requestAnimationFrame(zoomTick);
+  else if (zoomAnim) a.timer = setTimeout(zoomTick, 50);   // glided: waits for the rows (a check 20× a second)
+}
+/** For wfgl.js: [u0, us, bg] maps the screen (0..1) of the section shown onto the waterfall's picture (centre imgC,
+ *  view.span), or null when they are the same. */
+function wfGlideMap() {
+  const a = zoomAnim;
+  if (!a || !view) return null;
+  const us = a.span / view.span, bg = wfBg();
+  return [(a.c - imgC) / view.span + 0.5 - 0.5 * us, us,
+    [1, 3, 5].map((i) => parseInt(bg.slice(i, i + 2), 16) / 255)];
+}
+/** Index of the last preset at or below zoom z. */
+const zoomPreset = (z) => { let i = 0; while (i + 1 < st.zooms.length && st.zooms[i + 1] <= z * 1.001) i++; return i; };
+/** The next preset above (dir 1) or below (dir -1) the zoom now. */
+function zoomPresetStep(dir) {
+  const zs = st.zooms, z = st.zoom;
+  return dir > 0 ? zs.find((p) => p > z * 1.001) : [...zs].reverse().find((p) => p < z / 1.001);
+}
+const zoomText = (z) => `${z >= 10 || z === Math.round(z) ? Math.round(z) : z.toFixed(1)}×`;
 // Wheel direction of an event, +1 up, -1 down, 0 = no step yet. A mouse wheel notch is one step. A touchpad sends many
 // small deltas (also after the fingers are lifted), so they add up and one step is taken per wheelPx of scrolling.
 // SET: touchpad wheel speed 1-10 (this browser), one step per 600 / speed px.
@@ -502,17 +521,22 @@ function wheelStep(e) {
 }
 // Zoom bar in the scale: one cell per zoom value above 1×, lit up to the current one; − / + step, a cell sets it.
 function renderZoomBar() {
-  const i = st.zooms.indexOf(st.zoom);
+  const z = Number(st.zoom) || 1, i = zoomPreset(z), max = st.zooms[st.zooms.length - 1];
   const cells = $("zoomCells");
   if (cells.children.length !== st.zooms.length - 1) {
-    cells.innerHTML = st.zooms.slice(1).map((z) => `<i data-z="${z}" title="${z}×"></i>`).join("");
+    cells.innerHTML = st.zooms.slice(1).map((p) => `<i data-z="${p}" title="${p}×"></i>`).join("");
   }
   [...cells.children].forEach((c, k) => c.classList.toggle("on", k < i));
-  $("zoomVal").textContent = `${st.zoom}×`;
+  $("zoomVal").textContent = zoomText(z);
+  $("zoomBar").title = "Zoom: a cell or − / + = the presets, the wheel here or Ctrl + wheel over the spectrum = smoothly"
+    + (deepZoom() ? ". DEEP: the section comes from the channel (finer points, centred on the tuned frequency)" : "");
+  $("zoomVal").classList.toggle("deep", deepZoom());
   const [minus, plus] = $("zoomBar").querySelectorAll(".zb-btn");
-  minus.disabled = i <= 0;
-  plus.disabled = i >= st.zooms.length - 1;
+  minus.disabled = z <= 1;
+  plus.disabled = z >= max;
 }
+/** Deep zoom (sdr.py _deep_zoom): the server takes the section from the channel. */
+const deepZoom = () => !!(st && st.deep_zoom);
 $("zoomBar").addEventListener("click", (e) => {
   e.stopPropagation();
   if (!st) return;
@@ -524,7 +548,7 @@ $("zoomBar").addEventListener("click", (e) => {
   }
   const b = e.target.closest("[data-d]");
   if (!b) return;
-  const z = st.zooms[st.zooms.indexOf(st.zoom) + Number(b.dataset.d)];
+  const z = zoomPresetStep(Number(b.dataset.d));
   if (z) setZoom(z);
 });
 $("zoomBar").addEventListener("mousedown", (e) => e.stopPropagation());
@@ -532,9 +556,7 @@ $("zoomBar").addEventListener("wheel", (e) => {
   e.preventDefault();
   e.stopPropagation();
   const dir = wheelStep(e);
-  if (!st || !dir) return;
-  const z = st.zooms[st.zooms.indexOf(st.zoom) + dir];
-  if (z) setZoom(z);
+  if (st && dir) setZoom(st.zoom * ZOOM_GLIDE ** dir);
 }, { passive: false });
 document.addEventListener("keydown", (e) => {
   if (!st || e.target.closest("input, select, textarea")) return;
@@ -734,85 +756,6 @@ $("bandGroups").innerHTML = BAND_GROUPS.map(([title, list]) =>
   `<div class="bgroup"><span class="klabel">${title}</span><div class="bands">` +
   list.map((b) => `<button data-b="${b[0]}" data-f="${b[1]}" data-m="${b[2]}" title="${(b[1] ? fmtBand(b[1]) : "last FM station") + " · " + b[2]} – back to the frequency and mode last tuned in this band">${b[0]}</button>`).join("") +
   `</div></div>`).join("");
-// BAND key (MENU): shows / hides the row of band keys with a slide; the spectrum takes / gives back the space
-function showBands(on, animate = true) {
-  const row = $("bandGroups");
-  $("bandKey").classList.toggle("active", on);
-  $("bandKey").setAttribute("aria-pressed", on ? "true" : "false");
-  store("bandsShown", on ? "1" : "0");
-  if (!animate) {
-    row.classList.toggle("bands-off", !on);
-    row.style.height = on ? "" : "0px";
-    return;
-  }
-  if (on) {
-    row.style.transition = "none";           // measure the open row without the transition
-    row.classList.remove("bands-off");
-    row.style.height = "auto";
-    const h = row.offsetHeight;
-    row.classList.add("bands-off");
-    row.style.height = "0px";
-    row.offsetHeight;                        // closed state applied
-    row.style.transition = "";
-    row.classList.remove("bands-off");
-    row.style.height = `${h}px`;
-    row.addEventListener("transitionend", function done(e) {
-      if (e.propertyName !== "height") return;
-      row.removeEventListener("transitionend", done);
-      if (!row.classList.contains("bands-off")) row.style.height = "";   // auto again: wrapping on a resize
-    });
-  } else {
-    row.style.height = `${row.offsetHeight}px`;
-    row.offsetHeight;
-    row.classList.add("bands-off");
-    row.style.height = "0px";
-  }
-}
-showBands(recall("bandsShown") !== "0", false);
-$("bandKey").addEventListener("click", () => showBands($("bandGroups").classList.contains("bands-off")));
-// VIEW key (far left): hides / shows the whole lower part with the tabs; the slide is in CSS (html.body-off).
-// Lit while hidden. A key that opens a tab (DECODE, MEM, SCAN …) shows the lower part again.
-let bodyAnimTimer = 0;
-function showBody(on, animate = true) {
-  const root = document.documentElement;
-  // the slide runs only now (html.body-anim): a window resize must change the height of the lower part at once
-  if (animate) {
-    root.classList.add("body-anim");
-    clearTimeout(bodyAnimTimer);
-    bodyAnimTimer = setTimeout(() => {
-      root.classList.remove("body-anim");
-      if (!bodyHidden()) window.dispatchEvent(new Event("resize"));   // open again: sizes may have changed while hidden
-    }, 340);
-  }
-  root.classList.toggle("body-off", !on);
-  $("bodyKey").classList.toggle("on", !on);
-  $("bodyKey").setAttribute("aria-pressed", on ? "false" : "true");
-  store("bodyShown", on ? "1" : "0");
-  // the page scale depends on it (fitStage); when shown, the rest is resized after the slide (timer above)
-  if (on || !animate) fitStage(); else window.dispatchEvent(new Event("resize"));
-  renderDabMini();
-  if (on && typeof wfShowAgain === "function") setTimeout(wfShowAgain, animate ? 400 : 0);   // the rows that came while hidden
-  setTimeout(() => wfPauseSync(), 0);   // hidden lower part = spectrum / waterfall paused (after start-up: wfPaused is defined later)
-}
-/** Hidden lower part and the active VFO on DAB: the station card (#dabHero) moves under the head as a small
- *  display (#dabMini); back to the DAB tab when the lower part opens or DAB goes off. */
-function renderDabMini(s = st) {
-  const hero = $("dabHero"), mini = $("dabMini"), root = document.documentElement;
-  if (!hero || !mini) return;
-  const on = bodyHidden() && !!(s && s.dab);
-  if (on === root.classList.contains("dab-mini-on")) return;
-  root.classList.toggle("dab-mini-on", on);
-  if (on) mini.append(hero);
-  else document.querySelector(".dab-now").prepend(hero);
-  fitStage();
-}
-const bodyHidden = () => document.documentElement.classList.contains("body-off");
-if (!MAP_ONLY) showBody(recall("bodyShown") !== "0", false);
-$("bodyKey").addEventListener("click", () => showBody(bodyHidden()));
-document.querySelector(".r-keys").addEventListener("click", (e) => {
-  const k = e.target.closest("[aria-controls]");
-  if (k && bodyHidden() && !["bodyKey", "bandKey"].includes(k.id)) showBody(true);
-});
 $("bandGroups").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-f]");
   if (!b || !st) return;
@@ -846,8 +789,8 @@ const LED_ON = (i, n) => (i < n * S9_POS ? METER_GREEN : METER_RED);
 const LED_OFF = (i, n) => (i < n * S9_POS ? "#12291b" : "#33110e");
 let s9Dbfs = -40;
 let meterPwr = null;          // watts while the radio held by this VFO transmits (pwrscale.js): the meters show the PWR scale then
-let meterTarget = -120;
-let meterNow = -120;
+let meterTarget = -120;       // dBFS
+const meterBall = meterBallistics();   // where the needle is (meterball.js)
 
 /** dBFS -> position 0..1 on the scale: S0..S9 in 6 dB steps, above S9 up to +60 dB. */
 function meterPos(dbfs) {
@@ -1252,19 +1195,16 @@ function uiRun(now) {
 }
 
 // The needle moves only while it has somewhere to go: it stops when it rests on the value (nothing is redrawn then)
-// and a new value starts it again (meterKick). The ballistics are per 1/60 s, so the needle moves as fast as before.
+// and a new value starts it again (meterKick). How it moves: meterball.js, in real time, whatever the frame rate.
 var meterOn = false, meterAt = 0, meterDrawn = null;
 function meterKick() { if (!meterOn) { meterOn = true; meterAt = performance.now(); uiLater(animateMeter); } }
 function setMeterTarget(v) { meterTarget = v; meterKick(); }
 function animateMeter(now) {
-  // Ballistics like an analogue meter: fast attack, slower return (per 1/60 s step, as many steps as the time passed).
-  const steps = Math.min(6, Math.max(1, Math.round((now - meterAt) / (1000 / 60))));
+  meterOn = meterBall.step(meterPos(meterTarget), (now - meterAt) / 1000);
   meterAt = now;
-  for (let i = 0; i < steps; i++) meterNow += (meterTarget - meterNow) * (meterTarget > meterNow ? 0.6 : 0.07);
-  if (Math.abs(meterTarget - meterNow) < 0.05) meterNow = meterTarget;
-  const key = `${meterNow.toFixed(2)}|${s9Dbfs}|${meterPwr == null ? "" : Math.round(meterPwr)}`;
-  if (key !== meterDrawn) { meterDrawn = key; meterUpdate(meterPos(meterNow), meterNow - s9Dbfs); }
-  meterOn = meterNow !== meterTarget;
+  const pos = meterBall.pos;
+  const key = `${pos.toFixed(4)}|${s9Dbfs}|${meterPwr == null ? "" : Math.round(meterPwr)}`;
+  if (key !== meterDrawn) { meterDrawn = key; meterUpdate(pos, meterPosDbfs(pos) - s9Dbfs); }
   if (meterOn) uiLater(animateMeter);
 }
 
@@ -1373,7 +1313,9 @@ meterKick();
 // one sharp line as in SDR#; recalculated when the window changes).
 let WF_ROWS = wfRowsWanted();
 function wfRowsWanted() {
-  const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  // one row = one point of the screen: the page is drawn scaled (uiScale), a row of 0.78 px made the browser resample the
+  // picture on every scroll (moving 1 px, then 0: it jerked)
+  const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1)) * uiScale;
   return Math.max(120, Math.min(2400, Math.round((document.querySelector(".waterfall-wrap").clientHeight || 320) * dpr)));
 }
 const wfCanvas = $("waterfall");
@@ -1585,6 +1527,10 @@ $("specBandplan").addEventListener("change", (e) => {
   specShowBandplan = e.target.checked; store("specBandplan", specShowBandplan ? "1" : "0"); drawAxis();
 });
 $("specMems").addEventListener("change", (e) => { specShowMems = e.target.checked; store("specMems", specShowMems ? "1" : "0"); });
+// GLOW: a soft edge around the curve (per browser, default off: about 4 % of a GT 1030 at 30 curves a second)
+let specGlow = recall("specGlow") === "1";
+$("specGlow").checked = specGlow;
+$("specGlow").addEventListener("change", (e) => { specGlow = e.target.checked; store("specGlow", specGlow ? "1" : "0"); drawSpectrum(); });
 
 // Spectrum zero (bar under the spectrum gear): the bottom edge of the spectrum moved against the noise floor in
 // 5 dB steps, −20 … +20 dB. + hides the noise, − shows more of it. Kept in the browser.
@@ -1638,15 +1584,13 @@ function renderWfRun() {
     : "PAUSE: the spectrum and waterfall stop, the server sends them no data (saves the link, e.g. over the internet or mobile data); audio, S-meter and decoders go on";
   $("wfPausedTag").hidden = !wfPaused;   // PAUSED beside the key
 }
-// The lower part hidden (VIEW key) pauses them as well, without the PAUSED key (nothing to see, no data needed);
-// opening it runs them again unless PAUSE is on.
-const wfPauseNow = () => wfPaused || bodyHidden();
+const wfPauseNow = () => wfPaused;
 let wfPauseSent = null;
 function wfPausePost(base) {
   fetch(base + "/api/events/pause", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ cid: EV_ID, paused: wfPauseNow() }) }).catch(() => { /* VFO not running */ });
 }
-/** Sends the pause to all VFOs when it changed (PAUSE key or the lower part shown / hidden). */
+/** Sends the pause to all VFOs when it changed (PAUSE key). */
 function wfPauseSync() {
   if (MAP_ONLY || wfPauseNow() === wfPauseSent) return;
   wfPauseSent = wfPauseNow();
@@ -1781,10 +1725,10 @@ function paintFromFull(x0, x1) {
   wfCtx.drawImage(F.cv, s0, 0, s1 - s0, rows, d0, 0, d1 - d0, rows);
 }
 
-// Nothing is drawn while the page is hidden (another tab, minimised) or the lower part is hidden (VIEW): the rows only
+// Nothing is drawn while the page is hidden (another tab, minimised): the rows only
 // go into the whole-band history and the waterfall is painted from it when it is shown again (1.0beta2).
 let wfStale = false;
-const wfInvisible = () => document.hidden || bodyHidden();
+const wfInvisible = () => document.hidden;
 
 /** Shown again after hidden: the waterfall from the whole-band history (the rows that came meanwhile), the spectrum. */
 function wfShowAgain() {
@@ -1816,14 +1760,23 @@ const wfQ = [];            // rows waiting to be drawn: { args, due }
 let wfQRun = false, wfEvAt = 0, wfEvDt = 0;
 let wfPlay = 0;            // the timeline: when the first row of the next event is due (performance.now ms), 0 = not set
 let wfJit = 0;             // how far the events arrive from the timeline (ms, averaged): the lag covers it
+// The curve of the spectrum is drawn from the same queue, up to 30 times a second with the rows played out so far (once
+// an event it was ~18 times, with 4 rows at once). 25 ms: every second frame of a 60 Hz screen.
+const SPEC_MS = 25;
+let specQueued = false, specDirty = false, specAt = 0;   // rows come from the queue; the curve has new rows; last drawn
 function wfQDrain(all) {
   const now = performance.now();
-  while (wfQ.length && (all || wfQ[0].due <= now)) onRow(...wfQ.shift().args);
+  specQueued = true;
+  try { while (wfQ.length && (all || wfQ[0].due <= now)) onRow(...wfQ.shift().args); } finally { specQueued = false; }
 }
 function wfQTick() {
   // an error while drawing a row must not stop the queue for good (wfQRun stayed true: the waterfall froze everywhere)
-  try { wfQDrain(false); } finally {
-    if (wfQ.length) requestAnimationFrame(wfQTick);
+  try {
+    wfQDrain(false);
+    const now = performance.now();
+    if (specDirty && now - specAt >= SPEC_MS) { specDirty = false; specAt = now; drawSpectrum(); }
+  } finally {
+    if (wfQ.length || specDirty) requestAnimationFrame(wfQTick);
     else wfQRun = false;
   }
 }
@@ -1952,10 +1905,13 @@ function onRow(center, span, b64, replay = false, full = null, more = false) {
     const i = j - off;
     if (i >= 0 && i < n) spec[j] = spec[j] * (1 - sa) + vals[i] * sa;
   }
-  if (!replay && !more && !wfInvisible()) {   // once an event, not once a row
-    if (typeof spec3dPush === "function") spec3dPush();   // a row of the 3D SPECTRUM history (spectrum3d.js)
-    drawSpectrum();
-  }
+  if (replay || wfInvisible()) return;
+  const own = specQueued && !(typeof spec3dActive === "function" && spec3dActive());   // the 2D curve: wfQTick draws it
+  if (own) specDirty = true;
+  if (more) return;                           // the rest once an event, not once a row
+  if (typeof spec3dPush === "function") spec3dPush();   // a row of the 3D SPECTRUM history (spectrum3d.js)
+  // the 3D SPECTRUM with the WebGL waterfall is drawn in the waterfall's frames (spec3dFrame), not once more here
+  if (!own && !(window.wfGl && wfGl.ok && typeof spec3dActive === "function" && spec3dActive())) drawSpectrum();
 }
 
 /** Moves the shown section to centre c: the waterfall and spectrum images move by whole points. */
@@ -2074,9 +2030,12 @@ function drawSpectrum() {
     ctx.fillText(`${db} dB`, 6, yy - 3);
   }
   const n = spec.length;
+  // ZOOM GLIDE: the points (of the section around imgC) placed in the section shown
+  const za = zoomAnim && view ? zoomAnim : null;
+  const k = za ? view.span / za.span : 1, x0 = za ? ((imgC - za.c) / za.span + 0.5 - 0.5 * k) * w : 0;
   ctx.beginPath();
   for (let i = 0; i < n; i++) {
-    const xx = (i / (n - 1)) * w, yy = y(spec[i]);
+    const xx = x0 + (i / (n - 1)) * w * k, yy = y(spec[i]);
     if (i === 0) ctx.moveTo(xx, yy); else ctx.lineTo(xx, yy);
   }
   ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath();
@@ -2087,12 +2046,12 @@ function drawSpectrum() {
   ctx.strokeStyle = sc.line;
   ctx.lineWidth = 1.3;
   ctx.shadowColor = hexA(sc.line, 0.55);
-  ctx.shadowBlur = 4;
+  ctx.shadowBlur = specGlow ? 4 : 0;
   ctx.stroke();
   ctx.shadowBlur = 0;
 }
 
-let passLabelBox = null;   // passband label in the spectrum (layout px); hover opens the audio spectrum
+let passLabelBox = null;   // passband label in the spectrum (layout px)
 // SNR in the passband label: agc.snr of the status (sdr.py / gainctl.analyse, 5× a second from the full FFT: mean power
 // of the channel over the median of the noise on both sides of it), smoothed over about a second; it starts again
 // after a retune, a mode change or a switch of the VFO.
@@ -2104,7 +2063,7 @@ function passSnrUpdate(s) {
   } else if (x == null) passSnr.v = null;
   else passSnr.v = passSnr.v == null ? x : passSnr.v + 0.3 * (x - passSnr.v);
 }
-function viewNow() { return view || { c: st.center_hz, span: st.sample_rate }; }
+function viewNow() { return zoomAnim || view || { c: st.center_hz, span: st.sample_rate }; }
 function freqToX(f, w) { const v = viewNow(); return ((f - v.c) / v.span + 0.5) * w; }
 function xToFreq(x, w) { const v = viewNow(); return v.c + (x / w - 0.5) * v.span; }
 
@@ -2132,6 +2091,7 @@ function drawOverlays() {
     ctx.strokeStyle = "#ff5d5d";
     ctx.beginPath(); ctx.moveTo(xt, 0); ctx.lineTo(xt, h); ctx.stroke();
     if (spectrum) drawScanMarks(ctx, w, h);
+    if (spectrum) specBotReset(h);
     if (spectrum) drawCwMarks(ctx, w, h);
     if (spectrum) drawDxMarks(ctx, w, h);
     drawTnfMarks(ctx, w, h, spectrum);
@@ -2143,17 +2103,17 @@ function drawOverlays() {
       const atu = atuNote();
       const lines = [`${fTxt.trim()} ${unit}`, `${st.mode} · ${fmtBw(bw)}${atu ? ` · ${atu}` : ""}`];
       if (passSnr && passSnr.v != null) lines.push(`SNR ${Math.round(passSnr.v)} dB`);   // the channel over the noise beside it
-      ctx.font = "600 11px system-ui, sans-serif";
+      ctx.font = "600 10px system-ui, sans-serif";
       const tw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 12;
       const tx = Math.min(Math.max((x0 + x1) / 2 - tw / 2, 4), w - tw - 46);   // not under the gear and the zero bar
-      const th = 4 + lines.length * 14;
+      const th = 4 + lines.length * 12;
       ctx.fillStyle = "rgba(10,13,18,.85)";
       ctx.strokeStyle = "rgba(255,181,71,.7)";
       ctx.beginPath(); ctx.roundRect(tx, 6, tw, th, 5); ctx.fill(); ctx.stroke();
       ctx.fillStyle = "#ffb547";
       ctx.textBaseline = "middle";
       ctx.textAlign = "center";
-      lines.forEach((l, i) => ctx.fillText(l, tx + tw / 2, 15 + i * 14));
+      lines.forEach((l, i) => ctx.fillText(l, tx + tw / 2, 14.5 + i * 12));
       ctx.textAlign = "left";
       passLabelBox = { x0: tx, x1: tx + tw, y0: 6, y1: 6 + th };
       drawMemTags(ctx, w, [tx - 4, tx + tw + 4, 6 + th]);
@@ -2198,15 +2158,38 @@ function drawScanMarks(ctx, w, h) {
   ctx.restore();
 }
 
+// The rows of tags at the bottom edge of the spectrum, shared by the CW skimmer (placed first) and the DX cluster:
+// as many rows as fit in the lower half of the spectrum. specBot.top = the top of the highest one drawn (the
+// memory tags of the top edge stop above it).
+const SPEC_BOT_H = 13, SPEC_BOT_PITCH = 16;
+let specBot = { used: [], rows: 2, top: 0 };
+function specBotReset(h) {
+  specBot = { used: [], rows: Math.max(2, Math.floor((h / 2 - 25) / SPEC_BOT_PITCH) + 1), top: h - 10 };
+}
+/** A free row for a tag at bx..bx+tw: its top y, or null when all rows are full there. */
+function specBotPlace(bx, tw, h) {
+  for (let r = 0; r < specBot.rows; r++) {
+    const u = specBot.used[r] || (specBot.used[r] = []);
+    if (!u.every(([a, b]) => bx + tw + 2 < a || bx - 2 > b)) continue;
+    u.push([bx, bx + tw]);
+    const y0 = h - 25 - r * SPEC_BOT_PITCH;
+    specBot.top = Math.min(specBot.top, y0);
+    return y0;
+  }
+  return null;
+}
+
 // Memories in the spectrum: at the top edge (under the band name strip) a ▲ mark on the memory frequency
-// and a name tag under it. Tags are placed in rows so that they do not overlap (nor the bandwidth
-// label); what does not fit gets only the mark. memTagBoxes is used for click / tooltip.
-const MEM_TAG_ROWS = 4, MEM_TAG_H = 15, MEM_TAG_TOP = 7, MEM_TAG_GAP = 3, MEM_NAME_MAX = 22;
+// and a name tag under it. Tags are placed in rows so that they do not overlap; the passband label stays at the
+// top and the tags under it move down into the rows below it. Rows down to the tags of the bottom edge (CW
+// skimmer, DX cluster); what does not fit gets only the mark. memTagBoxes is used for click / tooltip.
+const MEM_TAG_H = 15, MEM_TAG_TOP = 7, MEM_TAG_GAP = 3, MEM_NAME_MAX = 22;
 const MEM_COLOR = "#7ee0a8";
 let memTagBoxes = [];
 function drawMemTags(ctx, w, modeLabel) {
   memTagBoxes = [];
   if (!mems.length || !specShowMems) return;
+  if (window.mvShown) return;   // MULTI VFO: no memory tags (multivfo.js)
   if (typeof hlScopeSplit !== "undefined" && hlScopeSplit) return;   // HAMLOG › SPEC + WF: no memory tags (contest.js)
   const v = viewNow();
   const f0 = v.c - v.span / 2, f1 = v.c + v.span / 2;
@@ -2218,9 +2201,10 @@ function drawMemTags(ctx, w, modeLabel) {
   const rowY = (r) => MEM_TAG_TOP + r * (MEM_TAG_H + MEM_TAG_GAP);
   // occupied intervals in each row; the passband label (y 6 to its bottom, 3 lines with the SNR) has priority:
   // the tags go beside it or into a row under it
-  const used = Array.from({ length: MEM_TAG_ROWS }, () => []);
+  const nRows = Math.max(1, Math.floor((specBot.top - 4 - MEM_TAG_TOP - MEM_TAG_H) / (MEM_TAG_H + MEM_TAG_GAP)) + 1);
+  const used = Array.from({ length: nRows }, () => []);
   const [lx0, lx1, ly1] = modeLabel;
-  for (let r = 0; r < MEM_TAG_ROWS; r++) if (rowY(r) < ly1 + 1) used[r].push([lx0, lx1]);
+  for (let r = 0; r < nRows; r++) if (rowY(r) < ly1 + 1) used[r].push([lx0, lx1]);
   for (const m of list) {
     const x = Math.round(freqToX(m.freq_hz, w)) + 0.5;
     const name = m.name.length > MEM_NAME_MAX ? m.name.slice(0, MEM_NAME_MAX - 1) + "…" : m.name;
@@ -2228,7 +2212,7 @@ function drawMemTags(ctx, w, modeLabel) {
     const tw = ctx.measureText(name).width + 10 + (rec ? 9 : 0);
     const bx = Math.min(Math.max(x - tw / 2, 2), w - tw - 2);
     let row = -1;
-    for (let r = 0; r < MEM_TAG_ROWS && row < 0; r++) {
+    for (let r = 0; r < nRows && row < 0; r++) {
       if (used[r].every(([a, b]) => bx + tw + 2 < a || bx - 2 > b)) row = r;
     }
     const color = m.color || MEM_COLOR;
@@ -2302,11 +2286,14 @@ function drawAxis() {
   ctx.fillStyle = "#d6d8dc";
   const decimals = s >= 1e5 ? 1 : s >= 1e4 ? 2 : s >= 1e3 ? 3 : 4;
   // The axis is above the spectrum: the ticks point down to the spectrum.
+  // A label is not drawn under the zoom bar in the top right corner (layout px, as w).
+  const bar = $("zoomBar"), barX = bar.offsetParent ? bar.offsetLeft - ctx.canvas.offsetLeft - 6 : Infinity;
   for (let f = Math.ceil(f0 / s) * s; f <= f1; f += s) {
     const x = Math.round(freqToX(f, w)) + 0.5;
     const top = h - AXIS_STRIP;
     ctx.beginPath(); ctx.moveTo(x, top - 5); ctx.lineTo(x, top); ctx.stroke();
-    if (x > 24 && x < w - 24) ctx.fillText(fmtMHz(f, decimals), x, top / 2);
+    const label = fmtMHz(f, decimals);
+    if (x > 24 && x < w - 24 && x + ctx.measureText(label).width / 2 < barX) ctx.fillText(label, x, top / 2);
   }
 }
 
@@ -2370,7 +2357,9 @@ function hoverHide() {
   hoverLine(null);
 }
 function hoverMove(e, cv) {
-  if (drag || !st || audioBubblePos) { hoverHide(); return; }
+  const r0 = cv.getBoundingClientRect();
+  const onLabel = cv.id === "specOverlay" && inPassLabel({ x: (e.clientX - r0.left) / uiScale, y: (e.clientY - r0.top) / uiScale });
+  if (drag || !st || onLabel) { hoverHide(); return; }   // no bubble over the passband label
   if (hover && Math.abs(e.clientX - hover.x) <= 2 && Math.abs(e.clientY - hover.y) <= 2) return;
   hoverHide();
   hover = { x: e.clientX, y: e.clientY };
@@ -2388,11 +2377,10 @@ function hoverMove(e, cv) {
   }, HOVER_DELAY_MS);
 }
 
-// Audio spectrum bubble: open while the mouse is over the passband label. It shows the audio of the active VFO
+// Audio spectrum (the AF FFT of afset.js; the bubble over the passband label is gone since 1.5beta5): the active VFO
 // before the volume and MUTE, from 0 Hz to the top of the audio band of the current mode. WFM audio ends at 15 kHz
 // without the pilot, so WFM shows the MPX signal from the demodulator instead (to 20 kHz, with the 19 kHz pilot).
-const AB_DB_MIN = -100, AB_DB_MAX = -10, AB_AXIS_H = 14, CW_PITCH_HZ = 700;   // CW_PITCH in sdr.py
-let audioBubblePos = null, audioBubbleRaf = 0, audioBubbleBuf = null;
+const AB_AXIS_H = 14, CW_PITCH_HZ = 700;   // CW_PITCH in sdr.py
 let mpxSpec = null, mpxBusy = false, mpxAt = 0, mpxFailed = false;   // last MPX spectrum from /api/mpx (smoothed)
 const bubbleIsMpx = () => st.mode === "WFM" && !st.dab;
 function pollMpx() {
@@ -2413,51 +2401,6 @@ function inPassLabel(p) {
   const b = passLabelBox;
   return !!b && p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1;
 }
-// CW in the bubble: in CW mode the text decoded while the bubble is open is shown under the spectrum and erased when it
-// closes. With the CW decoder on its text is used; otherwise the server runs a peek decoder while we renew it.
-const CW_PEEK_RENEW_MS = 2000, CW_BUBBLE_MAX = 200;
-let cwBubble = null;   // { text, peek: renewed at (ms) or 0 } while the bubble shows CW text
-const cwPeekPost = (on) => fetch(vbase + "/api/cw", { method: "POST", headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ action: "peek", on }) }).catch(() => {});
-function cwBubbleAdd(t) {
-  if (!cwBubble) return;
-  cwBubble.text = (cwBubble.text + t).slice(-CW_BUBBLE_MAX);
-  $("audioBubbleCw").textContent = cwBubble.text;
-}
-function cwBubbleStop() {
-  if (!cwBubble) return;
-  if (cwBubble.peek) cwPeekPost(false);
-  cwBubble = null;
-  const el = $("audioBubbleCw");
-  el.textContent = "";
-  el.hidden = true;
-}
-/** Each frame of the bubble: CW text on in CW mode (peek decoder renewed when the CW decoder is off), off otherwise. */
-function cwBubbleTick() {
-  if (st.mode !== "CW") { cwBubbleStop(); return; }
-  if (!cwBubble) { cwBubble = { text: "", peek: 0 }; $("audioBubbleCw").hidden = false; }
-  if (st.cw) {
-    if (cwBubble.peek) { cwPeekPost(false); cwBubble.peek = 0; }
-  } else if (Date.now() - cwBubble.peek >= CW_PEEK_RENEW_MS) {
-    cwBubble.peek = Date.now();
-    cwPeekPost(true);
-  }
-}
-function audioBubbleHide() {
-  audioBubblePos = null;
-  mpxSpec = null;
-  cwBubbleStop();
-  cancelAnimationFrame(audioBubbleRaf);
-  $("audioBubble").hidden = true;
-}
-function audioBubbleMove(e, cv) {
-  const r = cv.getBoundingClientRect();
-  const p = { x: (e.clientX - r.left) / uiScale, y: (e.clientY - r.top) / uiScale };
-  if (drag || !st || !inPassLabel(p)) { audioBubbleHide(); return; }
-  const opening = !audioBubblePos;
-  audioBubblePos = p;
-  if (opening) { $("audioBubble").hidden = false; audioBubbleRaf = requestAnimationFrame(drawAudioBubble); }
-}
 function audioBubbleTop() {
   if (bubbleIsMpx()) return 20000;
   const nyq = actx ? actx.sampleRate / 2 : 24000;
@@ -2466,7 +2409,7 @@ function audioBubbleTop() {
   const top = st.mode === "CW" ? CW_PITCH_HZ + bw / 2 : bw;
   return Math.min(top, (st.audio_rate || 48000) / 2, nyq);
 }
-/** LPF / HPF in the audio spectrum bubble: what they cut off is darkened, with a line at the cutoff. */
+/** LPF / HPF in the audio spectrum: what they cut off is darkened, with a line at the cutoff. */
 function drawPassMarks(ctx, w, ph, top) {
   ctx.fillStyle = "rgba(0,0,0,.5)";
   ctx.strokeStyle = "#ffd84a";
@@ -2477,69 +2420,6 @@ function drawPassMarks(ctx, w, ph, top) {
   };
   if (st.hpf && passHz("hpf") < top) mark(passHz("hpf"), 0, passHz("hpf") / top * w);
   if (st.lpf && passHz("lpf") < top) mark(passHz("lpf"), passHz("lpf") / top * w, w);
-}
-function drawAudioBubble() {
-  if (!audioBubblePos) return;
-  // the label can move away from under a still mouse (wheel tuning) or a tab can cover it
-  if (drag || !inPassLabel(audioBubblePos) || bodyTab !== "scope") { audioBubbleHide(); return; }
-  cwBubbleTick();
-  const box = $("audioBubble"), wrap = $("specOverlay").parentElement, lb = passLabelBox;
-  const sw = box.parentElement.clientWidth, bw = box.offsetWidth;
-  box.style.left = `${Math.max(2, Math.min((lb.x0 + lb.x1) / 2 - bw / 2, sw - bw - 2))}px`;
-  box.style.top = `${wrap.offsetTop + lb.y1 + 4}px`;
-
-  const [ctx, w, h] = fitCanvas($("audioBubbleCanvas"));
-  const ph = h - AB_AXIS_H, top = audioBubbleTop();
-  ctx.clearRect(0, 0, w, h);
-  ctx.strokeStyle = "rgba(255,255,255,.12)";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let i = 1; i < 4; i++) { const x = Math.round(w * i / 4) + 0.5; ctx.moveTo(x, 0); ctx.lineTo(x, ph); }
-  ctx.stroke();
-  ctx.font = "600 10px system-ui, sans-serif";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "#ffb547";
-  const labels = [["left", 1, "0"], ["center", w / 2, fmtBw(Math.round(top / 2))], ["right", w - 1, fmtBw(Math.round(top))]];
-  for (const [align, x, txt] of labels) { ctx.textAlign = align; ctx.fillText(txt, x, ph + AB_AXIS_H / 2); }
-
-  // the curve data: MPX from the server, or the audio from the analyser
-  let buf = null, binHz = 0;
-  if (bubbleIsMpx()) {
-    pollMpx();
-    if (mpxSpec) ({ db: buf, binHz } = mpxSpec);
-  } else if (audioAnalyser && actx.state === "running") {
-    const bins = audioAnalyser.frequencyBinCount;
-    if (!audioBubbleBuf || audioBubbleBuf.length !== bins) audioBubbleBuf = new Float32Array(bins);
-    buf = audioBubbleBuf;
-    binHz = actx.sampleRate / audioAnalyser.fftSize;
-    audioAnalyser.getFloatFrequencyData(buf);
-  }
-  const note = bubbleIsMpx() ? (mpxFailed ? "no MPX data from the server" : "") : buf ? "" : "click to start audio";
-  if (note) {
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#8b95a3";
-    ctx.fillText(note, w / 2, ph / 2);
-  } else if (buf) {
-    const n = buf.length, step = top / w / binHz;
-    ctx.beginPath();
-    ctx.moveTo(0, ph);
-    for (let x = 0; x < w; x++) {
-      const fb = x * step, i0 = Math.min(Math.floor(fb), n - 1);
-      let v;
-      if (step <= 1) v = buf[i0] + (buf[Math.min(i0 + 1, n - 1)] - buf[i0]) * (fb - i0);   // fewer bins than pixels
-      else { v = -Infinity; for (let i = i0; i < fb + step && i < n; i++) v = Math.max(v, buf[i]); }
-      const k = Number.isFinite(v) ? Math.min(1, Math.max(0, (v - AB_DB_MIN) / (AB_DB_MAX - AB_DB_MIN))) : 0;
-      ctx.lineTo(x, ph * (1 - k));
-    }
-    ctx.lineTo(w, ph);
-    ctx.closePath();
-    ctx.fillStyle = "rgba(255,181,71,.3)";
-    ctx.fill();
-    ctx.strokeStyle = "#ffb547";
-    ctx.stroke();
-  }
-  if (!note && !bubbleIsMpx() && !st.dab) drawPassMarks(ctx, w, ph, top);   // WFM shows MPX, not the audio
-  audioBubbleRaf = requestAnimationFrame(drawAudioBubble);
 }
 
 for (const id of ["specOverlay", "wfOverlay"]) {
@@ -2648,9 +2528,13 @@ for (const id of ["specOverlay", "wfOverlay"]) {
   cv.addEventListener("pointerup", end);
   cv.addEventListener("pointercancel", end);
   if (spectrum) {
-    cv.addEventListener("pointermove", (e) => audioBubbleMove(e, cv));
-    cv.addEventListener("pointerleave", audioBubbleHide);
-    cv.addEventListener("pointerdown", audioBubbleHide);
+    // right click on the passband label: save the tuned channel to memory (as MEM › EDITOR › ＋ SAVE CURRENT)
+    cv.addEventListener("contextmenu", (e) => {
+      const r = cv.getBoundingClientRect();
+      if (!st || !inPassLabel({ x: (e.clientX - r.left) / uiScale, y: (e.clientY - r.top) / uiScale })) return;
+      e.preventDefault();
+      $("medSaveCur").click();
+    });
   }
   cv.addEventListener("pointermove", (e) => hoverMove(e, cv));
   cv.addEventListener("pointerleave", hoverHide);
@@ -2661,7 +2545,9 @@ for (const id of ["specOverlay", "wfOverlay"]) {
   cv.addEventListener("wheel", (e) => {
     e.preventDefault();
     const dir = wheelStep(e);
-    if (dir) { const prev = st.tune_hz; tune(st.tune_hz + dir * stepHz, true); atuSoon(prev); }
+    if (!dir || !st) return;
+    if (e.ctrlKey) { setZoom(st.zoom * ZOOM_GLIDE ** dir); return; }   // Ctrl + wheel / a touchpad pinch: smooth zoom
+    const prev = st.tune_hz; tune(st.tune_hz + dir * stepHz, true); atuSoon(prev);
   }, { passive: false });
 }
 window.addEventListener("resize", () => {
@@ -2680,7 +2566,6 @@ new ResizeObserver(([e]) => {
 
 /** Window height change: new number of rows, the existing image is kept (newest rows at the top). */
 function resizeWaterfall() {
-  if (document.documentElement.classList.contains("body-off")) return;   // hidden lower part: keep the image, resized when shown
   const rows = wfRowsWanted();
   if (rows === WF_ROWS || !wfRow) { WF_ROWS = rows; return; }
   const w = wfCanvas.width;
@@ -2696,13 +2581,15 @@ function resizeWaterfall() {
 // ---------- nastavenia ----------
 
 const DEVICE_NAMES = { lime: "LimeSDR", airspy: "Airspy", rtltcp: "rtl_tcp", spyserver: "SpyServer" };
-/** VDL2, DAB and ISM need the sample rates and raw samples of an RTL dongle (USB or rtl_tcp). */
+/** ISM needs the sample rates and raw samples of an RTL dongle (USB or rtl_tcp); DAB and VDL2 also run on a SpyServer
+ *  (resampled there; st.dab_na / st.vdl2_na say why not). */
 const noRtlDongle = (s) => !["rtl", "rtltcp"].includes(s.driver || "rtl");
 /** The Airspy gain is a preset 0–21, not dB. */
 const gainLabel = (s) => (s.driver === "airspy" ? `${Number(s.gain)} / 21` : `${Number(s.gain).toFixed(1)} dB`);
 
 function renderGain() {
   const auto = st.gain === "auto", smart = !!st.smart_agc && !auto;
+  $("agcPlusKey").disabled = !!st.cmty_src;
   $("gainAuto").checked = auto;
   $("agcKey").classList.toggle("on", auto);
   $("agcPlusKey").classList.toggle("on", smart);
@@ -2710,7 +2597,8 @@ function renderGain() {
   // The browser hides a tooltip whose text changes (several times a second here): under the mouse it keeps
   // the values from the moment the mouse came, and they are refreshed when it comes again.
   const a = st.agc || {};
-  const plusTip = "AGC+ (AUTO): the tuner gain keeps the A/D headroom of the signal kind and band, cuts at once on clipping, " +
+  const plusTip = st.cmty_src ? `AGC+: not here. ${st.cmty_src} sets the gain of its dongle (its own AGC+ works for you too); its A/D converter cannot be seen from here`
+    : "AGC+ (AUTO): the tuner gain keeps the A/D headroom of the signal kind and band, cuts at once on clipping, " +
     "stops climbing when more gain buys nothing (SETTINGS › VFO › RX CHAIN)" +
     (smart ? `\nnow ${gainLabel(st)}, A/D ${minusSign(adcLevel(st) ?? "–")} dBFS${adcClip(st).any ? `, clipping ${ppmPct(adcClip(st).ppm)} of the samples` : ""}` +
       (a.why ? `\n${a.why}` : "") : "");
@@ -2859,9 +2747,9 @@ function renderSrcBw(src) {
     : "Full IQ off (as SDR#): only a narrow I/Q around the tuned channel (by the filter of the mode) and the FFT of the server " +
       "for the spectrum and waterfall. Decoders that need the whole band (MULTIWATCH, scanner, wide decoders) need Full IQ.";
   const bits = $("srcBits");
-  if (document.activeElement !== bits) bits.value = src.bits === 8 ? "8" : "16";
-  bits.disabled = !!src.bits_forced;
-  $("srcBitsRow").title = src.bits_forced ? `The SpyServer allows only ${src.bits} bit samples`
+  if (document.activeElement !== bits) bits.value = src.compact ? "compact" : src.bits === 8 ? "8" : "16";
+  bits.disabled = !!src.bits_forced || !!src.compact;
+  $("srcBitsRow").title = src.compact ? "VFO of a member: the I/Q comes compact, each block with as many bits as its signal needs" : src.bits_forced ? `The SpyServer allows only ${src.bits} bit samples`
     : "Sample bit depth (as in SDR++): 8 bit = half the data over the network, 48 dB of range instead of 96 dB.\n" +
       "The server adds 3 dB of digital gain per decimation stage (IQ_DIGITAL_GAIN), so a narrow band keeps its weak signals.";
 }
@@ -3055,7 +2943,7 @@ ${b.dataset.tip0 || ""}` : b.dataset.tip0 || "";
 }
 
 // ---------- AD = additional display under the S-meter: one thing at a time, by priority ----------
-// 1. error messages (red, nothing blinks, OK accepts them), 1b. satellite tracking of this VFO (satad.js),
+// 1. error messages (red, in a window in the middle of the screen, OK accepts them),
 // 2. rotor AZ / EL (MONITOR in RCTRL › SETTINGS),
 // 3. DAB now on air (station, SNR, DLS text), 4. DSD calls on air (a line per time slot), 5. RDS.
 const adErrors = [];       // messages not accepted yet, oldest first
@@ -3079,10 +2967,11 @@ function dsdAdCall(c) {
 }
 
 function renderAd() {
-  const err = adErrors.length > 0, sat = !err && typeof satAdOn === "function" && satAdOn();     // satad.js
-  const rot = !err && !sat && rotorMonOn() && !!adRotInfo;
-  $("adSat").hidden = !sat;
-  if (sat) satAdRender();
+  const err = adErrors.length > 0;
+  const news = !err && typeof cmtyAdOn === "function" && cmtyAdOn();   // an announcement of the community (cmtytab.js)
+  $("adNews").hidden = !news;
+  if (news) cmtyAdRender();
+  const rot = !err && !news && rotorMonOn() && !!adRotInfo;
   $("adErr").hidden = !err;
   if (err) {
     $("adErrText").textContent = adErrors[0];
@@ -3102,10 +2991,10 @@ function renderAd() {
       : rotorMoving(i) ? `→ ${Math.round(i.target[0])}° / ${Math.round(i.target[1])}°` : "";
     $("adRotTgt").classList.toggle("bad", bad);
   }
-  const atc = !err && !sat && !rot && typeof atcAdOn === "function" && atcAdOn();   // ATC subtitle (atc.js)
+  const atc = !err && !news && !rot && typeof atcAdOn === "function" && atcAdOn();   // ATC subtitle (atc.js)
   $("adAtc").hidden = !atc;
   if (atc) atcAdRender(); else $("mfd").classList.remove("atc-x");   // atc-x: the AD opened down for a transmission
-  const dab = !err && !sat && !rot && !atc && !!adDabInfo;
+  const dab = !err && !news && !rot && !atc && !!adDabInfo;
   $("adDab").hidden = !dab;
   if (dab) {
     const d = adDabInfo, snr = d.snr == null ? null : Number(d.snr);
@@ -3126,7 +3015,7 @@ function renderAd() {
     }
   }
   // DSD: one line per call on air (both DMR time slots under each other), slot 1 first; no call = empty
-  const dsd = !err && !sat && !rot && !atc && !dab && !!adDsdInfo;
+  const dsd = !err && !news && !rot && !atc && !dab && !!adDsdInfo;
   $("adDsd").hidden = !dsd;
   if (dsd) {
     const d = adDsdInfo, calls = [...d.active].sort((a, b) => (a.slot || 0) - (b.slot || 0)).slice(0, 2);
@@ -3140,10 +3029,10 @@ function renderAd() {
       : "";   // no call on air: the AD stays empty (in DSD mode, not the RDS)
   }
   // MQTT WEATHER last: only when nothing else is shown and the station sends no RDS (mqttwx.js)
-  const wx = !err && !sat && !rot && !atc && !dab && !dsd && $("rds").classList.contains("off") && typeof wxAdOn === "function" && wxAdOn();
+  const wx = !err && !news && !rot && !atc && !dab && !dsd && $("rds").classList.contains("off") && typeof wxAdOn === "function" && wxAdOn();
   $("adWx").hidden = !wx;
   if (wx) wxAdRender();
-  $("rds").hidden = err || sat || rot || atc || dab || dsd || wx;
+  $("rds").hidden = err || news || rot || atc || dab || dsd || wx;
 }
 
 $("adErrOk").addEventListener("click", () => { adErrors.shift(); renderAd(); });
@@ -3616,7 +3505,7 @@ $("afiHz").addEventListener("change", () => {
 });
 
 // BPF key (the audio HPF + LPF in one): click = both on / off, mouse wheel over its left half = HPF cutoff, over its
-// right half = LPF cutoff; right click = AF SETTINGS in layout B (afset.js: each side on / off there). The cutoffs
+// right half = LPF cutoff; right click = AF SETTINGS (afset.js: each side on / off there). The cutoffs
 // can be typed in SETTINGS too.
 const PASS = {
   lpf: { min: 100, max: 15000, def: 3000, text: "LPF: audio low-pass, passes below" },
@@ -3633,7 +3522,7 @@ function renderPassKeys() {
   key.classList.toggle("on", !st.dab && (!!st.hpf || !!st.lpf));
   const side = (kind) => `${kind.toUpperCase()} ${passHz(kind)} Hz ${st[kind] ? "on" : "off"}`;
   key.title = `BPF – audio band-pass: ${side("hpf")}, ${side("lpf")}. Click = both on / off; mouse wheel over the ` +
-    "left half = HPF, over the right half = LPF; right click (layout B) = AF SETTINGS, each side on / off there " +
+    "left half = HPF, over the right half = LPF; right click = AF SETTINGS, each side on / off there " +
     "(cutoffs also in SETTINGS › VFO › AUDIO)";
   for (const kind of Object.keys(PASS)) {
     const input = $(kind + "Hz");
@@ -4275,8 +4164,8 @@ function restoreBodyTab(keepTab, auto = false) {
   if (auto) { bodyTabGuess = false; setBodyTab("scope", false); return; }   // VFO switch: vfoAutoTab() after its decoders load
   const saved = MAP_ONLY ? "scope" : keepTab || recall(tabKey());
   // DAB / DSD (tabs of a mode): the first state decides, like for a VFO without a saved tab
-  bodyTabGuess = !["dec", "scope", "sat", "set", "mem", "recs", "rot", "scan", "hl", "cod"].includes(saved);
-  setBodyTab((saved === "dec" && decTabShown()) || (saved === "sat" && amsatTabShown()) || (saved === "set" && setTabShown()) || (saved === "mem" && memTabShown()) || (saved === "recs" && recsTabShown()) || (saved === "rot" && rotTabShown()) || (saved === "prop" && propTabShown()) || (saved === "dx" && dxTabShown()) || (saved === "hl" && typeof hlTabShown === "function" && hlTabShown()) || (saved === "scan" && scanTabShown()) ? saved : "scope", !bodyTabGuess);
+  bodyTabGuess = !["dec", "scope", "sat", "set", "mem", "recs", "rot", "scan", "hl", "cod", "cmty"].includes(saved);
+  setBodyTab((saved === "dec" && decTabShown()) || (saved === "sat" && amsatTabShown()) || (saved === "set" && setTabShown()) || (saved === "mem" && memTabShown()) || (saved === "recs" && recsTabShown()) || (saved === "rot" && rotTabShown()) || (saved === "prop" && propTabShown()) || (saved === "dx" && dxTabShown()) || (saved === "hl" && typeof hlTabShown === "function" && hlTabShown()) || (saved === "scan" && scanTabShown()) || (saved === "cmty" && recall("cmtyOn") === "1") ? saved : "scope", !bodyTabGuess);
 }
 
 /** First state of a VFO without a saved tab: if a decoder runs on it, opens DECODERS. */
@@ -4328,6 +4217,7 @@ function setBodyTab(tab, save = true) {
   $("propPane").hidden = tab !== "prop";
   $("dxPane").hidden = tab !== "dx";
   $("hlPane").hidden = tab !== "hl";
+  $("wfHint").hidden = tab !== "scope";           // its keys work on the waterfall only
   if (tab === "dec") { $("decNew").hidden = true; decNewPages.delete(decPage); }
   renderDecKey();
   renderDecTab();
@@ -4353,6 +4243,8 @@ function setBodyTab(tab, save = true) {
   if (typeof renderHlKey === "function") renderHlKey();   // HAMLOG (hamlog.js)
   if (tab === "hl") setTimeout(hlOpened);
   if (typeof codBodyTab === "function") codBodyTab(tab);   // COMPOSITE DECODER (cod.js)
+  if (typeof cmtyBodyTab === "function") cmtyBodyTab(tab);   // COMMUNITY (cmtytab.js)
+  if (typeof mvBodyTab === "function") mvBodyTab();   // MULTI VFO (multivfo.js)
   hoverHide();
 }
 
@@ -4361,7 +4253,7 @@ function setBodyTab(tab, save = true) {
 // order of the page keys; "|" = a vertical separator between the groups (HF digital, aircraft, ships, radiosondes, ISM)
 const DEC_LAYOUT = [
   { key: "cw", title: "CW" }, { key: "ft8", title: "FT8" }, { key: "packet", title: "PACKET" }, { key: "pocsag", title: "POCSAG" }, { key: "rtty", title: "RTTY" },
-  { key: "sstv", title: "SSTV" }, { key: "wefax", title: "WEFAX" }, { key: "wspr", title: "WSPR" }, { key: "msk144", title: "MSK144" }, { key: "q65", title: "Q65/JT65" }, { key: "meteor", title: "GRAVES" }, { key: "bpsk", title: "BPSK" }, { key: "navtex", title: "NAVTEX" }, "|",
+  { key: "sstv", title: "SSTV" }, { key: "wefax", title: "WEFAX" }, { key: "wspr", title: "WSPR" }, { key: "msk144", title: "MSK144" }, { key: "q65", title: "Q65/JT65" }, { key: "meteor", title: "GRAVES" }, { key: "bpsk", title: "BPSK" }, { key: "navtex", title: "NAVTEX" }, { key: "cellscan", title: "CELLS" }, { key: "gnss", title: "GPS" }, "|",
   { key: "acars", title: "ACARS" }, { key: "adsb", title: "ADS-B" }, { key: "hfdl", title: "HFDL" }, { key: "vdl2", title: "VDL2" }, "|",
   { key: "ais", title: "AIS" }, "|",
   { key: "sonde", title: "SONDE" }, "|",
@@ -4453,11 +4345,12 @@ const DEC_RTL_ONLY = { vdl2: "VDL2", ism: "ISM" };
 
 /** Why the decoder of the page cannot run on the receiver of the active VFO ("" = it can). */
 function decUnavailable(key) {
-  if ((key === "hfdl" || key === "ais" || key === "adsb") && st && st.chain_owner) return `${key === "adsb" ? "ADS-B" : key.toUpperCase()} needs its own dongle: ${active ? `VFO ${active.name}` : "this VFO"} shares the dongle of VFO ${st.chain_owner}.`;
+  if ((key === "hfdl" || key === "ais" || key === "adsb" || key === "cellscan" || key === "gnss") && st && st.chain_owner) return `${key === "adsb" ? "ADS-B" : key === "cellscan" ? "CELLS" : key === "gnss" ? "GPS" : key.toUpperCase()} needs its own dongle: ${active ? `VFO ${active.name}` : "this VFO"} shares the dongle of VFO ${st.chain_owner}.`;
   const name = DEC_RTL_ONLY[key];
   if (!name || !st) return "";
   const vfo = active ? `VFO ${active.name}` : "this VFO";
   if (st.chain_owner) return `${name} needs its own dongle: ${vfo} shares the dongle of VFO ${st.chain_owner}.`;
+  if (key === "vdl2") return st.vdl2_na ? `${st.vdl2_na} (${vfo}).` : "";   // VDL2 also on a SpyServer (server says)
   if (noRtlDongle(st)) return `${name} is not supported on ${DEVICE_NAMES[st.driver] || st.driver} (${vfo}): RTL-SDR only.`;
   return "";
 }
@@ -4618,7 +4511,7 @@ function decOnlyThis(key) {
   }
   if (key !== "ism" && st) st.ism = false;
 }
-for (const id of ["ft8On", "wefaxOn", "cwOn", "rttyOn", "sstvOn", "packetOn", "pocsagOn", "sondeOn", "acarsOn", "vdl2On", "hfdlOn", "aisOn", "adsbOn", "wsprOn", "msk144On", "meteorOn", "q65On", "bpskOn", "navtexOn"]) {
+for (const id of ["ft8On", "wefaxOn", "cwOn", "rttyOn", "sstvOn", "packetOn", "pocsagOn", "sondeOn", "acarsOn", "vdl2On", "hfdlOn", "aisOn", "adsbOn", "wsprOn", "msk144On", "meteorOn", "q65On", "bpskOn", "navtexOn", "cellscanOn", "gnssOn"]) {
   $(id).addEventListener("change", (e) => {
     if (e.target.checked) decOnlyThis(id.slice(0, -2));
     renderDecTab();
@@ -4666,7 +4559,8 @@ function renderSatPageButtons() {
     b.textContent = p.title;
     return b;
   }));
-  $("amsatRefresh").title = amsatPage === "passes" ? "Calculate the passes again" : amsatPage === "map" ? "Calculate the tracks again" : amsatPage === "track" ? "Download the transmitters from SatNOGS again" : amsatPage === "setup"
+  $("amsatRefresh").hidden = amsatPage === "track";      // there each block keeps itself up to date
+  $("amsatRefresh").title = amsatPage === "passes" ? "Calculate the passes again" : amsatPage === "map" ? "Calculate the tracks again" : amsatPage === "setup"
     ? "Download the orbital elements from CelesTrak again" : "Download the lists from amsat.org again";
 }
 
@@ -4720,7 +4614,6 @@ async function amsatLoad(refresh = false) {
 $("amsatRefresh").addEventListener("click", async () => {
   if (amsatPage === "passes") { satData = null; satLoad(); }
   else if (amsatPage === "map") satMapLoad();
-  else if (amsatPage === "track") { amsatInfo("Downloading the transmitters from SatNOGS…"); satTxLoad(true).then(() => satData && satInfoLine()); }
   else if (amsatPage === "setup") {
     amsatInfo("Downloading the orbital elements…");
     if (await satSetupLoad({ refresh_tle: true })) amsatInfo("Downloaded");
@@ -4734,7 +4627,28 @@ $("amsatPages").addEventListener("click", (e) => {
   satTrackPicked = false;     // back on TRACK: the satellite of a running Doppler or rotor again
   store("amsatPage", amsatPage);
   renderSatTab();
+  if (amsatPage === "map") satMapOnlyTracked();
 });
+
+/** MAP opened while the rotor or the Doppler tracks a satellite: only that satellite stays on the map (saved, the earlier choice is not kept). */
+async function satMapOnlyTracked() {
+  const [rot, dop] = await Promise.all([
+    satFetch("/api/sat/rotor", undefined, rotorBase()).catch(() => null),
+    satFetch("/api/sat/doppler").catch(() => null),
+  ]);
+  const norad = rot && rot.on ? rot.norad : dop && dop.on ? dop.norad : null;
+  if (norad == null || amsatPage !== "map") return;
+  satMapSel = norad;
+  store("satMapSel", norad);
+  const cur = satMapData && satMapData.setup.map_sats;
+  if (cur && cur.length === 1 && cur[0] === norad) { renderSatMapChips(); satMapDraw(); return; }
+  if (satMapData) { satMapData.setup.map_sats = [norad]; renderSatMapChips(); }
+  try {
+    await satFetch("/api/sat/setup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ map_sats: [norad] }) });
+    while (satMapBusy) await new Promise((r) => setTimeout(r, 100));     // a first load started by renderSatMap has the old list
+    satMapLoad();
+  } catch (err) { amsatInfo(err.message, true); }
+}
 
 // ---------- SATELLITES tab: own pass prediction (sattrack.py), pages PASSES and SETUP ----------
 
@@ -4744,6 +4658,9 @@ let satHours = Number(recall("satHours")) || 24;
 let satData = null;        // /api/sat/passes
 let satSetupData = null;   // /api/sat/setup
 let satGroup = recall("satGroup") || "amateur";     // tab of the satellite choice in SETUP
+const satBandSel = new Set((recall("satBandSel") || "").split(" ").filter(Boolean));    // filter there: "144", "432", "heard"
+let satBands = null;       // {norad: ["144", "432"]} of /api/sat/bands
+let satBandsBusy = false;
 let satSel = null;         // chosen pass {norad, aos, los}
 let satDetail = null;      // /api/sat/pass of the chosen pass
 let satLoadedAt = 0;
@@ -4763,7 +4680,8 @@ function satShort(name) {
 
 /** Bar colour by the highest elevation: one hue, brighter = higher pass. */
 function satElClass(el) {
-  return el >= 45 ? "hi" : el >= 20 ? "mid" : "lo";
+  // 7 colours: under 10° dark red, 5 steps of 12° (red → orange → yellow), 70° and more green
+  return "e" + (el < 10 ? 0 : el >= 70 ? 6 : 1 + Math.floor((el - 10) / 12));
 }
 
 function satUntil(t) {
@@ -4784,7 +4702,7 @@ async function satFetch(url, opts, base = vbase) {
 async function satLoad() {
   if (satBusy) return;
   satBusy = true;
-  amsatInfo("Calculating passes…");
+  if (amsatPage !== "track" || !satData) amsatInfo("Calculating passes…");
   try {
     satData = await satFetch(`/api/sat/passes?hours=${satHours}`);
     satLoadedAt = Date.now();
@@ -4793,7 +4711,7 @@ async function satLoad() {
         satInfoLine(); renderSatTimeline(); renderSatList();
       } else renderSatPasses();
     } else if (amsatPage === "track" && bodyTab === "sat") {
-      if ($("satTrackSat")) satInfoLine(); else renderSatTrack();
+      if ($("satRotBox")) satInfoLine(); else renderSatTrack();
     }
   } catch (e) {
     amsatInfo(`Passes: ${e.message}`, true);
@@ -4803,6 +4721,8 @@ async function satLoad() {
 
 function satInfoLine() {
   const d = satData, s = d.setup;
+  // TRACK: the age of the elements is in PASS, the line is only for messages
+  if (amsatPage === "track" && d.tle.fetched && !d.tle.error) { amsatInfo(""); return; }
   const tle = d.tle.fetched ? `orbital elements from ${new Date(d.tle.fetched * 1000).toLocaleString()}` : "no orbital elements";
   amsatInfo(`${s.locator} · min. elevation ${s.min_el}° · ${tle}${d.tle.error ? ` (download failed: ${d.tle.error})` : ""}`, !d.tle.fetched || !!d.tle.error);
 }
@@ -4817,7 +4737,7 @@ function renderSatPasses() {
   body.innerHTML = `<div class="satp sat-blk">
     <div class="sdg-b k-pass sat-span" id="satTlB"><b>TIMELINE</b>${ico("tl")}
       <div class="satp-hours"><span id="satHours">${SAT_HOURS.map((h) => `<button class="key small${h === satHours ? " on" : ""}" data-hours="${h}">${h} h</button>`).join(" ")}</span>
-        <span class="satp-legend">Highest elevation: <span class="dot lo"></span>under 20° <span class="dot mid"></span>20–45° <span class="dot hi"></span>over 45°</span></div>
+        <span class="satp-legend">Highest elevation: ${["&lt;10", "10", "22", "34", "46", "58", "70+"].map((t, i) => `<span class="dot e${i}"></span>${t}°`).join(" ")}</span></div>
       <div class="satp-tl" id="satTl"></div></div>
     <div class="sdg-b k-sat" id="satListB"><b>PASSES</b>${ico("sat")}
       <div class="satp-list-wrap"><table class="satp-list" id="satList"></table></div></div>
@@ -4870,7 +4790,7 @@ function renderSatList() {
   if (!list) return;
   const now = Date.now() / 1000;
   const rows = satData.passes.filter((p) => p.los > now).slice(0, 60);
-  list.innerHTML = `<thead><tr><th>Satellite</th><th>AOS</th><th>LOS</th><th>Time</th><th>Max</th><th>Azimuth</th></tr></thead><tbody>`
+  list.innerHTML = `<thead><tr><th>Satellite</th><th>AOS</th><th>LOS</th><th>Time</th><th>Max</th><th>Azimuth</th><th title="Last heard by somebody, from the reports at status.amsat.org">AMSAT</th></tr></thead><tbody>`
     + rows.map((p) => {
       const sel = satSel && satSel.norad === p.norad && Math.abs(satSel.aos - p.aos) < 1;
       const on = p.aos <= now;
@@ -4878,8 +4798,9 @@ function renderSatList() {
         + `<td><span class="dot ${satElClass(p.max_el)}"></span>${escHtml(satShort(p.name))}</td>`
         + `<td>${satDay(p.aos)} ${satTime(p.aos)}<br><span class="muted">${on ? "in progress" : satUntil(p.aos)}</span></td>`
         + `<td>${satTime(p.los)}</td><td>${satDur(p.los - p.aos)}</td><td>${p.max_el}°</td>`
-        + `<td>${Math.round(p.aos_az)}° → ${Math.round(p.los_az)}°</td></tr>`;
+        + `<td>${Math.round(p.aos_az)}° → ${Math.round(p.los_az)}°</td><td data-amst="${p.norad}" data-amst-age></td></tr>`;
     }).join("") + "</tbody>";
+  amstApply();
   if (!rows.length) list.innerHTML = `<tbody><tr><td class="muted">No pass above ${satData.setup.min_el}° in the next ${satData.hours} hours.</td></tr></tbody>`;
 }
 
@@ -4936,6 +4857,30 @@ function satPolarXY(az, el, R) {
   return [r * Math.sin(a), -r * Math.cos(a)];
 }
 
+const SAT_TLE_AGAIN_S = 2 * 3600;      // CelesTrak has new elements every 2 hours at most and blocks who asks more often
+let satTleBusy = false;
+
+/** PASS, the age of the orbital elements: over 1 day orange, with a key that downloads them again. */
+function satElementsRow(days) {
+  const age = days.toFixed(1), old = Number(age) > 1;
+  const at = satData && satData.tle.fetched, wait = !!at && Date.now() / 1000 - at < SAT_TLE_AGAIN_S;
+  const tip = wait ? `Downloaded at ${satTime(at)}, CelesTrak has no newer ones yet: again after ${satTime(at + SAT_TLE_AGAIN_S)}` : "Download the orbital elements from CelesTrak again";
+  return `<tr${old ? ' class="satp-old"' : ""}><th>Elements</th><td colspan="2">${age} days old at AOS${old
+    ? ` <button class="key small satp-tle" id="satTleGet" title="${tip}" aria-label="${tip}"${wait || satTleBusy ? " disabled" : ""}>⟳</button>` : ""}</td></tr>`;
+}
+
+async function satTleGet() {
+  if (satTleBusy) return;
+  satTleBusy = true;
+  $("satTleGet").disabled = true;
+  amsatInfo("Downloading the orbital elements…");
+  const ok = await satSetupLoad({ refresh_tle: true });      // an error is shown there
+  satTleBusy = false;
+  if (ok) { satDetail = null; await satLoad(); }      // the passes and the chosen one are calculated again
+  if (ok && ["passes", "track"].includes(amsatPage)) renderSatTab();
+  else if ($("satTleGet")) $("satTleGet").disabled = false;
+}
+
 function renderSatDetail() {
   const box = $("satDetail"), d = satDetail;
   if (!box || !d) return;
@@ -4966,83 +4911,20 @@ function renderSatDetail() {
         <tr><th>Length</th><td colspan="2">${satDur(los.t - aos.t)}</td></tr>`;
   const rows2 = d.eme ? satEmeRows(s, near, dop) : `<tr><th>Nearest</th><td colspan="2">${Math.round(near.range)} km</td></tr>
         <tr><th>Doppler</th><td colspan="2">±${(dop * 145.9 / 1000).toFixed(1)} kHz at 145.9 MHz, ±${(dop * 435 / 1000).toFixed(1)} kHz at 435 MHz</td></tr>
-        <tr><th>Elements</th><td colspan="2">${((aos.t - d.tle_epoch) / 86400).toFixed(1)} days old at AOS</td></tr>
+        ${satElementsRow((aos.t - d.tle_epoch) / 86400)}
         <tr><th>Now</th><td colspan="2" id="satNowText">–</td></tr>`;
-  // polar plot and elevation chart side by side, the facts in two columns below (no scrolling to the chart), on PASSES and TRACK alike
-  box.innerHTML = `<div class="satp-dh"><b>${escHtml(d.name)}</b> <span class="muted">NORAD ${d.norad} · ${satDay(aos.t)}</span>
-    ${track ? "" : `<button class="key small" id="satDetailTrack" data-norad="${d.norad}" title="Open this satellite on the TRACK page (Doppler, rotor)">TRACK</button>`}</div>
-    <div class="satp-dbody satt-plots">${polar}<div class="satp-elchart" id="satElChart"></div></div>
-    <div class="satt-facts"><table class="satp-facts">${rows1}</table><table class="satp-facts">${rows2}</table></div>
-    ${track ? `<p class="muted small" id="satPolarNote">Red cross: the antenna now. A click on the polar plot turns the antenna there, a click on the elevation chart sets only the elevation (not while TRACK moves the rotor).</p>`
-    : `<h4 class="satp-h">Transmitters</h4><div id="satDetailTx"></div>`}`;
-  renderSatElChart();
+  // the polar plot with the facts beside it (one table, labels aligned), on PASSES and TRACK alike
+  if (track) $("sattPassInfo").textContent = `NORAD ${d.norad} · ${satDay(aos.t)}`;      // the name is above, there without a pass too
+  box.innerHTML = `${track ? "" : `<div class="satp-dh"><b>${escHtml(d.name)}</b> <span class="muted">NORAD ${d.norad} · ${satDay(aos.t)}</span>
+    <button class="key small" id="satDetailTrack" data-norad="${d.norad}" title="Open this satellite on the TRACK page (Doppler, rotor); a double click on the pass also turns TRACK on">TRACK</button></div>`}
+    <div class="satp-dbody satt-plots">${polar}<table class="satp-facts satt-facts">${rows1}${rows2}</table></div>
+    ${track ? `<p class="muted small" id="satPolarNote">Red cross: the antenna now. A click on the polar plot turns the antenna there (not while TRACK moves the rotor).</p>`
+    : `<div id="amstBox"></div><h4 class="satp-h">Transmitters</h4><div id="satDetailTx"></div>`}`;
+  amstBox();
   satTickNow();
   satPolarRotor();
   if (amsatPage !== "track") satTxFill("satDetailTx", d.norad);
 }
-
-/** Elevation over the pass, hover shows time, elevation and azimuth. */
-function renderSatElChart() {
-  const box = $("satElChart"), d = satDetail;
-  if (!box || !d) return;
-  const track = amsatPage === "track", TOP = track ? 180 : 90;     // TRACK: the rotor goes up to 180 (looking back)
-  const s = d.samples, W = Math.max(box.clientWidth, 260), H = 220, L = 34, B = 18, T = 8;     // as high as the polar plot beside it
-  const t0 = s[0].t, t1 = s[s.length - 1].t;
-  const x = (t) => L + ((t - t0) / (t1 - t0)) * (W - L - 8), y = (el) => T + (1 - Math.min(Math.max(el, 0), TOP) / TOP) * (H - T - B);
-  let svg = `<svg width="${W}" height="${H}" class="satp-elsvg">`;
-  for (const g of track ? [0, 30, 60, 90, 120, 150, 180] : [0, 30, 60, 90]) svg += `<line class="${g ? "tl-grid" : "el-base"}" x1="${L}" x2="${W - 8}" y1="${y(g)}" y2="${y(g)}"/><text class="el-ax" x="${L - 4}" y="${y(g) + 4}">${g}°</text>`;
-  const n = Math.min(6, Math.max(2, Math.floor((W - L) / 70)));
-  for (let i = 0; i <= n; i++) {
-    const t = t0 + ((t1 - t0) * i) / n;
-    svg += `<text class="el-ax t" x="${x(t)}" y="${H - 4}">${satTime(t)}</text>`;
-  }
-  svg += `<polyline class="el-line" points="${s.map((p) => `${x(p.t).toFixed(1)},${y(p.el).toFixed(1)}`).join(" ")}"/>`;
-  svg += `<line class="el-now" id="satElNow" y1="${T}" y2="${H - B}" visibility="hidden"/>`;
-  svg += `<line class="el-hover" id="satElHover" y1="${T}" y2="${H - B}" visibility="hidden"/>`;
-  if (track) svg += `<text class="el-rot" id="satElRotT" visibility="hidden"></text><g class="pg-rot" id="satElRotX" visibility="hidden"><line x1="-5" y1="-5" x2="5" y2="5"/><line x1="-5" y1="5" x2="5" y2="-5"/></g><g class="pg-aim" id="satElAimX" visibility="hidden"><line x1="-5" y1="-5" x2="5" y2="5"/><line x1="-5" y1="5" x2="5" y2="-5"/></g>`;
-  svg += `<rect class="el-hit" x="${L}" y="0" width="${W - L - 8}" height="${H}"/></svg>`;
-  box.innerHTML = svg + '<div class="satp-tip" id="satElTip" hidden></div>';
-  box._x = x; box._t = (px) => t0 + ((px - L) / (W - L - 8)) * (t1 - t0);
-  box._y = y; box._el = (py) => Math.round(Math.min(Math.max((1 - (py - T) / (H - T - B)) * TOP, 0), TOP));
-  box._t0 = t0; box._t1 = t1;
-  satPolarRotor();
-}
-
-$("amsatBody").addEventListener("mousemove", (e) => {
-  const box = $("satElChart");
-  if (!box || !satDetail || !e.target.classList.contains("el-hit")) return;
-  const rect = box.getBoundingClientRect(), px = e.clientX - rect.left, t = box._t(px);
-  const p = satDetail.samples.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a));
-  const line = $("satElHover"), tip = $("satElTip");
-  line.setAttribute("x1", box._x(p.t)); line.setAttribute("x2", box._x(p.t)); line.setAttribute("visibility", "visible");
-  tip.hidden = false;
-  tip.textContent = `${satTime(p.t)}  el ${p.el.toFixed(1)}°  az ${Math.round(p.az)}°  ${Math.round(p.range)} km`;
-  tip.style.left = `${Math.min(Math.max(box._x(p.t) - 80, 0), rect.width - 200)}px`;
-  const aim = $("satElAimX");
-  if (aim) {     // TRACK: the elevation a click would set
-    const py = e.clientY - rect.top, el = box._el(py), refusal = satDialRefusal(satInfo);
-    aim.setAttribute("visibility", refusal ? "hidden" : "visible");
-    aim.setAttribute("transform", `translate(${px.toFixed(1)},${box._y(el).toFixed(1)})`);
-    tip.textContent += refusal ? `  ·  ${refusal}` : `  ·  click: antenna EL ${el}°`;
-    e.target.style.cursor = refusal ? "not-allowed" : "crosshair";
-  }
-});
-$("amsatBody").addEventListener("click", (e) => {
-  const box = $("satElChart");
-  if (!box || !$("satElAimX") || !e.target.classList.contains("el-hit")) return;
-  const el = box._el(e.clientY - box.getBoundingClientRect().top), refusal = satDialRefusal(satInfo);
-  if (refusal) { amsatInfo(refusal, true); return; }
-  const az = satInfo.target ? satInfo.target[0] : satInfo.az;     // the azimuth stays, as before
-  rotorPost({ goto: [Math.round(az), el] });
-  amsatInfo(`Antenna to EL ${el}° (AZ stays ${Math.round(az)}°)`);
-});
-$("amsatBody").addEventListener("mouseout", (e) => {
-  if (!e.target.classList || !e.target.classList.contains("el-hit")) return;
-  const line = $("satElHover"), tip = $("satElTip");
-  if (line) line.setAttribute("visibility", "hidden");
-  if (tip) tip.hidden = true;
-  if ($("satElAimX")) $("satElAimX").setAttribute("visibility", "hidden");
-});
 
 /** The antenna on the polar plot (red cross); above 90 degrees of elevation it looks back over the top. */
 function satPolarRotor() {
@@ -5050,25 +4932,11 @@ function satPolarRotor() {
   if (!x) return;
   if (!info || info.az == null || info.el == null) {
     x.setAttribute("visibility", "hidden");
-    for (const id of ["satElRotX", "satElRotT"]) if ($(id)) $(id).setAttribute("visibility", "hidden");
     return;
   }
   const back = info.el > 90, [px, py] = satPolarXY(back ? (info.az + 180) % 360 : info.az, back ? 180 - info.el : info.el, 100);
   x.setAttribute("transform", `translate(${px.toFixed(1)},${py.toFixed(1)})`);
   x.setAttribute("visibility", "visible");
-  const ex = $("satElRotX"), box = $("satElChart");
-  if (ex && box && box._x) {     // the elevation the antenna looks at now (flipped: 180 − el, over the top), at the time now
-    const lookEl = back ? 180 - info.el : info.el;
-    const now = Math.min(Math.max(Date.now() / 1000, box._t0), box._t1), X = box._x(now), Y = box._y(lookEl);
-    ex.setAttribute("transform", `translate(${X.toFixed(1)},${Y.toFixed(1)})`);
-    ex.setAttribute("visibility", "visible");
-    const t = $("satElRotT");      // the elevation it looks at; flipped: the real elevation of the rotor in brackets
-    if (t) {
-      t.textContent = back ? `EL ${Math.round(lookEl)}° (flipped ${Math.round(info.el)}°)` : `EL ${Math.round(info.el)}°`;
-      t.setAttribute("x", (X + 9).toFixed(1)); t.setAttribute("y", (Y - 7).toFixed(1));
-      t.setAttribute("visibility", "visible");
-    }
-  }
 }
 
 /** Polar plot point -> [az, el] in whole degrees, null outside the horizon. */
@@ -5124,8 +4992,6 @@ function satTickNow() {
   const passB = $("sattPassB");      // TRACK: the PASS block lit while the satellite is above the horizon
   if (passB) passB.classList.toggle("lit", on);
   dot.setAttribute("visibility", on ? "visible" : "hidden");
-  const line = $("satElNow"), box = $("satElChart");
-  if (line) line.setAttribute("visibility", on ? "visible" : "hidden");
   if (!on) {
     $("satNowText").textContent = count ? "below the horizon" : now < s[0].t ? `AOS ${satUntil(s[0].t)}` : "the pass is over";
     return;
@@ -5135,7 +5001,6 @@ function satTickNow() {
   const az = a.az + ((((b.az - a.az + 540) % 360) - 180) * f), el = a.el + (b.el - a.el) * f;
   const [x, y] = satPolarXY(((az % 360) + 360) % 360, el, 100);
   dot.setAttribute("cx", x.toFixed(1)); dot.setAttribute("cy", y.toFixed(1));
-  if (line && box._x) { line.setAttribute("x1", box._x(now)); line.setAttribute("x2", box._x(now)); }
   const rate = a.rate + (b.rate - a.rate) * f;
   // TRACK shows LOS in big letters (satCount): not again here
   $("satNowText").textContent = `az ${Math.round(((az % 360) + 360) % 360)}°, el ${el.toFixed(1)}°, ${rate < 0 ? "approaching" : "going away"}` +
@@ -5151,7 +5016,7 @@ setInterval(() => {
 // ---------- TRACK: Doppler correction of the receive frequency on this VFO ----------
 
 let satTrackNorad = Number(recall("satTrackNorad")) || null;
-let satTrackPicked = false;  // chosen by hand (list, MAP, PASSES): not replaced by the satellite of a running Doppler or rotor
+let satTrackPicked = false;  // chosen by hand (MAP, PASSES): not replaced by the satellite of a running Doppler or rotor
 
 /** MAP and PASSES: this satellite on the TRACK page; one that is not on the timeline is added to it (SETUP). */
 async function satOpenTrack(norad) {
@@ -5171,6 +5036,16 @@ async function satOpenTrack(norad) {
   store("amsatPage", amsatPage);
   renderSatTab();
 }
+
+// PASSES: a double click on a pass (timeline or list) opens the satellite on TRACK and turns TRACK on (left on when it already tracks it)
+$("amsatBody").addEventListener("dblclick", async (e) => {
+  const pass = amsatPage === "passes" && e.target.closest(".tl-pass, .satp-list tr[data-norad]");
+  if (!pass) return;
+  const norad = Number(pass.dataset.norad);
+  await satOpenTrack(norad);
+  satRot = await satFetch("/api/sat/rotor", undefined, rotorBase()).catch(() => satRot);
+  if (!(satRot && satRot.on && satRot.norad === norad)) await satTrackToggle();
+});
 let satTx = null;            // /api/sat/transmitters of satTrackNorad
 let satDop = null;           // /api/sat/doppler
 let satDopBusy = false;
@@ -5202,6 +5077,7 @@ const SATT_ICO = {
   sat: '<rect x="6" y="6" width="4" height="4" rx=".6"/><path d="M1.5 4.5l3 3M11.5 8.5l3 3M2.8 3.2l1.4-1.4 3 3-1.4 1.4zM8.8 9.2l1.4-1.4 3 3-1.4 1.4z"/>',
   pass: '<path d="M1.5 13h13"/><path d="M3 13a5 5 0 0 1 10 0" stroke-dasharray="1.6 1.4"/><circle cx="10.5" cy="8.7" r="1.3"/>',
   tl: '<path d="M1.5 3.5h13M1.5 8h13M1.5 12.5h13" opacity=".45"/><path d="M3 3.5h3M8 8h4M4.5 12.5h2.5" stroke-width="2.4"/>',   // the timeline
+  amst: '<path d="M2 3h12v7.5H7.5L4.5 13v-2.5H2z"/><path d="M5.2 6.6l2 2 3.6-3.6"/>',                                         // a report: heard
   tle: '<path d="M8 2v7.5M5 6.8L8 9.8l3-3"/><path d="M2.5 11v2.5h11V11"/>',                                                     // a download
   map: '<path d="M1.5 3.5l4-1.5 5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5z"/><path d="M5.5 2v10.5M10.5 3.5V14"/>',                 // a folded map
 };
@@ -5217,16 +5093,15 @@ async function renderSatTrack() {
   if (!sats.some((s) => s.norad === satTrackNorad)) satTrackNorad = (satSel && satSel.norad) || (sats[0] && sats[0].norad) || null;
   const body = $("amsatBody");
   body.classList.add("satp-on");
-  // blocks in the look of SETTINGS › RADIMCOM: SATELLITE | ROTOR over DOPPLER | PASS, each row as high as its taller block
+  // blocks in the look of SETTINGS › RADIMCOM: ROTOR over DOPPLER | PASS over AMSAT STATUS, both columns equally high
   const ico = (k) => `<i class="sdg-ico"><svg viewBox="0 0 16 16">${SATT_ICO[k] || SDG_ICO[k]}</svg></i>`;
   body.innerHTML = `<div class="satt satt-grid">
-    <div class="sdg-b k-sat" id="sattSatB"><b>SATELLITE</b>${ico("sat")}
-      <select id="satTrackSat">${sats.map((s) => `<option value="${s.norad}"${s.norad === satTrackNorad ? " selected" : ""}>${escHtml(satShort(s.name))} · ${escHtml(s.name)}</option>`).join("")}</select>
-      <small>The satellites of the timeline (SETUP). Doppler and rotor work on this VFO and go on when the page is closed.</small></div>
+    <div class="satt-col">
     <div class="sdg-b k-rot" id="sattRotB"><b>ROTOR</b>${ico("rot")}
       <div class="satt-rhead"><span class="flag dim satt-flag" id="satRotFlag">NOT TRACKING</span>
-        <button class="key small" id="satRotStart" title="On: plan the next pass of this satellite, turn the rotor to its start in time and follow it (turns the rotor link on). Off: tracking ends, the rotor stays">TRACK</button>
-        <span id="satPanelSlot"></span></div>
+        <button class="key small" id="satRotStart" title="On: plan the next pass of this satellite, turn the rotor to its start (AOS) at once, wait there and follow it (turns the rotor link on). Off: tracking ends, the rotor stays">TRACK</button>
+        <span id="satPanelSlot"></span>
+        <button class="key small" id="satRotReset" title="Clear a fault after checking the rotor">RESET</button></div>
       <div class="satt-live satt-rot" id="satRotBox"></div></div>
     <div class="sdg-b k-dop" id="sattDopB"><b>DOPPLER · RECEIVE</b>${ico("dop")}
       <div class="satt-live" id="satDopLive"></div>
@@ -5235,9 +5110,13 @@ async function renderSatTrack() {
         Received = sent × (1 − range rate / c), calculated every 0.25 s; the VFO is retuned when it is off by more than 5 Hz (all modes), at most once a second.
         Tuning the VFO by hand moves the frequency within the transponder and the correction keeps it; tuning more than 50 kHz outside the transponder stops it.
         Transmitters: <a href="https://db.satnogs.org/" target="_blank" rel="noopener noreferrer">SatNOGS DB</a>, downloaded again after 7 days.</small>`}</div>
+    </div><div class="satt-col">
     <div class="sdg-b k-pass" id="sattPassB"><b>PASS</b>${ico("pass")}<span class="satt-count" id="satCount"></span>
+      <div class="satt-pick"><b>${escHtml((sats.find((x) => x.norad === satTrackNorad) || {}).name || "No satellite")}</b>
+        <span class="muted" id="sattPassInfo">${satTrackNorad ? `NORAD ${satTrackNorad}` : ""}</span></div>
       <div class="satp-detail" id="satDetail"><p class="muted">No pass of this satellite in the next ${satData.hours} hours.</p></div></div>
-    </div>`;
+    <div class="sdg-b k-amst" id="sattAmstB"><b>AMSAT STATUS</b>${ico("amst")}<div id="amstBox"></div></div>
+    </div></div>`;
   renderSatTrackLive();
   renderSatRot();
   $("satPanelSlot").append(satPanel);
@@ -5246,14 +5125,15 @@ async function renderSatTrack() {
   satTxLoad();
   const p = satTrackPass();
   if (p) satShowDetail({ norad: p.norad, aos: p.aos, los: p.los }, false);
+  else amstBox();      // the status is there without a pass too
 }
 
-async function satTxLoad(refresh = false) {
+async function satTxLoad() {
   const norad = satTrackNorad;
   if (!norad || norad === SAT_MOON) return;      // the Moon sends nothing: EME bands instead (satEmeHtml)
-  if (!satTx || satTx.norad !== norad || refresh) {
+  if (!satTx || satTx.norad !== norad) {
     try {
-      satTx = { norad, ...(await satFetch(`/api/sat/transmitters?norad=${norad}${refresh ? "&refresh=1" : ""}`)) };
+      satTx = { norad, ...(await satFetch(`/api/sat/transmitters?norad=${norad}`)) };
     } catch (e) {
       const list = $("satTxList");
       if (list) list.innerHTML = `<tbody><tr><td class="error">${escHtml(e.message)}</td></tr></tbody>`;
@@ -5268,13 +5148,13 @@ function renderSatTxList() {
   if (!list || !satTx || satTx.norad !== satTrackNorad) return;
   const rows = satTx.transmitters;
   const pick = satDop && satDop.on && satDop.norad === satTrackNorad ? satDop.uuid : "";     // the one the correction follows
-  const range = (t) => (t.downlink_high && t.downlink_high !== t.downlink_low
-    ? `${satMHz(t.downlink_low, 3)}–${satMHz(t.downlink_high, 3)}` : satMHz(t.downlink_low, 4));
-  list.innerHTML = `<thead><tr><th></th><th>Downlink MHz</th><th>Mode</th><th>Type</th><th>Description</th></tr></thead><tbody>
-    <tr data-uuid=""${pick ? "" : ' class="sel"'}><td><input type="radio" name="satTx" value=""${pick ? "" : " checked"}></td><td colspan="4"><b>OFF</b> <span class="muted">no Doppler correction</span></td></tr>`
+  const range = (lo, hi) => (hi && hi !== lo ? `${satMHz(lo, 3)}–${satMHz(hi, 3)}` : satMHz(lo, 4));
+  const ups = rows.some((t) => t.uplink_low);        // the Uplink column only for a satellite that has one
+  list.innerHTML = `<thead><tr><th></th><th>Downlink MHz</th>${ups ? "<th>Uplink MHz</th>" : ""}<th>Mode</th><th>Type</th><th>Description</th></tr></thead><tbody>
+    <tr data-uuid=""${pick ? "" : ' class="sel"'}><td><input type="radio" name="satTx" value=""${pick ? "" : " checked"}></td><td colspan="${ups ? 5 : 4}"><b>OFF</b> <span class="muted">no Doppler correction</span></td></tr>`
     + rows.map((t) => `<tr data-uuid="${escHtml(t.uuid)}"${t.uuid === pick ? ' class="sel"' : ""}>
       <td><input type="radio" name="satTx" value="${escHtml(t.uuid)}"${t.uuid === pick ? " checked" : ""}></td>
-      <td>${range(t)}</td><td>${escHtml(t.mode || "")}${t.rx_mode !== t.mode ? ` <span class="muted">→ ${t.rx_mode}</span>` : ""}</td>
+      <td>${range(t.downlink_low, t.downlink_high)}</td>${ups ? `<td>${t.uplink_low ? range(t.uplink_low, t.uplink_high) : "–"}</td>` : ""}<td>${escHtml(t.mode || "")}${t.rx_mode !== t.mode ? ` <span class="muted">→ ${t.rx_mode}</span>` : ""}</td>
       <td>${escHtml(t.type || "")}${t.invert ? " <span class=\"muted\">inv.</span>" : ""}</td><td class="satt-desc">${escHtml(t.description || "")}</td></tr>`).join("")
     + "</tbody>";
   if (!rows.length) {
@@ -5305,11 +5185,14 @@ function renderSatTrackLive() {
   }
   const off = d.f_sat - d.f_nominal, up = d.el != null && d.el > 0;
   const lag = d.last_set != null && d.f_rx != null ? d.f_rx - d.last_set : null;
+  // the uplink paired with the downlink tuned now, corrected the other way than the downlink (as PTT does, sattrack.py uplink())
+  const tx = d.f_up_sat && d.factor ? d.f_up_sat / d.factor : null;
   box.innerHTML = `<table class="satp-facts">
     <tr><th>Tracking</th><td><b class="satt-sat">${escHtml(satShort(d.name))}</b> ${escHtml(d.label || "")}</td></tr>
     <tr><th>Satellite sends</th><td><b>${satMHz(d.f_sat, 6)} MHz</b>${Math.abs(off) >= 1 ? ` <span class="muted">(${satHz(off)} from ${satMHz(d.f_nominal, 6)}, tuned by hand)</span>` : ""}</td></tr>
     <tr><th>VFO tuned to</th><td><b>${satMHz(d.last_set, 6)} MHz</b> · Doppler ${satHz(d.shift)}</td></tr>
     <tr><th>Exact now</th><td>${satMHz(d.f_rx, 6)} MHz${lag != null ? ` <span class="muted">(${satHz(lag)} from the VFO; retuned beyond ±${d.step >= 1000 ? `${d.step / 1000} kHz` : `${d.step} Hz`})</span>` : ""}</td></tr>
+    ${tx ? `<tr><th>Transmit on</th><td><b>${satMHz(tx, 6)} MHz${d.up_mode ? ` ${escHtml(d.up_mode)}` : ""}</b> · Doppler ${satHz(tx - d.f_up_sat)} <span class="muted">(the satellite hears ${satMHz(d.f_up_sat, 6)})</span></td></tr>` : ""}
     <tr><th>Range rate</th><td>${d.rate != null ? `${d.rate < 0 ? "approaching" : "going away"} ${Math.abs(d.rate).toFixed(2)} km/s` : "–"}${up ? "" : " <span class=\"muted\">(below the horizon)</span>"}</td></tr>
     ${d.eme ? `<tr><th>Own echo</th><td><b>${satHz(d.eme.echo_hz)}</b> <span class="muted">(there and back, twice the shift above; the VFO is corrected only for the way down)</span></td></tr>
     <tr><th>Path loss</th><td><b>${d.eme.loss_db.toFixed(1)} dB</b>${d.range != null ? ` · distance ${Math.round(d.range).toLocaleString()} km, echo after ${(2 * d.range / 299792.458).toFixed(2)} s` : ""}</td></tr>` : ""}
@@ -5347,6 +5230,7 @@ function renderSatRot() {
   const linked = !(d && d.linked === false);     // RCTRL › SETTINGS: SAT TRACKER connected to the rotor
   const moving = mine && linked && !!(satInfo && satInfo.on && satInfo.control);     // the rotor link is on and takes the commands
   $("satRotStart").classList.toggle("on", mine);
+  $("satRotReset").classList.toggle("warn", !!(satInfo && satInfo.fault));
   // the block: lit while the rotor follows, amber while TRACK only calculates, red when the rotor reports a fault
   const blk = $("sattRotB");
   if (blk) {
@@ -5376,7 +5260,7 @@ function renderSatRot() {
   }
   const p = d.pass, pl = d.plan, n = d.now || {};
   let html = `<table class="satp-facts"><tr><th>Tracking</th><td><b class="satt-sat">${escHtml(satShort(d.name))}</b> · ${escHtml(d.state)}${p ? `
-    · ${satDay(p.aos)} ${satClock(p.aos)} – ${satClock(p.los)}, max. ${p.max_el}°` : ""}${d.state === "waiting for the pass" && d.prep_at ? ` · turns to the start at ${satClock(d.prep_at)}` : ""}</td></tr>`;
+    · ${satDay(p.aos)} ${satClock(p.aos)} – ${satClock(p.los)}, max. ${p.max_el}°` : ""}</td></tr>`;
   if (p && pl) {
     const others = pl.options.filter((o, i, a) => o.mode !== pl.mode && a.findIndex((x) => x.mode === o.mode) === i);
     html += `<tr><th>Plan</th><td><span title="${escHtml(SAT_ROT_MODES[pl.mode] || pl.mode)}"><b>${escHtml(pl.mode)}</b></span>,
@@ -5429,12 +5313,7 @@ async function satDopSend(body) {
 }
 
 $("amsatBody").addEventListener("change", (e) => {
-  if (e.target.id === "satTrackSat") {
-    satTrackNorad = Number(e.target.value);
-    satTrackPicked = true;
-    store("satTrackNorad", satTrackNorad);
-    renderSatTrack();
-  } else if (e.target.name === "satTx") {
+  if (e.target.name === "satTx") {
     for (const tr of document.querySelectorAll(".satt-tx tr.sel")) tr.classList.remove("sel");
     const tr = e.target.closest("tr");
     if (tr) tr.classList.add("sel");
@@ -5464,6 +5343,8 @@ $("amsatBody").addEventListener("click", (e) => {
   }
   // on: off; off, or on with another satellite: tracks the shown one (the server ends the old tracking first)
   if (e.target.id === "satRotStart") satTrackToggle();
+  else if (e.target.id === "satRotReset") rotorPost({ reset: true });
+  else if (e.target.id === "satTleGet") satTleGet();
 });
 
 setInterval(() => {
@@ -5518,10 +5399,15 @@ function renderSatSetup() {
         <span class="muted small" id="satSelNote"></span></div>
       <div class="sats-tabs" id="satGroupTabs">${[{ key: "chosen", title: "Chosen" }, ...(d.groups || [])].map((g) => `<button class="key small${g.key === satGroup ? " on" : ""}" data-group="${g.key}">${escHtml(g.title)}
         <span class="muted">${g.key === "chosen" ? chosen.size : d.sats.filter((x) => (x.groups || ["amateur"]).includes(g.key)).length}</span></button>`).join("")}</div>
-      <input id="satFilter" placeholder="Filter by name or NORAD number" size="30">
+      <div class="sats-row sats-filter"><input id="satFilter" placeholder="Filter by name or NORAD number" size="30">
+        <span class="sats-bands">${[["144", "2 m (144–146 MHz)"], ["432", "70 cm (430–440 MHz)"]].map(([k, t]) => `<button class="key small${satBandSel.has(k) ? " on" : ""}" data-band="${k}" title="Only satellites with an active downlink or uplink in ${t}, from SatNOGS DB; with 144 and 432 both on: in either of them">${k}</button>`).join("")}<button class="key small${satBandSel.has("heard") ? " on" : ""}" data-band="heard" title="Only satellites that somebody heard in the last 72 hours (reports at status.amsat.org); with 144 / 432: both must fit">HEARD</button></span>
+        <span class="sats-bands"><button class="key small" id="satSelShown" title="Tick all satellites shown below (this tab with the filter); the others stay as they are">SELECT ALL</button>
+          <button class="key small" id="satDeselShown" title="Untick all satellites shown below (this tab with the filter); the others stay as they are">DESELECT ALL</button></span>
+        <span class="muted small" id="satBandNote"></span></div>
       <div class="sats-list" id="satChoice">${[...d.sats].sort((a, b) => (chosen.has(b.norad) - chosen.has(a.norad))
         || satShort(a.name).localeCompare(satShort(b.name), undefined, { numeric: true })).map((x) => `<label class="${x.tle_age_days > 7 ? "old" : ""}" title="${escHtml(`${satShort(x.name)} · ${x.name} · ${x.norad} · ${x.tle_age_days} d`)}" data-groups="${(x.groups || ["amateur"]).join(" ")}"><input type="checkbox" value="${x.norad}"${chosen.has(x.norad) ? " checked" : ""}>
-        <b>${escHtml(satShort(x.name))}</b> <span class="muted">${escHtml(x.name)} · ${x.norad} · ${x.tle_age_days} d</span></label>`).join("")}</div></section></div>`;
+        <span data-amst="${x.norad}"></span><b>${escHtml(satShort(x.name))}</b> <span class="muted">${escHtml(x.name)} · ${x.norad} · ${x.tle_age_days} d</span></label>`).join("")}</div></section></div>`;
+  amstApply();
   satChoiceFilter();
 }
 
@@ -5577,11 +5463,59 @@ async function satSelectActive() {
 /** Shows the satellites of the chosen tab that match the filter; the others stay in the list, hidden (their ticks count). */
 function satChoiceFilter() {
   const q = ($("satFilter")?.value || "").trim().toLowerCase();
+  const bands = [...satBandSel].filter((b) => b !== "heard");
+  if (bands.length && !satBands) satBandsLoad();
+  const byBand = bands.length && satBands;         // the whole list until the bands are here
+  const byHeard = satBandSel.has("heard") && amstData;      // the AMSAT reports (amsatstat.js)
+  let shown = 0;
   for (const l of document.querySelectorAll("#satChoice label")) {
-    const inTab = satGroup === "chosen" ? l.querySelector("input").checked : l.dataset.groups.split(" ").includes(satGroup);
-    l.hidden = !inTab || (!!q && !l.textContent.toLowerCase().includes(q));
+    const i = l.querySelector("input");
+    const inTab = satGroup === "chosen" ? i.checked : l.dataset.groups.split(" ").includes(satGroup);
+    l.hidden = !inTab || (!!q && !l.textContent.toLowerCase().includes(q))
+      || (!!byBand && !(satBands[i.value] || []).some((b) => satBandSel.has(b)))
+      || (!!byHeard && !amstHeard(i.value));
+    if (!l.hidden) shown++;
+  }
+  if (satBandSel.has("heard") && !amstData) {
+    amstLoad();
+    $("satBandNote").textContent = amstError ? `AMSAT status not available: ${amstError}` : "Loading the AMSAT status…";
+  } else if ((byBand || byHeard) && !satBandsBusy) $("satBandNote").textContent = `${shown} shown`;
+}
+
+/** The bands of the satellites (SatNOGS DB), loaded once, when the band filter is first on. */
+async function satBandsLoad() {
+  if (satBandsBusy) return;
+  satBandsBusy = true;
+  const note = (text) => { if ($("satBandNote")) $("satBandNote").textContent = text; };
+  note("Loading the frequencies…");
+  try {
+    const d = await satFetch("/api/sat/bands");
+    if (!d.fetched) throw new Error(d.error || "no data");
+    satBands = d.bands;
+    satBandsBusy = false;
+    note("");
+    if ($("satChoice")) satChoiceFilter();
+  } catch (e) {
+    satBandsBusy = false;
+    for (const k of ["144", "432"]) {      // not stored: the next start of the page tries again
+      satBandSel.delete(k);
+      document.querySelector(`.sats-bands [data-band="${k}"]`)?.classList.remove("on");
+    }
+    if ($("satChoice")) satChoiceFilter();
+    note(`Frequencies not available: ${e.message}`);
   }
 }
+
+$("amsatBody").addEventListener("click", (e) => {
+  const b = e.target.closest(".sats-bands button[data-band]");
+  if (!b) return;
+  const k = b.dataset.band;
+  if (!satBandSel.delete(k)) satBandSel.add(k);
+  b.classList.toggle("on", satBandSel.has(k));
+  store("satBandSel", [...satBandSel].join(" "));
+  $("satBandNote").textContent = "";
+  satChoiceFilter();
+});
 
 $("amsatBody").addEventListener("click", async (e) => {
   const hb = e.target.closest("#satHours button[data-hours]");
@@ -5606,6 +5540,17 @@ $("amsatBody").addEventListener("click", async (e) => {
     return;
   }
   if (e.target.id === "satSelActive") { satSelectActive(); return; }
+  if (e.target.id === "satSelShown" || e.target.id === "satDeselShown") {
+    if (satBandsBusy || (satBandSel.has("heard") && !amstData)) return;      // a filter is on, but the list is not filtered yet
+    const on = e.target.id === "satSelShown";
+    const change = [...document.querySelectorAll("#satChoice label:not([hidden]) input")].filter((i) => i.checked !== on);
+    if (!change.length) return;
+    for (const i of change) i.checked = on;
+    $("satSelNote").textContent = "";
+    satChoiceSave();
+    satChoiceFilter();
+    return;
+  }
   if (e.target.id === "satSelNone") {
     for (const i of document.querySelectorAll("#satChoice input")) i.checked = false;
     $("satSelNote").textContent = "";
@@ -5649,8 +5594,7 @@ $("amsatBody").addEventListener("input", (e) => {
 });
 
 window.addEventListener("resize", () => {
-  if (bodyTab === "sat" && amsatPage === "passes" && satData) { renderSatTimeline(); renderSatElChart(); satTickNow(); }
-  if (bodyTab === "sat" && amsatPage === "track" && satData) { renderSatElChart(); satTickNow(); }     // the chart fills the space beside the polar plot
+  if (bodyTab === "sat" && amsatPage === "passes" && satData) renderSatTimeline();
 });
 
 // ---------- SATELLITES tab: MAP page (world map, footprints, ground track) and the station on an OpenStreetMap map ----------
@@ -5723,13 +5667,14 @@ function renderSatMap() {
   amsatInfo(`${s.locator} · ${satMapData.tle.fetched ? `orbital elements from ${new Date(satMapData.tle.fetched * 1000).toLocaleString()}` : "no orbital elements"}`, !satMapData.tle.fetched);
   const body = $("amsatBody");
   body.classList.add("satp-on");
-  // blocks in the look of SETTINGS › RADIMCOM: ON THE MAP over the map | SATELLITE and TRANSMITTERS beside it
+  // blocks in the look of SETTINGS › RADIMCOM: ON THE MAP over the whole tab | VIEW, SATELLITE and TRANSMITTERS beside the map
   const ico = (k) => `<i class="sdg-ico"><svg viewBox="0 0 16 16">${SATT_ICO[k] || SDG_ICO[k]}</svg></i>`;
   body.innerHTML = `<div class="satm sat-blk">
-      <div class="sdg-b k-map"><b>ON THE MAP</b>${ico("map")}<div class="satm-chips" id="satMapChips"></div></div>
+      <div class="satm-top"><div class="sdg-b k-map"><b>ON THE MAP</b>${ico("map")}<div class="satm-chips" id="satMapChips"></div></div></div>
       <div class="satm-main">
         <div class="satm-wrap" id="satMapWrap"><canvas id="satMapCanvas"></canvas><div class="satp-tip" id="satMapTip" hidden></div></div>
         <div class="satm-side">
+          ${satgBlock(ico("map"))}
           <div class="sdg-b k-sat" id="satMapInfoB"><b>SATELLITE</b>${ico("sat")}<div class="satm-info" id="satMapInfo"></div></div>
           <div class="sdg-b k-dop"><b>TRANSMITTERS</b>${ico("dop")}<div id="satMapTx"></div></div>
         </div>
@@ -5737,6 +5682,7 @@ function renderSatMap() {
       <p class="muted small">Footprint: where the satellite is above the horizon. Shaded: night. Ground track of the chosen satellite:
         dashed behind, solid ahead (one orbit). Map: Natural Earth.</p></div>`;
   satMapBase = null;
+  satgKeys();
   if (!satData && !satBusy) {      // for the next pass of the chosen satellite, quietly
     satFetch(`/api/sat/passes?hours=${satHours}`).then((d) => { satData = d; satLoadedAt = Date.now(); }).catch(() => {});
   }
@@ -5866,6 +5812,13 @@ function satMapPoly(g, m, pts, close = true) {
 function satMapDraw() {
   const cv = $("satMapCanvas");
   if (!cv || !satMapData) return;
+  if (satGlobeOn()) {                                // the globe instead of the flat map (satglobe.js)
+    const t = Date.now() / 1000, chosen = satMapData.sats.find((s) => s.norad === satMapSel);
+    satGlobeDraw(t);
+    satMapInfo(chosen, chosen && satMapAtTime(chosen, t), t);
+    return;
+  }
+  satGlobeOff();
   const m = satMapSize(), dpr = window.devicePixelRatio || 1;
   if (!satMapBase || satMapBase.w !== m.w) satMapBase = satMapDrawBase(m);
   if (cv.width !== m.w * dpr) { cv.width = m.w * dpr; cv.height = m.h * dpr; cv.style.width = `${m.w}px`; cv.style.height = `${m.h}px`; }
@@ -5959,19 +5912,19 @@ function satMapInfo(sel, p, now) {
       <tr><th>Distance</th><td>${Math.round(p.range)} km</td></tr>
       <tr><th>Doppler</th><td>${(dop * 145.9 / 1000).toFixed(1)} kHz at 145.9 MHz, ${(dop * 435 / 1000).toFixed(1)} kHz at 435 MHz</td></tr>
       <tr><th>Now</th><td>${event}</td></tr>
-      ${next ? `<tr><th>Next pass</th><td>${next}</td></tr>` : ""}
+      ${next ? `<tr><th>Next pass</th><td class="satm-next">${next}</td></tr>` : ""}
     </table>
     <button class="key small" id="satMapTrack" data-norad="${sel.norad}" title="Open this satellite on the TRACK page (Doppler, rotor)">TRACK</button>`;
 }
 
 $("amsatBody").addEventListener("mousemove", (e) => {
   if (e.target.id !== "satMapCanvas" || !satMapData) return;
-  const r = e.target.getBoundingClientRect(), m = satMapSize(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const r = e.target.getBoundingClientRect(), m = satMapSize(), x = (e.clientX - r.left) / uiScale, y = (e.clientY - r.top) / uiScale;
   const lon = (x / m.w) * 360 - 180, lat = 90 - (y / m.h) * 180, tip = $("satMapTip");
   const near = satMapData.sats.find((s) => s._xy && Math.hypot(s._xy[0] - x, s._xy[1] - y) < 9);
   tip.hidden = false;
   tip.textContent = near ? `${near.name} (click: ground track)` : `${lat.toFixed(1)}°, ${lon.toFixed(1)}° · ${satLocator(lat, lon).slice(0, 4)}`;
-  tip.style.left = `${Math.min(x + 12, r.width - 220)}px`;
+  tip.style.left = `${Math.min(x + 12, m.w - 220)}px`;
   tip.style.top = `${y + 14}px`;
   e.target.style.cursor = near ? "pointer" : "crosshair";
 });
@@ -5985,7 +5938,7 @@ $("amsatBody").addEventListener("click", (e) => {
     return;
   }
   if (e.target.id === "satMapCanvas" && satMapData) {
-    const r = e.target.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    const r = e.target.getBoundingClientRect(), x = (e.clientX - r.left) / uiScale, y = (e.clientY - r.top) / uiScale;
     const near = satMapData.sats.find((s) => s._xy && Math.hypot(s._xy[0] - x, s._xy[1] - y) < 9);
     if (near) { satMapSel = near.norad; store("satMapSel", satMapSel); renderSatMapChips(); satMapDraw(); }
     return;
@@ -6731,11 +6684,11 @@ const dabWide = new Set(JSON.parse(recall("dabWide") || "[]"));
 
 const dabEsc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
-/** DAB key in MODE: DAB on (the server tunes the VFO to the saved channel at 2.048 MS/s). */
+/** DAB key in MODE: DAB on (the server tunes the VFO to the saved channel at 2.048 MS/s; a SpyServer at its nearest
+ *  rate, resampled there; st.dab_na says why this VFO cannot). */
 function dabOn() {
-  if (noRtlDongle(st) || st.chain_owner) {
-    adError(st.chain_owner ? `DAB needs its own dongle (this VFO shares the dongle of VFO ${st.chain_owner})`
-      : `DAB is not supported on ${DEVICE_NAMES[st.driver]} (RTL-SDR only)`);
+  if (st.dab_na || st.chain_owner) {
+    adError(st.chain_owner ? `DAB needs its own dongle (this VFO shares the dongle of VFO ${st.chain_owner})` : st.dab_na);
     return;
   }
   if (!st.dab) {
@@ -6750,7 +6703,6 @@ function dabOn() {
 
 function renderDab(s) {
   const on = !!s.dab;
-  renderDabMini(s);
   renderControls();   // the DAB key of MODE
   renderModeTabs();
   if (on && s.dab_channel && $("dabChannel").value !== s.dab_channel) { $("dabChannel").value = s.dab_channel; renderDabChannelMems(); }
@@ -7128,7 +7080,7 @@ function renderDabChannelMems() {
 }
 /** A DAB memory: DAB on, on its channel. Where DAB cannot run, dabOn says why. */
 function dabRecall(ch) {
-  if (!noRtlDongle(st) && !st.chain_owner) dabSetChannel(ch);
+  if (!st.dab_na && !st.chain_owner) dabSetChannel(ch);
   dabOn();
 }
 /** DAB off (another mode in MODE, a band button or a memory): the previous sample rate comes back. */
@@ -8059,7 +8011,7 @@ function sondePopup(s) {
   else if (s.cal_n != null && s.type === "RS41") lines.push(`<span class="muted">temperature: calibration ${s.cal_n}/51</span>`);
   if (s.dist != null) lines.push(`${s.dist.toFixed(1)} km, azimuth ${Math.round(s.az)}°, elevation ${s.el.toFixed(1)}°`);
   lines.push(escHtml(sondeState(s)) + (s.max_alt != null ? ` · highest ${sondeAlt(s.max_alt)} m` : ""));
-  lines.push(`last frame ${aisUtc(s.last)} UTC · ${s.n} frames · <a href="https://sondehub.org/${encodeURIComponent(s.serial)}" target="_blank" rel="noopener">SondeHub</a>`);
+  lines.push(`last frame ${aisUtc(s.last)} UTC${s.n != null ? ` · ${s.n} frames` : ""} · <a href="https://sondehub.org/${encodeURIComponent(s.serial)}" target="_blank" rel="noopener">SondeHub</a>`);
   return lines.join("<br>");
 }
 
@@ -8929,7 +8881,8 @@ function renderSondeTypes(i) {
   const html = '<span class="muted">Listen for:</span>' + SONDE_TYPES.map(([k, name, tip]) =>
     `<label class="${have.has(k) ? "" : "na"}" title="${tip}${have.has(k) ? "" : " – program lib\\sonde\\" + k + ".exe not found"}">` +
     `<input type="checkbox" data-k="${k}"${on.has(k) ? " checked" : ""}${have.has(k) ? "" : " disabled"}>${name}</label>`).join("") +
-    `<span class="muted" title="Only the ticked types are tried on a signal whose type is not known yet; a sonde of an unticked type is not decoded">${on.size} of ${SONDE_TYPES.length}</span>`;
+    `<span class="muted" title="Only the ticked types are tried on a signal whose type is not known yet; a sonde of an unticked type is not decoded">${on.size} of ${SONDE_TYPES.length}</span>` +
+    (i.builtin ? '<span class="muted" title="The rs1729 decoders (lib\\sonde, installer/build_sonde.sh) are not there: RS41, DFM and M10 / M20 are decoded by the built-in Python demodulators">built-in decoders</span>' : "");
   if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
 }
 $("sondeTypesKey").addEventListener("click", () => {
@@ -9365,7 +9318,7 @@ function cwToggle(id) {
     cwOpen.delete(id);
   } else {
     cwOpen.add(id);
-    cwPost({ action: "follow", id });   // the opened station is the followed one (LOG, TUNE, audio bubble)
+    cwPost({ action: "follow", id });   // the opened station is the followed one (LOG, TUNE)
     fetch(vbase + "/api/cw?id=" + id).then((r) => (r.ok ? r.json() : null)).then((d) => {
       if (!d || d.text == null) return;
       cwTexts.set(id, { t: d.text, c: d.conf });
@@ -9486,7 +9439,6 @@ function drawCwMarks(ctx, w, h) {
   ctx.font = "600 10px system-ui, sans-serif";
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  const used = [[], []];
   for (const c of [...i.channels].sort((a, b) => (b.id === i.cur) - (a.id === i.cur))) {
     const x = Math.round(freqToX(c.freq_hz, w)) + 0.5;
     if (x < 0 || x > w) continue;
@@ -9497,10 +9449,8 @@ function drawCwMarks(ctx, w, h) {
     if (!label) continue;
     const tw = ctx.measureText(label).width + 8;
     const bx = Math.min(Math.max(x - tw / 2, 2), w - tw - 2);
-    const row = used.findIndex((u) => u.every(([a, b]) => bx + tw + 2 < a || bx - 2 > b));
-    if (row < 0) continue;
-    used[row].push([bx, bx + tw]);
-    const y0 = h - 25 - row * 16;
+    const y0 = specBotPlace(bx, tw, h);   // rows shared with the DX cluster (app.js specBot)
+    if (y0 == null) continue;
     ctx.fillStyle = "rgba(8,12,14,.85)";
     ctx.strokeStyle = color;
     ctx.beginPath(); ctx.roundRect(bx, y0, tw, 13, 3); ctx.fill(); ctx.stroke();
@@ -9646,11 +9596,12 @@ function ismRow(tr, m) {
     `<span class="ism-ico">${ISM_CAT[cat].icon}</span>${escHtml(name)}${name !== m.model ? ` <small>${escHtml(m.model)}</small>` : ""}</td>` +
     `<td class="id" title="${escHtml(m.dev_id)}">${escHtml(m.dev_id || "-")}</td><td>${escHtml(m.channel || "-")}</td>` +
     `<td title="${escHtml(m.mod)}">${ismBars(m.snr)} ${level}</td>` +
-    `<td class="data" title="${escHtml(m.raw ? `Not decoded${m.flex ? ` · rtl_433 flex decoder: ${m.flex}` : ""}` : m.mic ? `Check: ${m.mic}` : "")}">` +
-    `${m.mic ? `<span class="ism-mic" title="Message check passed: ${escHtml(m.mic)}">✓</span>` : ""}${pulses}${escHtml(m.text)}` +
-    `${m.view ? `<a class="pdv" href="${escHtml(m.view)}" target="_blank" rel="noopener" title="Show the pulses at triq.org/pdv">⧉</a>` : ""}` +
+    // one line, cut with … (the whole text in the tooltip), so ✎ and ×N stand in front of it
+    `<td class="data" title="${escHtml(m.text + (m.raw ? `\nNot decoded${m.flex ? ` · rtl_433 flex decoder: ${m.flex}` : ""}` : m.mic ? `\nCheck: ${m.mic}` : ""))}">` +
     `${m.raw ? `<button class="ism-mark" data-mark="${m.id}" title="${key ? "Rename this marked signal" : "Mark this signal with a name (e.g. your car key): its later packages (same modulation, ±30 kHz, about the same number of pulses) become a device in DEVICES and TIMELINE"}">✎</button>` : ""}` +
-    `${m.n > 1 ? `<span class="rep" title="Same message received ${m.n} times, each within ${m.raw ? "10 s" : "1 min"} of the previous one">×${m.n}</span>` : ""}</td>`;
+    `${m.mic ? `<span class="ism-mic" title="Message check passed: ${escHtml(m.mic)}">✓</span>` : ""}` +
+    `${m.n > 1 ? `<span class="rep" title="Same message received ${m.n} times, each within ${m.raw ? "10 s" : "1 min"} of the previous one">×${m.n}</span>` : ""}${pulses}${escHtml(m.text)}` +
+    `${m.view ? `<a class="pdv" href="${escHtml(m.view)}" target="_blank" rel="noopener" title="Show the pulses at triq.org/pdv">⧉</a>` : ""}</td>`;
 }
 
 /** live: a new message (the row flashes); false while the list loads. */
@@ -9705,9 +9656,9 @@ function renderIsmInfo(d) {
   el.classList.toggle("err", !!i.error);
   if (i.error) { el.textContent = el.title = `ISM: ${i.error}`; return; }   // whole in the tooltip (the line may cut it)
   el.textContent = !i.enabled ? "" : i.running === false ? "starting rtl_433…"
-    : `${i.count || 0} messages${i.raw_count ? ` · ${i.raw_count} raw` : ""}${i.dropped ? ` · ${i.dropped} blocks dropped` : ""}`;
+    : `running${i.raw_count ? ` · ${i.raw_count} raw` : ""}${i.dropped ? ` · ${i.dropped} blocks dropped` : ""}`;   // the messages are in OVERVIEW
   if (i.channels && i.channels.length) el.title = `rtl_433 channels: ${i.channels.map((f, k) => `${fmtMHz(f, 3)} MHz (${Math.round((i.channel_rates || [])[k] / 1000) || "?"} kS/s)`).join(", ")}`;
-  if (d.rate) ismStatsSoon();
+  if (d.rate || d.count != null) ismStatsSoon();
 }
 
 function renderIsm(s) {
@@ -9893,13 +9844,19 @@ function ismDevList() {
       || a.name.localeCompare(b.name) || String(a.d.dev_id).localeCompare(String(b.d.dev_id), undefined, { numeric: true }));
 }
 
+/** DEVICES, here and in the COMPOSITE DECODER: a section for each type of device (title, count) in the order of the chips,
+ *  its cards side by side in a wrapping grid, pinned ones first. */
+function ismSections(list, card) {
+  return ISM_CATS.map(([k, icon, label]) => [k, icon, label, list.filter((x) => x.cat === k)]).filter((c) => c[3].length)
+    .map(([k, icon, label, xs]) => `<section class="cod-sec cat-${k}"><div class="ism-col-h">${icon} ${escHtml(label)} <b>${xs.length}</b></div>` +
+      `<div class="cod-sec-grid">${xs.map((x) => card(x.d)).join("")}</div></section>`).join("");
+}
+
 function renderIsmDevs() {
   const list = ismDevList();
   const box = $("ismDevGrid");
-  // a column for each type of device (1.1beta1), in the order of the chips; pinned ones on top of their column
-  const cols = ISM_CATS.map(([k, icon, label]) => [k, icon, label, list.filter((x) => x.cat === k)]).filter((c) => c[3].length);
-  box.innerHTML = cols.map(([k, icon, label, xs]) => `<div class="ism-col cat-${k}"><div class="ism-col-h">${icon} ${escHtml(label)} <b>${xs.length}</b></div>` +
-    xs.map((x) => ismCard(x.d)).join("") + "</div>").join("");
+  box.innerHTML = ismSections(list, ismCard);
+  $("ismCount").textContent = list.length === ismDevs.size ? "" : `${list.length} of ${ismDevs.size}`;
   $("ismDevEmpty").hidden = list.length > 0;
   $("ismDevEmpty").textContent = ismDevs.size ? "No device passes the filter." : "No devices yet. Many sensors send only once a minute or less often.";
   for (const k of ismFlash) {
@@ -9945,6 +9902,8 @@ function ismRenderSoon() {
     if (ismView === "devs") renderIsmDevs();
     else if (ismView === "tl") renderIsmTimeline();
     else if (ismView === "dev") renderIsmDevTab();
+    else renderIsmMsgCount();
+    if (ismView === "tl" || ismView === "dev") $("ismCount").textContent = "";
     ismFlash.clear();
     renderIsmCats();
     ismStatsSoon();
@@ -9960,9 +9919,19 @@ function ismDevUpdate(d) {
   ismRenderSoon();
 }
 
+/** MESSAGES: how many rows pass the filters ("12 of 80"), and the text of an empty list. */
+function renderIsmMsgCount() {
+  if (ismView !== "msgs") return;
+  const rows = [...$("ismRows").rows], n = rows.filter((tr) => !tr.hidden).length;
+  $("ismCount").textContent = n === rows.length ? "" : `${n} of ${rows.length}`;
+  $("ismEmpty").hidden = n > 0;
+  $("ismEmpty").textContent = rows.length ? "No message passes the filter." : "No messages yet. Many sensors send only once a minute or less often.";
+}
+
 /** Messages and the views again after a change of the chips, filter, HIDDEN or names. */
 function ismApplyFilter() {
   for (const tr of $("ismRows").rows) tr.hidden = !ismPass(tr.dataset.cat, tr.dataset.key, tr.dataset.q || "");
+  renderIsmMsgCount();
   ismRenderSoon();
 }
 
@@ -9991,13 +9960,16 @@ function renderIsmStats() {
     ctx.fillStyle = getComputedStyle(cv).color;
     rate.forEach((v, i) => { const bh = (v / max) * (h - 2); if (v) ctx.fillRect(i * bw, h - bh, Math.max(1, bw - 1), bh); });
   }
-  const last = rate.length ? rate[rate.length - 1] : 0;
   cv.title = `Messages per minute, last hour (most ${Math.max(0, ...rate)}/min)`;
-  const by = {};
-  for (const d of ismDevs.values()) by[d.model] = (by[d.model] || 0) + d.n;
-  const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3);
-  $("ismStatText").innerHTML = `<b>${last}</b>/min · <b>${ismDevs.size}</b> device${ismDevs.size === 1 ? "" : "s"}` +
-    (top.length ? ` · top: ${top.map(([m, c]) => `${escHtml(m)} <span class="muted">×${c}</span>`).join(", ")}` : "");
+  $("ismRateNow").textContent = `${rate.length ? rate[rate.length - 1] : 0}/min`;
+  const by = {}, now = Date.now() / 1000, devs = [...ismDevs.values()];
+  for (const d of devs) by[d.model] = (by[d.model] || 0) + d.n;
+  const top = Object.entries(by).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([m, c]) => `${m} ×${c}`).join(", ") || "–";
+  const heard = devs.length ? Math.max(...devs.map((d) => d.last)) : 0;
+  $("ismKv").innerHTML = `<span>Devices</span><span class="v">${devs.length}</span>` +
+    `<span>Heard now</span><span title="Heard in the last 15 minutes">${devs.filter((d) => now - d.last < 900).length}</span>` +
+    `<span>Messages</span><span>${(ismLast.count || 0).toLocaleString("en-US")}</span><span>Last</span><span class="ism-age" data-t="${heard}">${heard ? ismAge(heard) : "–"}</span>` +
+    `<span>Most heard</span><span class="cod-kv-wide" title="${escHtml(top)}">${escHtml(top)}</span>`;
 }
 
 /** The ages on the cards each second, the timeline every 5 s, only while the ISM card is shown. */
@@ -10005,7 +9977,7 @@ let ismTick = 0;
 setInterval(() => {
   if (!$("ismCard").offsetParent) return;
   ismTick++;
-  for (const el of document.querySelectorAll("#ismDevGrid .ism-age")) el.textContent = ismAge(Number(el.dataset.t));
+  for (const el of document.querySelectorAll('#ismCard .ism-age:not([data-t="0"])')) el.textContent = ismAge(Number(el.dataset.t));
   if (ismView === "tl" && ismTick % 5 === 0) renderIsmTimeline();
   if (ismView === "devs" && ismTick % 30 === 0) renderIsmDevs();     // stale / gone, NEW ends
   if (ismView === "dev" && ismTick % 60 === 0) ismDetLoad();        // the time window moves on
@@ -10098,7 +10070,7 @@ function ismOpenDev(key) {
   ismSel = key;
   store("ismSel", key);
   ismDet = null;
-  $("ismDetCharts").innerHTML = "";
+  ismChartsClear(ismDetCh);
   setIsmView("dev");
   ismDetLoad();
 }
@@ -10141,26 +10113,40 @@ const ismHm = (t) => new Date(t * 1000).toISOString().slice(11, 16);
 
 // Charts of the device tab: uPlot (static/uplot, loaded with the first device tab). All charts share the time axis:
 // one cursor for all, dragging over a chart zooms all of them in, a double click goes back to the whole 1 / 6 / 24 h.
-let ismPlots = [];            // {u, spec, stat (element)}
-let ismPlotSig = "";          // the charts shown (fields + range): the same ones only get new data, the zoom stays
-let ismZoom = null;           // [min, max] zoomed in, null = the whole time window
+// Two places show them, each with its own state from ismChartBox(): the device tab here and that of the COMPOSITE DECODER (cod_ism.js).
 let ismScaleBusy = false;     // set while the page itself moves the time axes
+/** A box of charts. plots: {u, spec, stat (element)}; sig: the charts shown (fields + range): the same ones only get new
+ *  data, the zoom stays; zoom: [min, max] zoomed in, null = the whole time window; want: the newest device asked for. */
+function ismChartBox(box) {
+  const c = { box, plots: [], sig: "", zoom: null, want: null };
+  new ResizeObserver(() => { const w = ismPlotWidth(c); for (const p of c.plots) if (p.u.width !== w) p.u.setSize({ width: w, height: 160 }); }).observe(box);
+  return c;
+}
+/** Takes the charts away; html = what the box shows instead. */
+function ismChartsClear(c, html = "") {
+  for (const p of c.plots) p.u.destroy();
+  c.plots = [];
+  c.sig = "";
+  c.want = null;
+  c.box.innerHTML = html;
+}
+const ismDetCh = ismChartBox($("ismDetCharts"));
 const ismUplot = () => Promise.all([satAsset("/static/uplot/uPlot.min.css"), satAsset("/static/uplot/uPlot.iife.min.js")]);
 const ismWin = () => { const t1 = Date.now() / 1000; return [t1 - ismRange * 3600, t1]; };
 
-function ismPlotWidth() {
-  const w = $("ismDetCharts").clientWidth;
+function ismPlotWidth(c) {
+  const w = c.box.clientWidth;
   return Math.max(260, (w >= 760 ? Math.floor((w - 10) / 2) : w) - 2);
 }
 
 /** All charts to one time range (except `from`, which is there already). */
-function ismSetX(min, max, from) {
+function ismSetX(c, min, max, from) {
   ismScaleBusy = true;
-  try { for (const p of ismPlots) if (p.u !== from) p.u.setScale("x", { min, max }); } finally { ismScaleBusy = false; }
+  try { for (const p of c.plots) if (p.u !== from) p.u.setScale("x", { min, max }); } finally { ismScaleBusy = false; }
 }
 
 /** Chart descriptions of a device from its history: fields, signal, messages per interval; data aligned for uPlot. */
-function ismChartSpecs(hist, iv, cat) {
+function ismChartSpecs(c, hist, iv, cat) {
   const all = new Set();
   for (const h of hist) for (const k of Object.keys(h[4])) all.add(k);
   // known measurements only, in their order; a device of the category Other gets no field charts at all
@@ -10191,7 +10177,7 @@ function ismChartSpecs(hist, iv, cat) {
   const barS = ismRange <= 1 ? 60 : ismRange <= 6 ? 300 : 900;   // messages per 1 / 5 / 15 min
   const cnt = new Map();
   for (const h of hist) { const b = Math.floor(h[0] / barS) * barS + barS / 2; cnt.set(b, (cnt.get(b) || 0) + h[1]); }
-  const acc = getComputedStyle($("ismCard")).getPropertyValue("--yellow").trim() || "#ffd84a";
+  const acc = getComputedStyle(c.box).getPropertyValue("--yellow").trim() || "#ffd84a";
   specs.push({ id: "msgs", title: `Messages per ${barS / 60} min`, unit: "", dec: 0, bars: true, x: [...cnt.keys()],
     series: [{ label: "messages", color: acc, data: [...cnt.values()] }] });
   return specs;
@@ -10207,7 +10193,7 @@ function ismStatText(s) {
   return `<b style="color:${s.series[0].color}">${f(last)}</b> ${escHtml(s.unit)} · min ${f(Math.min(...v))} · avg ${f(v.reduce((a, b) => a + b, 0) / v.length)} · max ${f(Math.max(...v))}`;
 }
 
-function ismPlotOpts(s) {
+function ismPlotOpts(c, s) {
   const axis = { stroke: "#8d97a5", grid: { stroke: "rgba(255,255,255,.07)", width: 1 }, ticks: { stroke: "rgba(255,255,255,.12)", width: 1, size: 4 },
     font: "10px ui-monospace, Consolas, monospace" };
   const fmt = (v) => (v == null ? "–" : `${v.toFixed(s.dec)}${s.unit && !s.bars ? ` ${s.unit}` : ""}`);
@@ -10215,11 +10201,11 @@ function ismPlotOpts(s) {
     : s.zero || s.bars ? { range: (u, mn, mx) => { const lo = Math.min(0, mn ?? 0), hi = Math.max(mx ?? 1, lo + 1); return [lo, hi + (hi - lo) * 0.08]; } }
       : {};
   return {
-    width: ismPlotWidth(), height: 160,
+    width: ismPlotWidth(c), height: 160,
     tzDate: (ts) => uPlot.tzDate(new Date(ts * 1e3), "Etc/UTC"),
     cursor: {
-      sync: { key: "ism" }, drag: { x: true, y: false },
-      bind: { dblclick: () => () => { ismZoom = null; const [a, b] = ismWin(); ismSetX(a, b, null); return null; } },
+      sync: { key: c.box.id }, drag: { x: true, y: false },
+      bind: { dblclick: () => () => { c.zoom = null; const [a, b] = ismWin(); ismSetX(c, a, b, null); return null; } },
     },
     scales: { x: { time: true }, y },
     axes: [{ ...axis, size: 24, values: (u, v) => v.map((t) => (t == null ? "" : ismHm(t))) }, { ...axis, size: 46, ...(s.dots ? { splits: () => [0, 90, 180, 270, 360], values: (u, v) => v.map((d) => ["N", "E", "S", "W", "N"][d / 90]) } : {}) }],
@@ -10228,7 +10214,13 @@ function ismPlotOpts(s) {
         label: x.label, stroke: x.color, width: 1.6, dash: x.dash ? [4, 3] : undefined, value: (u, v) => fmt(v),
         fill: i === 0 && !s.dots && x.color.startsWith("#") ? `${x.color}${s.bars ? "cc" : "1c"}` : undefined,
         paths: s.bars ? uPlot.paths.bars({ size: [0.85, 40] }) : s.dots ? () => null : undefined,
-        points: s.dots ? { show: true, size: 4, fill: x.color, stroke: x.color } : { show: false },
+        // a message alone between two silences makes no line: a dot
+        points: s.dots ? { show: true, size: 4, fill: x.color, stroke: x.color } : s.bars ? { show: false }
+          : { show: true, size: 5, fill: x.color, stroke: x.color, filter: (u, si) => {
+            const v = u.data[si], alone = [];
+            for (let k = 0; k < v.length; k++) if (v[k] != null && v[k - 1] == null && v[k + 1] == null) alone.push(k);
+            return alone;
+          } },
       }))],
     legend: { live: true },
     hooks: {
@@ -10240,39 +10232,33 @@ function ismPlotOpts(s) {
       setScale: [(u, key) => {
         if (key !== "x" || ismScaleBusy) return;            // the user dragged: all charts follow
         const { min, max } = u.scales.x, [a, b] = ismWin();
-        ismZoom = min - a > 60 || b - max > 60 ? [min, max] : null;
-        ismSetX(min, max, u);
+        c.zoom = min - a > 60 || b - max > 60 ? [min, max] : null;
+        ismSetX(c, min, max, u);
       }],
     },
   };
 }
 
-/** Charts of the open device: new charts when the fields or the range change, else only new data. */
-async function renderIsmCharts(d, iv) {
-  const box = $("ismDetCharts");
+/** Charts of a device ({key, hist}) in a chart box: new charts when the fields or the range change, else only new data. */
+async function renderIsmCharts(c, d, iv, cat) {
+  const box = c.box;
   const [t0, t1] = ismWin();
   const hist = (d.hist || []).filter((h) => h[0] >= t0 - 60);
-  if (!hist.length) {
-    for (const p of ismPlots) p.u.destroy();
-    ismPlots = [];
-    ismPlotSig = "";
-    box.innerHTML = `<div class="ft8-empty">No message in the last ${ismRange} h.</div>`;
-    return;
-  }
-  try { await ismUplot(); } catch (e) { box.innerHTML = `<div class="ft8-empty">${escHtml(e.message)}</div>`; return; }
-  if (ismDet !== d) return;                                  // another device or newer data in the meantime
-  const live = ismDevs.get(d.key) || d;
-  const specs = ismChartSpecs(hist, iv, ismCat(live.model, live.fields));
+  if (!hist.length) { ismChartsClear(c, `<div class="ft8-empty">No message in the last ${ismRange} h.</div>`); return; }
+  c.want = d;
+  try { await ismUplot(); } catch (e) { ismChartsClear(c, `<div class="ft8-empty">${escHtml(e.message)}</div>`); return; }
+  if (c.want !== d) return;                                  // another device or newer data in the meantime
+  const specs = ismChartSpecs(c, hist, iv, cat);
   const sig = `${d.key}|${ismRange}|${specs.map((s) => s.id).join(",")}`;
   const data = (s) => [s.x, ...s.series.map((x) => x.data)];
   ismScaleBusy = true;
   try {
-    if (sig === ismPlotSig && ismPlots.length === specs.length) {
-      specs.forEach((s, i) => { ismPlots[i].u.setData(data(s), true); ismPlots[i].stat.innerHTML = ismStatText(s); });
+    if (sig === c.sig && c.plots.length === specs.length) {
+      specs.forEach((s, i) => { c.plots[i].u.setData(data(s), true); c.plots[i].stat.innerHTML = ismStatText(s); });
     } else {
-      for (const p of ismPlots) p.u.destroy();
-      ismPlots = [];
-      ismZoom = null;
+      for (const p of c.plots) p.u.destroy();
+      c.plots = [];
+      c.zoom = null;
       box.innerHTML = "";
       for (const s of specs) {
         const el = document.createElement("div");
@@ -10281,36 +10267,28 @@ async function renderIsmCharts(d, iv) {
         box.append(el);
         const stat = el.querySelector(".ism-ch-stat");
         stat.innerHTML = ismStatText(s);
-        ismPlots.push({ u: new uPlot(ismPlotOpts(s), data(s), el), spec: s, stat });
+        c.plots.push({ u: new uPlot(ismPlotOpts(c, s), data(s), el), spec: s, stat });
       }
-      ismPlotSig = sig;
+      c.sig = sig;
     }
   } finally { ismScaleBusy = false; }
-  const [a, b] = ismZoom || [t0, t1];
-  ismSetX(a, b, null);
+  const [a, b] = c.zoom || [t0, t1];
+  ismSetX(c, a, b, null);
 }
 
-function renderIsmDet() {
-  renderIsmDevTab();
-  const head = $("ismDetHead"), charts = $("ismDetCharts");
-  const d = ismDet;
-  if (!d) {
-    head.innerHTML = `<div class="ft8-empty">${ismSel && ismDevs.size ? "This device is not in the list of the receiver any more (CLR, a restart, or 300 newer devices)." : "Loading…"}</div>`;
-    for (const p of ismPlots) p.u.destroy();
-    ismPlots = [];
-    ismPlotSig = "";
-    charts.innerHTML = "";
-    return;
-  }
-  const live = ismDevs.get(d.key) || d;
-  const f = live.fields || {}, cat = ismCat(live.model, f), name = ismName(d.key, live.model), iv = ismInterval(live.times);
-  const pin = ismIsPinned(d.key), hid = ismIsHidden(d.key);
-  const big = ISM_BIG.filter(([k]) => f[k] != null).map(([k, u, dec, cls]) => `<span class="v ${cls}">${Number(f[k]).toFixed(dec)}<u>${u}</u></span>`).join("");
+/** The head of a device tab: name, keys, big values and the list of the rest (here and in the COMPOSITE DECODER). */
+function ismDetHead(key, live) {
+  const f = live.fields || {}, cat = ismCat(live.model, f), name = ismName(key, live.model), iv = ismInterval(live.times);
+  const pin = ismIsPinned(key), hid = ismIsHidden(key), dist = ismDistance(live.snr, live.freq_hz);
+  const num = (v, dec) => (typeof v === "number" ? v.toFixed(dec) : escHtml(v));
+  const big = ISM_BIG.filter(([k]) => f[k] != null).map(([k, u, dec, cls]) => `<span class="v ${cls}">${num(f[k], dec)}<u>${u}</u></span>`).join("");
+  const level = [live.rssi != null && `${Number(live.rssi).toFixed(1)} dB`, live.snr != null && `SNR ${Number(live.snr).toFixed(1)} dB`,
+    dist != null && `≈${ismDistText(dist)}`].filter(Boolean).join(" · ");
   const info = [
     ["Model", `${escHtml(live.model)}${live.protocol ? ` <span class="muted">(rtl_433 protocol ${escHtml(live.protocol)})</span>` : ""}`],
     ["ID / channel", `${escHtml(live.dev_id || "–")} / ${escHtml(live.channel || "–")}`],
-    ["Frequency", `${fmtMHz(live.freq_hz, 3)} MHz · ${escHtml(live.mod || "")}`],
-    ["Signal", `${ismBars(live.snr)} ${live.rssi == null ? "–" : `${Number(live.rssi).toFixed(1)} dB · SNR ${Number(live.snr).toFixed(1)} dB`}`],
+    ["Frequency", `${fmtMHz(live.freq_hz, 3)} MHz${live.mod ? ` · ${escHtml(live.mod)}` : ""}`],
+    ["Signal", `${ismBars(live.snr)} ${level || "–"}`],
     ["Heard", `${ismAge(live.last)} · first ${ismAge(live.first)} · ×${live.n}${iv ? ` · ↻ ${ismDur(iv)}` : ""}`],
     ["Check", live.mic ? `<span class="ism-mic">✓</span>${escHtml(live.mic)}` : "–"],
     ["Battery", f.battery_ok == null ? "–" : `<span class="ism-batt ${f.battery_ok ? "ok" : "low"}"></span> ${f.battery_ok ? "OK" : "LOW"}`],
@@ -10320,14 +10298,27 @@ function renderIsmDet() {
       return other.length ? [["Values", other.map(([k, v]) => `${escHtml(k)}=<b>${escHtml(v)}</b>`).join(" · ")]] : [];
     })(),
   ];
-  head.innerHTML = `<div class="ism-det-id cat-${cat}"><span class="ism-det-ico">${ISM_CAT[cat].icon}</span><div><b>${escHtml(name)}</b>` +
+  return `<div class="ism-det-id cat-${cat}"><span class="ism-det-ico">${ISM_CAT[cat].icon}</span><div><b>${escHtml(name)}</b>` +
     `<small>${ISM_CAT[cat].label}${name !== live.model ? ` · ${escHtml(live.model)}` : ""}</small></div>` +
     `<button class="ism-act${pin ? " on" : ""}" data-act="pin" title="${pin ? "Unpin" : "Pin on top"}">${pin ? "★" : "☆"}</button>` +
     `<button class="ism-act" data-act="name" title="Give it a name (all VFOs)">✎</button>` +
     `<button class="ism-act${hid ? " on" : ""}" data-act="hide" title="${hid ? "Show it again" : "Hide it"}">⊘</button></div>` +
     (big ? `<div class="ism-big">${big}</div>` : "") +
     `<dl class="ism-det-info">${info.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
-  renderIsmCharts(d, iv);
+}
+
+function renderIsmDet() {
+  renderIsmDevTab();
+  const head = $("ismDetHead");
+  const d = ismDet;
+  if (!d) {
+    head.innerHTML = `<div class="ft8-empty">${ismSel && ismDevs.size ? "This device is not in the list of the receiver any more (CLR, a restart, or 300 newer devices)." : "Loading…"}</div>`;
+    ismChartsClear(ismDetCh);
+    return;
+  }
+  const live = ismDevs.get(d.key) || d;
+  head.innerHTML = ismDetHead(d.key, live);
+  renderIsmCharts(ismDetCh, d, ismInterval(live.times), ismCat(live.model, live.fields));
 }
 
 $("ismRange").addEventListener("click", (e) => {
@@ -10341,7 +10332,6 @@ $("ismRange").addEventListener("click", (e) => {
   else if (ismView === "tl") renderIsmTimeline();
 });
 $("ismDetHead").addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (b && ismSel) ismAct(ismSel, b.dataset.act); });
-new ResizeObserver(() => { const w = ismPlotWidth(); for (const p of ismPlots) if (p.u.width !== w) p.u.setSize({ width: w, height: 160 }); }).observe($("ismDetCharts"));
 
 $("ismViews").addEventListener("click", (e) => { const b = e.target.closest("button[data-view]"); if (b) setIsmView(b.dataset.view); });
 $("ismInfoKey").addEventListener("click", () => setIsmInfo($("ismNote").hidden));
@@ -11353,7 +11343,9 @@ const adsbUtc = (t) => new Date(t * 1000).toISOString().slice(11, 19);
 const adsbAge = (t) => { const s = Date.now() / 1000 - t; return s < 90 ? `${Math.max(0, Math.round(s))} s` : `${Math.round(s / 60)} min`; };
 const adsbGlobe = (icao) => `https://globe.adsb.fi/?icao=${icao.toLowerCase()}`;
 const adsbLol = (a) => `https://adsb.lol/?icao=${a.icao.toLowerCase()}`;
-const adsbEmerg = (a) => !!a.emergency || ["7500", "7600", "7700"].includes(a.squawk);
+const adsbSqEmerg = (a) => !!a.emergency || ["7500", "7600", "7700"].includes(a.squawk);
+const adsbRa = (a) => !!(a.ra && !a.ra.ended && Date.now() / 1000 - a.ra.t < 60);   // TCAS RA in the last minute (ehs.py)
+const adsbEmerg = (a) => adsbSqEmerg(a) || adsbRa(a);
 
 function adsbFlag(icao) {
   const c = icaoCountry(icao);
@@ -11417,6 +11409,8 @@ function onAdsb(d) {
   for (const k of d.gone || []) adsbAc.delete(k);
   if (d.msgs && d.msgs.length) addAdsbMsgs(d.msgs);
   if (d.info) renderAdsbInfo(d.info);
+  if (d.wind) adsbWindTake(d.wind);
+  if (d.gnss && typeof gjTake === "function") gjTake(d.gnss);   // GNSS jamming watch (gnssjam.js)
   if ((d.ac && d.ac.length) || (d.gone && d.gone.length)) adsbViewLater();
 }
 
@@ -11429,17 +11423,31 @@ function adsbMsgVisible(tr) {
   return !q || tr.dataset.search.includes(q);
 }
 
+/** Colour group of a message (row class k-…): [class, name in the tooltip]. */
+function adsbMsgKind(m) {
+  const k = m.kind || "";
+  if (/TCAS/.test(k) || /squawk (7500|7600|7700)\b|EMERGENCY|HIJACK|RADIO FAILURE/i.test(m.text || "")) return ["k-ra", "TCAS RA / emergency"];
+  if (/^Comm-B 2,0|^Identification/.test(k)) return ["k-id", "identification"];
+  if (/^Comm-B/.test(k)) return ["k-ehs", "EHS register (Comm-B)"];
+  if (/position/.test(k)) return ["k-pos", "position"];
+  if (/^Velocity/.test(k)) return ["k-vel", "velocity"];
+  if (/^(All-call|Altitude|Air-air|Squawk)/.test(k) || [0, 4, 5, 11, 16, 20, 21].includes(m.df)) return ["k-srv", "radar reply"];
+  return ["k-st", "state / squawk / status"];
+}
+
 function addAdsbMsgs(msgs) {
   const tb = $("adsbMsgRows");
   const frag = document.createDocumentFragment();
   for (const m of msgs) {
     const tr = document.createElement("tr");
     const a = adsbAc.get(m.icao);
+    const [kc, kn] = adsbMsgKind(m);
+    tr.className = kc;
     tr.dataset.search = [m.icao, m.kind, m.text, m.hex, a && a.flight].join(" ").toLowerCase();
     tr.innerHTML = `<td>${adsbUtc(m.time)}</td><td class="num">${m.level == null ? "" : `${m.level.toFixed(0)} dB`}</td>` +
       `<td class="icao"><a href="${adsbGlobe(m.icao)}" target="_blank" rel="noopener" title="${escHtml((a && a.flight) || "")} · globe.adsb.fi">${m.icao}</a></td>` +
-      `<td class="num">${m.df}</td><td>${escHtml(m.kind)}${m.fixed ? ' <span class="muted" title="Corrected with the CRC">(fixed)</span>' : ""}</td>` +
-      `<td class="data">${escHtml(m.text)}</td><td class="hex">${m.hex}</td>`;
+      `<td class="num">${m.df}</td><td class="kind" title="${escHtml(`${m.kind} (${kn})`)}">${escHtml(m.kind)}${m.fixed ? ' <span class="muted" title="Corrected with the CRC">(fixed)</span>' : ""}</td>` +
+      `<td class="data">${escHtml(m.text)}</td>`;
     tr.hidden = !adsbMsgVisible(tr);
     frag.prepend(tr);
   }
@@ -11499,6 +11507,7 @@ function adsbViewLater() {
 function renderAdsbView() {
   if (adsbView === "ac") renderAdsbAcTable();
   else if (adsbView === "map") renderAdsbMap();
+  else if (adsbView === "wind" && typeof renderAdsbWind === "function") renderAdsbWind();   // adsbehs.js
 }
 
 function renderAdsbAcTable() {
@@ -11506,7 +11515,8 @@ function renderAdsbAcTable() {
   $("adsbAcRows").innerHTML = list.map((a) => {
     const p = adsbPos(a);
     const cls = [adsbEmerg(a) ? "emerg" : "", now - a.last > ADSB_OLD_S ? "old" : "", a.icao === adsbSel ? "sel" : ""].filter(Boolean).join(" ");
-    const sq = a.squawk ? `<span${adsbEmerg(a) ? ` class="sq-emerg" title="${esc(a.emergency || "emergency")}"` : ""}>${a.squawk}</span>` : (a.emergency ? `<span class="sq-emerg">${esc(a.emergency)}</span>` : "");
+    const sq = (a.squawk ? `<span${adsbSqEmerg(a) ? ` class="sq-emerg" title="${esc(a.emergency || "emergency")}"` : ""}>${a.squawk}</span>` : (a.emergency ? `<span class="sq-emerg">${esc(a.emergency)}</span>` : "")) +
+      (adsbRa(a) ? ` <span class="sq-emerg" title="TCAS resolution advisory: ${esc(a.ra.text)}${a.ra.threat ? ` · threat ${esc(a.ra.threat)}` : ""}">RA</span>` : "");
     return `<tr data-icao="${a.icao}" class="${cls}"><td class="cty">${adsbFlag(a.icao)}</td>` +
       `<td class="icao"><a href="${adsbGlobe(a.icao)}" target="_blank" rel="noopener" title="globe.adsb.fi${a.tisb ? " · TIS-B / ADS-R (relayed by the ground)" : ""}">${a.icao}</a>${a.tisb ? '<span class="muted"> T</span>' : ""}${fr24AdsbTag(a)}</td>` +
       `<td class="flt">${a.flight ? `<a href="${adsbLol(a)}" target="_blank" rel="noopener" title="adsb.lol">${esc(a.flight)}</a>` : (a.net && a.net.callsign ? `<span class="ext" title="Call sign from ${esc(a.net.src)}">${esc(a.net.callsign)}</span>` : "")}</td>` +
@@ -11516,6 +11526,7 @@ function renderAdsbAcTable() {
       `<td>${p ? `<a href="#" class="adsb-goto${p.net ? " ext" : ""}" title="${p.net ? `From ${esc(p.src)}: not received here. ` : ""}Show on the MAP">${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}</a> <span class="muted">${adsbAge(p.t)}</span>` : ""}</td>` +
       `<td class="num${p && p.net ? " ext" : ""}">${!p || p.dist == null ? "" : `${Math.round(p.dist)} km`}</td><td class="num${p && p.net ? " ext" : ""}">${!p || p.az == null ? "" : `${p.az}°`}</td>` +
       `<td title="${esc(a.cat || "")}">${esc(a.category || "")}</td><td class="num">${a.level == null ? "" : `${a.level.toFixed(0)} dB`}</td>` +
+      (typeof adsbTxoCell === "function" ? adsbTxoCell(a) : "<td></td>") +
       `<td class="num">${a.n}</td><td class="num">${adsbAge(a.last)}</td></tr>`;
   }).join("");
   $("adsbAcEmpty").hidden = list.length > 0;
@@ -11532,17 +11543,7 @@ function adsbIcon(a, sel, net) {
 function adsbPopup(a) {
   const esc = escHtml, c = icaoCountry(a.icao);
   const lines = [`<b>${esc(a.flight || a.icao)}</b> ICAO ${a.icao}${c ? ` · ${esc(c.name)}` : ""}`];
-  if (adsbRegType(a) || a.category) lines.push(esc([adsbRegType(a), a.net && a.net.desc, a.category].filter(Boolean).join(" · ")));
-  const nav = [a.squawk ? `squawk ${a.squawk}` : "", adsbAlt(a) ? `${adsbAlt(a)} ft` : "", a.vrate != null ? `${a.vrate > 0 ? "+" : ""}${a.vrate} ft/min` : "",
-    adsbSpd(a) ? `${adsbSpd(a)} kt` : "", adsbTrk(a)].filter(Boolean).join(" · ");
-  if (nav) lines.push(esc(nav));
-  if (a.emergency) lines.push(`<span class="sq-emerg">${esc(a.emergency.toUpperCase())}</span>`);
-  if (a.sel_alt != null || a.qnh != null) lines.push(esc([a.sel_alt != null ? `selected ${a.sel_alt} ft` : "", a.qnh != null ? `QNH ${a.qnh} hPa` : ""].filter(Boolean).join(" · ")));
-  const p = adsbPos(a);
-  if (p) lines.push(`${p.net ? `<span class="ext">position from ${esc(p.src)}</span>` : "position"} ${p.lat.toFixed(4)}, ${p.lon.toFixed(4)} (${adsbAge(p.t)} ago)${p.dist != null ? ` · ${Math.round(p.dist)} km, ${p.az}°` : ""}`);
-  if (p && p.net && a.net.alt != null && a.alt == null) lines.push(`<span class="ext">${a.net.alt.toLocaleString("en-US")} ft · ${a.net.gs != null ? Math.round(a.net.gs) : "?"} kt (${esc(a.net.src)})</span>`);
-  if (a.fr24) lines.push(`<span class="fr24-c">${a.n ? "also heard" : "only heard"} by the local ${fr24Name()} receiver</span>`);
-  lines.push(`last message ${adsbUtc(a.last)} UTC · ${a.n} msgs · <a href="${adsbGlobe(a.icao)}" target="_blank" rel="noopener">globe.adsb.fi</a> · <a href="${adsbLol(a)}" target="_blank" rel="noopener">adsb.lol</a>`);
+  lines.push(...adsbEhsLines(a));   // everything else in the detail tables: flight, aircraft, autopilot, systems… (adsbehs.js)
   return lines.join("<br>");
 }
 
@@ -11585,6 +11586,7 @@ async function renderAdsbMap() {
   adsbMap.invalidateSize();
   if (adsbRangeOn) await adsbRangeLoad(false);
   renderAdsbRange();
+  if (typeof gjMapDraw === "function") gjMapDraw();   // GNSS JAM layer (gnssjam.js)
   const lay = adsbMapLayers;
   lay.tracks.clearLayers();
   const list = adsbList().filter((a) => adsbPos(a));
@@ -11597,15 +11599,15 @@ async function renderAdsbMap() {
     const alt = adsbAlt(a) || (p.net && a.net.alt != null ? a.net.alt.toLocaleString("en-US") : "");
     const label = `${escHtml(adsbLabel(a))}${alt ? `<br>${alt}` : ""}`;
     if (!mk) {
-      mk = L.marker([p.lat, p.lon]).bindPopup("").bindTooltip("", { permanent: true, direction: "bottom", offset: [0, 8], className: "ais-label" }).addTo(lay.planes);
+      mk = L.marker([p.lat, p.lon]).bindTooltip("", { permanent: true, direction: "bottom", offset: [0, 8], className: "ais-label" }).addTo(lay.planes);
       mk.on("click", () => adsbSelect(a.icao, false));
       lay.marks.set(a.icao, mk);
     }
     mk.setLatLng([p.lat, p.lon]);
     mk.setIcon(adsbIcon(a, sel, p.net));
     mk.setTooltipContent(label);
-    mk.setPopupContent(adsbPopup(a));
   }
+  if (typeof adsbDetailDraw === "function") adsbDetailDraw();   // the detail panel of the selected aircraft (adsbehs.js)
   for (const [k, mk] of lay.marks) if (!keep.has(k)) { mk.remove(); lay.marks.delete(k); }
   if (!adsbMapFitted && lay.marks.size && !adsbQth) {
     adsbMapFitted = true;
@@ -11692,7 +11694,6 @@ function adsbSelect(icao, pan = true) {
     const mk = adsbMapLayers && adsbMapLayers.marks.get(icao);
     if (!mk) return;
     if (pan) adsbMap.setView(mk.getLatLng(), Math.max(adsbMap.getZoom(), 8));
-    mk.openPopup();
   });
 }
 
@@ -11703,7 +11704,9 @@ function setAdsbView(v) {
   $("adsbAcBox").hidden = v !== "ac";
   $("adsbMapBox").hidden = v !== "map";
   $("adsbMsgBox").hidden = v !== "msgs";
+  $("adsbWindBox").hidden = v !== "wind";
   $("adsbRangeOpt").hidden = $("adsbRangeClr").hidden = $("adsbFr24MapOpt").hidden = v !== "map";
+  $("adsbJamOpt").hidden = $("adsbJamWin").hidden = v !== "map";   // GNSS JAM layer (gnssjam.js)
   renderAdsbView();
 }
 
@@ -11750,6 +11753,8 @@ async function adsbLoad() {
     $("adsbMsgRows").innerHTML = "";
     addAdsbMsgs(d.messages || []);
     renderAdsbInfo(d);
+    if (typeof adsbWindTake === "function") adsbWindTake(d.wind || []);   // adsbehs.js
+    if (d.gnss && typeof gjTake === "function") gjTake(d.gnss);            // gnssjam.js
     renderAdsbView();
   } catch { /* an older receiver without ADS-B */ }
 }
@@ -12502,7 +12507,8 @@ function setSubOpened(name) {
   if (name === "" && !document.querySelector('[data-set-panel="sta"]').hidden) setTimeout(sdgStart);   // RADIMCOM: no sub-pages
   if (name === "" && !document.querySelector('[data-set-panel="rtl"]').hidden) setTimeout(rtlStart);   // RTL_TCP: no sub-pages
   if (name === "" && !document.querySelector('[data-set-panel="fr24"]').hidden) setTimeout(fr24SetStart);   // ADS-B RECEIVER (fr24.js)
-  if (name === "" && !document.querySelector('[data-set-panel="mqtt"]').hidden) setTimeout(mqttSetStart);   // MQTT (mqttwx.js)
+  if (name === "" && !document.querySelector('[data-set-panel="mqtt"]').hidden) setTimeout(() => { if (typeof mqttSetStart === "function") mqttSetStart(); });   // MQTT (mqttwx.js)
+  if (name === "" && !document.querySelector('[data-set-panel="cmty"]').hidden) setTimeout(cmtySetStart);   // COMMUNITY (community.js)
   if (name === "" && !document.querySelector('[data-set-panel="wx"]').hidden) setTimeout(wxSetStart);   // WEATHER (wxset.js)
   if (name === "" && !document.querySelector('[data-set-panel="spy"]').hidden) setTimeout(spyStart);   // SPYSERVER (spyshare.js)
   if (name.startsWith("rig:")) setTimeout(() => { if (!rigTimer) rigSetStart(); });   // FT-897 › CAT / FT8 / AUDIO (rig.js): loaded when opened, not on each sub-page
@@ -12538,24 +12544,24 @@ function openSetPage(name) {
 const SET_PAGE_OF = { ui: "gen:skins", display: "gen:skins", skins: "gen:skins", meter: "gen:meter", wheel: "gen:wheel", spots: "gen:spots", ant: "gen:ant", antennas: "gen:ant", recs: "gen:recs", backup: "gen:backup",
   dongle: "vfo:dongle", adv: "vfo:dongle", audio: "vfo:audio", tx: "vfo:tx" };
 
-// SETTINGS › VFO: one key per VFO window, like the VFO keys beside the S-meter; the lit one (= the active VFO)
+// SETTINGS › VFO: one key per VFO window; the lit one (= the active VFO)
 // is joined to the card with its settings. A press switches the VFO and SETTINGS stays open.
 function renderSetVfoKeys() {
   const box = $("setVfoKeys");
   const named = vfos.filter((v) => v.name);
   box.hidden = !named.length;           // a receiver without VFOs: only the card
   $("setVfoCard").classList.toggle("solo", !named.length);
-  const src = [...$("vfoKeys").querySelectorAll(".vfo-sel")];
-  if (box.children.length !== src.length) box.innerHTML = src.map(() => `<button class="key set-vfo-key" role="tab"></button>`).join("");
-  src.forEach((s, i) => {
-    const b = box.children[i];
-    if (b.textContent !== s.textContent) b.textContent = s.textContent;
-    b.dataset.vfo = s.dataset.vfo;
-    b.disabled = s.disabled;
-    const on = s.classList.contains("on");
+  const rows = [...$("vfoList").querySelectorAll(".vfo-row")].filter((r) => r.querySelector(".vfo-key"));
+  if (box.children.length !== rows.length) box.innerHTML = rows.map(() => `<button class="key set-vfo-key" role="tab"></button>`).join("");
+  rows.forEach((r, i) => {
+    const b = box.children[i], name = r.querySelector(".vfo-key").textContent, spare = r.classList.contains("spare");
+    if (b.textContent !== name) b.textContent = name;
+    b.dataset.vfo = r.dataset.vfo;
+    b.disabled = spare;
+    const on = r.classList.contains("active");
     b.classList.toggle("on", on);
     b.setAttribute("aria-selected", on);
-    b.title = s.disabled ? s.title : `Settings of ${s.textContent.replace("-", " ")}`;
+    b.title = spare ? r.title : `Settings of ${name.replace("-", " ")}`;
   });
 }
 $("setVfoKeys").addEventListener("click", async (e) => {
@@ -12763,7 +12769,7 @@ let satInfo = null;     // the last rotor state, for the clicks
 // -> why the plots do not take a click now, "" if they do
 function satDialRefusal(info) {
   if (!info || !info.connected) return "Rotor is not connected";
-  if (info.fault) return "Reset the fault in RCTRL › SETTINGS";
+  if (info.fault) return "Reset the fault (RESET in TRACK or RCTRL › SETTINGS)";
   if (info.tracker) return "Satellite tracking moves the rotor (SATELLITES tab, TRACK): stop it to set the position by hand";
   if (info.az == null) return "Rotor position is not known yet";
   return "";
@@ -13594,7 +13600,9 @@ function memStartDecoder(key) {
   if (!box || box.disabled) return;   // e.g. VDL2 on a dongle that cannot run it
   if (!box.checked) {
     box.checked = true;
+    box.dataset.mem = "1";               // switched on by a memory: CELLS then stays on its frequency (no sweep)
     box.dispatchEvent(new Event("change"));
+    delete box.dataset.mem;
   }
   setDecPage(key);
   setBodyTab("dec");
@@ -13626,7 +13634,7 @@ $("medSaveCur").addEventListener("click", () => {   // the tuned frequency, mode
 
 const RECORD_NAMES = { off: "OFF", on: "ON", sq: "SQ", asq: "ASQ" };   // RECORD of a memory: recording at recall
 const DECODER_NAMES = { "": "—", ft8: "FT8", wefax: "WEFAX", cw: "CW", rtty: "RTTY", sstv: "SSTV", packet: "PACKET", pocsag: "POCSAG", sonde: "SONDE",
-  acars: "ACARS", vdl2: "VDL2", hfdl: "HFDL", ais: "AIS", adsb: "ADS-B", ism: "ISM", navtex: "NAVTEX" };
+  acars: "ACARS", vdl2: "VDL2", hfdl: "HFDL", ais: "AIS", adsb: "ADS-B", ism: "ISM", navtex: "NAVTEX", cellscan: "CELLS", gnss: "GPS" };
 const NO_GROUP = "\u0000none";   // value of "(no group)" in the group filters
 let memGroupList = [];           // [{name, note, count}] from /api/memory_groups
 let medTab = recall("medTab") || "channels";
@@ -14769,9 +14777,6 @@ function onStatus(s) {
   renderSpurInfo();
   meterPwr = pwrOf(s);        // the radio held by this VFO transmits: the meters show watts (pwrscale.js)
   setMeterTarget(meterPwr != null ? meterPosDbfs(pwrPos(meterPwr)) : s.smeter);
-  $("smeterText").innerHTML = meterPwr != null ? `<b>PWR ${pwrText(meterPwr)}</b> · <span>PO ${s.rig_po ?? 0} / 15</span>`
-    : `<b>${sReading(s.smeter)}</b> · <span>${s.smeter.toFixed(1)} dBFS</span>`;
-  $("smeterText").classList.toggle("over-s9", meterPwr == null && s.smeter > s9Dbfs);   // above S9: red
   renderTuner();
   drawOverlays();
   renderSqlBadge();
@@ -14789,6 +14794,8 @@ function onStatus(s) {
   iqpStatus(s);      // IQ PLAYER bar (static/iqplay.js)
   bpskStatus(s);
   navtexStatus(s);
+  cellscanStatus(s);
+  gnssStatus(s);     // DECODERS › GPS (static/gnss.js)
   atcStatus(s);      // AUDIO › ATC key (static/atc.js)
   drmStatus(s);      // DRM mode: the DRM tab and the AD (static/drm.js)
   mtStatus(s);
@@ -14814,12 +14821,12 @@ function onStatus(s) {
   $("sstvCard").hidden = !s.sstv;
   $("acarsOn").checked = !!s.acars;
   $("vdl2On").checked = !!s.vdl2;
-  // VDL2 runs on RTL-SDR only: greyed out on a LimeSDR or Airspy VFO
-  const noVdl2 = noRtlDongle(s) || !!s.chain_owner;   // a chained VFO cannot set its own centre and sample rate
+  // VDL2 runs on RTL-SDR or a wide enough SpyServer: greyed out elsewhere
+  const noVdl2 = !!s.vdl2_na || !!s.chain_owner;   // a chained VFO cannot set its own centre and sample rate
   $("vdl2On").disabled = noVdl2;
   $("vdl2On").parentElement.classList.toggle("disabled", noVdl2);
   $("vdl2On").parentElement.title = s.chain_owner ? `VDL2 needs its own dongle (this VFO shares the dongle of VFO ${s.chain_owner})`
-    : noRtlDongle(s) ? `VDL2 is not supported on ${DEVICE_NAMES[s.driver]} (RTL-SDR only)` : VDL2_TITLE;
+    : s.vdl2_na || VDL2_TITLE;
   $("acarsCard").hidden = !(s.acars || s.vdl2);
   renderVdl2Info({ enabled: s.vdl2, error: s.vdl2_error });
   renderVdl2Region();
@@ -14947,9 +14954,7 @@ function connectEvents(v) {
   on("sstvrow", (d) => { if (d.id === sstvImg.id) sstvAddRow(d.y, d.row); });
   on("sstvdone", (d) => { if (d.id === sstvImg.id) sstvReload(); });
   on("sstvstate", renderSstvInfo);
-  on("cwtext", (d) => { if (st && st.cw) cwBubbleAdd(d.t); });
   on("cwchan", cwChanAdd);
-  on("cwpeek", (d) => { if (st && !st.cw) cwBubbleAdd(d.t); });
   on("cwstate", renderCwInfo);
   on("rttytext", (d) => rttyOut.add(d.t, d.q));
   on("rttyviz", drawRttyViz);
@@ -15000,6 +15005,9 @@ function connectEvents(v) {
   on("navtex", (m) => { navtexAdd(m, true); decActivity("navtex"); });
   on("navtextext", (d) => navtexText(d.t));
   on("navtexstate", (i) => navtexState(i));
+  on("cellscan", (c) => { cellscanAdd(c); decActivity("cellscan"); });
+  on("cellscanstate", (i) => cellscanState(i));
+  on("gnss", (i) => gnssState(i));   // DECODERS › GPS: the state once a second (gnss.js)
   on("atc", (d) => atcText(d));   // ATC speech to text (atc.js)
   on("meteor", (d) => { mtEvent(d); if (d.kind !== "plane") decActivity("meteor"); });
   on("wsprcycle", (d) => { wsprInfo(st, d.info); wsprProg = { ...wsprProg, ...d }; renderWsprProg(); });
@@ -15076,7 +15084,7 @@ const vfoAnnsHtml = (mode = "") => `<div class="vfo-anns"><span class="ann vfo-m
 // the unit of the frequency with REC on top and CUE just above the unit (CUE moved there from the annunciator row,
 // which got too long; REC replaced the red dot of the top row). cue = false: a standalone receiver without CUE.
 const freqUnitHtml = (unit, cue = true) => `<span class="unit-col"><span class="ann vfo-rec">REC</span>` +
-  (cue ? `<span class="ann vfo-mute" role="button">MUTE</span><span class="ann vfo-cue" role="button">CUE</span>` : "") +   // MUTE: layout B only
+  (cue ? `<span class="ann vfo-mute" role="button">MUTE</span><span class="ann vfo-cue" role="button">CUE</span>` : "") +
   `<span class="unit">${unit}</span></span>`;
 /** Lights the annunciators of one VFO window from its state s. */
 function renderVfoAnns(row, s) {
@@ -15163,85 +15171,15 @@ function renderVfoInfo(row, s) {
   conv.classList.toggle("warn", has && !need);
 }
 
-/** Keys under the VFO windows, a group for each window (also the free ones, disabled): the VFO key (the active one lit),
- *  MUTE of that VFO (red LED = its sound is silenced in this browser, MAIN and CUE) and CUE of that VFO (lit = it stays
- *  audible at CUE level while another VFO is selected). */
+/** The VFO keys: those of SETTINGS › VFO, A–H in the head (layoutb.js) and the marks of MULTI VFO (multivfo.js). */
 function renderVfoKeys() {
   applyVfoMute();   // also after the active VFO changed
-  const box = $("vfoKeys");
-  if (!box) return;
-  const rows = [...$("vfoList").querySelectorAll(".vfo-row")].filter((r) => r.querySelector(".vfo-key"));
-  if (box.children.length !== rows.length) box.innerHTML = rows.map(() =>
-    `<div class="vfo-pair"><button class="key vfo-sel"></button><button class="key vfo-mutekey">MUTE</button>` +
-    `<button class="key vfo-cuekey">CUE</button></div>`).join("");
-  rows.forEach((r, i) => {
-    const pair = box.children[i], b = pair.querySelector(".vfo-sel"), c = pair.querySelector(".vfo-cuekey"), m = pair.querySelector(".vfo-mutekey");
-    const name = r.querySelector(".vfo-key").textContent, spare = r.classList.contains("spare");
-    const v = vfos.find((x) => String(x.name) === r.dataset.vfo);
-    if (b.textContent !== name) b.textContent = name;
-    b.dataset.vfo = c.dataset.vfo = m.dataset.vfo = r.dataset.vfo;
-    b.disabled = c.disabled = m.disabled = spare;
-    m.classList.toggle("on", !!(v && v.mute));
-    m.title = spare ? r.title : v && v.mute ? `MUTE on: ${name.replace("-", " ")} is silent in this browser, as MAIN and as CUE (click to hear it again)`
-      : `MUTE: silence ${name.replace("-", " ")} in this browser (MAIN and CUE); the receiver, decoders and recording go on`;
-    b.classList.toggle("on", r.classList.contains("active"));
-    b.classList.toggle("busy", r.classList.contains("busy"));
-    b.classList.toggle("tx", r.classList.contains("tx"));
-    b.classList.toggle("vfo-rec-on", r.classList.contains("vfo-recording"));
-    b.classList.toggle("vfo-rec-w", r.classList.contains("vfo-rec-writing"));
-    b.title = spare ? r.title : `Select ${name.replace("-", " ")}`;
-    c.classList.toggle("on", !!(v && v.cue));
-    c.title = spare ? r.title : v && v.cue ? `CUE on: ${name.replace("-", " ")} stays audible at CUE level (click to turn off)`
-      : `CUE off (click to keep hearing ${name.replace("-", " ")} when another VFO is selected)`;
-  });
-  renderVfoBanks(rows);
   renderSetVfoKeys();
-  if (typeof lbVfoKeys === "function") lbVfoKeys();   // LAYOUT B: the keys A–H beside the VFO window (layoutb.js)
+  if (typeof lbVfoKeys === "function") lbVfoKeys();   // the keys A–H beside the VFO window (layoutb.js)
+  if (typeof mvKeys === "function") mvKeys();   // MULTI VFO: the navy blue keys (multivfo.js)
 }
-$("vfoKeys").addEventListener("click", (e) => {
-  const b = e.target.closest(".vfo-sel, .vfo-cuekey, .vfo-mutekey");
-  if (!b || b.disabled) return;
-  const v = vfos.find((x) => String(x.name) === b.dataset.vfo);
-  if (!v) return;
-  if (b.classList.contains("vfo-cuekey")) setCue(v, !v.cue);   // CUE does not switch the VFO
-  else if (b.classList.contains("vfo-mutekey")) setVfoMute(v, !v.mute);   // nor does MUTE
-  else selectVfo(v);
-});
 
-/* VFO banks: with more than 4 VFOs the windows come in two banks, A–D and E–H. The head shows the bank of the active
- * VFO (the other bank's windows and keys are hidden, its VFOs run on). BANK keys under the S-meter: lit = the bank
- * shown, green LED = a squelch open in the hidden bank; a press selects the VFO last used in that bank. */
-const vfoBankOf = (i) => (VFO_SLOTS > 4 && i >= 4 ? 1 : 0);
-var vfoBankLast = [null, null];
-function renderVfoBanks(rows) {
-  const box = $("vfoBanks"), keys = $("vfoKeys").children;
-  const ai = vfos.indexOf(active), bank = vfoBankOf(Math.max(0, ai));
-  rows.forEach((r, i) => {
-    const off = vfoBankOf(i) !== bank;
-    r.classList.toggle("bank-off", off);
-    if (keys[i]) keys[i].classList.toggle("bank-off", off);
-  });
-  box.hidden = !vfos.some((v) => v.name);   // always there with VFOs (nothing jumps when E–H are added); grey while a bank is empty
-  if (box.hidden) return;
-  if (active && active.name && vfoBankLast[bank] !== active.name) store("vfoBank" + bank, vfoBankLast[bank] = active.name);
-  for (const b of box.children) {
-    const k = +b.dataset.bank, names = vfos.filter((v, i) => v.name && vfoBankOf(i) === k).map((v) => v.name);
-    const busy = rows.some((r, i) => vfoBankOf(i) === k && r.classList.contains("busy"));   // busy = squelch open on an inactive VFO
-    b.classList.toggle("on", k === bank);
-    b.classList.toggle("busy", busy);
-    b.disabled = !names.length;
-    b.title = (!names.length ? `Bank ${b.textContent.slice(5)}: no VFO yet (add one in SETTINGS › SOURCES)` : k === bank ? `Bank ${b.textContent.slice(5)} shown (VFO ${names.join(", ")})`
-      : `Show bank ${b.textContent.slice(5)} (VFO ${names.join(", ")}): selects the VFO last used there`) +
-        (busy ? "\nGreen LED: a squelch is open on a VFO of this bank (not the selected one)" : "");
-  }
-}
-$("vfoBanks").addEventListener("click", (e) => {
-  const b = e.target.closest(".vfo-bank");
-  if (!b || b.disabled || b.classList.contains("on")) return;
-  const k = +b.dataset.bank, inBank = vfos.filter((v, i) => v.name && vfoBankOf(i) === k);
-  const last = inBank.find((v) => v.name === (vfoBankLast[k] || recall("vfoBank" + k)));
-  selectVfo(last || inBank.find((v) => v.online) || inBank[0]);
-});
+const vfoBankOf = (i) => (VFO_SLOTS > 4 && i >= 4 ? 1 : 0);   // A–D = 0, E–H = 1 (ensureVfoFor)
 
 /** Lit part of an RF / SQL segment bar = position of its value (CSS --p). */
 function setBarFill(inp) {
@@ -15350,6 +15288,7 @@ function renderVfoDisplaysNow(only) {
       row.innerHTML = `<div class="vfo-top">` + (v.name ? `<button class="vfo-key">VFO-${v.name}</button>` : "<span></span>") +
         `<div class="vfo-memname"></div><div class="vfo-ind">` +
         `<span class="mute-tag" title="Audio muted while the ACARS, VDL2, HFDL or ISM decoder runs" hidden></span>` +
+        `<span class="src-tag" hidden></span>` +   // listens to a VFO of the community (cmtyvfo.js)
         `<span class="spy-tag" hidden></span>` +   // SpyServer clients of this VFO (spyshare.js)
         (v.name ? `<span class="vfo-stat"></span>` : "") + `</div></div>` +
         `<div class="vfo-disp"><div class="freq"></div></div>` +
@@ -15384,15 +15323,16 @@ function renderVfoDisplaysNow(only) {
         fr.innerHTML = seg7(txt) + freqUnitHtml(unit, !!v.name);
         fr.setAttribute("aria-label", `${fmtMHz(showHz, 6)} MHz`);
       }
-      if (txHere) fr.title = `TX on ${fmtMHz(showHz, 6)} MHz${s.rig_rpt_hz ? ` (${s.rig_tx_what || "repeater input"})` : ""}`;
+      if (txHere) fr.title = `TX on ${fmtMHz(showHz, 6)} MHz${s.rig_rpt_hz && s.rig_tx_mode ? ` ${s.rig_tx_mode}` : ""}${s.rig_rpt_hz ? ` (${s.rig_tx_what || "repeater input"})` : ""}`;
       // red struck-through speaker in the top row: the audio of this VFO is muted by a decoder or by its MUTE key
       const mt = row.querySelector(".mute-tag");
       mt.hidden = !s.audio_muted && !v.mute;
-      mt.title = v.mute ? "MUTE: this VFO is silenced in this browser (MUTE key under the VFO window)"
+      mt.title = v.mute ? "MUTE: this VFO is silenced in this browser (MUTE of AUDIO)"
         : "Audio muted while the ACARS, VDL2, HFDL or ISM decoder runs";
-      const mu = row.querySelector(".vfo-mute");   // the same in the column beside the frequency (layout B)
+      const mu = row.querySelector(".vfo-mute");   // the same in the column beside the frequency
       if (mu) { mu.classList.toggle("on", !mt.hidden); mu.title = mt.hidden ? "MUTE: click to silence this VFO in this browser" : mt.title; }
       if (typeof spyVfoTag === "function") spyVfoTag(row, s, !v.name || v.online);   // SpyServer icon (spyshare.js)
+      if (typeof cmtyVfoTag === "function") cmtyVfoTag(v, row, s);
       if (v.name) { renderVfoAnns(row, s); renderVfoTone(row, s); renderVfoInfo(row, s); }
       // REC above CUE beside the frequency: red, blinks while a file is being written, steady while waiting for the squelch
       const recs = [s.recording?.cont, s.recording?.squelch];
@@ -15404,7 +15344,7 @@ function renderVfoDisplaysNow(only) {
         recTag.classList.toggle("on", on);
         recTag.classList.toggle("writing", writing);
         recTag.title = !on ? "REC: not recording" : iqOn ? "REC: recording IQ to WAV" : writing ? "REC: recording, writing a file" : "REC: recording on, waiting for the squelch to open";
-        // the key of this VFO (A: under the windows, B: A–H) red as well, blinking while a file is written
+        // the key of this VFO (A–H) red as well, blinking while a file is written
         if (row.classList.contains("vfo-recording") !== on || row.classList.contains("vfo-rec-writing") !== writing) {
           row.classList.toggle("vfo-recording", on);
           row.classList.toggle("vfo-rec-writing", writing);
@@ -15457,7 +15397,7 @@ function renderVfoDisplaysNow(only) {
     const netErr = net && stTxt === "OFFLINE" && v.online && !!s;
     stat.className = `vfo-stat ${netErr ? "neterr" : netSlow ? "netslow" : stCls}${connecting ? " blink" : ""}${s && s.net_pausable && !s.iq_play ? " pausable" : ""}`;
     let tip = netSlow ? `NETWORK TOO SLOW: only ${Math.round(s.net_ratio * 100)} % of the samples arrive, `
-      + "the rest is lost on the rtl_tcp server (lower the sample rate or use a faster link)" : `${stTxt}: ${stTitle}`;
+      + "the rest is lost on the server (lower the sample rate or use a faster link)" : `${stTxt}: ${stTitle}`;
     const spy = net && ((s && s.driver) || v.driver) === "spyserver" ? spyInfo(v.serial) : null;
     if (spy) tip += `\nSpyServer: ${spy.owner || "?"}${spy.country ? ` · ${spy.country}` : ""}`
       + `${spy.antenna ? ` · ${spy.antenna}` : ""}\n${v.serial}`;
@@ -15466,7 +15406,7 @@ function renderVfoDisplaysNow(only) {
       if (stTxt !== "PAUSED") tip += (s.net_bps ? `\nSpyServer ${fmtRate(s.net_bps)}` : "") + "\nclick: PAUSE (disconnect from the SpyServer)";
     }
     if (netWarn) tip += `
-rtl_tcp SERVER: ${netWarn.join(", ").toUpperCase()} (SETTINGS › RTL_TCP SERVER)`;
+${netWarn.includes("listen only") ? "SPYSERVER: LISTEN ONLY, another client controls the dongle (frequency, gain)" : `SERVER: ${netWarn.join(", ").toUpperCase()} (SETTINGS › REMOTE DONGLES)`}`;
     // a new title closes the open tooltip: not while the mouse is over the icon (the data rate changes every update)
     if (stat.title !== tip && !hovered(stat)) stat.title = tip;
     const mode = row.querySelector(".vfo-mode"), gain = row.querySelector(".vfo-gain"), sql = row.querySelector(".vfo-sql");
@@ -15474,7 +15414,10 @@ rtl_tcp SERVER: ${netWarn.join(", ").toUpperCase()} (SETTINGS › RTL_TCP SERVER
     const adcv = row.querySelector(".vfo-adcv");
     mode.style.visibility = gain.style.visibility = sql.style.visibility = adcv.style.visibility = s ? "" : "hidden";
     if (s) {
-      mode.textContent = s.dab ? "DAB" : samLabel(s) || s.mode;
+      // while it transmits on an uplink / repeater input: the mode on the air (LSB for USB on an inverting transponder), red
+      const txMode = (s.tx || (ptt && ptt.v === v)) && s.rig_rpt_hz ? s.rig_tx_mode : "";
+      mode.textContent = txMode || (s.dab ? "DAB" : samLabel(s) || s.mode);
+      mode.classList.toggle("txm", !!txMode);
       const smart = s.smart_agc && s.gain !== "auto";
       gain.textContent = s.gain === "auto" ? "AGC" : smart ? `+${gainLabel(s)}` : gainLabel(s);
       if (!hovered(gain)) gain.title = smart ? `AGC+ ${gainLabel(s)}, A/D peak ${s.adc_peak} dBFS${s.adc_clip ? ", clipping" : ""}` : "RF gain";
@@ -15505,7 +15448,7 @@ rtl_tcp SERVER: ${netWarn.join(", ").toUpperCase()} (SETTINGS › RTL_TCP SERVER
       const auto = sqOk && !!s.auto_sql_on, lvl = auto ? (s.auto_sql_level ?? SQUELCH_OFF) : set;
       const sq = row.querySelector(".vfo-sq input");
       row.querySelector(".vfo-sqrow").classList.toggle("na", !sqOk);
-      row.querySelector(".vfo-sqrow").classList.toggle("auto", auto);   // LAYOUT B: the bar dark, AUTO (layoutb.css)
+      row.querySelector(".vfo-sqrow").classList.toggle("auto", auto);   // the bar dark, AUTO (layoutb.css)
       sq.disabled = !sqOk || (auto && !!s.auto_sql);
       if (document.activeElement !== sq) sq.value = auto && !s.auto_sql ? set : lvl;
       setBarFill(sq);
@@ -15557,7 +15500,7 @@ function renderPttKey() {
   k.classList.toggle("idle", !!why);
   k.setAttribute("aria-disabled", why ? "true" : "false");
   k.title = why ? `PTT: ${why}` : "PTT: hold to transmit (or hold SPACE); releasing it ends the transmission" +
-    (s && s.rig_rpt_hz ? ` — ${s.rig_tx_what || "repeater input"}: TX on ${(s.rig_rpt_hz / 1e6).toFixed(4)} MHz` : "");
+    (s && s.rig_rpt_hz ? ` — ${s.rig_tx_what || "repeater input"}: TX on ${(s.rig_rpt_hz / 1e6).toFixed(4)} MHz${s.rig_tx_mode ? ` ${s.rig_tx_mode}` : ""}` : "");
 }
 
 function pttSend(v, on) {
@@ -15643,6 +15586,7 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) pttUp
 /** Makes v the active VFO. keepTab: this tab stays open (SETTINGS › VFO keys), instead of the one saved for v. */
 async function selectVfo(v, keepTab) {
   if (!v || v === active) return;
+  if (!keepTab && typeof mvKeepTab === "function") keepTab = mvKeepTab();   // MULTI VFO shown: the SPECTRUM stays (multivfo.js)
   pttUp();
   flushSend();
   stopAudio();
@@ -15656,6 +15600,7 @@ async function selectVfo(v, keepTab) {
   // Everything shown belongs to the previous VFO: state, waterfall, decoders.
   closeFreqInput();
   st = null; view = null; wfRow = null; spec = null; floor = null; wfFull = null;
+  if (typeof mvKeys === "function") mvKeys();   // MULTI VFO: the main spectrum moves to the place of this VFO
   convPrev = null;
   adRotInfo = null; rotorInfo = null; rotorPendingOn = false;
   for (const id of ["modes", "bandwidths", "steps"]) $(id)._html = null;
@@ -15666,6 +15611,8 @@ async function selectVfo(v, keepTab) {
   drmReset();
   bpskReset();
   navtexReset();
+  cellscanReset();
+  gnssReset();
   mtTarget();        // GRAVES: a reset only when the page shows another VFO now (it stays on the VFO where GRAVES runs)
   cwReset(); rttyOut.clear();
   packetReset();
@@ -15737,6 +15684,8 @@ async function loadDecoders() {
   await drmLoad(v);
   await bpskLoad(v);
   await navtexLoad(v);
+  await cellscanLoad(v);
+  await gnssLoad(v);
   mtLoad(mtTarget());
   const ac = await fetch(vbase + "/api/acars").then((r) => r.json());
   const cp = await fetch(vbase + "/api/cpdlc").then((r) => r.json());
@@ -15778,7 +15727,7 @@ let audio = null;
 let actx = null;
 let masterGain = null;
 let cueGain = null;
-let audioTap = null, audioAnalyser = null, vfoMuteGain = null;   // audio of the active VFO before the volume, for the audio spectrum bubble
+let audioTap = null, audioAnalyser = null, vfoMuteGain = null;   // audio of the active VFO before the volume, for the AF FFT
 
 function audioContext() {
   if (!actx) {
@@ -15787,7 +15736,7 @@ function audioContext() {
     masterGain.gain.value = volumeNow();
     masterGain.connect(actx.destination);
     audioTap = actx.createGain();
-    vfoMuteGain = actx.createGain();   // MUTE of the active VFO: after the tap, so the audio spectrum bubble still shows it
+    vfoMuteGain = actx.createGain();   // MUTE of the active VFO: after the tap, so the AF FFT still shows it
     vfoMuteGain.gain.value = active && active.mute ? 0 : 1;
     audioTap.connect(vfoMuteGain);
     vfoMuteGain.connect(masterGain);
@@ -15804,7 +15753,7 @@ function audioContext() {
     cueGain.connect(split);
     vuAnalysers = [0, 1].map((ch) => {
       const a = actx.createAnalyser();
-      a.fftSize = 1024;
+      a.fftSize = VU_FFT;
       split.connect(a, ch);
       return a;
     });
@@ -15920,7 +15869,7 @@ function syncCue() {
   applyVfoMute();
 }
 
-/** MUTE of each VFO (keys under the VFO windows), and the VFO that transmits (renderTx): the active one silenced after
+/** MUTE of each VFO (MUTE of AUDIO, in the VFO window), and the VFO that transmits (renderTx): the active one silenced after
  *  the tap (MAIN), the others in their CUE stream. Only this browser; the receiver, its decoders, recording and the
  *  scanner go on. */
 function applyVfoMute() {
@@ -15945,7 +15894,33 @@ function setCue(v, on) {
   renderVfoKeys();
 }
 
-// (the CUE key of the AUDIO group is gone since 1.0beta2: CUE of each VFO is the key under its VFO window)
+// (the CUE key of the AUDIO group is gone since 1.0beta2: CUE of each VFO is in its window and, for the selected one, the last row of AUDIO)
+
+/** The chunk of the server (its audio rate) resampled to the sound card's rate by linear interpolation, continuous
+ *  over the chunk boundaries (the last samples and the fractional position kept in me), so that the chunks, started on
+ *  whole frames, join sample by sample. step = input samples per output frame (audio rate / card rate × the faster play).
+ *  Before, the browser resampled each chunk by itself (32 kHz in a 48 kHz card, and playbackRate for the faster play):
+ *  the joins fell between two frames and clicked, at the drift of the dongle's clock to the card's (~every 1.35 s). */
+function audioResample(ctx, me, buf, step) {
+  const n = buf.length, chans = buf.numberOfChannels;
+  const p0 = me.rsPh || 0;                         // position of the first output frame in the input, -1 … 1 (-1 = last of the previous chunk)
+  const m = Math.max(1, Math.floor((n - 1 - p0) / step) + 1);
+  const out = ctx.createBuffer(chans, m, ctx.sampleRate);
+  const last = me.rsLast || [];
+  for (let c = 0; c < chans; c++) {
+    const x = buf.getChannelData(c), y = out.getChannelData(c);
+    const prev = last[c] != null ? last[c] : x[0];
+    for (let k = 0; k < m; k++) {
+      const p = p0 + k * step, i = Math.floor(p), f = p - i;
+      const a = i < 0 ? prev : x[i], b = i + 1 < n ? x[i + 1] : a;
+      y[k] = a + (b - a) * f;
+    }
+    last[c] = x[n - 1];
+  }
+  me.rsLast = last;
+  me.rsPh = p0 + m * step - n;
+  return out;
+}
 
 /** Reads the stream and schedules playback; returns true if the stream was stopped on purpose. */
 async function pumpStream(ctx, base, me, isMain) {
@@ -15978,49 +15953,61 @@ async function pumpStream(ctx, base, me, isMain) {
         for (let i = 0; i < n; i++) ch[i] = dv.getInt16(i * frame + c * 2, true) / 32768;
       }
       const now = ctx.currentTime;
-      // Adaptive buffer against dropouts (as the SpyServer source of SDR#): 100 ms; each time the sound ran dry (the
+      // Adaptive buffer against dropouts (as the SpyServer source of SDR#): 150 ms; each time the sound ran dry (the
       // samples come in bursts, e.g. a SpyServer over the internet; or the page was busy) it grows by 250 ms up to 2 s,
-      // after 10 s without a dropout it shrinks by 50 ms (600 -> 100 ms in ~100 s; it was 30 s, 5 min, while the cut
-      // below did not exist). If latency builds up over the buffer, it is cut out (below).
+      // after 10 s without a dropout it shrinks by 30 ms (650 -> 150 ms in ~170 s; it was 30 s, 5 min, while nothing
+      // below took the surplus away), as fast as the faster play below takes the surplus away.
       // (A 60 ms low-latency buffer for local dongles was tried in 1.4beta4 and removed: the server's own 64 ms blocks
       // came with gaps up to ~175 ms, so it ran dry ~7× and dropped ~80 blocks a minute, audible; playing the surplus
       // 5 % faster shifted the pitch and a CW tone wobbled. After the DSP speed-up of 1.4beta4 the gaps are at most
-      // ~116 ms: 100 ms instead of 150 ran dry 0× in 11 recordings of 60 s on 5 VFOs, ~50 ms less latency.)
-      if (me.jbuf == null) { me.jbuf = 0.10; me.calmAt = now; }
+      // ~116 ms: 100 ms instead of 150 ran dry 0× in 11 recordings of 60 s on 5 VFOs, ~50 ms less latency; but on
+      // the air, FM broadcast audibly skipped with 100 ms, so it is back at 150 ms.)
+      // the least buffer is chosen in SETTINGS › RADIMCOM › AUDIO LATENCY (audiolat.js), 150 ms by default
+      const jmin = typeof audioBufMin === "function" ? audioBufMin() : 0.15;
+      if (me.jbuf == null) { me.jbuf = jmin; me.calmAt = now; }
       if (me.playTime < now + 0.03) {
         if (me.playTime) { me.jbuf = Math.min(2, me.jbuf + 0.25); me.calmAt = now; }
         me.playTime = now + me.jbuf;
-      } else if (now - me.calmAt > 10 && me.jbuf > 0.10) {
-        me.jbuf = Math.max(0.10, me.jbuf - 0.05); me.calmAt = now;
+      } else if (now - me.calmAt > 10 && me.jbuf > jmin) {
+        me.jbuf = Math.max(jmin, me.jbuf - 0.03); me.calmAt = now;
       }
       // A surplus over the buffer (a burst after the page was busy, e.g. while it loaded, or after a dropout) would stay
       // as latency for good: nothing else shrinks the queue (SETTINGS › RADIMCOM › AUDIO LATENCY showed 500–700 ms).
-      // It is cut out at one place when it is over 150 ms, or when it stays: the least surplus of the last 3 s over
-      // 40 ms (the normal jitter takes it under 0 within 3 s). Whole chunks are dropped until the rest is shorter than
-      // one, the rest is cut from the start of the next chunk and joined to the scheduled sound with an 8 ms crossfade
-      // (no pitch change as with a faster playbackRate, one soft joint instead of many drops).
+      // A surplus that stays (the least surplus of the last 3 s: the sound card's clock a little slower than the
+      // server's, or the buffer shrinking after a dropout) is played away up to 0.3 % faster (5 cents, not heard; the
+      // 5 % of the 60 ms try made a CW tone wobble): 3 ms a second. Cutting it out every few tens of seconds (as in 1.4,
+      // at over 40 ms) was heard on FM broadcast as a skip. Only a big surplus, over 300 ms (a burst after
+      // the page was busy), is cut out at one place: whole chunks are dropped until the rest is shorter than one, the
+      // rest is cut from the start of the next chunk and joined to the scheduled sound with an 8 ms crossfade.
       const excess = me.playTime - (now + me.jbuf);
       if (me.exAt == null || now - me.exAt > 3) {
-        if (me.exMin > 0.04) me.cut = me.exMin;
+        me.exHold = me.exMin > 0 ? me.exMin : 0;
         me.exMin = excess; me.exAt = now;
       } else me.exMin = Math.min(me.exMin, excess);
-      if (excess > 0.15) me.cut = excess;
+      if (excess > 0.3) me.cut = excess;
       if (me.cut > excess) me.cut = Math.max(0, excess);   // never more than is over the buffer now
       let skip = 0;
       if (me.cut) {
         if (me.cut >= buf.duration) { me.cut -= buf.duration; continue; }
         if (me.cut > 0.02) skip = Math.floor(me.cut * rate);
-        me.cut = 0; me.exAt = null;
+        me.cut = 0; me.exAt = null; me.exHold = 0;
       }
+      // the faster play of a staying surplus: 0.03 per second of surplus (40 ms → 0.12 %), at most 0.3 %
+      const speed = 1 + Math.min(0.003, (me.exHold || 0) * 0.03);
       const XF = 0.008;
+      const R = ctx.sampleRate;
       let play = buf, start = me.playTime;
       if (skip && me.lastG && n - skip > XF * rate) {
         play = ctx.createBuffer(chans, n - skip, rate);
         for (let c = 0; c < chans; c++) play.getChannelData(c).set(buf.getChannelData(c).subarray(skip));
-        start = me.playTime - XF;                    // over the end of the scheduled sound, which fades out there
+        start = Math.round((me.playTime - XF) * R) / R;   // over the end of the scheduled sound, which fades out there
         me.lastG.gain.setValueAtTime(1, start);
         me.lastG.gain.linearRampToValueAtTime(0, me.playTime);
+        me.rsPh = 0; me.rsLast = null;               // a jump anyway (crossfaded): nothing to join smoothly
       } else skip = 0;
+      start = Math.round(start * R) / R;             // on a whole frame of the sound card (see audioResample)
+      if (Math.abs(start - me.playTime) > 0.5 / R) { me.rsPh = 0; me.rsLast = null; }   // after a dropout / a cut: a new start
+      play = audioResample(ctx, me, play, rate / R * speed);
       if (isMain && typeof audioLatPlay === "function") audioLatPlay(me, base, me.rx - bytes.length + skip * frame, even - skip * frame, now, ctx, start);   // audiolat.js
       const src = ctx.createBufferSource();
       src.buffer = play;
@@ -16031,7 +16018,7 @@ async function pumpStream(ctx, base, me, isMain) {
       src.onended = () => g.disconnect();
       src.start(start);
       me.lastG = g;
-      me.playTime = start + play.duration;
+      me.playTime = start + play.length / R;          // the next chunk starts on the frame right after this one
     }
   } catch (e) {
     if (e.name === "AbortError") return true;
@@ -16727,6 +16714,7 @@ async function lgShow(path) {
   const f = lgData && lgData.files.find((x) => x.path === path);
   if (!f || !f.view) return;
   $("lgView").hidden = false;
+  $("lgView").parentElement.classList.add("viewing");
   $("lgViewName").textContent = f.name;
   $("lgViewName").title = f.name;
   $("lgViewMeta").textContent = `${recsSize(f.size)} · ${lgTime(f.mtime)}`;
@@ -16762,6 +16750,7 @@ function lgViewRender(toEnd) {
 function lgViewClose() {
   lgViewing = null;
   $("lgView").hidden = true;
+  $("lgView").parentElement.classList.remove("viewing");
   $("lgViewImg").removeAttribute("src");
   lgRender();
 }
@@ -17560,7 +17549,8 @@ const VU_STEPS = [-40, -30, -25, -20, -15, -12, -9, -6, -3, 0, 3, 6];
 const VU_REF_DBFS = -6;
 let vuAnalysers = null;
 const vuLevel = [-99, -99];
-const vuBuf = new Float32Array(1024);
+const VU_FFT = 2048;                        // samples read at once: 43 ms at 48 kHz, more than the 33 ms between two reads
+const vuBuf = new Float32Array(VU_FFT);
 // Above each column a round CLIP LED (0 dBFS reached, held 1.5 s); between the columns the dB numbers of the LEDs.
 // Peak hold: the highest LED reached stays lit for 1 s, then falls.
 const VU_LABELS = { "-40": "40", "-20": "20", "-12": "12", "-6": "6", "0": "0" };
@@ -17573,8 +17563,8 @@ for (const col of document.querySelectorAll(".vu-db")) {
 const vuLeds = [...document.querySelectorAll(".vu-ch")].map((c) => [...c.children].slice(0, VU_STEPS.length));
 const vuClip = [...document.querySelectorAll(".vu-ch")].map((c) => c.lastElementChild);
 const vuPeak = [-99, -99], vuPeakAt = [0, 0], vuClipAt = [-1e9, -1e9];
-// The LEDs are touched only when they change (a frame with no change costs almost nothing); every frame while the sound
-// context runs, 4 checks a second without it.
+// The LEDs are touched only when they change (a check with no change costs almost nothing); 30 checks a second while the
+// sound context runs, 4 without it.
 const vuState = [[], []];
 let vuLast = 0;
 function animateVu() {
@@ -17605,10 +17595,9 @@ function animateVu() {
     if (S.clip !== clip) { S.clip = clip; vuClip[ch].classList.toggle("on", clip); }
   });
   else vuOff();
-  // with the sound running every frame, as fast as before 1.0beta2 (the LEDs are still touched only when they change);
-  // without a sound context 4 checks a second
-  if (running) requestAnimationFrame(animateVu);
-  else setTimeout(() => requestAnimationFrame(animateVu), 250);
+  // with the sound running 30 times a second: the timer ends between two frames of a 60 Hz screen, so every second one
+  // is taken and the meter asks for none in between; without a sound context 4 checks a second
+  setTimeout(() => requestAnimationFrame(animateVu), running ? 22 : 250);
 }
 /** All LEDs off (no sound context). */
 function vuOff() {
@@ -17785,7 +17774,9 @@ function mapOnlySetup() {
     box.hidden = false;
     box.classList.add("map-only-box");
     document.body.classList.add("map-only");
-    document.title = "Composite map · RADIMCOM";
+    const cat = new URLSearchParams(location.search).get("cat");   // the map of a COMPOSITE DECODER page
+    if (["air", "sonde", "ship"].includes(cat)) { comCat = cat; box.dataset.cat = cat; }
+    document.title = `${({ air: "ADS-B", sonde: "Radiosonde", ship: "AIS" })[comCat] || "Composite"} map · RADIMCOM`;
     bodyTab = "com";
     comShown(true);
     return;
@@ -17811,7 +17802,7 @@ function mapViewKeep(map, kind) {
   if (v) map.setView([v.lat, v.lon], v.z, { animate: false });
   map.on("moveend", () => {
     const c = map.getCenter();
-    store(`mapView.${kind}`, JSON.stringify({ lat: +c.lat.toFixed(5), lon: +c.lng.toFixed(5), z: map.getZoom() }));
+    store(`mapView.${kind === "com" && comCat ? `cod_${comCat}` : kind}`, JSON.stringify({ lat: +c.lat.toFixed(5), lon: +c.lng.toFixed(5), z: map.getZoom() }));
   });
 }
 
@@ -17841,7 +17832,7 @@ const comShareTr = new Map();   // hex -> [[lat, lon, t]…] of the last 15 minu
 async function comShareLoad(force) {
   await comShareAisLoad(force);
   await comShareShLoad(force);
-  if (!mapOpts.shAfi) return;
+  if (!mapOpts.shAfi || !comCatOk("air")) return;
   if (!force && Date.now() - comShareAt < mapOpts.shInt * 1000) return;
   comShareAt = Date.now();
   try {
@@ -17864,7 +17855,7 @@ async function comShareLoad(force) {
 }
 /** Ships around the station from aisstream.io (the server keeps the WebSocket while windows ask). */
 async function comShareAisLoad(force) {
-  if (!mapOpts.shAis) return;
+  if (!mapOpts.shAis || !comCatOk("ship")) return;
   if (!force && Date.now() - comShareAisAt < 10000) return;
   comShareAisAt = Date.now();
   try {
@@ -17874,7 +17865,7 @@ async function comShareAisLoad(force) {
 }
 /** Radiosondes around the station from SondeHub (open data; the server asks at most every 15 s). */
 async function comShareShLoad(force) {
-  if (!mapOpts.shSh) return;
+  if (!mapOpts.shSh || !comCatOk("sonde")) return;
   if (!force && Date.now() - comShareShAt < 20000) return;
   comShareShAt = Date.now();
   try {
@@ -17884,10 +17875,10 @@ async function comShareShLoad(force) {
 }
 /** The SondeHub radiosondes that pass the filter, as items of the COMPOSITE feed (records as the SONDE decoder makes them). */
 function comShareShItems() {
-  if (!mapOpts.shSh) return [];
+  if (!mapOpts.shSh || !comCatOk("sonde")) return [];
   const o = mapOpts, local = new Set(), now = Date.now() / 1000;
-  if (o.shShNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (i.sonde && i.sonde.serial) local.add(String(i.sonde.serial));
-  const list = comShareSh.sondes.filter((x) => !local.has(String(x.serial)) && (!o.shShFlying || (now - x.t < 600 && (x.alt || 0) > 500)));
+  if (o.shShNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (!comSrcOff(comKey(vfo, i.src)) && i.sonde && i.sonde.serial) local.add(comSondeSn(i.sonde.serial));
+  const list = comShareSh.sondes.filter((x) => !local.has(comSondeSn(x.serial)) && (!o.shShFlying || (now - x.t < 600 && (x.alt || 0) > 500)));
   comShareSh.shown = list.length;
   return list.map((x) => {
     const tr = x.trail || [], top = tr.reduce((m, p) => (p[2] > m ? p[2] : m), x.alt || 0);
@@ -17901,9 +17892,9 @@ function comShareShItems() {
 }
 /** The aisstream ships that pass the filter, as items of the COMPOSITE feed (ship records as the AIS decoder makes them). */
 function comShareAisItems() {
-  if (!mapOpts.shAis) return [];
+  if (!mapOpts.shAis || !comCatOk("ship")) return [];
   const o = mapOpts, q = mapQthV, local = new Set(), now = Date.now() / 1000;
-  if (o.shAisNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (i.ship && i.ship.mmsi) local.add(String(i.ship.mmsi));
+  if (o.shAisNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (!comSrcOff(comKey(vfo, i.src)) && i.ship && i.ship.mmsi) local.add(String(i.ship.mmsi));
   let list = comShareAis.ships.filter((x) => x.lat != null && !local.has(String(x.mmsi)) && (!o.shAisMoving || (x.sog != null && x.sog >= 0.5)));
   if (q) {
     const lim = o.shAisDist * 1.852;
@@ -17922,9 +17913,9 @@ function comShareAisItems() {
 }
 /** The adsb.fi aircraft that pass the filter, as items of the COMPOSITE feed. */
 function comShareItems() {
-  if (!mapOpts.shAfi) return [];
+  if (!mapOpts.shAfi || !comCatOk("air")) return [];
   const o = mapOpts, q = mapQthV, local = new Set();
-  if (o.shNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (i.air && i.air.hex) local.add(String(i.air.hex).toUpperCase());
+  if (o.shNotLocal) for (const [vfo, d] of comFeeds) if (vfo !== "~share") for (const i of d.items) if (!comSrcOff(comKey(vfo, i.src)) && i.air && i.air.hex) local.add(String(i.air.hex).toUpperCase());
   let list = comShare.ac.filter((a) => {
     const hex = String(a.hex || "").toUpperCase(), gnd = a.alt_baro === "ground", alt = typeof a.alt_baro === "number" ? a.alt_baro : null;
     if (!/^[0-9A-F]{6}$/.test(hex) || local.has(hex) || (a.seen_pos || 0) > 60) return false;
@@ -17949,6 +17940,10 @@ const COM_GND_ZOOM = 11;   // aircraft on the ground shown from this zoom on (an
 let comMap = null, comLayers = null, comTimer = null, comFeeds = new Map(), comFitted = !!mapViewSaved("com");
 let comOff = new Set((recall("comOff") || "").split(",").filter(Boolean));   // "A:vdl2" … switched off by the user
 let comMerged = [], comDrawn = [], comMarks = new Map();
+// the map of a COMPOSITE DECODER page (cod_map.js) shows one kind only: "air" | "sonde" | "ship"; null = everything
+var comCat = null;
+const comCatOk = (k) => !comCat || comCat === k;
+const comSrcOff = (k) => !comCat && comOff.has(k);   // one kind: its sources are those of the decoder page
 // the sources switched off: kept in the browser for every window of the address (also the map alone in a new tab)
 function comOffSave() { try { localStorage.setItem("comOff", [...comOff].join(",")); } catch { /* this page only */ } }
 window.addEventListener("storage", (e) => {   // switched in another window
@@ -17959,10 +17954,10 @@ window.addEventListener("storage", (e) => {   // switched in another window
 });   // … and the marks on the map by object id   // all joined objects / those on the map now
 
 function comShown(open) {
-  if (open && !comTimer) {
+  if ((open || comCat) && !comTimer) {
     comPoll();
     comTimer = setInterval(comPoll, COM_POLL_MS);
-  } else if (!open && comTimer) {
+  } else if (!open && !comCat && comTimer) {
     clearInterval(comTimer);
     comTimer = null;
   }
@@ -17975,9 +17970,14 @@ async function comPoll() {
     try { return [v.name, await satFetch("/api/positions", undefined, v.base)]; } catch { return [v.name, null]; }
   }));
   const got = await (comFeeds.size ? all : busy("com", all));   // the first read (6 h history) takes a while
-  comFeeds = new Map(got.filter(([, d]) => d));
-  const f24 = await fr24ComFeed();   // the ADS-B RECEIVER (fr24.js), when set up
-  if (f24) comFeeds.set("~fr24", f24);
+  const feeds = new Map(got.filter(([, d]) => d));   // put together here, shown only when whole and filtered
+  const f24 = comCatOk("air") && typeof fr24ComFeed === "function" ? await fr24ComFeed() : null;   // the ADS-B RECEIVERS (fr24.js, loads after app.js: not yet at the first poll), when set up
+  if (f24) feeds.set("~fr24", f24);
+  if (comCat !== "air" && typeof piComFeeds === "function") for (const [k, f] of await piComFeeds()) feeds.set(k, f);   // sondes and ships of the Pi decoders (cod_pi.js)
+  if (typeof codCmComFeeds === "function") for (const [k, f] of await codCmComFeeds(comCat, feeds)) feeds.set(k, f);   // other members (cod_cm.js)
+  if (comCat && typeof codMapCat === "function") codMapCat(feeds);   // one kind only (cod_map.js)
+  if (typeof codMapFilter === "function") codMapFilter(feeds);   // a source switched off in the COMPOSITE DECODER adds nothing to the map (cod_pi.js)
+  comFeeds = feeds;
   await comShareLoad();
   renderComSrcs();
   await renderComMap();
@@ -17994,7 +17994,7 @@ function renderComSrcs() {
       b.className = "key small" + (comOff.has(k) ? "" : " on");
       b.dataset.k = k;
       b.style.setProperty("--sc", (COM_SRC[src] || ["", "#fff"])[1]);
-      b.textContent = `${vfo && vfo[0] !== "~" ? `VFO ${vfo} · ` : ""}${(COM_SRC[src] || [src.toUpperCase()])[0]} (${n})${hist ? " · history" : ""}`;
+      b.textContent = `${vfo && vfo[0] !== "~" ? `VFO ${vfo} · ` : vfo.startsWith("~pi ") ? `${vfo.split(" ")[1]} · ` : ""}${(COM_SRC[src] || [src.toUpperCase()])[0]} (${n})${hist ? " · history" : ""}`;
       b.title = hist ? "This decoder does not run now: the positions it saw in the last 6 hours (history kept over a server restart)"
         : "Positions of this decoder: live + what it saw in the last 6 hours (history kept over a server restart)";
       btns.push(b);
@@ -18050,9 +18050,11 @@ function comKm(a, b) {
 /** The items of the switched-on sources, the same object joined. Aircraft are joined by ICAO hex, registration,
  *  flight number (IATA and ICAO forms) or an uncommon squawk seen near in place and time; ships and sondes by
  *  source + id. The newest position wins; the trails are joined by time. */
+/** The serial of a radiosonde without the type the local decoder puts in front ("M20-507-2-02978" = SondeHub "507-2-02978"). */
+const comSondeSn = (sn) => String(sn || "").trim().toUpperCase().replace(/^(?:M10|M20|RS41|RS92|DFM|IMS100|IMET)[-_ ]/, "");
 function comMerge() {
   const list = [];
-  for (const [vfo, d] of comFeeds) for (const i of d.items) if (!comOff.has(comKey(vfo, i.src))) list.push({ vfo, i });
+  for (const [vfo, d] of comFeeds) for (const i of d.items) if (!comSrcOff(comKey(vfo, i.src))) list.push({ vfo, i });
   for (const i of comShareItems()) list.push({ vfo: "~share", i });   // Sharing (adsb.fi), filtered
   for (const i of comShareAisItems()) list.push({ vfo: "~share", i });   // Sharing (aisstream), filtered
   for (const i of comShareShItems()) list.push({ vfo: "~share", i });   // Sharing (SondeHub), filtered
@@ -18070,6 +18072,10 @@ function comMerge() {
   const byKey = new Map(), sq = [];
   list.forEach(({ i }, k) => {
     const a = i.air;
+    // a radiosonde by its serial, a ship by its MMSI: the same one from a local decoder and from sharing = one object
+    const other = i.sonde && comSondeSn(i.sonde.serial).length >= 4 ? ["sn:" + comSondeSn(i.sonde.serial), "serial"]
+      : i.ship && i.ship.mmsi ? ["mmsi:" + i.ship.mmsi, "MMSI"] : null;
+    if (other) { if (byKey.has(other[0])) join(byKey.get(other[0]), k, other[1]); else byKey.set(other[0], k); }
     if (!a) return;
     const hex = /^[0-9A-F]{6}$/i.test(a.hex || "") ? a.hex.toUpperCase() : /^[0-9A-F]{6}$/i.test(i.id) ? i.id.toUpperCase() : "";
     const reg = String(a.reg || "").toUpperCase().replace(/[\s.-]/g, "");
@@ -18135,6 +18141,13 @@ function comMerge() {
 let comSel = null;   // the selected aircraft (red, its popup open; a click on the map drops it)
 
 /** Heading from the last two trail points (when the source gives no track). */
+/** The course of an aircraft (track over the ground, degrees): sent by the aircraft (local ADS-B decoder or adsb.fi),
+ *  else from its last two positions; null when not known. comCrsTxt: as 245° ("" when not known). */
+function comCrs(m) {
+  const c = m.track ?? (m.air && m.air.track) ?? comHeading(m);
+  return c == null || !Number.isFinite(+c) ? null : ((Math.round(+c) % 360) + 360) % 360;
+}
+const comCrsTxt = (m) => { const c = comCrs(m); return c == null ? "" : `${String(c).padStart(3, "0")}°`; };
 function comHeading(m) {
   const t = m.trail, p = t[t.length - 1], q = t[t.length - 2];
   if (!p || !q) return null;
@@ -18151,7 +18164,7 @@ function comPartsHtml(m, bare) {   // bare: without its heading (in a details of
     const ids = [p.flight, p.reg, p.hex && /^[0-9A-F]{6}$/i.test(p.hex) ? p.hex.toUpperCase() : "", p.squawk && `sq ${p.squawk}`]
       .filter((x, k, a) => x && a.indexOf(x) === k);
     const sn = (COM_SRC[p.src] || [p.src])[0];
-    return `<tr><td>${p.vfo === "~share" ? "Sharing" : p.vfo === "~fr24" ? "Local" : p.vfo ? `VFO ${esc(p.vfo)}` : ""}</td><td title="${esc(sn)}"><b style="color:${(COM_SRC[p.src] || ["", "#fff"])[1]}">${esc(sn)}</b></td>` +
+    return `<tr><td>${p.vfo === "~share" ? "Sharing" : String(p.vfo).startsWith("~") ? "Remote" : p.vfo ? `VFO ${esc(p.vfo)}` : ""}</td><td title="${esc(sn)}"><b style="color:${(COM_SRC[p.src] || ["", "#fff"])[1]}">${esc(sn)}</b></td>` +
       `<td>${esc(ids.join(" · ") || p.label || p.id)}${p.n ? ` · ${p.n} msgs` : ""}</td><td title="${p.hist ? "from the history" : ""}">${hfdlUtc(p.t)}${p.hist ? " (history)" : ""}</td></tr>`;
   }).join("");
   const how = parts.length > 1 ? `joined by ${esc((m.joined || []).join(", ") || "?")}` : "one record, nothing joined";
@@ -18226,7 +18239,7 @@ function comTrackMenu(id, ev) {
   const m = comMerged.find((x) => x.id === id), box = document.fullscreenElement || (document.body.classList.contains("map-only") && $("comPane")) || document.body;   // fixed to the window (a tab: the page, a pane with a transform would move it; the map alone: its box, the rest of the page is hidden)
   if (!m) return;
   const t = comTrk.get(id) || {}, pre = m.sonde ? "s_" : m.ship ? "w_" : "";
-  const g = id === comSel || comMultiHas(id) ? true : m.srcs.every((x) => COM_SHARED.has(x)) ? "Shr" : false, def = (k) => mapOpts[pre + k + mapG(g)];
+  const g = comGroup(m, id === comSel || comMultiHas(id)), def = (k) => mapOpts[pre + k + mapG(g)];
   const lblOn = t.lbl != null ? t.lbl : def("lblShow") !== false;
   const opt = (list, cur, txt, d) => `<option value=""${cur == null ? " selected" : ""}>default (${escHtml(txt(d))})</option>` +
     list.map((v) => `<option value="${escHtml(String(v))}"${cur != null && String(cur) === String(v) ? " selected" : ""}>${escHtml(txt(v))}</option>`).join("");
@@ -18339,7 +18352,7 @@ const comGoneAt = new Map();
 let comPruneAt = 0;
 function comPrune() {
   const now = Date.now();
-  if (now - comPruneAt < 60000 || !comMap) return;
+  if (now - comPruneAt < 60000 || !comMap || comCat) return;   // one kind shown: the others are not gone
   comPruneAt = now;
   const ids = new Set(comMerged.map((m) => m.id)), offs = mapLblOffs(comMap);
   let trk = false, off = false;
@@ -18358,10 +18371,10 @@ function comPrune() {
 
 // ----- the bars over the bottom of the map: Tracks (the labels of all tracks) above Tracker (the view); each folds to
 // the left into its name and opens over the whole width of the map (remembered)
-const COM_BARS = [["tracks", "Tracks"], ["tracker", "Tracker"], ["maps", "Maps"], ["stca", "STCA"]];   // Maps: the map memories (mapmemo.js); STCA: stca.js
+const COM_BARS = [["srcs", "Sources"], ["tracks", "Tracks"], ["tracker", "Tracker"], ["maps", "Maps"], ["stca", "STCA"]];   // Maps: the map memories (mapmemo.js); STCA: stca.js
 try { localStorage.removeItem("comTbarOpen"); } catch { /* the former single bar */ }
 function comBarOpen(k) {
-  try { const v = JSON.parse(localStorage.getItem("comBarsOpen") || "{}") || {}; return v[k] !== false; } catch { return true; }
+  try { const v = JSON.parse(localStorage.getItem("comBarsOpen") || "{}") || {}; return k === "srcs" ? v[k] === true : v[k] !== false; } catch { return k !== "srcs"; }
 }
 function renderComTbar() {
   if (!comMap) return;
@@ -18374,6 +18387,7 @@ function renderComTbar() {
   }
   const lk = comLock && comMerged.find((x) => x.id === comLock);
   const body = {
+    srcs: typeof comSrcBarHtml === "function" ? comSrcBarHtml() : "",   // full screen / map alone (comsrc.js)
     tracks: `<button type="button" data-tb="show" title="The labels of all tracks on the map shown">Show all labels</button>` +
       `<button type="button" data-tb="hide" title="The labels of all tracks on the map hidden (an emergency keeps its label)">Hide all labels</button>`,
     tracker: `<button type="button" data-tb="center" title="The station in the middle of the map, the zoom stays">Center</button>` +
@@ -18385,7 +18399,7 @@ function renderComTbar() {
     maps: mapMemoBarHtml(),
     stca: stcaBarHtml(),
   };
-  const html = COM_BARS.map(([k, name]) => {
+  const html = COM_BARS.filter(([k]) => k !== "stca" || comCatOk("air")).map(([k, name]) => {
     const open = comBarOpen(k);
     return `<div class="com-bar${open ? " open" : ""}" data-bar="${k}"><button type="button" class="com-bar-fold" data-tb="fold" title="${open ? "Fold" : "Open"} ${name}">${open ? "◀" : "▶"} ${name}</button>${open ? body[k] : ""}</div>`;
   }).join("");
@@ -18403,6 +18417,8 @@ document.addEventListener("click", (e) => {
       localStorage.setItem("comBarsOpen", JSON.stringify(v));
     } catch { /* this page only */ }
     renderComTbar();
+  } else if (a === "src" || a === "share") {
+    comSrcBarClick(b);
   } else if (a === "center") {
     mapQth().then((q) => { if (q && comMap) comMap.panTo([q.lat, q.lon]); });
   } else if (a === "find") {
@@ -18427,6 +18443,8 @@ document.addEventListener("click", (e) => {
   bar.className = "com-split";
   bar.title = "Drag to make the map / the lists wider";
   body.insertBefore(bar, side);
+  let sideW = 0;   // another width of the lists: the columns fitted again (also the window, full screen, a new window)
+  new ResizeObserver(() => { if (side.clientWidth !== sideW) { sideW = side.clientWidth; if ($("comList")) renderComList(); } }).observe(side);
   const setW = (w) => { side.style.flex = `0 0 ${w}px`; if (comMap) comMap.invalidateSize(); };
   try { const w = +localStorage.getItem("comSideW"); if (w >= 200) setW(w); } catch { /* the default width */ }
   bar.addEventListener("pointerdown", (e) => {
@@ -18453,7 +18471,7 @@ function comCounts(list) {
   for (const m of list) {
     const shr = m.srcs.every((x) => COM_SHARED.has(x));
     mapKindPre = m.sonde ? "s_" : m.ship ? "w_" : "";
-    const st = mapO("stale", shr ? "Shr" : false), old = now - m.t > (st ? st * 60 : COM_OLD_S) ? 1 : 0;
+    const st = mapO("stale", comGroup(m, false)), old = now - m.t > (st ? st * 60 : COM_OLD_S) ? 1 : 0;
     c.tot[old]++;
     c[shr ? "shr" : "loc"][old]++;
   }
@@ -18540,6 +18558,16 @@ async function comMapOpen() {
   let gndIn = comMap.getZoom() >= COM_GND_ZOOM;
   comMap.on("zoomend", () => { const v = comMap.getZoom() >= COM_GND_ZOOM; if (v !== gndIn) { gndIn = v; renderComMap(); } });
   comLayers = { gs: L.layerGroup().addTo(comMap), tracks: L.layerGroup().addTo(comMap), marks: L.layerGroup().addTo(comMap) };
+  const st = $("comStatus"), gap = st && st.querySelector(".com-status-gap");   // the zoom of the map in the status row
+  if (gap && !$("comStatZoom")) {
+    const z = document.createElement("span");
+    z.id = "comStatZoom";
+    z.title = "The zoom level of the map";
+    st.insertBefore(z, gap);
+    const zs = () => { z.textContent = `Zoom ${comMap.getZoom()}`; };
+    comMap.on("zoomend", zs);
+    zs();
+  }
   comMapSettings(comMap, "com", () => renderComMap());   // the map settings window (⚙)
   try {
     const s = await satFetch("/api/location");
@@ -18555,7 +18583,7 @@ async function comMapOpen() {
 
 async function renderComMap() {
   if (mapLblDrag) return;   // a label is being dragged: the marks are made again on each render
-  if (bodyTab !== "com" || !(await comMapOpen())) return;
+  if ((bodyTab !== "com" && !comCat) || !(await comMapOpen())) return;
   comMap.invalidateSize();
   const esc = escHtml, now = Date.now() / 1000;
   comMerged = comMerge();
@@ -18566,7 +18594,7 @@ async function renderComMap() {
   for (const [vfo, d] of comFeeds) {
     for (const g of d.gs) {
       const k = `${g.src}:${g.id}`;
-      if (comOff.has(comKey(vfo, g.src)) || seen.has(k)) continue;
+      if (comSrcOff(comKey(vfo, g.src)) || seen.has(k)) continue;
       seen.add(k);
       const [name, col] = COM_SRC[g.src] || [g.src, "#fff"];
       L.marker([g.lat, g.lon], { icon: L.divIcon({ className: "com-gs", html: `<span style="--sc:${col}">▲</span>`, iconSize: [12, 12], iconAnchor: [6, 6] }), zIndexOffset: -1000 })
@@ -18577,8 +18605,9 @@ async function renderComMap() {
   comDrawn = [];
   if (comSel && !comMerged.some((m) => m.id === comSel)) comSel = null;
   for (const m of comMerged) {
-    const col = (COM_SRC[m.srcs[0]] || ["", "#fff"])[1], old = now - m.t > COM_OLD_S, sel = m.id === comSel || comMultiHas(m.id);
-    const g = sel ? true : m.srcs.every((x) => COM_SHARED.has(x)) ? "Shr" : false;   // selected / only from shared sources / local
+    const heard = (m.parts || []).filter((p) => p.vfo !== "~share"), cmOnly = heard.length > 0 && heard.every((p) => String(p.vfo).startsWith("~pi COMMUNITY"));   // heard by other members only: their colour
+    const col = cmOnly ? "#c08cff" : (COM_SRC[m.srcs[0]] || ["", "#fff"])[1], old = now - m.t > COM_OLD_S, sel = m.id === comSel || comMultiHas(m.id);
+    const g = comGroup(m, sel);   // selected / only from shared sources / only remote decoders / local
     mapKindPre = m.sonde ? "s_" : m.ship ? "w_" : "";   // the settings of its kind
     mapTrkOv = comTrk.get(m.id) || null;   // and those of this track (Track menu)
     const kindOff = !comKindOn(m.air ? "air" : m.ship ? "ship" : m.sonde ? "sonde" : "");
@@ -18608,7 +18637,7 @@ async function renderComMap() {
       const fl = a.ground ? "GND" : a.alt_ft != null ? `FL${String(Math.round(a.alt_ft / 100)).padStart(3, "0")}` : "";
       emerg = mapEmerg(a.squawk);
       label = (emerg ? mapLabelEmerg : mapLabel)({ at: m, name: a.flight || a.reg || a.hex || m.label, reg: a.reg, id: a.hex, type: a.type, alt: fl,
-        spd: a.gs_kt != null && !a.ground ? `${Math.round(a.gs_kt)} kt` : "", sq: a.squawk, desc: a.desc, src,
+        spd: a.gs_kt != null && !a.ground ? `${Math.round(a.gs_kt)} kt` : "", crs: comCrsTxt(m), sq: a.squawk, desc: a.desc, src,
         trend: a.ground || a.vs_fpm == null || Math.abs(a.vs_fpm) < 256 ? 0 : Math.sign(a.vs_fpm) }, g);   // ↑ / ↓ after the level
       icon = L.divIcon({ className: `hfdl-plane${sel ? " sel" : ""}${old ? " old" : ""}`, html: svg, iconSize: [22, 22], iconAnchor: [11, 11] });
       cls = "hfdl-label";
@@ -18624,7 +18653,9 @@ async function renderComMap() {
       icon = L.divIcon({ className: `com-mark${old ? " old" : ""}`, html: `<span style="--sc:${col}">●</span>`, iconSize: [16, 16], iconAnchor: [8, 8] });
       label = mapLabel({ name: m.label, src, at: m }, g);
     }
-    const k = mapIconK(g, emerg), ic = mapIcon(icon, g, emerg, m.t, m.srcs.every((x) => COM_SHARED.has(x))), id = m.id;
+    const k = mapIconK(g, emerg), id = m.id;
+    let ic = mapIcon(icon, g, emerg, m.t, m.srcs.every((x) => COM_SHARED.has(x)));
+    if (cmOnly && !emerg && !mapO("cIcon", g)) ic = L.divIcon({ ...ic.options, className: `${ic.options.className} cm-only` });   // COMMUNITY colour (cod_map.css)
     const isig = `${ic.options.className}|${ic.options.html}|${ic.options.iconSize}|${cls}`;
     let mk = comMarks.get(id);
     if (mk && mk._isig && mk._isig.split("|").pop() !== cls) { mk.remove(); mk = null; }   // another kind of label: made again
@@ -18685,6 +18716,7 @@ const COM_LIST_ITEMS = (() => {
       I("type", "Type", (m) => `<span class="stype">${esc(m.air.type || "")}</span>`), I("desc", "Model", (m) => esc(m.air.desc || "")),
       I("alt", "FL", (m) => (m.air.ground ? "GND" : m.air.alt_ft != null ? String(Math.round(m.air.alt_ft / 100)).padStart(3, "0") + comTrend(m.air) : ""), (m) => (m.air.ground ? -1 : m.air.alt_ft ?? -2)),
       I("spd", "kt", (m) => (m.air.gs_kt != null && !m.air.ground ? Math.round(m.air.gs_kt) : ""), (m) => m.air.gs_kt ?? -1),
+      I("crs", "HDG", (m) => comCrsTxt(m), (m) => comCrs(m) ?? 999),
       I("sq", "Sq", (m) => esc(m.air.squawk || "")), ad, age, src,
     ],
     s_: [
@@ -18741,10 +18773,20 @@ function comListOn(p) {
 /** [[id, line]…] of the items shown (without the name), in their order. */
 function comListCfg(p) { const on = comListOn(p); return mapTokLines(comListTok(p)).filter(([id]) => on.has(id)); }
 const comListFlag = (p) => mapOpts[p + "listFlag"] !== false;
+// a narrow panel: the columns are dropped one by one from the right (whatever the order set in the map settings), so
+// that the flag and the callsign stay readable; COM_LIST_W = the widths of .com-lt th (style.css)
+const COM_LIST_NAME_W = 112, COM_LIST_W = { type: 44, alt: 46, spd: 36, ad: 66, age: 42, sq: 40, reg: 60, id: 56, desc: 84, src: 70, freq: 58, vs: 42, temp: 42, rh: 40, state: 62, land: 72, crs: 40, nav: 72, dest: 62, call: 56 };
+/** [line 1, line 2] cut to the columns that fit beside the name in w px. */
+function comListFit(l1, l2, w) {
+  let n = 0, used = COM_LIST_NAME_W;
+  const cols = Math.max(l1.length, l2.length);
+  while (n < cols && (w <= 0 || used + (COM_LIST_W[(l1[n] || l2[n]).id] || 50) + 8 <= w)) used += (COM_LIST_W[(l1[n] || l2[n]).id] || 50) + 8, n++;
+  return [l1.slice(0, n), l2.slice(0, n)];
+}
 const comEmerg = new Map();   // aircraft id -> the last time it had an emergency squawk (s)
 let comListSort = (() => { try { return JSON.parse(localStorage.getItem("comListSort") || "{}") || {}; } catch { return {}; } })();
 let comKindOff = (() => { try { const v = JSON.parse(localStorage.getItem("comKindOff") || "[]"); return new Set(Array.isArray(v) ? v : []); } catch { return new Set(); } })();
-const comKindOn = (k) => !comKindOff.has(k);
+const comKindOn = (k) => comCat === k || !comKindOff.has(k);   // a one-kind map always shows its kind
 function comListOpen() {
   try { const v = JSON.parse(localStorage.getItem("comListOpen") || "null"); return Array.isArray(v) ? v : ["air"]; } catch { return ["air"]; }
 }
@@ -18776,7 +18818,7 @@ function renderComList() {
   for (const [k, , p] of COM_LISTS) {
     const sec = box.querySelector(`details[data-list="${k}"]`), list = (comDrawn || []).filter((m) => m[k]);
     const items = new Map(COM_LIST_ITEMS[p].map((x) => [x.id, x])), cfg = comListCfg(p), flag = comListFlag(p);
-    const l1 = cfg.filter((x) => x[1] === 1).map((x) => items.get(x[0])), l2 = cfg.filter((x) => x[1] === 2).map((x) => items.get(x[0]));
+    const [l1, l2] = comListFit(cfg.filter((x) => x[1] === 1).map((x) => items.get(x[0])), cfg.filter((x) => x[1] === 2).map((x) => items.get(x[0])), box.clientWidth - 12);
     const ncol = Math.max(1, l1.length, l2.length), nl = l2.length ? 2 : 1, nameIt = items.get("name");
     const srt = comListSort[k] && items.has(comListSort[k].key) ? comListSort[k] : { key: "age", dir: 1 };
     const th = (it) => `<th data-sort="${it.id}" class="c-${it.id}${it.id === srt.key ? ` sorted${srt.dir < 0 ? " desc" : ""}` : ""}">${it.h}</th>`;
@@ -19059,7 +19101,7 @@ const MAP_STALE = [0, 1, 2, 3, 5, 10];   // icon in the "no position" colour aft
 // the items a label can show, per kind (aircrafts: no prefix, radiosondes s_, ships w_)
 const MAP_LBL_KIND = {
   "": [["name", "Flight / callsign"], ["reg", "Registration"], ["id", "ICAO address"], ["type", "Type"], ["desc", "Aircraft model"],
-    ["alt", "Altitude (FL)"], ["spd", "Speed"], ["vs", "Climb"], ["sq", "Squawk"], ["ad", "A/D (azimuth / distance)"], ["src", "Source"], ["note", "Note"]],
+    ["alt", "Altitude (FL)"], ["spd", "Speed"], ["crs", "Heading (HDG)"], ["vs", "Climb"], ["sq", "Squawk"], ["ad", "A/D (azimuth / distance)"], ["src", "Source"], ["note", "Note"]],
   s_: [["name", "Serial"], ["type", "Type"], ["freq", "Frequency"], ["alt", "Altitude"], ["vs", "Climb"], ["spd", "Speed"],
     ["temp", "Temperature"], ["rh", "Humidity"], ["state", "State"], ["land", "Predicted landing"], ["ad", "A/D (azimuth / distance)"], ["src", "Source"], ["note", "Note"]],
   w_: [["name", "Name"], ["id", "MMSI"], ["call", "Call sign"], ["type", "Type"], ["spd", "Speed"], ["crs", "Course"], ["nav", "Navigation status"],
@@ -19072,12 +19114,33 @@ const MAP_LBL_DEF_KIND = {
 // all items (to check what is stored and to keep the order)
 const MAP_LBL = [...new Map(Object.values(MAP_LBL_KIND).flat().filter((x) => x[0] !== "note").map((x) => [x[0], x])).values()];
 const MAP_LBL_DEF = { lbl: ["name", "type", "alt", "freq"], lblSel: ["name", "reg", "id", "type", "alt", "spd", "vs", "sq", "freq", "src"] };
+// the columns of the object settings: Selected, Local, Remote decoders (Rem), Sharing (Shr). A setting the Rem column does
+// not have yet (stored before it, a map memory, the defaults) is a copy of the Local one
+function mapRemFill(o) {
+  const r = { ...o };
+  for (const k of Object.keys(o)) {
+    if (/^([sw]_)?(trails|icon|font|lbl|bg|drop|stale|cStale|pred|sym|noUnits|lblShow|lblNote|cIcon|cTrail|cTrailDn|cPred|cText)$/.test(k)) for (const c of ["Rem", "Cm"]) if (r[k + c] === undefined && !(c === "Cm" && /c(Icon|Trail|TrailDn|Pred|Text)$/.test(k))) r[k + c] = o[k];   // Community keeps its own colour
+  }
+  if (r.symSel === undefined && o.sym !== undefined) r.symSel = o.sym;   // the selected one had the symbol of the local ones
+  return r;
+}
+/** The column of an object on the COMPOSITE map: selected; only from shared sources; only heard by remote decoders (the
+ *  ADS-B receivers and the Pi decoders, none of the VFOs hears it now); else local. */
+function comGroup(m, sel) {
+  if (sel) return true;
+  if (m.srcs.every((x) => COM_SHARED.has(x))) return "Shr";
+  const dec = (m.parts || []).filter((p) => p.vfo !== "~share"), live = dec.filter((p) => !p.hist);
+  const use = live.length ? live : dec;
+  if (use.length && use.every((p) => String(p.vfo).startsWith("~pi COMMUNITY"))) return "Cm";   // only other members hear it
+  return use.length && use.every((p) => String(p.vfo).startsWith("~")) ? "Rem" : false;
+}
 function mapOptsRead() { const r = mapOptsRead0(); return mapOptsKinds(mapOptsRaw(), r); }   // mapOptsRead0 first: it reads the stored settings that mapOptsRaw gives
 let mapOptsRawV = {};
 function mapOptsRaw() { return mapOptsRawV; }
 function mapOptsRead0() {
   let o = null;
   try { o = JSON.parse(localStorage.getItem(MAP_OPT_KEY) || "null"); } catch { o = null; }
+  if (o && typeof o === "object") o = mapRemFill(o);
   mapOptsRawV = o && typeof o === "object" ? o : {};
   if (!o || typeof o !== "object") {   // the first time: from the old per-map switches (any map with the radar on → on)
     o = {};
@@ -19116,7 +19179,18 @@ function mapOptsRead0() {
     ad: !!o.ad, adMax: MAP_AD_MAX.includes(+o.adMax) ? +o.adMax : 200, adUnit: o.adUnit === "nm" ? "nm" : "km", adFine: !!o.adFine,
     cAd: mapHex(o.cAd, "#6cb8ff"), adOpa: MAP_AD_OPA.includes(+o.adOpa) ? +o.adOpa : 0.6,
     cAdFine: mapHex(o.cAdFine, "#6cb8ff"), adFineOpa: MAP_AD_OPA.includes(+o.adFineOpa) ? +o.adFineOpa : 0.3,
-    ...Object.fromEntries(Object.keys(MAP_COLORS).flatMap((k) => [k, k + "Sel", k + "Shr"]).map((k) => [k, /^#[0-9a-f]{6}$/i.test(o[k] || "") ? o[k] : ""])),
+    ...Object.fromEntries(Object.keys(MAP_COLORS).flatMap((k) => [k, k + "Sel", k + "Rem", k + "Shr", k + "Cm"]).map((k) => [k, /^#[0-9a-f]{6}$/i.test(o[k] || "") ? o[k] : ""])),
+    // Remote decoders
+    trailsRem: trail(o.trailsRem), iconRem: k(MAP_ICON_K, o.iconRem), predRem: MAP_PRED.includes(+o.predRem) ? +o.predRem : 0,
+    symRem: MAP_SYMS.some(([v]) => v === o.symRem) ? o.symRem : "icon", staleRem: MAP_STALE.includes(+o.staleRem) ? +o.staleRem : 0,
+    cStaleRem: mapHex(o.cStaleRem, "#8a929c"), dropRem: MAP_DROP.includes(+o.dropRem) ? +o.dropRem : 0, noUnitsRem: !!o.noUnitsRem,
+    fontRem: k(MAP_FONT_K, o.fontRem), bgRem: MAP_LBL_BG.includes(+o.bgRem) ? +o.bgRem : 0.85, lblRem: lbl(o.lblRem, MAP_LBL_DEF.lbl),
+    // Community: heard only by other members
+    trailsCm: trail(o.trailsCm), iconCm: k(MAP_ICON_K, o.iconCm), predCm: MAP_PRED.includes(+o.predCm) ? +o.predCm : 0,
+    symCm: MAP_SYMS.some(([v]) => v === o.symCm) ? o.symCm : "icon", staleCm: MAP_STALE.includes(+o.staleCm) ? +o.staleCm : 0,
+    cStaleCm: mapHex(o.cStaleCm, "#8a929c"), dropCm: MAP_DROP.includes(+o.dropCm) ? +o.dropCm : 0, noUnitsCm: !!o.noUnitsCm,
+    fontCm: k(MAP_FONT_K, o.fontCm), bgCm: MAP_LBL_BG.includes(+o.bgCm) ? +o.bgCm : 0.85, lblCm: lbl(o.lblCm, MAP_LBL_DEF.lbl),
+    symSel: MAP_SYMS.some(([v]) => v === o.symSel) ? o.symSel : "icon",
     // Sharing: objects from other stations (to come)
     trailsShr: trail(o.trailsShr), iconShr: k(MAP_ICON_K, o.iconShr), predShr: MAP_PRED.includes(+o.predShr) ? +o.predShr : 0,
     symShr: MAP_SYMS.some(([v]) => v === o.symShr) ? o.symShr : "icon", staleShr: MAP_STALE.includes(+o.staleShr) ? +o.staleShr : 0,
@@ -19129,7 +19203,7 @@ function mapOptsRead0() {
     shAis: !!o.shAis, shAisDist: MAP_SH_DIST.includes(+o.shAisDist) ? +o.shAisDist : 50, shAisMax: MAP_SH_MAX.includes(+o.shAisMax) ? +o.shAisMax : 100,
     shAisNotLocal: o.shAisNotLocal != null ? !!o.shAisNotLocal : true, shAisMoving: !!o.shAisMoving,
     noUnits: !!o.noUnits, noUnitsSel: !!o.noUnitsSel, noUnitsShr: !!o.noUnitsShr,
-    ...Object.fromEntries(["lblShow", "lblNote"].flatMap((x) => ["", "Sel", "Shr"].map((suf) => [x + suf, o[x + suf] !== false]))),   // label shown / its note (default on)
+    ...Object.fromEntries(["lblShow", "lblNote"].flatMap((x) => ["", "Sel", "Rem", "Shr", "Cm"].map((suf) => [x + suf, o[x + suf] !== false]))),   // label shown / its note (default on)
     lblLine: o.lblLine, list: o.list, lblTok: o.lblTok, listTok: o.listTok, listOn: o.listOn, listFlag: o.listFlag,   // aircrafts: label / list order (checked when used)
     fontShr: k(MAP_FONT_K, o.fontShr), bgShr: MAP_LBL_BG.includes(+o.bgShr) ? +o.bgShr : 0.85, lblShr: lbl(o.lblShr, MAP_LBL_DEF.lbl),
     stca: stcaOptsNorm(o.stca),   // COMPOSITE: STCA (stca.js)
@@ -19142,7 +19216,7 @@ function mapOptsKinds(o, r) {
   const trail = (v) => (MAP_TRAILS.some(([x]) => x === v) ? v : "full"), k = (list, v, d) => (list.includes(+v) ? +v : d);
   for (const [x, d] of Object.entries(SONDE_PRED_C)) r["s_" + x] = mapHex(o["s_" + x], d);   // landing prediction of the radiosondes
   for (const pre of ["s_", "w_"]) {
-    for (const suf of ["", "Sel", "Shr"]) {
+    for (const suf of ["", "Sel", "Rem", "Shr", "Cm"]) {
       const g = (x) => o[pre + x + suf];
       r[pre + "trails" + suf] = trail(g("trails"));
       r[pre + "icon" + suf] = k(MAP_ICON_K, g("icon"), 1);
@@ -19184,7 +19258,7 @@ window.addEventListener("storage", (e) => {   // changed in another tab / window
 });
 
 // the column of the map settings an object takes: g = true (selected), "Shr" (only from shared sources) or false (local)
-const mapG = (g) => (g === true ? "Sel" : g === "Shr" ? "Shr" : "");
+const mapG = (g) => (g === true ? "Sel" : g === "Rem" || g === "Shr" || g === "Cm" ? g : "");
 // the object settings are per kind: aircraft (no prefix), radiosondes (s_), ships (w_); set while an object is drawn
 const MAP_KIND_KEYS = new Set(["trails", "icon", "pred", "cIcon", "cTrail", "cTrailDn", "cPred", "stale", "cStale", "drop", "lbl", "font", "bg", "cText", "noUnits", "lblShow", "lblNote"]);
 let mapKindPre = "";
@@ -19359,8 +19433,8 @@ function mapOutlineColor(cls, c, cStale, emerg) {
 }
 /** The icon as the map settings say; shared = an object only from shared sources: the outline of the icon, not filled. */
 function mapIcon(icon, sel, emerg, t, shared) {
-  const o = icon.options, k = mapO("icon", sel) * (emerg ? 1.5 : 1), c = mapO("cIcon", sel), sym = sel === "Shr" ? mapOpts.symShr : mapOpts.sym;
-  const gs = sel === "Shr" ? "Shr" : false, stale = mapO("stale", gs), cStale = mapO("cStale", gs);   // the selected one: as the local ones
+  const o = icon.options, k = mapO("icon", sel) * (emerg ? 1.5 : 1), c = mapO("cIcon", sel), sym = mapOpts["sym" + mapG(sel)];
+  const gs = sel === true ? false : sel, stale = mapO("stale", gs), cStale = mapO("cStale", gs);   // the selected one: as the local ones
   // "no position" (grey by default): after the time of the map settings, or the map's own time (auto)
   let cls = o.className, html = o.html;
   if (MAP_SYM_SVG[sym] && /\bhfdl-plane\b/.test(cls)) html = MAP_SYM_SVG[sym];   // an aircraft as another symbol
@@ -19395,7 +19469,10 @@ function mapTokNorm(tok, ids, nLines) {
   tok = tok.filter((t, i) => (t[0] === "|" ? ++seen < nLines : tok.indexOf(t) === i));   // at most nLines - 1 line marks
   let marks = tok.filter((t) => t[0] === "|").length;
   while (marks < nLines - 1) { tok.push("|"); marks++; }
-  for (const id of ids) if (!tok.includes(id)) tok.push(id);
+  for (const id of ids) if (!tok.includes(id)) {   // a new item: at the end, but before the note (the note stays last)
+    const at = id !== "note" ? tok.indexOf("note") : -1;
+    if (at >= 0) tok.splice(at, 0, id); else tok.push(id);
+  }
   let n = 1;
   return tok.map((t) => (t[0] === "|" ? `|${++n}` : t));
 }
@@ -19708,7 +19785,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
   // the settings window
   const extra = [];   // [layer, name] of more switches of this map (e.g. the sonde launch sites)
   const objSig = () => JSON.stringify(Object.keys(mapOpts).filter((k) => /^[sw]_|^(lbl|font|bg|cText|noUnits|list)/.test(k)).map((k) => mapOpts[k])) + JSON.stringify(["trails", "trailsSel", "icon", "iconSel", "font", "fontSel", "lbl", "lblSel", "drop",
-    "trailsShr", "iconShr", "symShr", "predShr", "staleShr", "cStaleShr", "dropShr", "fontShr", "bgShr", "lblShr", "noUnits", "noUnitsSel", "noUnitsShr", "bg", "bgSel", "pred", "predSel", "adUnit", "stale", "cStale", "sym", ...(kind === "adsb" ? Object.keys(mapOpts).filter((k) => /^(rng|cRng|oRng|fRng|pRng)/.test(k)) : []), ...Object.keys(MAP_COLORS).flatMap((k) => [k, k + "Sel"])].map((k) => mapOpts[k]));
+    "trailsRem", "iconRem", "symRem", "predRem", "staleRem", "cStaleRem", "dropRem", "fontRem", "bgRem", "lblRem", "noUnitsRem", "trailsCm", "iconCm", "symCm", "symSel", "predCm", "staleCm", "cStaleCm", "dropCm", "fontCm", "bgCm", "lblCm", "noUnitsCm", "trailsShr", "iconShr", "symShr", "predShr", "staleShr", "cStaleShr", "dropShr", "fontShr", "bgShr", "lblShr", "noUnits", "noUnitsSel", "noUnitsShr", "bg", "bgSel", "pred", "predSel", "adUnit", "stale", "cStale", "sym", ...(kind === "adsb" ? Object.keys(mapOpts).filter((k) => /^(rng|cRng|oRng|fRng|pRng)/.test(k)) : []), ...Object.keys(MAP_COLORS).flatMap((k) => [k, k + "Sel", k + "Rem", k + "Cm"])].map((k) => mapOpts[k]));
   let panel = null, objShown = objSig();
   const Ctl = L.Control.extend({
     onAdd() {
@@ -19748,7 +19825,9 @@ function comMapSettings(map, kind, rerender, noTrails) {
           return;
         }
         if (!e.target.matches || !e.target.matches("details[data-sec]")) return;
-        const open = [...panel.querySelectorAll("details[data-sec][open]")].map((d) => d.dataset.sec);
+        const here = [...panel.querySelectorAll("details[data-sec]")].map((d) => d.dataset.sec);
+        const open = [...panel.querySelectorAll("details[data-sec][open]")].map((d) => d.dataset.sec)
+          .concat(secOpen().filter((id) => !here.includes(id)));   // those not in this window now keep their state
         try { localStorage.setItem("mapOptsOpen", JSON.stringify(open)); } catch { /* this page only */ }
       }, true);
       // the items / line marks of Label and List: dragged with the mouse within their table
@@ -19826,6 +19905,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
   });
   // COMPOSITE: one switch per VFO and decoder with positions (the SOURCES row above the map does the same)
   function srcHtml() {
+    if (comCat) return codMapSrcHtml(comCat === "air" ? shareHtml() : comCat === "sonde" ? shareShHtml() : shareAisHtml());   // cod_map.js
     const rows = { air: [], sonde: [], ship: [] }, kindOf = (src) => (src === "sonde" ? "sonde" : src === "ais" ? "ship" : "air");
     for (const [vfo, d] of comFeeds) {
       if (vfo === "~share") continue;
@@ -19883,6 +19963,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
         `<label><input type="checkbox" data-o="shNotLocal"${o.shNotLocal ? " checked" : ""}> only aircraft the local decoders do not hear</label>` +
         `<label><input type="checkbox" data-o="shGround"${o.shGround ? " checked" : ""}> also aircraft on the ground</label>` : "");
   }
+  if (kind === "com") map._optsCat = () => { rangeApply(); if (panel && !panel.hidden) fill(); };   // the kind shown changed (cod_map.js)
   if (kind === "com") map._optsSources = (force) => {   // the sources changed (each poll): the section shows them again
     const body = panel && !panel.hidden && panel.querySelector('details[data-sec="sources"] .map-opts-body');
     if (body && (force || !body.contains(document.activeElement))) body.innerHTML = srcHtml();
@@ -19896,7 +19977,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
     const sel = (list, name) => (k) => `<select data-o="${k}">${list.map((v) => `<option value="${v}"${v === o[k] ? " selected" : ""}>${name(v)}</option>`).join("")}</select>`;
     const row = (name, k, cell) => `<tr><th>${name}</th><td>${cell(k + "Sel")}</td><td>${cell(k)}</td></tr>`;
     const box = (k, id) => `<input type="checkbox" data-l="${k}" value="${id}"${mapAdIds(o[k] || []).includes(id) ? " checked" : ""}>`;
-    const color = (base) => (k) => `<span class="map-opts-c${o[k] ? "" : " auto"}"><input type="color" data-c="${k}" value="${o[k] || MAP_COLORS[base][k.endsWith("Sel") ? 1 : 0]}">` +
+    const color = (base) => (k) => `<span class="map-opts-c${o[k] ? "" : " auto"}"><input type="color" data-c="${k}" value="${o[k] || (k.endsWith("Cm") && base !== "cText" ? "#c08cff" : MAP_COLORS[base][k.endsWith("Sel") ? 1 : 0])}">` +
       `<button type="button" data-cr="${k}" title="Automatic: the map's own colours">auto</button></span>`;
     const sec = (id, title, hint, body) => `<details class="map-opts-sec" data-sec="${id}"${open.includes(id) ? " open" : ""}><summary>${title}` +
       `${hint ? ` <small>${hint}</small>` : ""}</summary><div class="map-opts-body">${body}</div></details>`;
@@ -19934,7 +20015,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
     const mapSec = part("vmaps", "Vector maps", "airspaces, FUA, airports, navaids, transmitters, channels", "",
       part("vsrc", "Map sources", "openAIP, OurAirports, OSM, FUA, MEMORIES, own files", vmSourcesHtml()) + part("vlist", "Maps", "what is shown", vmSettingsHtml())) +
       part("mbase", "Base map", "tiles, OpenSeaMap", baseSec) +
-      part("mad", "A/D map", "azimuth / distance rings", adSec) + part("mrng", "ADS-B range", "farthest positions per altitude", rngSec) +
+      part("mad", "A/D map", "azimuth / distance rings", adSec) + (kind !== "com" || comCatOk("air") ? part("mrng", "ADS-B range", "farthest positions per altitude", rngSec) : "") +
       (stSec ? part("mst", "Station", "your location (MENU › SETUP › LOCATION)", stSec) : "");
     const weatherSec =
       sub("Precipitation", "RainViewer radar") +
@@ -19945,33 +20026,33 @@ function comMapSettings(map, kind, rerender, noTrails) {
       `<label><input type="checkbox" data-o="cld"${o.cld ? " checked" : ""}> Show the clouds</label>` +
       `<label>Opacity <input type="range" data-o="cldOpa" min="10" max="100" step="5" value="${Math.round(o.cldOpa * 100)}"> <span class="map-opts-opa" data-for="cldOpa">${Math.round(o.cldOpa * 100)} %</span></label>`;
     // three columns: the selected object, the others of the local decoders, and the objects shared by other stations
-    const row3 = (name, k, cell) => `<tr><th>${name}</th><td>${cell(k + "Sel")}</td><td>${cell(k)}</td><td>${cell(k + "Shr")}</td></tr>`;
-    const row2 = (name, k, cell, selText, title) => `<tr><th${title ? ` title="${title}"` : ""}>${name}</th><td class="muted">${selText}</td><td>${cell(k)}</td><td>${cell(k + "Shr")}</td></tr>`;
+    const row3 = (name, k, cell) => `<tr><th>${name}</th><td>${cell(k + "Sel")}</td><td>${cell(k)}</td><td>${cell(k + "Rem")}</td><td>${cell(k + "Cm")}</td><td>${cell(k + "Shr")}</td></tr>`;
+    const row2 = (name, k, cell, selText, title) => `<tr><th${title ? ` title="${title}"` : ""}>${name}</th><td class="muted">${selText}</td><td>${cell(k)}</td><td>${cell(k + "Rem")}</td><td>${cell(k + "Cm")}</td><td>${cell(k + "Shr")}</td></tr>`;
     const cp = (k) => `<input type="color" class="map-opts-cp" data-o="${k}" value="${o[k]}">`;
     const symSel = sel(MAP_SYMS.map(([v]) => v), (v) => MAP_SYMS.find(([x]) => x === v)[1]);
     // one table per kind (aircraft: no prefix, radiosondes s_, ships w_)
     const subOpen = (() => { try { return JSON.parse(localStorage.getItem("mapOptsSub") || "{}") || {}; } catch { return {}; } })();
     const sub2 = (p, id, title, hint, body) => `<details class="map-opts-subsec" data-subsec="${id}" data-kind="${p || "a_"}"${subOpen[p || "a_"] === id ? " open" : ""}>` +
       `<summary>${title} <small>${hint}</small></summary>${body}</details>`;
-    const predSel = (p) => (p === "s_" ? sel(["land", ...MAP_PRED], (v) => (v === "land" ? "landing (SONDE)" : v ? `${v} min` : "Off")) : sel(MAP_PRED, (v) => (v ? `${v} min` : "Off")));
+    const predSel = (p) => (p === "s_" ? sel(["land", ...MAP_PRED], (v) => (v === "land" ? "landing" : v ? `${v} min` : "Off")) : sel(MAP_PRED, (v) => (v ? `${v} min` : "Off")));
     // an item or a line mark: a row dragged with the mouse (the grip at the right); "Line 1:" stays at the top
     const mvBtns = (attr, p, i) => `<td class="map-opts-grip" title="Drag to move">⠿</td>`;
     const drag = (dk, p, i) => ` draggable="true" data-dk="${dk}" data-p="${p}" data-i="${i}"`;
     const lineRow = (n, cols, dk, p, i) => `<tr class="map-opts-line"${n > 1 ? drag(dk, p, i) : ` data-dk="${dk}" data-p="${p}" data-i="-1"`}><th colspan="${cols}">Line ${n}:</th>` +
       `${n > 1 ? mvBtns() : "<td></td>"}</tr>`;
-    const lblTable = (p) => `<table class="map-opts-t map-opts-lbl"><tr><th></th><th>Selected</th><th title="Tracks from the local decoders">Local</th><th title="Tracks from shared sources (other stations)">Sharing</th><th></th></tr>` +
+    const lblTable = (p) => `<table class="map-opts-t map-opts-lbl"><tr><th></th><th>Selected</th><th title="Tracks from the VFOs of this RADIMCOM">Radimcom</th><th title="Tracks heard only by remote decoders (ADS-B receivers, Pi decoders)">Remote<br>decoders</th><th title="Tracks heard only by other community members">Community</th><th title="Tracks from shared sources (adsb.fi and others)">Other<br>(adsb.fi)</th><th></th></tr>` +
       row3("Show label", p + "lblShow", (k) => `<input type="checkbox" data-o="${k}"${o[k] !== false ? " checked" : ""} title="Shown for a new track; one track: its Track menu (right click)">`) +
       row3("Without units", p + "noUnits", (k) => `<input type="checkbox" data-o="${k}"${o[k] ? " checked" : ""} title="The numbers alone: 350 instead of FL350, 431 instead of 431 kt, 123/45 instead of 123°/45km">`) +
       row3("Font size", p + "font", sel(MAP_FONT_K, pc)) + row3("Background", p + "bg", sel(MAP_LBL_BG, pc)) + row3("Text colour", p + "cText", color("cText")) +
-      `<tr><th colspan="5" class="map-opts-sub">Show <small>(drag ⠿ to move the items and the line marks)</small></th></tr>` + lineRow(1, 4, "lbl", p) +
+      `<tr><th colspan="7" class="map-opts-sub">Show <small>(drag ⠿ to move the items and the line marks)</small></th></tr>` + lineRow(1, 6, "lbl", p) +
       mapLblTok(p).map((t, i, all) => {
-        if (t[0] === "|") return lineRow(+t.slice(1), 4, "lbl", p, i);
+        if (t[0] === "|") return lineRow(+t.slice(1), 6, "lbl", p, i);
         const n = (MAP_LBL_KIND[p].find((x) => x[0] === t) || [t, t])[1];
         if (t === "note") {   // the note of the Track menu: shown or not per column
           const nb = (k) => `<input type="checkbox" data-o="${k}"${o[k] !== false ? " checked" : ""} title="The note of the track from its Track menu (right click)">`;
-          return `<tr class="map-opts-it${all.slice(0, i).filter((x) => x[0] !== "|").length % 2 ? " odd" : ""}"${drag("lbl", p, i)}><th>${n}</th><td>${nb(p + "lblNoteSel")}</td><td>${nb(p + "lblNote")}</td><td>${nb(p + "lblNoteShr")}</td>${mvBtns()}</tr>`;
+          return `<tr class="map-opts-it${all.slice(0, i).filter((x) => x[0] !== "|").length % 2 ? " odd" : ""}"${drag("lbl", p, i)}><th>${n}</th><td>${nb(p + "lblNoteSel")}</td><td>${nb(p + "lblNote")}</td><td>${nb(p + "lblNoteRem")}</td><td>${nb(p + "lblNoteCm")}</td><td>${nb(p + "lblNoteShr")}</td>${mvBtns()}</tr>`;
         }
-        return `<tr class="map-opts-it${all.slice(0, i).filter((x) => x[0] !== "|").length % 2 ? " odd" : ""}"${drag("lbl", p, i)}><th>${n}</th><td>${box(p + "lblSel", t)}</td><td>${box(p + "lbl", t)}</td><td>${box(p + "lblShr", t)}</td>${mvBtns()}</tr>`;
+        return `<tr class="map-opts-it${all.slice(0, i).filter((x) => x[0] !== "|").length % 2 ? " odd" : ""}"${drag("lbl", p, i)}><th>${n}</th><td>${box(p + "lblSel", t)}</td><td>${box(p + "lbl", t)}</td><td>${box(p + "lblRem", t)}</td><td>${box(p + "lblCm", t)}</td><td>${box(p + "lblShr", t)}</td>${mvBtns()}</tr>`;
       }).join("") +
       `</table><p class="map-opts-note">Drag a label to move it (this window only), a double click puts it back.</p>`;
     const listTable = (p) => {
@@ -19988,31 +20069,36 @@ function comMapSettings(map, kind, rerender, noTrails) {
     };
     const kindSec = (p, air) => sub2(p, "sym", "Symbol", "trails, icon, prediction", symTable(p, air)) + sub2(p, "lbl", "Label", "font, colours, items", lblTable(p)) +
       (kind === "com" ? sub2(p, "list", "List", "the list beside the map", listTable(p)) : "");
-    const symTable = (p, air) => `<table class="map-opts-t"><tr><th></th><th>Selected</th><th title="Tracks from the local decoders">Local</th><th title="Tracks from shared sources (other stations)">Sharing</th></tr>` +
+    const symTable = (p, air) => `<table class="map-opts-t"><tr><th></th><th>Selected</th><th title="Tracks from the VFOs of this RADIMCOM">Radimcom</th><th title="Tracks heard only by remote decoders (ADS-B receivers, Pi decoders)">Remote<br>decoders</th><th title="Tracks heard only by other community members">Community</th><th title="Tracks from shared sources (adsb.fi and others)">Other<br>(adsb.fi)</th></tr>` +
       (noTrails ? "" : row3("Trails", p + "trails", sel(MAP_TRAILS.map(([v]) => v), (v) => MAP_TRAILS.find(([x]) => x === v)[1]))) +
       row3("Icon size", p + "icon", sel(MAP_ICON_K, pc)) +
-      (air ? `<tr><th>Symbol</th><td colspan="2">${symSel("sym")}</td><td>${symSel("symShr")}</td></tr>` : "") +
+      (air ? row3("Symbol", "sym", symSel) : "") +
       row3("Prediction", p + "pred", predSel(p)) +
       row2("No position", p + "stale", sel(MAP_STALE, (v) => (v ? `${v} min` : "auto")), "–", "An object without a new position for this long gets the No position colour (auto = 15 min); the selected one stays orange") +
       row2("Hide", p + "drop", sel(MAP_DROP, (v) => (v ? `${v} min` : "never")), "never", "An object without a new position for this long disappears from the map (the selected one stays)") +
-      `<tr><th colspan="4" class="map-opts-sub">Colours</th></tr>` +
+      `<tr><th colspan="6" class="map-opts-sub">Colours</th></tr>` +
       row3("Icon", p + "cIcon", color("cIcon")) +
       (noTrails ? "" : p === "s_" ? row3("Trail ascent", p + "cTrail", color("cTrail")) + row3("Trail descent", p + "cTrailDn", color("cTrailDn")) : row3("Trail", p + "cTrail", color("cTrail"))) +
       row3("Prediction", p + "cPred", color("cPred")) + row2("No position", p + "cStale", cp, "–") +
-      (p === "s_" ? `<tr><th colspan="4" class="map-opts-sub" title="Prediction = landing (SONDE)">Landing prediction</th></tr>` +
-        [["Ascent", "cUp"], ["Descent", "cDown"], ["Landing area", "cLand"], ["Burst ✱", "cBurst"]].map(([n, x]) => `<tr><th>${n}</th><td colspan="3">${cp("s_" + x)}</td></tr>`).join("") : "") +
+      (p === "s_" ? `<tr><th colspan="6" class="map-opts-sub" title="Prediction = landing (SONDE)">Landing prediction</th></tr>` +
+        [["Ascent", "cUp"], ["Descent", "cDown"], ["Landing area", "cLand"], ["Burst ✱", "cBurst"]].map(([n, x]) => `<tr><th>${n}</th><td colspan="5">${cp("s_" + x)}</td></tr>`).join("") : "") +
       `</table>` + (air ? `<p class="map-opts-note">Squawk 7500 / 7600 / 7700: red icon 1.5× bigger, red trail.</p>` : "");
-    const lblSec = `<table class="map-opts-t"><tr><th></th><th>Selected</th><th title="Tracks from the local decoders">Local</th><th title="Tracks from shared sources (other stations, to come)">Sharing</th></tr>` +
+    const lblSec = `<table class="map-opts-t"><tr><th></th><th>Selected</th><th title="Tracks from the VFOs of this RADIMCOM">Radimcom</th><th title="Tracks heard only by remote decoders (ADS-B receivers, Pi decoders)">Remote<br>decoders</th><th title="Tracks heard only by other community members">Community</th><th title="Tracks from shared sources (adsb.fi and others)">Other<br>(adsb.fi)</th></tr>` +
       row3("Without units", "noUnits", (k) => `<input type="checkbox" data-o="${k}"${o[k] ? " checked" : ""} title="The numbers alone: 350 instead of FL350, 431 instead of 431 kt, 123/45 instead of 123°/45km">`) +
       row3("Font size", "font", sel(MAP_FONT_K, pc)) + row3("Background", "bg", sel(MAP_LBL_BG, pc)) + row3("Text colour", "cText", color("cText")) +
-      `<tr><th colspan="4" class="map-opts-sub">Show</th></tr>` +
-      MAP_LBL.map(([id, n]) => `<tr><th>${n}</th><td>${box("lblSel", id)}</td><td>${box("lbl", id)}</td><td>${box("lblShr", id)}</td></tr>`).join("") +
+      `<tr><th colspan="6" class="map-opts-sub">Show</th></tr>` +
+      MAP_LBL.map(([id, n]) => `<tr><th>${n}</th><td>${box("lblSel", id)}</td><td>${box("lbl", id)}</td><td>${box("lblRem", id)}</td><td>${box("lblCm", id)}</td><td>${box("lblShr", id)}</td></tr>`).join("") +
       `</table><p class="map-opts-note">Drag a label to move it (this window only), a double click puts it back.</p>`;
-    panel.innerHTML = (kind === "com" ? sec("sources", "Sources", "aircrafts, radiosondes, ships", srcHtml()) : "") +
+    // COD shows one kind of object: no group around Symbol / Label / List
+    const flat = (p, air) => sec(`${p}sym`, "Symbol", "trails, icon, prediction", symTable(p, air)) + sec(`${p}lbl`, "Label", "font, colours, items", lblTable(p)) +
+      sec(`${p}list`, "List", "the list beside the map", listTable(p));
+    const objSecs = comCat ? flat(comCat === "sonde" ? "s_" : comCat === "ship" ? "w_" : "", comCat === "air") :
+      sec("objects", "Aircrafts", "symbol, label", kindSec("", true)) + sec("sondes", "Radiosondes", "symbol, label", kindSec("s_", false)) +
+      sec("ships", "Ships", "symbol, label", kindSec("w_", false));
+    panel.innerHTML = (kind === "com" ? sec("sources", "Sources", comCat ? "decoders, sharing" : "aircrafts, radiosondes, ships", srcHtml()) : "") +
       sec("map", "Maps", "vector maps, base map, rings, range", mapSec) + sec("weather", "Weather", "precipitation, clouds", weatherSec) +
-      (rerender ? sec("objects", "Aircrafts", "symbol, label", kindSec("", true)) + sec("sondes", "Radiosondes", "symbol, label", kindSec("s_", false)) +
-        sec("ships", "Ships", "symbol, label", kindSec("w_", false)) : "") +
-      (kind === "com" ? sec("stca", "STCA", "conflict alert, minima, prediction", stcaSecHtml()) : "") +   // stca.js
+      (rerender ? objSecs : "") +
+      (kind === "com" && comCatOk("air") ? sec("stca", "STCA", "conflict alert, minima, prediction", stcaSecHtml()) : "") +   // stca.js
       `<p class="map-opts-note">Remembered in the browser, the same in all windows.</p>`;
   }
   function onInput(e) {
@@ -20103,7 +20189,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
       mapOptsSet({ [k]: t.value / 100 });
     } else if (e.type === "change") {
       if (/^(?:[sw]_)?pred/.test(k) && t.value === "land") { mapOptsSet({ [k]: "land" }); return; }
-      mapOptsSet({ [k]: ["precip", "ad", "adFine", "rng", "dark", "sea", "cld", "shAfi", "shNotLocal", "shGround", "noUnits", "noUnitsSel", "noUnitsShr"].includes(k) || /^(?:[sw]_)?(noUnits|lblShow|lblNote)/.test(k) ? t.checked : /^(?:[sw]_)?(span|icon|font|drop|bg|pred|adMax|adOpa|adFineOpa|stale|oRng|pRng|shDist|shInt|shAlt|shMax|shAisDist|shAisMax|shShDist|shShAge)/.test(k) && !/^(?:[sw]_)?(cStale)/.test(k) ? +t.value : t.value });
+      mapOptsSet({ [k]: ["precip", "ad", "adFine", "rng", "dark", "sea", "cld", "shAfi", "shNotLocal", "shGround", "noUnits", "noUnitsSel", "noUnitsRem", "noUnitsShr", "noUnitsCm"].includes(k) || /^(?:[sw]_)?(noUnits|lblShow|lblNote)/.test(k) ? t.checked : /^(?:[sw]_)?(span|icon|font|drop|bg|pred|adMax|adOpa|adFineOpa|stale|oRng|pRng|shDist|shInt|shAlt|shMax|shAisDist|shAisMax|shShDist|shShAge)/.test(k) && !/^(?:[sw]_)?(cStale)/.test(k) ? +t.value : t.value });
     }
   }
   function apply(other) {   // other = changed in another tab / window
@@ -20119,22 +20205,23 @@ function comMapSettings(map, kind, rerender, noTrails) {
     if (other && panel && !panel.hidden) fill();   // show what another window changed
   }
   const baseApply = mapBaseInit(map);
-  if (rerender) map.on("zoomend", () => { if ((mapOpts.trails + mapOpts.trailsSel + mapOpts.trailsShr).includes("e")) rerender(); });
+  if (rerender) map.on("zoomend", () => { if ((mapOpts.trails + mapOpts.trailsSel + mapOpts.trailsRem + mapOpts.trailsShr).includes("e")) rerender(); });
   let layRevSeen = mapOpts.layRev, keyRevSeen = mapOpts.keyRev;
   const adLayer = L.layerGroup().addTo(map);
   const rngLayer = kind === "adsb" ? null : L.layerGroup().addTo(map);   // the ADS-B map draws its range itself
-  const rngSig = () => JSON.stringify(Object.keys(mapOpts).filter((k) => /^(rng|cRng|oRng|fRng|pRng)/.test(k)).map((k) => mapOpts[k]));
+  const rngOn = () => mapOpts.rng && (kind !== "com" || comCatOk("air"));
+  const rngSig = () => JSON.stringify([rngOn(), ...Object.keys(mapOpts).filter((k) => /^(rng|cRng|oRng|fRng|pRng)/.test(k)).map((k) => mapOpts[k])]);
   let rngShown = null, rngTimer = null;
   function rangeApply() {
     if (kind === "adsb") {   // the ADS-B map: its own RANGE switch follows the settings
       if (adsbRangeOn !== mapOpts.rng) { adsbRangeOn = mapOpts.rng; $("adsbRange").checked = adsbRangeOn; }
       return;
     }
-    if (mapOpts.rng && !rngTimer) rngTimer = setInterval(async () => mapRangeShapes(rngLayer, await mapRangeGet()), 60000);
-    if (!mapOpts.rng && rngTimer) { clearInterval(rngTimer); rngTimer = null; }
+    if (rngOn() && !rngTimer) rngTimer = setInterval(async () => mapRangeShapes(rngLayer, await mapRangeGet()), 60000);
+    if (!rngOn() && rngTimer) { clearInterval(rngTimer); rngTimer = null; }
     if (rngShown === rngSig()) return;
     rngShown = rngSig();
-    if (mapOpts.rng) mapRangeGet().then((d) => mapRangeShapes(rngLayer, d)); else rngLayer.clearLayers();
+    if (rngOn()) mapRangeGet().then((d) => mapRangeShapes(rngLayer, d)); else rngLayer.clearLayers();
   }
   if (rerender && !mapQthV) mapQth().then((q) => { if (q) rerender(); });   // labels with azimuth / distance
   const adSig = () => JSON.stringify(["ad", "adMax", "adUnit", "adFine", "cAd", "adOpa", "cAdFine", "adFineOpa"].map((k) => mapOpts[k]));
@@ -20145,6 +20232,7 @@ function comMapSettings(map, kind, rerender, noTrails) {
     if (!panel || panel.hidden) return;
     const c = map.getContainer().getBoundingClientRect(), t = panel.getBoundingClientRect().top;
     panel.style.maxHeight = `${Math.max(120, Math.floor(c.bottom - t - 12))}px`;
+    panel.style.maxWidth = `${Math.floor(c.width - 16)}px`;   // the five columns: never wider than the map (they scroll)
   }
   map.on("resize", fitPanel);
   window.addEventListener("resize", fitPanel);
@@ -20397,7 +20485,7 @@ function mapPopout(map, kind) {
       L.DomEvent.disableClickPropagation(bar);
       L.DomEvent.on(a, "click", (e) => {
         L.DomEvent.preventDefault(e);
-        const q = `?map=${kind}${active && active.name ? `&vfo=${encodeURIComponent(active.name)}` : ""}`;
+        const q = `?map=${kind}${active && active.name ? `&vfo=${encodeURIComponent(active.name)}` : ""}${kind === "com" && comCat ? `&cat=${comCat}` : ""}`;
         window.open(location.pathname + q, "_blank", "noopener");
       });
       return bar;
@@ -20408,6 +20496,7 @@ function mapPopout(map, kind) {
 
 /** A VFO receiver's address: over HTTPS its HTTPS port (tlsserve.py), a https page may not call http. */
 function vfoBase(x) {
+  if (x.base) return x.base;       // WebRC: the VFO is a path of the gateway (webrc.py)
   const https = location.protocol === "https:" && x.https_port;
   return `${location.protocol}//${location.hostname}:${https ? x.https_port : x.port}`;
 }
@@ -20440,6 +20529,7 @@ async function init() {
       await new Promise((r) => setTimeout(r, 1500));
     }
   }
+  vfoReadyDone();
   sampleRates = info.sample_rates;
   renderFt8Bands(info.ft8_freqs);
   dabChannelList = info.dab_channels || [];
@@ -20635,7 +20725,7 @@ init();
     btn.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); if (owner === btn && !pop.hidden) hide(); else show(btn); });
     const row = card.firstElementChild && card.firstElementChild.classList.contains("row") ? card.firstElementChild : null;
     if (card.matches(".sdg-b")) card.firstElementChild.append(btn);                    // in the block's title
-    else if (row) { row.classList.add("has-i"); row.append(btn); } else card.append(btn);   // absolute, top right
+    else if (row) { row.classList.add("has-i"); row.append(btn); } else { card.classList.add("with-i"); card.append(btn); }   // absolute, top right
     card.append(box);
   }
 })();
@@ -20648,10 +20738,10 @@ var sdg = { rotor: null, dop: {}, qth: null, at: 0, timer: null, html: "" };   /
 const SDG_DEC = [["ft8", "FT8"], ["cw", "CW"], ["rtty", "RTTY"], ["packet", "PACKET"], ["pocsag", "POCSAG"], ["sstv", "SSTV"],
   ["wefax", "WEFAX"], ["acars", "ACARS"], ["vdl2", "VDL2"], ["hfdl", "HFDL"], ["adsb", "ADS-B"], ["ais", "AIS"], ["ism", "ISM"],
   ["sonde", "SONDE"], ["dab", "DAB"], ["wspr", "WSPR"], ["msk144", "MSK144"], ["q65", "Q65/JT65"], ["meteor", "GRAVES"],
-  ["bpsk", "BPSK"], ["navtex", "NAVTEX"]];     // every new decoder goes here too (state key, chip text); SDG_RAW when it takes the raw IQ
+  ["bpsk", "BPSK"], ["navtex", "NAVTEX"], ["cellscan", "CELLS"], ["gnss", "GPS"]];     // every new decoder goes here too (state key, chip text); SDG_RAW when it takes the raw IQ
 // where a decoder takes its samples: the raw A/D samples of the whole band (IQ, before DC, NB and the channel filter),
 // otherwise the baseband of the channel or the demodulated audio (SSTV, DSD); SONDE MULTI works on the raw samples
-const SDG_RAW = new Set(["vdl2", "dab", "ism", "hfdl", "ais", "adsb"]);
+const SDG_RAW = new Set(["vdl2", "dab", "ism", "hfdl", "ais", "adsb", "cellscan", "gnss"]);
 const sdgIsRaw = (k, s) => SDG_RAW.has(k) || (k === "sonde" && s.sonde_multi !== false);
 // the rest take the baseband after MIXER and SP, before the filter (app.py on_baseband); only these the demodulated audio
 const SDG_AUDIO_DEC = new Set(["sstv"]);
@@ -20847,7 +20937,7 @@ function sdgLane(v) {
   const chained = s.chain_owner ? `shares VFO-${s.chain_owner}` : s.chained_vfos ? `+${s.chained_vfos} VFO` : "";
   // the dongle as one block with its TUNER (gain) and A/D (sample rate, peak) inside
   const auto = s.gain === "auto", smart = s.smart_agc && !auto, clip = !auto && adcClip(s).over;
-  const devName = { rtl: "RTL-SDR", rtltcp: "RTL_TCP", airspy: "AIRSPY", lime: "LimeSDR" }[s.driver] || String(s.driver || "SDR").toUpperCase();
+  const devName = { rtl: "RTL-SDR", rtltcp: "RTL_TCP", spyserver: "SPYSERVER", airspy: "AIRSPY", lime: "LimeSDR" }[s.driver] || String(s.driver || "SDR").toUpperCase();
   const tuner = `<div class="sdg-in" title="Tuner gain: SETTINGS › VFO › RX CHAIN › AGC+ and the RF GAIN key"><b>TUNER</b>` +
     `<span class="v">${auto ? "auto" : gainLabel(s)}</span><span>${smart ? "AGC+" : auto ? (s.rtl_agc ? "RTL AGC" : "tuner auto") : "manual"}</span></div>`;
   const adc = `<div class="sdg-in${clip ? " bad" : ""}" title="A/D converter: sample rate and the peak of the raw samples"><b>A/D</b>` +
@@ -20934,7 +21024,7 @@ function sdgLane(v) {
   // output: two wires out of AUDIO – OUT into the MAIN bus (green while this VFO is the one you listen to, grey and
   // not connected otherwise) and CUE into the orange CUE bus (while CUE is on and another VFO is MAIN). Either is
   // MUTED (red, dashed, not connected) by the MUTE key of the VFO or while a raw-IQ decoder mutes its audio.
-  const muteWhy = s.audio_muted ? SDG_RAW_TIP : v.mute ? "silenced in this browser (MUTE key under the VFO window)" : "";
+  const muteWhy = s.audio_muted ? SDG_RAW_TIP : v.mute ? "silenced in this browser (MUTE of AUDIO)" : "";
   const mainSt = muteWhy ? "muted" : v === active ? "on" : "idle";
   const cueSt = v === active || !v.cue ? "idle" : muteWhy ? "muted" : "on";
   const outTip = { on: "OUT → MAIN bus: this VFO is the one you listen to (MAIN fader)", idle: "OUT: not connected – another VFO is MAIN",
@@ -21316,9 +21406,10 @@ function sdgTick() {
   renderSdg();
   sdg.timer = setTimeout(sdgTick, 1000);
 }
-// ---------- SETTINGS › RTL_TCP SERVER: rtl_tcp servers with remote dongles (rtltcp.py, rpi/rtltcp_manager.py) ----------
+// ---------- SETTINGS › REMOTE DONGLES: rtl_tcp servers with remote dongles (rtltcp.py, rpi/rtltcp_manager.py) ----------
 // One card per server, under each other: link, ping, computer, power, time, version, history graphs, dongles.
 const rtl = { timer: null, at: 0, busy: false, data: null, html: "", ping: {} };
+const rtlMore = new Set();            // servers whose MORE INFO part (computer, charts, power keys) is open; the rest is folded
 const RTL_PING_KEEP = 200;            // ping samples kept per server (every 3 s -> 10 min, like the server's history)
 const rtlOpen = () => bodyTab === "set" && !document.hidden && !$("settingsCard").hidden
   && !document.querySelector('[data-set-panel="rtl"]').hidden;
@@ -21327,6 +21418,8 @@ function rtlStart() {
   rtl.at = 0;
   rtlTick();
 }
+// The poll stops while the browser tab is hidden: start it again (at once) when the tab is shown.
+document.addEventListener("visibilitychange", () => { if (!document.hidden && rtlOpen()) { rtl.at = 0; rtlStart(); } });
 function rtlTick() {
   if (!rtlOpen()) { rtl.timer = null; return; }
   if (!rtl.busy && Date.now() - rtl.at > 3000) {
@@ -21385,14 +21478,752 @@ function rtlChart(title, unit, series, span, opt = {}) {
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${ref}${lines}${empty}</svg>
     <div class="rtl-ch-axis"><span>−${Math.round(span / 60)} min</span><span>${opt.refTxt || ""}</span><span>now</span></div></div>`;
 }
+/** "sdr://host:5555", "host:1234", "host" -> "host": the key of a server card and of its dongle rows (data-host,
+ * data-dongle = serial@host), so SDR SOURCES can find them (double-click on a network block). */
+function rtlHostKey(server) {
+  return String(server || "").replace(/^[a-z_]+:\/\//i, "").replace(/:\d+$/, "");
+}
+/** SDR SOURCES › double-click on a network block: open REMOTE DONGLES, scroll to the row of the dongle (or its server
+ * card) and flash it. The cards come asynchronously: retried until they are there. */
+async function srcsShowRemote(key) {
+  const ser = key.split("|")[1] || "";
+  const host = rtlHostKey(ser.includes("@") ? ser.split("@").pop() : ser);
+  const dongle = ser.includes("@") ? ser.split("@")[0] + "@" + host : "";
+  const tab = document.querySelector('[data-set-tab="rtl"]');
+  if (!tab) return;
+  tab.click();
+  // the first load of REMOTE DONGLES can take a few seconds (a server that does not answer waits for its timeout):
+  // wait until its cards are there (max 12 s), then look once more after the next refresh if the row is missing
+  let el = null, card = null, loaded = 0;
+  for (let i = 0; i < 60 && !el && loaded < 6; i++) {
+    await new Promise((r) => setTimeout(r, 200));
+    if (document.querySelector("#rtlServers .rtl-card")) loaded++;
+    el = dongle ? document.querySelector(`#rtlServers tr[data-dongle="${CSS.escape(dongle)}"]`) : null;
+    card = document.querySelector(`#rtlServers .rtl-card[data-host="${CSS.escape(host)}"]`);
+    if (!dongle && card) el = card;
+  }
+  el = el || card;
+  if (!el) {                                       // back to SDR SOURCES, where the message is
+    document.querySelector('[data-set-tab="src"]')?.click();
+    srcsBox("srcsMsg", "warn", `${escHtml(ser)}: its server ${escHtml(host)} is not in REMOTE DONGLES (not answering, or not a saved / found server)`);
+    return;
+  }
+  el.scrollIntoView({ block: "center", behavior: "smooth" });
+  el.classList.remove("blk-flash"); void el.offsetWidth; el.classList.add("blk-flash");
+  setTimeout(() => el.classList.remove("blk-flash"), 2200);
+}
+// ---- dongle profile (rtltcp-manager 1.8+): note, ppm, upconverter, sample rate, antenna, kept on the server
+const RTL_ANT_TYPES = ["", "discone", "vertical", "ground_plane", "dipole", "yagi", "log_periodic", "longwire", "random_wire",
+  "loop", "mag_loop", "qfh", "turnstile", "patch", "helix", "active_whip", "collinear", "indoor", "other"];
+const rtlMHz = (hz) => (hz == null ? "" : String(+(hz / 1e6).toFixed(3)));
+function rtlProfAnt(a) {
+  if (!a || !(a.name || a.type)) return "";
+  const r = a.f_min_hz != null || a.f_max_hz != null ? ` ${rtlMHz(a.f_min_hz) || "0"}–${rtlMHz(a.f_max_hz) || "?"} MHz` : "";
+  return `${a.name || a.type.replace(/_/g, " ")}${r}${a.gain_dbi != null ? ` ${a.gain_dbi} dBi` : ""}`;
+}
+/** One short line: note · ppm · antenna. */
+/** Sample rates of an RTL dongle (= app.py SAMPLE_RATES; the manager accepts only these). */
+const RTL_SAMPLE_RATES = [1024000, 1536000, 2048000, 2100000, 2400000];
+const RTL_DEFAULT_RATE = 2048000;
+const rtlRateMbps = (r) => r * 16 / 1e6;           // rtl_tcp: 8-bit I + 8-bit Q per sample
+function rtlRateOptions() {
+  return `<option value="">VFO default (2.048 MS/s · ${Math.round(rtlRateMbps(RTL_DEFAULT_RATE))} Mb/s)</option>`
+    + RTL_SAMPLE_RATES.map((r) => `<option value="${r}">${r / 1e6} MS/s · ${Math.round(rtlRateMbps(r))} Mb/s${r === 2100000 ? " (VDL2)" : ""}</option>`).join("");
+}
+/** Amber note under Sample rate when all dongles of the server at their profile rates need more than its link carries:
+ *  65 % of the link speed; a Pi 1 / Zero (100 Mb/s Ethernet on the USB 2.0 of the dongles) at most 60 Mb/s. */
+function rtlProfRateWarn() {
+  const el = $("rtlProfRateWarn"), f = $("rtlProfForm");
+  const x = rtlProfCtx && (rtl.data.servers || []).find((s) => s.server === rtlProfCtx.server);
+  const st = x && x.status, link = st && st.link && st.link.bitrate_mbps;
+  el.hidden = true;
+  if (!link || RTL_DECODERS[rtlProfMode(f)]) return;                                // unknown (old manager, no speed): nothing
+  const old = /Raspberry Pi (Model [AB]|Zero)/.test(st.model || "");
+  const usable = Math.min(link * 0.65, old ? 60 : Infinity);
+  const ds = (st.dongles || []).filter((d) => d.serial && !d.stopped);
+  if (!ds.some((d) => d.serial === rtlProfCtx.serial)) ds.push({ serial: rtlProfCtx.serial });
+  const need = ds.reduce((a, d) => a + rtlRateMbps(d.serial === rtlProfCtx.serial ? (+f.elements.bw.value || RTL_DEFAULT_RATE)
+    : ((d.profile && d.profile.bandwidth_hz) || RTL_DEFAULT_RATE)), 0);
+  if (need <= usable) return;
+  el.textContent = `The link of this server (${link} Mb/s${old ? ", shared with the USB of the dongles" : ""}) is too slow for all dongles at this rate: ${ds.length} dongle${ds.length > 1 ? "s" : ""} ≈ ${Math.round(need)} Mb/s, about ${Math.round(usable)} Mb/s usable.`;
+  el.title = el.textContent;
+  el.hidden = false;
+}
+// ---- UPDATES (rtltcp-manager 2.0+): system updates of a server; phase 1 = CHECK only (apt-get update + simulation)
+/** The state tag of a server's system updates: [text, class, tooltip]. */
+const RTL_SYS_KIND = { check: "CHECKING", upgrade: "UPGRADING", recover: "RECOVERING", "install-adsb": "INSTALLING", "remove-adsb": "REMOVING",
+  "install-rtl433": "INSTALLING", "remove-rtl433": "REMOVING" };
+function rtlSysTag(x, sys) {
+  if (!sys) return ["–", "", RTL_NEEDS];
+  if (!sys.enabled) return ["DISABLED", "", "System updates are off on this server (SYSUPDATE=0). On the server: sudo bash rpi/enable_sysupdate.sh on"];
+  if (!sys.helper) return ["NOT SET UP", "warn", "The root helper rtltcp-sys is not installed. On the server: sudo bash rpi/enable_sysupdate.sh on"];
+  if (!x.syskey) return ["NOT SET UP", "warn", "Enter the key of this server once: KEY (sudo cat /etc/rtltcp/syskey on the server)"];
+  if (sys.state === "running") return [RTL_SYS_KIND[sys.kind] || "RUNNING", "warn", sys.kind === "upgrade"
+    ? "apt-get upgrade is running on the server: do not switch it off" : "apt-get is running on the server (minutes on a Pi 1)"];
+  if (sys.dpkg_broken) return ["INTERRUPTED", "bad", "An upgrade was cut off and dpkg is half done: RECOVER"];
+  if (sys.state === "failed" || sys.ok === false) return ["FAILED", "bad", `The last ${sys.kind || sys.action || "check"} failed: see the log`];
+  if (sys.reboot_required) return ["REBOOT NEEDED", "warn", "An installed update needs a restart of the server (RESTART key)"];
+  if (sys.upgradable == null) return ["NOT CHECKED", "", "Press CHECK"];
+  return sys.upgradable ? [`${sys.upgradable} UPDATE${sys.upgradable > 1 ? "S" : ""}`, "warn",
+    `Can be upgraded: ${(sys.packages || []).join(", ")}${sys.upgradable > (sys.packages || []).length ? " …" : ""}`]
+    : ["UP TO DATE", "ok", "No package to upgrade"];
+}
+const rtlMin = (s) => s < 90 ? `${Math.max(1, Math.round(s))} s` : `${Math.round(s / 60)} min`;
+/** The board class of a server: Pi 1 / Zero / Model A or B (ARMv6) = "old", Pi 2 / 3 = "mid", the rest "fast". */
+function rtlBoard(st) {
+  const m = (st && st.model) || "";
+  return /Raspberry Pi (Model [AB]|Zero)/.test(m) ? "old" : /Raspberry Pi [23]/.test(m) ? "mid" : "fast";
+}
+/** UPGRADE time, an ESTIMATE in minutes [lo, hi]: (fixed minutes + packages × per-package minutes of the board class),
+ *  slowed down by the last apt-get update of this server against the usual one of its class (1–3×).
+ *  Measured: Pi 3B+, 101 packages, 514 MB -> 8 min 14 s. */
+const RTL_UPG_PER = { old: [1.5, 3.5], mid: [0.05, 0.15], fast: [0.03, 0.1] };
+const RTL_UPG_FIX = { old: [2, 5], mid: [1, 2], fast: [1, 2] };
+function rtlUpgEstimate(st) {
+  const sys = st.sys || {}, n = sys.upgradable || 0, cls = rtlBoard(st);
+  const per = RTL_UPG_PER[cls], fix = RTL_UPG_FIX[cls], ref = { old: 120, mid: 30, fast: 10 }[cls];
+  const f = sys.update_s ? Math.min(3, Math.max(1, sys.update_s / ref)) : 1;
+  return [Math.round((fix[0] + n * per[0]) * f), Math.round((fix[1] + n * per[1]) * f)];
+}
+const rtlEstKey = (server) => `rtlUpgEst:${server}`;
+function rtlSysRow(x, st) {
+  const sys = st.sys, [txt, cls, tip] = rtlSysTag(x, sys), srv = escHtml(x.server);
+  const ready = sys && sys.enabled && sys.helper && x.syskey && sys.state !== "running";
+  const v21 = rtlHas(st, "upgrade");
+  const old = !sys ? `disabled title="${RTL_NEEDS}"` : "";
+  const when = sys && sys.last_check ? `${sys.action === "upgrade" ? "upgraded" : sys.action === "recover" ? "recovered" : "checked"} ${new Date(sys.last_check * 1000).toLocaleString()}` : "";
+  let took = "";
+  if (sys && sys.action === "upgrade" && sys.took_s) {
+    const est = localStorage.getItem(rtlEstKey(x.server));
+    took = ` · took ${rtlMin(sys.took_s)}${est ? ` (estimate ${est} min)` : ""}`;
+  }
+  const logs = sys && sys.log && sys.log.length ? sys.log.join("\n") : "";
+  const last = sys && (sys.log || []).slice(-1)[0];
+  let line = when + took;
+  if (sys && sys.state === "running") {
+    const t = sys.total, prog = sys.kind === "upgrade" && (sys.unpacked || sys.setup)
+      ? `${sys.setup ? `setting up ${sys.setup}` : `unpacking ${sys.unpacked}`}${t ? `/${t}` : ""} · ` : "";
+    line = `${prog}${rtlMin(Date.now() / 1000 - sys.started)} · ${last || "starting…"}`;
+  } else if (sys && sys.state === "failed" && last) line = last;
+  const recover = sys && v21 && (sys.dpkg_broken || sys.state === "failed") && sys.state !== "running";
+  const canUp = ready && v21 && sys.upgradable > 0 && !sys.dpkg_broken;
+  return `<span class="rtl-sys"><span class="rtl-tag ${cls}" title="${escHtml(tip)}">${escHtml(txt)}</span>`
+    + `<span class="rtl-sys-txt" title="${escHtml([when + took, logs].filter(Boolean).join("\n") || tip)}">${escHtml(line || "")}</span>`
+    + `<button class="key small" data-rtl-sys="check" data-server="${srv}" ${old || (ready ? 'title="apt-get update and a simulated upgrade on the server: how many packages can be upgraded (nothing is installed)"'
+      : `disabled title="${escHtml(tip)}"`)}>CHECK</button>`
+    + (sys ? `<button class="key small" data-rtl-sys="upgrade" data-server="${srv}" ${!v21 ? 'disabled title="UPGRADE needs rtltcp-manager 1.4.1 or newer: update rtltcp-manager (UPDATE key)"'
+      : canUp ? 'title="Install the updates on the server (a dialog shows the packages, the warnings and the estimated time first)"'
+      : `disabled title="${escHtml(ready ? (sys.upgradable ? "RECOVER first" : "Nothing to upgrade: CHECK first") : tip)}"`}>UPGRADE</button>` : "")
+    + (recover ? `<button class="key small" data-rtl-sys="recover" data-server="${srv}" title="Repair an upgrade that was cut off: dpkg --configure -a, then apt-get -f install">RECOVER</button>` : "")
+    + `<button class="key small" data-rtl-syskey data-server="${srv}" ${old || (sys && sys.enabled ? `title="${x.syskey ? "Change or remove" : "Enter"} the key of this server (sudo cat /etc/rtltcp/syskey on the server); kept only in data\\rtltcp_keys.json"`
+      : `disabled title="${escHtml(tip)}"`)}>KEY</button></span>`;
+}
+/** UPDATES › UPGRADE: the confirmation dialog with the packages, the warnings, the estimate and "stop the dongles". */
+function rtlUpgOpen(server) {
+  const x = ((rtl.data && rtl.data.servers) || []).find((s) => s.server === server);
+  const st = x && x.status, sys = st && st.sys;
+  if (!sys) return;
+  const f = $("rtlUpgForm"), n = sys.upgradable || 0, pk = sys.packages || [];
+  f.dataset.server = server;
+  $("rtlUpgTitle").textContent = `UPGRADE · ${server}`;
+  $("rtlUpgCount").textContent = `${n} package${n === 1 ? "" : "s"}${sys.download_mb != null ? ` · ${sys.download_mb} MB to download` : ""}`
+    + ` · checked ${sys.last_check ? new Date(sys.last_check * 1000).toLocaleString() : "?"}`;
+  $("rtlUpgList").innerHTML = pk.map((p) => `<span>${escHtml(p)}</span>`).join("") + (n > pk.length ? `<span>… ${n - pk.length} more</span>` : "");
+  const users = [...new Set(Object.values(x.vfos || {}).flat())].sort();
+  const thr = st.throttled && (st.throttled.flags || []).filter((f_) => !f_.includes("since boot"));
+  const warn = [
+    users.length ? `VFO ${users.join(", ")} ${users.length > 1 ? "use" : "uses"} this server's dongles and may lose the signal.` : "",
+    "Do not switch the server or its power off until it ends: dpkg would be left half done (RECOVER).",
+    "It does not restart the server: when a restart is needed, the card shows REBOOT NEEDED (RESTART key).",
+    thr && thr.length ? `The server reports ${thr.join(", ")} now: a weak power supply can break the upgrade.` : "",
+    st.disk_free != null && st.disk_free < 1 << 30 ? `Only ${(st.disk_free / 2 ** 20).toFixed(0)} MB free on its SD card (300 MB needed).` : "",
+    "rtltcp-manager cannot be updated or restarted from RADIMCOM while it runs.",
+  ].filter(Boolean);
+  $("rtlUpgWarn").innerHTML = warn.map((w) => `<li>${escHtml(w)}</li>`).join("");
+  const [lo, hi] = rtlUpgEstimate(st);
+  $("rtlUpgEst").textContent = `≈ ${lo}–${hi} min`;
+  $("rtlUpgEst").title = `An estimate: (${RTL_UPG_FIX[rtlBoard(st)].join("–")} min + ${n} packages × ${RTL_UPG_PER[rtlBoard(st)].join("–")} min for this board)`
+    + (sys.update_s ? `, slowed down by a slow last apt-get update of this server (${sys.update_s} s)` : "") + ". The card shows the real time afterwards.";
+  f.elements.stop.checked = x.stop_pref != null ? !!x.stop_pref : rtlBoard(st) === "old";
+  $("rtlUpgMsg").textContent = "";
+  $("rtlUpgDlg").hidden = false;
+}
+$("rtlUpgForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = $("rtlUpgForm"), server = f.dataset.server;
+  try {
+    await rtlPost("/api/rtltcp/sys/upgrade", { server, stop_dongles: f.elements.stop.checked });
+    localStorage.setItem(rtlEstKey(server), $("rtlUpgEst").textContent.replace("≈ ", "").replace(" min", ""));
+    $("rtlUpgDlg").hidden = true;
+    $("rtlInfo").textContent = `${server}: upgrade started`;
+    rtl.at = 0;
+  } catch (err) {
+    $("rtlUpgMsg").textContent = err.message;
+    $("rtlUpgMsg").title = err.message;
+  }
+});
+$("rtlUpgCancel").addEventListener("click", () => { $("rtlUpgDlg").hidden = true; });
+$("rtlUpgDlg").addEventListener("keydown", (e) => { if (e.key === "Escape") $("rtlUpgDlg").hidden = true; });
+/** UPDATES › KEY: a small dialog; the key goes once to RADIMCOM (data\rtltcp_keys.json), never back to the page. */
+function rtlKeyOpen(server) {
+  const f = $("rtlKeyForm");
+  f.dataset.server = server;
+  $("rtlKeyTitle").textContent = `UPDATES KEY · ${server}`;
+  f.elements.key.value = "";
+  $("rtlKeyMsg").textContent = "";
+  $("rtlKeyDlg").hidden = false;
+  f.elements.key.focus();
+}
+async function rtlKeySave(key) {
+  const f = $("rtlKeyForm");
+  try {
+    await rtlPost("/api/rtltcp/sys/key", { server: f.dataset.server, key });
+    $("rtlKeyDlg").hidden = true;
+    $("rtlInfo").textContent = `${f.dataset.server}: key ${key ? "saved" : "removed"}`;
+    rtl.at = 0;
+  } catch (err) {
+    $("rtlKeyMsg").textContent = err.message;
+    $("rtlKeyMsg").title = err.message;
+  }
+}
+/** POWER: switch a Pi on / off through its socket in Home Assistant (MQTT); the state follows ping, polled while the dialog is open. */
+let rtlPwrTimer = 0;
+async function rtlPwrRefresh() {
+  const f = $("rtlPwrForm");
+  try {
+    const r = await fetch(`/api/pimqtt/power?server=${encodeURIComponent(f.dataset.server)}`);
+    const j = await r.json();
+    if (j.error) throw new Error(j.error);
+    if (!f.dataset.loaded) {
+      f.dataset.loaded = "1";
+      for (const k of ["topic", "on", "off", "delay_s"]) f.elements[k].value = j.cfg[k];
+    }
+    const t = $("rtlPwrState");
+    t.textContent = j.up ? "ANSWERS PING" : "NO PING";
+    t.className = `rtl-tag ${j.up ? "ok" : "warn"}`;
+    $("rtlPwrMsg").textContent = (j.job && j.job.msg) || (j.mqtt === "connected" ? "" : "MQTT is not connected (SETTINGS › MQTT)");
+    $("rtlPwrMsg").title = $("rtlPwrMsg").textContent;
+  } catch (err) {
+    $("rtlPwrMsg").textContent = err.message;
+  }
+}
+async function rtlPwrPost(body) {      // the launcher (this page's own server) holds the MQTT connection, not a VFO
+  const r = await fetch("/api/pimqtt/power", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || r.statusText), { unreachable: j.unreachable });
+  return j;
+}
+function rtlPwrOpen(server) {
+  const f = $("rtlPwrForm");
+  f.dataset.server = server;
+  delete f.dataset.loaded;
+  $("rtlPwrTitle").textContent = `POWER · ${server}`;
+  $("rtlPwrMsg").textContent = "";
+  $("rtlPwrDlg").hidden = false;
+  rtlPwrRefresh();
+  clearInterval(rtlPwrTimer);
+  rtlPwrTimer = setInterval(rtlPwrRefresh, 3000);
+}
+function rtlPwrClose() { $("rtlPwrDlg").hidden = true; clearInterval(rtlPwrTimer); }
+async function rtlPwrDo(action) {
+  const f = $("rtlPwrForm"), server = f.dataset.server;
+  const body = { server, action, topic: f.elements.topic.value.trim(), on: f.elements.on.value, off: f.elements.off.value,
+    delay_s: parseInt(f.elements.delay_s.value, 10) || 0 };
+  if (action === "off" && !confirm(`SHUT DOWN ${server} and switch its socket off?\n\nThe Pi gets the poweroff command; the socket is switched off `
+    + `${body.delay_s} s after it stops answering ping. The VFOs on its dongles stop receiving.`)) return;
+  try {
+    if (action !== "save") await rtlPwrPost({ ...body, action: "save" });
+    try { await rtlPwrPost(body); } catch (err) {
+      // a Pi that does not answer gets its power cut only when the user says so
+      if (!err.unreachable || !confirm(`${server} does not answer.\n\nCut its power anyway? A Pi that is still running can damage its SD card.`)) throw err;
+      await rtlPwrPost({ ...body, force: true });
+    }
+    rtlPwrRefresh();
+  } catch (err) {
+    $("rtlPwrMsg").textContent = err.message;
+  }
+}
+$("rtlPwrForm").addEventListener("submit", (e) => { e.preventDefault(); rtlPwrDo("save"); });
+$("rtlPwrOn").addEventListener("click", () => rtlPwrDo("on"));
+$("rtlPwrOff").addEventListener("click", () => rtlPwrDo("off"));
+$("rtlPwrCancel").addEventListener("click", rtlPwrClose);
+$("rtlPwrDlg").addEventListener("keydown", (e) => { if (e.key === "Escape") rtlPwrClose(); });
+$("rtlKeyForm").addEventListener("submit", (e) => { e.preventDefault(); rtlKeySave($("rtlKeyForm").elements.key.value.trim()); });
+$("rtlKeyRemove").addEventListener("click", () => { if (confirm("Remove the saved key of this server?")) rtlKeySave(""); });
+$("rtlKeyCancel").addEventListener("click", () => { $("rtlKeyDlg").hidden = true; });
+$("rtlKeyDlg").addEventListener("keydown", (e) => { if (e.key === "Escape") $("rtlKeyDlg").hidden = true; });
+/** CHECK and CHECK ALL: start the check on the servers; the cards follow it (RUNNING, then the result). */
+async function rtlSysCheck(servers) {
+  const out = [];
+  for (const server of servers) {
+    try { await rtlPost("/api/rtltcp/sys/check", { server }); out.push(`${server}: check started`); }
+    catch (err) { out.push(`${server}: ${err.message}`); }
+  }
+  $("rtlInfo").textContent = out.join(" · ") || "no server is ready for a check (UPDATES: enabled, set up, key)";
+  rtl.at = 0;
+}
+$("rtlCheckAll").addEventListener("click", () => rtlSysCheck(((rtl.data && rtl.data.servers) || [])
+  .filter((x) => { const s = x.status && x.status.sys; return s && s.enabled && s.helper && x.syskey && s.state !== "running"; })
+  .map((x) => x.server)));
+function rtlProfShort(p) {
+  return [p.name, p.note, p.ppm ? `ppm ${p.ppm}` : "", p.antenna && (p.antenna.name || (p.antenna.type || "").replace(/_/g, " "))]
+    .filter(Boolean).join(" · ") || "profile";
+}
+/** All values, for a tooltip; takeover = the sentence of SDR SOURCES. */
+function rtlProfTip(p, takeover) {
+  const up = p.upconv && p.upconv !== "off" && p.lo_offset_hz > 0 ? `on, LO ${rtlMHz(p.lo_offset_hz)} MHz` : "off";
+  return (takeover ? "Profile of this dongle on its server: a VFO that gets it as a new source takes over ppm, upconverter, "
+    + "sample rate and antenna (a VFO that keeps its source keeps its own settings).\n" : "")
+    + [p.name ? `Name: ${p.name}` : "", `ppm: ${p.ppm || 0}`, `Upconverter: ${up}`,
+      `Sample rate: ${p.bandwidth_hz ? (p.bandwidth_hz / 1e6).toFixed(3) + " MS/s" : "not set"}`,
+      `Antenna: ${rtlProfAnt(p.antenna) || "not set"}${p.antenna && p.antenna.type && p.antenna.name ? ` (${p.antenna.type.replace(/_/g, " ")})` : ""}`,
+      rtlProfBoot(p.boot), p.note ? `Note: ${p.note}` : "",
+      p.updated ? `Saved: ${new Date(p.updated * 1000).toLocaleString()}` : ""].filter(Boolean).join("\n");
+}
+/** The boot state of a profile (manager 1.9+), "" when it leaves it to the keys. */
+function rtlProfBoot(b) {
+  if (!b || (!b.server && b.enabled == null)) return "";
+  return `After boot: ${b.server ? `${RTL_MODE_NAMES[b.server] || b.server}, ` : ""}`
+    + (b.enabled == null ? "last state" : b.enabled ? "ON" : "OFF");
+}
+// ----- REMOTE DONGLES: the ADS-B decoder of a dongle on its server (rtltcp-manager 2.3+, dump1090-mutability) -----
+// The profile chooses it (start_decoders ["adsb"], gain, run after boot); the dongle row starts / stops it (POST /server
+// "adsb" / "rtl_tcp"); while it runs, a small window under the row shows its statistics and the last aircraft (from
+// status.json, which the page reads every 3 s anyway: nothing extra). INSTALL ADS-B: the root helper (apt install readsb).
+const RTL_ADSB_GAINS = [49.6, 44.5, 40.2, 36.4, 32.8, 28.0, 22.9, 16.6, -10];
+const RTL_MODE_NAMES = { rtl_tcp: "rtl_tcp", spyserver: "SPY Server", adsb: "ADS-B", rtl433: "ISM", sonde: "SONDE", ais: "AIS" };
+const rtlAdsbHide = new Set();          // serial@server whose small window is folded
+const rtlV23 = (st) => rtlHas(st, "decoders");
+const rtlV26 = (st) => rtlHas(st, "ism");   // the ISM decoder (rtl_433)
+const rtlIsmHide = new Set();           // serial@server whose small window of the ISM decoder is folded
+const rtlIsmView = new Map();           // serial@server -> "dev" (the devices heard) instead of the last messages
+const RTL_SONDE_TYPES = [["rs41mod", "RS41"], ["dfm09mod", "DFM"], ["m10m20mod", "M10 / M20"], ["lms6Xmod", "LMS6"],
+  ["imet54mod", "iMet-54"], ["mp3h1mod", "MP3-H1"], ["meisei100mod", "Meisei"], ["mts01mod", "MTS01"], ["cf06ht03mod", "CF-06"]];
+function rtlProfSondeFill(so) {
+  const f = $("rtlProfForm"), types = so.types || [];
+  f.elements.sonde_mhz.value = so.freq_hz ? String(so.freq_hz / 1e6) : "";
+  $("rtlProfSondeTypes").innerHTML = RTL_SONDE_TYPES.map(([v, n]) =>
+    `<label><input type="checkbox" name="sonde_type" value="${v}"${types.includes(v) ? " checked" : ""}> ${n}</label>`).join("");
+  const g = so.gain != null ? +so.gain : 49.6;
+  const gains = RTL_ADSB_GAINS.includes(g) ? RTL_ADSB_GAINS : [...RTL_ADSB_GAINS, g].sort((a, b) => b - a);
+  f.elements.sonde_gain.innerHTML = (gains.some((v) => v < 0) ? gains : [...gains, -10])
+    .map((v) => `<option value="${v}">${v < 0 ? "AGC" : `${v.toFixed(1)} dB${v === 49.6 ? " (max)" : ""}`}</option>`).join("");
+  f.elements.sonde_gain.value = String(g < 0 ? -10 : g);
+  f.elements.sonde_max.value = String(so.max_channels || 2);
+}
+function rtlProfSonde() {
+  const f = $("rtlProfForm"), mhz = f.elements.sonde_mhz.value.trim().replace(",", ".");
+  return { gain: +f.elements.sonde_gain.value, max_channels: +f.elements.sonde_max.value, types: [...f.querySelectorAll('input[name="sonde_type"]:checked')].map((x) => x.value),
+    freq_hz: mhz ? Math.round(+mhz * 1e6) : 0 };
+}
+const RTL_DECODERS = { adsb: { name: "ADS-B", inst: "adsb_installed", ver: rtlV23 }, rtl433: { name: "ISM", inst: "rtl433_installed", ver: rtlV26 } };
+function rtlProfDecFill(x, p, cur) {
+  const f = $("rtlProfForm"), st = (x && x.status) || {}, ok = rtlV23(st);
+  const g = (p.adsb && p.adsb.gain != null) ? +p.adsb.gain : 49.6;
+  const gains = RTL_ADSB_GAINS.includes(g) ? RTL_ADSB_GAINS : [...RTL_ADSB_GAINS, g].sort((a, b) => b - a);
+  f.elements.adsb_gain.innerHTML = gains.map((v) => `<option value="${v}">${v < 0 ? "AGC" : `${v.toFixed(1)} dB${v === 49.6 ? " (max)" : ""}`}</option>`).join("");
+  f.elements.adsb_gain.value = String(g);
+  const sd = p.start_decoders || [], im = p.ism || {};
+  const ig = im.gain != null ? +im.gain : -10;
+  const igains = RTL_ADSB_GAINS.includes(ig) ? RTL_ADSB_GAINS : [...RTL_ADSB_GAINS, ig].sort((a, b) => b - a);
+  f.elements.ism_gain.innerHTML = igains.map((v) => `<option value="${v}">${v < 0 ? "AGC" : `${v.toFixed(1)} dB`}</option>`).join("");
+  f.elements.ism_gain.value = String(ig);
+  f.elements.ism_preset.value = ["433.92", "433.42", "434.42", "868.3", "868.95"].includes(im.preset) ? im.preset : "433.92";
+  f.elements.ism_snr.value = ["6", "9", "12"].includes(String(im.min_snr)) ? String(im.min_snr) : "0";
+  f.elements.ism_raw.checked = !!im.raw;
+  f.elements.ism_rate.value = im.rate === 1024000 ? "1024000" : "250000";
+  // one choice: the decoder of the profile, else its server, else what serves the dongle now
+  const boot = p.boot || {}, spy = st.spyserver !== false;        // older managers: unknown, SPY Server offered
+  const anySpy = spy || !!st.spy_own;                              // RADIMCOM's own one does not need Airspy's
+  rtlProfSondeFill(p.sonde || {});
+  // AIS has no settings here: a dongle that runs it keeps it (saving must not switch it); so does a SONDE one
+  const kept = ["sonde", "ais"].includes(cur) ? cur : null;
+  let mode = kept || ["adsb", "rtl433"].find((k) => sd.includes(k)) || boot.server || cur || "rtl_tcp";
+  if (!RTL_MODE_NAMES[mode] || (mode === "spyserver" && !anySpy && boot.server !== "spyserver")) mode = "rtl_tcp";
+  for (const o of f.elements.mode.options) {
+    const dec = RTL_DECODERS[o.value], usable = !dec || dec.ver(st) || o.value === mode;
+    o.disabled = !usable;
+    o.title = usable ? "" : RTL_NEEDS;
+    o.hidden = (o.value === "spyserver" && !anySpy && mode !== "spyserver") || (o.value === "spyserver_own" && !anySpy && mode !== "spyserver") || (o.value === "ais" && mode !== "ais") || (o.value === "sonde" && !st.sonde_installed && mode !== "sonde");
+  }
+  const sp = p.spy || {};
+  f.elements.mode.value = mode === "spyserver" && sp.engine === "radimcom" ? "spyserver_own" : mode;                       // SPY Server of this dongle (manager 1.4.4+); not saved yet = as served now
+  f.elements.spy_port.value = sp.port || "";
+  f.elements.spy_max.value = sp.max_clients || "";
+  f.elements.spy_bw.value = sp.max_bw ? String(sp.max_bw / 1e3) : "";
+  f.elements.spy_control.checked = sp.control !== false;
+  f.elements.spy_list.checked = !!sp.list;
+  f.elements.spy_fmin.value = rtlMHz(sp.fmin_hz);
+  f.elements.spy_fmax.value = rtlMHz(sp.fmax_hz);
+  f.elements.spy_ant.value = sp.antenna || "";
+  f.elements.spy_desc.value = sp.description || "";
+  f.elements.spy_engine.value = sp.engine === "radimcom" ? "radimcom" : "airspy";
+  f.elements.spy_center.value = rtlMHz(sp.center_hz);
+  f.elements.spy_gain.checked = !!sp.gain;
+  f.elements.spy_cmty.checked = !!sp.community;
+  for (const el of f.querySelectorAll('[name^="spy_"]')) el.disabled = !rtlHas(st, "spycfg");
+  const own = f.elements.mode.querySelector('option[value="spyserver_own"]');
+  own.disabled = !(rtlHas(st, "spyown") && st.spy_own) && sp.engine !== "radimcom";
+  own.title = own.disabled ? "Needs rtltcp-manager 1.4.5, python3-scipy and a Pi with 4 cores" : "";
+  f.elements.mode.title = RTL_DECODERS[mode] ? "A decoder on the server takes the whole dongle and sends only its results" : "The dongle is served to the VFOs";
+  f.elements.start.checked = true;
+  f.elements.boot.value = boot.enabled == null ? "" : boot.enabled ? "on" : "off";
+  f.elements.boot.disabled = !rtlHas(st, "boot");
+  f.elements.boot.title = f.elements.boot.disabled ? RTL_NEEDS : "";
+  rtlProfDecWarn();
+}
+/** Mode of the DONGLE PROFILE form: both SPY Servers are one mode in the list, "spyserver_own" = RADIMCOM's. */
+function rtlProfMode(f) { const v = f.elements.mode.value; return v === "spyserver_own" ? "spyserver" : v; }
+function rtlProfDecWarn() {
+  const f = $("rtlProfForm"), el = $("rtlProfDecWarn");
+  const x = rtlProfCtx && ((rtl.data && rtl.data.servers) || []).find((s) => s.server === rtlProfCtx.server);
+  const st = (x && x.status) || {}, kind = rtlProfMode(f), info = RTL_DECODERS[kind], on = !!info;
+  if (f.elements.mode.value === "spyserver_own") f.elements.spy_engine.value = "radimcom";
+  else if (kind === "spyserver") f.elements.spy_engine.value = "airspy";
+  const ownSpy = f.elements.spy_engine.value === "radimcom";
+  for (const el of f.querySelectorAll("[data-mode]")) el.hidden = !el.dataset.mode.split(" ").includes(kind);
+  for (const el of f.querySelectorAll("[data-own]")) el.hidden = !ownSpy || (!!el.dataset.mode && kind !== "spyserver");
+  const inst = $("rtlProfDecInstall");
+  inst.hidden = !info || !info.ver(st) || !!st[info.inst];
+  inst.textContent = info ? `INSTALL ${info.name}` : "INSTALL";
+  const w = [];
+  if (on) {
+    if (!st[info.inst]) w.push(`The ${info.name} decoder is not installed on this server: INSTALL ${info.name} (it needs the KEY of the Updates row).`);
+    w.push(`While it runs, the decoder has the whole dongle: no VFO can use it (start / stop: the ${info.name} key of the dongle row).`);
+    if (kind === "adsb" && rtlBoard(st) === "old") w.push("Pi 1 / Zero: the decoder takes about 60–80 % of its single CPU core; the other dongle of this Pi may lose samples.");
+    if (kind === "rtl433") {
+      w.push("rtl_433 reads one narrow channel; a Pi can run it on every dongle, nothing else is needed on the network.");
+      if (rtlBoard(st) === "old") w.push(`Pi 1 / Zero: about 15–25 % of its CPU core at 250 kS/s${f.elements.ism_rate.value === "1024000" ? "; 1.024 MS/s takes ~3x more" : ""} (estimate).`);
+    }
+    if (st.mem_total && st.mem_total < 256e6 && kind === "adsb") w.push(`Only ${Math.round(st.mem_total / 1e6)} MB RAM: not recommended on this Pi.`);
+  }
+  el.innerHTML = w.map(escHtml).join("<br>");
+  el.hidden = !w.length;
+  rtlProfRateWarn();                                 // only rtl_tcp / SPY Server
+  rtlProfSpyInfo(st);
+}
+/** SPY SERVER: the address a client types, and the note when the manager of the server is too old for these settings. */
+function rtlProfSpyInfo(st) {
+  if (!rtlProfCtx) return;
+  const d = ((st || {}).dongles || []).find((q) => q.serial === rtlProfCtx.serial) || {};
+  const port = +$("rtlProfForm").elements.spy_port.value
+    || (d.server === "spyserver" ? d.port : d.port ? d.port + 4321 : 0);
+  const addr = port ? `sdr://${rtlProfCtx.server.split(":")[0]}:${port}` : "–";
+  $("rtlProfSpyAddr").textContent = addr;
+  $("rtlProfSpyAddr").title = addr;
+  const w = $("rtlProfSpyWarn"), old = !rtlHas(st, "spycfg");
+  w.textContent = old ? "These settings need rtltcp-manager 1.4.4: close this window and press UPDATE on the server." : "";
+  w.hidden = !old || rtlProfMode($("rtlProfForm")) !== "spyserver";
+  const c = $("rtlProfSpyCost"), f = $("rtlProfForm");
+  c.textContent = f.elements.spy_engine.value === "radimcom"
+    ? "RADIMCOM SpyServer: ~115 MB RAM per dongle and 40–70 % of one core per client (Airspy's: ~9 MB, 25–45 %)." : "";
+  c.hidden = !c.textContent || rtlProfMode(f) !== "spyserver";
+}
+$("rtlProfDecInstall").addEventListener("click", async () => {
+  if (!rtlProfCtx) return;
+  const server = rtlProfCtx.server, x = ((rtl.data && rtl.data.servers) || []).find((s) => s.server === server);
+  const st = (x && x.status) || {}, sys = st.sys || {};
+  if (!sys.enabled || !sys.helper || !x.syskey) {
+    $("rtlProfMsg").textContent = "Set up the Updates of this server first (enable_sysupdate.sh on, KEY)";
+    return;
+  }
+  const kind = rtlProfMode($("rtlProfForm")), ism = kind === "rtl433";
+  if (!RTL_DECODERS[kind]) return;
+  const est = { old: "about 5–15 min", mid: "about 1–4 min", fast: "about 1–2 min" }[rtlBoard(st)];
+  if (!confirm(ism ? `INSTALL the ISM decoder (rtl_433) on ${server}?\n\n`
+    + `apt-get install rtl-433 (the Raspberry Pi OS package, 25.02; no recommended packages): ${est}, a few MB on the SD card. `
+    + "It has no service of its own: it runs only when you give it a dongle here. The dongles keep running meanwhile; "
+    + "other system jobs (CHECK, UPGRADE) wait until it ends. Progress: the Updates row of the server card."
+    : `INSTALL the ADS-B decoder (dump1090-mutability) on ${server}?\n\n`
+    + `apt-get install dump1090-mutability (the Raspberry Pi OS package with RTL-SDR input, without lighttpd: no web page or map): ${est}, a few MB on the SD card. `
+    + "Its own service stays masked: it runs only when you give it a dongle here. The dongles keep running meanwhile; "
+    + "other system jobs (CHECK, UPGRADE) wait until it ends. Progress: the Updates row of the server card.")) return;
+  try {
+    await rtlPost(`/api/rtltcp/sys/install-${kind}`, { server });
+    $("rtlInfo").textContent = `${server}: installing the ${RTL_DECODERS[kind].name} decoder…`;
+    rtl.at = 0;
+    rtlProfClose();
+  } catch (err) { $("rtlProfMsg").textContent = err.message; }
+});
+/** The ADS-B key of a dongle row: start (the profile chose ADS-B, readsb installed) or stop the decoder. */
+function rtlDecBtn(d, x, st) {
+  const e = escHtml, srv = e(x.server), ser = e(d.serial || "");
+  if (!d.serial || !rtlV23(st)) return "";
+  if (RTL_DECODERS[d.server]) { const n = RTL_DECODERS[d.server].name; return ` <button class="key small" data-rtl-switch="${ser}" data-to="rtl_tcp" data-from="${e(d.server)}" data-server="${srv}"
+    title="Stop the ${n} decoder: the dongle is served by rtl_tcp again">■ ${n}</button>`; }
+  const kind = ["adsb", "rtl433"].find((k) => ((d.profile || {}).start_decoders || []).includes(k));
+  if (!kind || !RTL_DECODERS[kind].ver(st)) return "";
+  const n = RTL_DECODERS[kind].name, busy = ((x.vfos || {})[d.serial] || []).join(", ");
+  return st[RTL_DECODERS[kind].inst] ? ` <button class="key small" data-rtl-switch="${ser}" data-to="${kind}" data-busy="${e(busy)}" data-server="${srv}"
+    title="Give this dongle to the ${n} decoder (${kind === "adsb" ? "dump1090, 1090 MHz" : "rtl_433"})">▶ ${n}</button>`
+    : ` <button class="key small" disabled title="The ${n} decoder is not installed on this server: EDIT › SERVER / DECODER › INSTALL ${n}">▶ ${n}</button>`;
+}
+/** The clients of RADIMCOM's own SpyServer of a dongle (manager 1.4.5+): the same columns as SETTINGS › SPYSERVER. */
+function rtlSpyRow(d, x) {
+  const e = escHtml, a = d.spy || {}, cl = a.clients || [];
+  const head = [a.listening ? "LISTENING" : "NOT LISTENING", a.center_hz ? `${(a.center_hz / 1e6).toFixed(3)} MHz` : "",
+    a.fs ? `${+(a.fs / 1e6).toFixed(3)} MS/s` : "", `${cl.length} client${cl.length === 1 ? "" : "s"}`,
+    a.fft_cpu ? `spectrum CPU ${a.fft_cpu} %` : "", a.error || ""].filter(Boolean).join(" · ");
+  const rows = cl.map((c) => `<tr><td title="${e(`${c.addr}${c.control ? " · controls the dongle" : ""}`)}">${e(c.name)} · ${e(c.addr)}${c.control ? " ★" : ""}</td>`
+    + `<td class="r">${c.streaming ? +(c.rate / 1e3).toFixed(1) : "–"}</td>`
+    + `<td class="r">${((c.iq_hz != null ? c.iq_hz : a.center_hz) / 1e6).toFixed(3)}</td>`
+    + `<td class="r">${(+c.mbps).toFixed(1)}</td><td class="r">${c.cpu} %</td><td class="r">${c.dropped}</td></tr>`).join("");
+  return `<tr class="rtl-adsb-tr"><td colspan="11"><div class="sdg-b rtl-adsb${a.listening ? " lit" : " warn"}">
+    <div class="rtl-adsb-h"><b>SPY · ${e(d.serial)}</b><span class="rtl-adsb-s" title="${e(head)}">${e(head)}</span></div>
+    <div class="rtl-adsb-l"><table class="rtl-ism-t"><colgroup><col><col style="width:9%"><col style="width:11%"><col style="width:9%"><col style="width:8%"><col style="width:8%"></colgroup>
+    <thead><tr><th>Client</th><th class="r">kS/s</th><th class="r">MHz</th><th class="r">Mbit/s</th><th class="r">CPU</th><th class="r">Lost</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="6" class="muted">no client</td></tr>'}</tbody></table></div></div></td></tr>`;
+}
+/** The small window of a running ADS-B decoder: state, rate, aircraft, signal, the last aircraft heard, the log. */
+function rtlAdsbRow(d, x) {
+  const e = escHtml, a = d.adsb || {}, key = `${d.serial}@${x.server}`, hide = rtlAdsbHide.has(key);
+  const num = (v, n = 0) => (v == null ? "–" : (+v).toFixed(n));
+  const head = [a.state ? a.state.toUpperCase() : "–", a.rate != null ? `${a.rate} msg/s` : "",
+    a.messages != null ? `${(+a.messages).toLocaleString("en-US")} messages` : "",
+    a.aircraft != null ? `${a.aircraft} aircraft (${a.with_pos || 0} with a position)` : "",
+    a.signal != null ? `signal ${a.signal} / noise ${num(a.noise, 1)} dBFS` : "",
+    a.gain != null ? `gain ${+a.gain < 0 ? "AGC" : `${a.gain} dB`}` : "", a.cpu_pct != null ? `CPU ${a.cpu_pct} %` : "", a.dropped ? `${a.dropped.toLocaleString("en-US")} samples dropped` : "",
+    `SBS :${a.sbs_port || 30003} · Beast :${a.beast_port || 30005}`].filter(Boolean).join(" · ");
+  const log = (a.log || []).slice(-1)[0] || "";
+  const rows = (a.recent || []).map((r) => `<tr><td class="mono">${e(r[0])}</td><td class="mono">${e(r[1] || "")}</td>`
+    + `<td class="r">${r[2] == null ? "" : e(String(r[2]))}</td><td class="r">${r[3] == null ? "" : num(r[3])}</td>`
+    + `<td class="r">${r[4] == null ? "" : num(r[4], 3)}</td><td class="r">${r[5] == null ? "" : num(r[5], 3)}</td>`
+    + `<td class="r">${r[6] == null ? "" : num(r[6], 1)}</td><td class="r">${num(r[7])} s</td></tr>`).join("");
+  return `<tr class="rtl-adsb-tr"><td colspan="11"><div class="sdg-b rtl-adsb${a.state === "running" ? " lit" : " warn"}">
+    <div class="rtl-adsb-h"><b>ADS-B · ${e(d.serial)}</b><span class="rtl-adsb-s" title="${e(head)}">${e(head)}</span>
+    <button class="key small" data-rtl-adsb-fold="${e(key)}" title="${hide ? "Show" : "Hide"} the aircraft list">${hide ? "▸" : "▾"}</button></div>
+    ${hide ? "" : `<div class="rtl-adsb-l"><table><thead><tr><th>ICAO</th><th>Flight</th><th class="r">Alt ft</th><th class="r">GS kt</th>
+    <th class="r">Lat</th><th class="r">Lon</th><th class="r">RSSI</th><th class="r">Seen</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="8" class="muted">no aircraft heard yet</td></tr>'}</tbody></table></div>`}
+    ${log ? `<div class="rtl-adsb-log muted" title="${e((a.log || []).join("\n"))}">${e(log)}</div>` : ""}</div></td></tr>`;
+}
+/** A row of manager 1.4.1 / 1.4.2 (t, m, id, v) in the format of 1.4.3+ (last, model, dev_id, fields, text), so that a server
+ * that has not been updated yet still shows its messages; 1.4.3 rows pass unchanged. */
+function rtlIsmRowOld(r) {
+  if (r.model != null || r.last != null) return r;
+  const v = r.v || {};
+  return { ...r, last: r.t, model: r.m, dev_id: r.id, fields: v, n: 1,
+    text: Object.entries(v).filter(([k]) => !["rssi", "snr", "noise", "freq", "mod", "protocol", "mic"].includes(k)).slice(0, 8).map(([k, x]) => `${k}=${x}`).join(" · "),
+    rssi: v.rssi != null ? v.rssi : r.rssi };
+}
+/** The small window of a running ISM decoder (rtl_433): state, rate, devices, level, and the last messages or the devices heard. */
+function rtlIsmRow(d, x) {
+  const e = escHtml, a = d.ism || {}, key = `${d.serial}@${x.server}`, hide = rtlIsmHide.has(key), dev = rtlIsmView.get(key) === "dev";
+  const head = [a.state ? a.state.toUpperCase() : "–", `${a.preset || "433.92"} MHz · ${a.rate ? a.rate / 1000 : 250} kS/s`,
+    a.per_min != null ? `${a.per_min} msg/min` : "", a.messages != null ? `${(+a.messages).toLocaleString("en-US")} messages` : "",
+    a.min_snr ? `SNR ≥ ${a.min_snr} dB${a.filtered ? ` (${a.filtered.toLocaleString("en-US")} dropped)` : ""}` : "",
+    a.raw ? `RAW ${a.raw_packages || 0}` : "",
+    a.devices != null ? `${a.devices} devices (${a.models || 0} models)` : "",
+    a.rssi != null ? `RSSI ${a.rssi}${a.snr != null ? ` / SNR ${a.snr}` : ""}${a.noise != null ? ` / noise ${a.noise}` : ""} dB` : "",
+    a.gain != null ? `gain ${+a.gain < 0 ? "AGC" : `${a.gain} dB`}` : "", a.cpu_pct != null ? `CPU ${a.cpu_pct} %` : ""].filter(Boolean).join(" · ");
+  // the start-up lines of rtl_433 are no news: the small log line shows the last other one (a warning, an error), never a row
+  const quiet = /^(Allocating \d+ zero-copy|Found .* tuner|Exact sample rate|\[R82XX\] PLL not locked|Use "-F log"|Registered )/;
+  const log = (a.log || []).filter((l) => !quiet.test(l)).slice(-1)[0] || "";
+  const hms = (t) => new Date(t * 1000).toLocaleTimeString("en-GB");
+  const age = (t) => { const s = Math.max(0, Math.round(Date.now() / 1000 - t)); return s < 90 ? `${s} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`; };
+  // one row per device message: a repeat counts in it (×N), a packet read by two decoders of rtl_433 is "A / B" (as in ism.py)
+  const sum = (v) => Object.entries(v || {}).slice(0, 8).map(([k, val]) => `${k} ${val}`).join(" · ");
+  const full = (m, id, v) => JSON.stringify({ model: m, id, ...(v || {}) });
+  const rows = dev
+    ? (a.devs || []).map((r) => `<tr><td title="${e(r.m)}">${e(r.m)}</td><td class="mono">${e(r.id)}${r.ch ? ` ch ${e(r.ch)}` : ""}</td><td class="r">${r.c}</td><td class="r">${age(r.t)}</td>`
+      + `<td class="rtl-ism-v" title="${e(full(r.m, r.id, r.f || r.v))}">${e(sum(r.f || r.v))}</td></tr>`).join("")
+    : (a.recent || []).map(rtlIsmRowOld).map((r) => `<tr><td class="mono">${hms(r.last)}</td><td title="${e(r.model)}">${e(r.model)}</td><td class="mono">${e(r.dev_id)}${r.channel ? ` ch ${e(r.channel)}` : ""}</td>`
+      + `<td class="rtl-ism-v" title="${e(r.raw ? `${r.text}\n${r.view || ""}\n${r.flex || ""}` : full(r.model, r.dev_id, r.fields))}">${e(r.text)}</td>`
+      + `<td class="r">${r.n > 1 ? `×${r.n}` : ""}</td><td class="r">${r.rssi != null ? (+r.rssi).toFixed(1) : ""}</td></tr>`).join("");
+  const cols = dev ? ["22%", "12%", "7%", "9%", ""] : ["9%", "22%", "12%", "", "6%", "7%"];
+  const heads = dev ? ["Model", "ID", "Count", "Last", "Last values"] : ["Time", "Model", "ID", "Values", "×", "RSSI"];
+  return `<tr class="rtl-adsb-tr"><td colspan="11"><div class="sdg-b rtl-adsb${a.state === "running" ? " lit" : " warn"}">
+    <div class="rtl-adsb-h"><b>ISM · ${e(d.serial)}</b><span class="rtl-adsb-s" title="${e(head)}">${e(head)}</span>
+    <span class="rtl-adsb-views"><button class="key small${dev ? "" : " on"}" data-rtl-ism-view="${e(key)}" data-v="msg" title="The last messages">MESSAGES</button>
+    <button class="key small${dev ? " on" : ""}" data-rtl-ism-view="${e(key)}" data-v="dev" title="The devices heard (model + id), the last values of each">DEVICES</button></span>
+    <button class="key small" data-rtl-ism-fold="${e(key)}" title="${hide ? "Show" : "Hide"} the list">${hide ? "▸" : "▾"}</button></div>
+    ${hide ? "" : `<div class="rtl-adsb-l"><table class="rtl-ism-t"><colgroup>${cols.map((c) => `<col${c ? ` style="width:${c}"` : ""}>`).join("")}</colgroup>
+    <thead><tr>${heads.map((h, i) => `<th${(dev ? [2, 3] : [4, 5]).includes(i) ? ' class="r"' : ""}>${h}</th>`).join("")}</tr></thead>
+    <tbody>${rows || `<tr><td colspan="6" class="muted">${a.state === "running" ? "nothing heard yet" : "not running"}</td></tr>`}</tbody></table></div>`}
+    ${log ? `<div class="rtl-adsb-log muted" title="${e((a.log || []).join("\n"))}">${e(log)}</div>` : ""}</div></td></tr>`;
+}
+document.addEventListener("click", (ev) => {
+  const mb = ev.target.closest("[data-rtl-more]");
+  if (mb) { const k = mb.dataset.rtlMore; if (rtlMore.has(k)) rtlMore.delete(k); else rtlMore.add(k); rtl.html = ""; renderRtl(); return; }
+  const fb = ev.target.closest("[data-rtl-ism-fold]"), vb = ev.target.closest("[data-rtl-ism-view]");
+  if (fb || vb) {
+    if (fb) { const k = fb.dataset.rtlIsmFold; if (rtlIsmHide.has(k)) rtlIsmHide.delete(k); else rtlIsmHide.add(k); }
+    else rtlIsmView.set(vb.dataset.rtlIsmView, vb.dataset.v);
+    rtl.html = "";
+    renderRtl();
+    return;
+  }
+  const b = ev.target.closest("[data-rtl-adsb-fold]");
+  if (!b) return;
+  const k = b.dataset.rtlAdsbFold;
+  if (rtlAdsbHide.has(k)) rtlAdsbHide.delete(k); else rtlAdsbHide.add(k);
+  rtl.html = "";
+  renderRtl();
+});
+let rtlProfCtx = null;
+function rtlProfOpen(server, serial) {
+  const x = ((rtl.data && rtl.data.servers) || []).find((s) => s.server === server);
+  const d = (((x && x.status) || {}).dongles || []).find((q) => q.serial === serial) || {};
+  const p = d.profile || {}, a = p.antenna || {}, f = $("rtlProfForm");
+  rtlProfCtx = { server, serial };
+  $("rtlProfTitle").textContent = `DONGLE PROFILE · ${serial} @ ${server}`;
+  $("rtlProfTitle").title = $("rtlProfTitle").textContent;
+  if (!f.elements.ant_type.options.length) {
+    f.elements.ant_type.innerHTML = RTL_ANT_TYPES.map((t) => `<option value="${t}">${t ? t.replace(/_/g, " ") : "–"}</option>`).join("");
+  }
+  f.elements.name.value = p.name || "";
+  f.elements.note.value = p.note || "";
+  f.elements.ppm.value = p.ppm || 0;
+  f.elements.up.checked = !!(p.upconv && p.upconv !== "off" && p.lo_offset_hz > 0);
+  f.elements.lo.value = p.lo_offset_hz ? rtlMHz(p.lo_offset_hz) : "100";
+  f.elements.bw.innerHTML = rtlRateOptions();
+  f.elements.bw.value = RTL_SAMPLE_RATES.includes(p.bandwidth_hz) ? String(p.bandwidth_hz) : "";   // an odd old value: default
+  rtlProfDecFill(x, p, d.server);
+  f.elements.ant_name.value = a.name || "";
+  f.elements.ant_type.value = a.type || "";
+  f.elements.f_min.value = rtlMHz(a.f_min_hz);
+  f.elements.f_max.value = rtlMHz(a.f_max_hz);
+  f.elements.gain.value = a.gain_dbi == null ? "" : a.gain_dbi;
+  $("rtlProfMsg").textContent = "";
+  $("rtlProfDlg").hidden = false;
+  f.elements.name.focus();
+}
+/** Start after save: the dongle runs the chosen server / decoder now. A decoder (and SPY Server, when its settings
+ *  changed) reads them when it starts, so one that already runs is restarted; rtl_tcp is left running. */
+async function rtlProfStart(server, serial, mode, st, d, spyNew) {
+  if (d.server !== mode) await rtlPost("/api/rtltcp/server", { server, serial, to: mode });
+  if (d.stopped) await rtlPost("/api/rtltcp/run", { server, serial, action: "start" });
+  else if (d.server === mode && (RTL_DECODERS[mode] || spyNew)) {
+    if (d.running) await rtlPost("/api/rtltcp/restart", { server, serial });
+    else if (rtlHas(st, "run")) await rtlPost("/api/rtltcp/run", { server, serial, action: "start" });
+  }
+}
+function rtlProfKeys() {              // start_decoders of the profile being edited, as saved on the server
+  const x = ((rtl.data && rtl.data.servers) || []).find((s) => rtlProfCtx && s.server === rtlProfCtx.server);
+  const d = (((x && x.status) || {}).dongles || []).find((q) => q.serial === rtlProfCtx.serial) || {};
+  return (d.profile || {}).start_decoders || [];
+}
+function rtlProfClose() { $("rtlProfDlg").hidden = true; rtlProfCtx = null; }
+$("rtlProfCancel").addEventListener("click", rtlProfClose);
+$("rtlProfDlg").addEventListener("mousedown", (e) => { if (e.target === $("rtlProfDlg")) rtlProfClose(); });
+$("rtlProfDlg").addEventListener("keydown", (e) => { if (e.key === "Escape") rtlProfClose(); });
+$("rtlProfForm").addEventListener("change", (e) => {
+  if (e.target.name === "bw") rtlProfRateWarn();
+  if (e.target.name === "mode") rtlProfDecWarn();
+  if (e.target.name === "spy_engine") rtlProfDecWarn();
+  if (e.target.name === "spy_port") {
+    const x = ((rtl.data && rtl.data.servers) || []).find((s) => rtlProfCtx && s.server === rtlProfCtx.server);
+    rtlProfSpyInfo((x && x.status) || {});
+  }
+});
+$("rtlProfForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!rtlProfCtx) return;
+  const f = e.target, num = (v) => (String(v).trim() === "" ? null : +String(v).replace(",", "."));
+  const hz = (v) => { const n = num(v); return n == null ? null : n * 1e6; };
+  const be = f.elements.boot.value, mode = rtlProfMode(f);
+  const profile = {
+    name: f.elements.name.value.trim(), note: f.elements.note.value.trim(),
+    // one choice: the server / decoder applied after a boot; a decoder also gets its ▶ key in the dongle row
+    boot: { server: mode, enabled: be === "" ? null : be === "on" },
+    start_decoders: RTL_DECODERS[mode] ? [mode] : ["sonde", "ais"].includes(mode) ? rtlProfKeys() : [],
+    adsb: { gain: +f.elements.adsb_gain.value },
+    ism: { preset: f.elements.ism_preset.value, rate: +f.elements.ism_rate.value, gain: +f.elements.ism_gain.value,
+      min_snr: +f.elements.ism_snr.value, raw: f.elements.ism_raw.checked },
+    ppm: num(f.elements.ppm.value) || 0,
+    upconv: f.elements.up.checked ? "auto" : "off", lo_offset_hz: f.elements.up.checked ? hz(f.elements.lo.value) || 0 : 0,
+    bandwidth_hz: +f.elements.bw.value || 0,
+    antenna: { name: f.elements.ant_name.value.trim(), type: f.elements.ant_type.value, f_min_hz: hz(f.elements.f_min.value),
+      f_max_hz: hz(f.elements.f_max.value), gain_dbi: num(f.elements.gain.value) },
+  };
+  const spyNums = [];
+  const cur = (rtlProfCtx && (((((rtl.data && rtl.data.servers) || []).find((s) => s.server === rtlProfCtx.server) || {}).status || {}).dongles
+    || []).find((q) => q.serial === rtlProfCtx.serial)) || {};
+  const oldSonde = (cur.profile || {}).sonde || {};
+  if (mode === "sonde") {
+    profile.sonde = rtlProfSonde();
+    const hzs = profile.sonde.freq_hz;
+    if (hzs && !(hzs >= 400e6 && hzs <= 406.5e6)) { $("rtlProfMsg").textContent = "sonde frequency: 400–406 MHz, or empty"; return; }
+  }
+  if (!f.elements.spy_port.disabled) {
+    const bw = num(f.elements.spy_bw.value);
+    profile.spy = { port: num(f.elements.spy_port.value) || 0, max_clients: num(f.elements.spy_max.value),
+      max_bw: bw == null ? 0 : Math.round(bw * 1e3), control: f.elements.spy_control.checked, list: f.elements.spy_list.checked,
+      fmin_hz: hz(f.elements.spy_fmin.value), fmax_hz: hz(f.elements.spy_fmax.value),
+      antenna: f.elements.spy_ant.value.trim(), description: f.elements.spy_desc.value.trim(),
+      engine: f.elements.spy_engine.value, gain: f.elements.spy_gain.checked, center_hz: hz(f.elements.spy_center.value),
+      community: f.elements.spy_cmty.checked };
+    spyNums.push(profile.spy.port, profile.spy.max_clients, profile.spy.max_bw, profile.spy.fmin_hz, profile.spy.fmax_hz,
+      profile.spy.center_hz);
+  }
+  if ([...spyNums, profile.ppm, profile.lo_offset_hz, profile.bandwidth_hz, profile.antenna.f_min_hz, profile.antenna.f_max_hz,
+    profile.antenna.gain_dbi].some((v) => v != null && !Number.isFinite(v))) {
+    $("rtlProfMsg").textContent = "a number is not valid";
+    return;
+  }
+  const start = f.elements.start.checked;
+  const x = ((rtl.data && rtl.data.servers) || []).find((s) => s.server === rtlProfCtx.server);
+  const st = (x && x.status) || {}, d = (st.dongles || []).find((q) => q.serial === rtlProfCtx.serial) || {};
+  const busy = (((x && x.vfos) || {})[rtlProfCtx.serial] || []).join(", ");
+  // a running SPY Server reads its settings when it starts: restart it only when they changed
+  const spyKeys = ["port", "max_clients", "max_bw", "control", "list", "fmin_hz", "fmax_hz", "antenna", "description",
+    "engine", "gain", "center_hz", "community"];
+  const old = (d.profile || {}).spy || { port: 0, max_clients: null, max_bw: 0, control: true, list: false,
+    fmin_hz: null, fmax_hz: null, antenna: "", description: "", engine: "airspy", gain: false, center_hz: null, community: false };
+  const spyNew = mode === "spyserver" && !!profile.spy && spyKeys.some((k) => (profile.spy[k] ?? null) !== (old[k] ?? null));
+  const sondeNew = !!profile.sonde && Object.entries({ freq_hz: 0, types: [], gain: 49.6, max_channels: 2 })
+    .some(([k, v]) => String(profile.sonde[k]) !== String(oldSonde[k] ?? v));
+  if (start && spyNew && busy && d.server === mode && d.running && !confirm(`VFO ${busy} uses dongle ${rtlProfCtx.serial}: `
+    + "its SPY Server restarts with the new settings (a few seconds without signal). SAVE and start?")) return;
+  // a running dongle of a VFO that changes its server: as the keys of the dongle row, ask first
+  if (start && busy && d.server && d.server !== mode && !confirm(`VFO ${busy} uses dongle ${rtlProfCtx.serial}: starting `
+    + `${RTL_MODE_NAMES[mode]} takes its signal away${RTL_DECODERS[mode] ? " (no VFO can use the dongle while the decoder runs)" : " for a few seconds"}. SAVE and start?`)) return;
+  $("rtlProfSave").disabled = true;
+  try {
+    const { server, serial } = rtlProfCtx;
+    await rtlPost("/api/rtltcp/profile", { server, serial, profile });
+    let done = "saved";
+    if (start) {
+      try {
+        await rtlProfStart(server, serial, mode, st, d, spyNew || sondeNew);
+        done = "saved and started";
+      } catch (err) { throw new Error(`saved, not started: ${err.message}`); }
+      finally { rtl.at = 0; }
+    }
+    $("rtlInfo").textContent = `${server}: profile of ${serial} ${done}`;
+    rtl.at = 0;
+    rtlProfClose();
+  } catch (err) {
+    $("rtlProfMsg").textContent = err.message;
+    $("rtlProfMsg").title = err.message;
+  } finally {
+    $("rtlProfSave").disabled = false;
+  }
+});
+
+/** Every server gets its own soft hue (from its address), so the cards of the Pis are told apart at a glance. */
+const rtlHue = (key) => { let h = 0; for (const c of String(key)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return (h * 47) % 360; };
+/** A dongle a decoder of the server has (ADS-B, ISM, SONDE, AIS): its name, what it listens on and how much it decoded. */
+function rtlDecUse(d) {
+  const mhz = (hz) => (hz / 1e6).toFixed(3), num = (v, what) => (v == null ? "" : `${(+v).toLocaleString("en-US")} ${what}`);
+  const a = d[d.server === "rtl433" ? "ism" : d.server] || {};
+  if (d.server === "adsb") return { name: "ADS-B", tune: "1090 MHz", data: num(a.messages, "msg") };
+  if (d.server === "rtl433") return { name: "ISM", tune: `${a.preset || "433.92"} MHz · ${a.rate ? a.rate / 1000 : 250} kS/s`, data: num(a.messages, "msg") };
+  if (d.server === "ais") return { name: "AIS", tune: "161.975 / 162.025 MHz", data: num(a.messages, "msg") };
+  if (d.server !== "sonde") return null;
+  const ch = (a.channels || []).filter((c) => c.hz).map((c) => mhz(c.hz)).join(", ");
+  return { name: "SONDE", tune: ch ? `${ch} MHz` : a.center_hz ? `${mhz(a.center_hz)} MHz (searching)` : "", data: num(a.frames, "frames") };
+}
 function rtlCard(x, latest) {
   const st = x.status, esc = rtlEsc;
+  const foundTag = x.found ? ' <span class="rtl-tag" title="Heard in the LAN (MQTT or the broadcast of rtltcp-manager); its dongles are offered in SDR SOURCES, the server is not saved there.">FOUND IN LAN</span>' : "";
   const ping = x.ping_ms == null ? '<span class="rtl-tag bad">NO PING</span>'
     : `<span class="rtl-tag ${x.ping_ms > 50 ? "warn" : "ok"}">PING ${x.ping_ms.toFixed(x.ping_ms < 10 ? 1 : 0)} ms</span>`;
   if (!st) {
     const body = x.plain ? `plain rtl_tcp on port ${x.plain.port}, tuner ${esc(x.plain.tuner)} (no rtltcp-manager: no details)`
       : esc(x.error || "no answer");
-    return `<div class="rtl-card ${x.plain ? "" : "err"}"><div class="rtl-head"><b>${esc(x.server)}</b>${ping}<span class="grow"></span></div>
+    return `<div class="rtl-card ${x.plain ? "" : "err"}" data-host="${esc(rtlHostKey(x.server))}" style="--rtl-h:${rtlHue(rtlHostKey(x.server))}"><div class="rtl-head"><b>${esc(x.server)}</b>${foundTag}${ping}<span class="grow"></span>
+        <button class="key small" data-rtl-pwr="${esc(x.server)}" title="Switch this Pi on / off through its socket (MQTT → Home Assistant)">POWER</button></div>
       <div class="muted small">${body}</div></div>`;
   }
   const ln = st.link || {};
@@ -21415,29 +22246,54 @@ function rtlCard(x, latest) {
     : `<span class="rtl-tag ${Math.abs(off) > 1 ? "bad" : Math.abs(off) > 0.3 || !st.ntp ? "warn" : "ok"}">${st.ntp ? "NTP SYNCED" : "NO NTP"}</span> ${offTxt}`;
   // version of the server program against the one shipped with this RADIMCOM
   const newer = latest && st.version && rtlVer(latest) > rtlVer(st.version);
-  const ver = `rtltcp-manager ${esc(st.version || "?")}` + (newer ? ` <span class="rtl-tag warn">${esc(latest)} AVAILABLE</span>
+  // a manager before 1.5 updates only itself: the second UPDATE brings community_pi.py
+  const part = !newer && st.community && st.community.available === false;
+  const ver = `rtltcp-manager ${esc(st.version || "?")}` + (newer || part ? ` <span class="rtl-tag warn">${part ? "UPDATE ONCE MORE" : `${esc(latest)} AVAILABLE`}</span>
       ${st.update ? `<button class="key small" data-rtl-update data-server="${esc(x.server)}">UPDATE</button>`
-        : '<span class="muted">(UPDATE=0 on the server)</span>'}` : ' <span class="rtl-tag ok">UP TO DATE</span>');
+        : '<span class="muted">(UPDATE=0 on the server)</span>'}` : latest ? ' <span class="rtl-tag ok">UP TO DATE</span>' : "");
   const vfos = x.vfos || {}, vst = x.vfo_state || {};
+  const hk = rtlHostKey(x.server), more = rtlMore.has(hk);
+  const dHead = `<tr><th>Dongle</th><th>Port</th><th>Type</th><th>State</th><th>Used by</th>
+      <th>Tuned</th><th title="sent by the server / needed at the sample rate">Data</th>
+      <th title="share of the samples arriving at RADIMCOM">Arrive</th><th>Client</th>
+      <th title="Profile of the dongle, kept on the server: a VFO that gets it as a new source takes it over (SDR SOURCES)">Profile</th><th></th></tr>`;
   const rows = (st.dongles || []).map((d) => {
     const users = (d.clients || []).join(", ");
     const names = vfos[d.serial] || [];
     const v = names.length ? "VFO " + names.join(", ") : "";
     const own = vst[names[0]] || {};          // the owner VFO (the first) sets frequency and sample rate
     const tune = own.center_hz ? `${(own.center_hz / 1e6).toFixed(3)} MHz · ${(own.sample_rate / 1e6).toFixed(3)} MS/s` : "";
-    const need = own.sample_rate ? own.sample_rate * 16 / 1e6 : null;     // 8 bit I + Q
+    const spy = d.server === "spyserver";
+    // 8 bit I + Q; spyserver sends decimated rates as 16 bit
+    const need = own.sample_rate ? own.sample_rate * (spy && own.sample_rate < 2000000 ? 32 : 16) / 1e6 : null;
     const ratio = own.net_ratio;
     const samples = ratio == null ? "" : `<span class="rtl-tag ${ratio < 0.97 ? "warn" : "ok"}" title="share of the samples arriving at RADIMCOM">${(ratio * 100).toFixed(ratio < 0.995 ? 1 : 0)} %</span>`;
     const rateTxt = d.tx_mbps == null ? "" : `${d.tx_mbps.toFixed(1)}${need ? ` / ${need.toFixed(1)}` : ""} Mb/s`;
+    const use = rtlDecUse(d), dec = !!use;   // the dongle runs a decoder of the server (ADS-B, ISM, SONDE, AIS): no VFO
     const state = d.error ? `<span class="rtl-tag warn">${esc(d.error)}</span>`
+      : dec ? `<span class="rtl-tag ${d.running ? "ok" : "warn"}" title="The ${use.name} decoder has this dongle: no VFO can use it${d.running ? "" : " · it is starting or exited (see its log below)"}">${use.name}</span>`
+      : d.paused ? '<span class="rtl-tag warn" title="Stopped for the system upgrade: served again when it ends">PAUSED</span>'
       : d.running ? (users ? '<span class="rtl-tag ok">IN USE</span>' : '<span class="rtl-tag">FREE</span>')
       : '<span class="rtl-tag bad">STOPPED</span>';
-    const btn = d.running ? `<button class="key small" data-rtl-restart="${esc(d.serial)}" data-server="${esc(x.server)}"
-      title="Restart the rtl_tcp of this dongle; its VFO reconnects in a few seconds">RESTART</button>` : "";
-    return `<tr><td class="mono">${esc(d.serial || "?")}</td><td class="mono">${d.port || "–"}</td><td>${esc(d.product || "")}</td>
-      <td>${state}</td><td>${esc(v)}</td><td class="muted">${tune}</td><td class="mono">${rateTxt}</td><td>${samples}</td>
-      <td class="mono">${esc(users)}</td><td class="r">${btn}</td></tr>`;
-  }).join("") || '<tr><td colspan="10" class="muted">no dongle connected</td></tr>';
+    // START / STOP by the state (rtltcp-manager 1.6+), RESTART while it runs, then the server switch
+    const runBtn = !d.serial || d.paused || !rtlHas(st, "run") ? ""
+      : d.stopped ? `<button class="key small" data-rtl-run="start" data-serial="${esc(d.serial)}" data-server="${esc(x.server)}"
+      title="Serve this dongle again (${spy ? "spyserver" : "rtl_tcp"})">START</button> `
+      : `<button class="key small" data-rtl-run="stop" data-serial="${esc(d.serial)}" data-server="${esc(x.server)}"
+      title="Stop serving this dongle: it stays free for other programs on the server, also after a reboot, until START">STOP</button> `;
+    const btn = runBtn + (d.running ? `<button class="key small" data-rtl-restart="${esc(d.serial)}" data-server="${esc(x.server)}"
+      title="Restart the ${spy ? "spyserver" : "rtl_tcp"} of this dongle; its VFO reconnects in a few seconds">RESTART</button>` : "")
+      + rtlDecBtn(d, x, st);
+    const proto = dec ? '<span class="rtl-tag ok" title="BaseStation (SBS-1) lines of the ADS-B decoder (SETTINGS › ADS-B RECEIVERS); Beast on 30005">SBS</span>'
+      : `<span class="rtl-tag${spy ? " ok" : ""}" title="${spy ? "Airspy SPY Server (SDR# protocol)" : "rtl_tcp"}">${spy ? "SPY" : "TCP"}</span>`;
+    const prof = !d.serial ? "<td></td>" : `<td class="rtl-prof"><button class="key small" data-rtl-prof="${esc(d.serial)}"
+      data-server="${esc(x.server)}" ${st.profiles ? `title="Edit the profile of this dongle (kept on the server): name, ppm, upconverter, sample rate, antenna, server / decoder, after boot, note"`
+        : 'disabled title="Profiles need rtltcp-manager 1.4.1 or newer: update rtltcp-manager (UPDATE key)"'}>EDIT</button>${d.profile
+      ? ` <span title="${esc(rtlProfTip(d.profile))}">${esc(rtlProfShort(d.profile))}</span>` : st.profiles ? ' <span class="muted">–</span>' : ""}</td>`;
+    return `<div class="rtl-dsec"><table class="rtl-dongles">${dHead}<tr data-dongle="${esc((d.serial || "") + "@" + rtlHostKey(x.server))}"><td class="mono">${esc(d.serial || "?")}</td><td class="mono">${d.port || "–"} ${d.port ? proto : ""}</td><td>${esc(d.product || "")}</td>
+      <td>${state}</td><td>${esc(dec ? `${use.name} decoder` : v)}</td><td class="muted">${esc(dec ? use.tune : tune)}</td><td class="mono">${esc(dec ? use.data : rateTxt)}</td><td>${samples}</td>
+      <td class="mono">${esc(users)}</td>${prof}<td class="r">${btn}</td></tr>` + (d.server === "adsb" ? rtlAdsbRow(d, x) : d.server === "rtl433" ? rtlIsmRow(d, x) : d.spy ? rtlSpyRow(d, x) : "") + "</table></div>";
+  }).join("") || '<div class="muted small">no dongle connected</div>';
   // warnings: red while under-voltage lasts, amber when it happened since the last start; temperature
   const uvNow = thr && thr.flags.includes("under-voltage"), uvBoot = thr && thr.flags.includes("under-voltage since boot");
   const warn = uvNow ? `<div class="rtl-warn"><b>UNDER-VOLTAGE NOW</b> – the supply gives less than 4.63 V, the CPU is slowed down
@@ -21465,14 +22321,15 @@ function rtlCard(x, latest) {
     + (hist.some((h) => h.signal != null) ? rtlChart("WIFI SIGNAL", "dBm",
       [{ name: "", color: "var(--amber)", pts: hist.map((h) => ({ t: h.t - (off || 0), v: h.signal })) }], span, { dec: 0 }) : "");
   const ifs = (st.interfaces || []).map((i) => `${esc(i.kind)} ${esc(i.addr)}`).join(" · ");
-  return `<div class="rtl-card ${uvNow ? "err" : ""}">
-    <div class="rtl-head"><b>${esc(st.host)}</b><span class="mono">${esc(x.host)}</span>
+  return `<div class="rtl-card ${uvNow ? "err" : ""}" data-host="${esc(hk)}" style="--rtl-h:${rtlHue(hk)}">
+    <div class="rtl-head"><b>${esc(st.host)}</b><span class="mono">${esc(x.host)}</span>${foundTag}
       <span class="rtl-tag ${kindCls}" title="${esc(ln.dev || "")}: the way the server reaches this PC">${esc(ln.kind || "?")}</span>${ping}
+      ${newer ? `<span class="rtl-tag warn" title="rtltcp-manager ${esc(latest)} is available (MORE INFO › Software)">UPDATE</span>` : ""}
       <span class="grow"></span>
-      <span class="rtl-btns">${st.power ? `<button class="key small" data-rtl-power="reboot" data-server="${esc(x.server)}">RESTART SERVER</button>
-        <button class="key small danger" data-rtl-power="poweroff" data-server="${esc(x.server)}">SHUTDOWN</button>`
-        : '<span class="muted small">power control off on the server (POWER=0)</span>'}</span></div>
+      <button class="key small" data-rtl-pwr="${esc(x.server)}" title="Switch this Pi on / off through its socket (MQTT → Home Assistant)">POWER</button>
+      <button class="key small${more ? " on" : ""}" data-rtl-more="${esc(hk)}" title="Computer, link, time, software, history graphs, power keys">${more ? "LESS INFO" : "MORE INFO"}</button></div>
     ${warn}${hot}${clockWarn}
+    ${more ? `<div class="rtl-more">
     <div class="rtl-body">
       <div class="rtl-grid">
         <span>Link</span><span>${esc(ln.dev || "?")} ${esc(ln.addr || "")}${wifi}${rate}</span>
@@ -21482,25 +22339,49 @@ function rtlCard(x, latest) {
         <span>RAM</span><span>${rtlBar(mem, memTxt, 80, 92)}</span>
         <span>Disk</span><span>${rtlBar(diskPct, diskTxt, 85, 95)}</span>
         <span>Power</span><span>${power}</span>
+        <span>MQTT</span><span>${rtlMqttCell(st, x)}</span>
+        <span>Community</span><span>${rtlCommunityCell(st, x)}</span>
         <span>Time</span><span>${timeTag}</span>
         <span>Software</span><span>${ver}</span>
+        <span>Updates</span>${rtlSysRow(x, st)}
       </div>
       <div class="rtl-charts">${charts}</div>
     </div>
-    <div class="rtl-tablewrap"><table class="rtl-dongles"><tr><th>Dongle</th><th>Port</th><th>Type</th><th>State</th><th>Used by</th>
-      <th>Tuned</th><th title="sent by the server / needed at the sample rate">Data</th>
-      <th title="share of the samples arriving at RADIMCOM">Arrive</th><th>Client</th><th></th></tr>${rows}</table></div>
+    <div class="rtl-btns">${st.power ? `<button class="key small" data-rtl-power="reboot" data-server="${esc(x.server)}">RESTART SERVER</button>
+        <button class="key small danger" data-rtl-power="poweroff" data-server="${esc(x.server)}">SHUTDOWN</button>`
+        : '<span class="muted small">power control off on the server (POWER=0)</span>'}</div></div>` : ""}
+    <div class="rtl-tablewrap">${rows}</div>
   </div>`;
 }
-const rtlVer = (v) => String(v || "").split(".").map((n) => +n || 0).reduce((a, n) => a * 1000 + n, 0);
+// Manager version number: the old scheme has two parts (1.9, 2.5); since the branch 1.4beta4 it is the RADIMCOM branch + a patch
+// counter (1.4.1, 1.4.2 …). A two-part version is padded in front (2.5 → 0.2.5), so every 1.4.N is newer than any old one and
+// 1.4.10 is newer than 1.4.9. Features of a manager are asked by name (RTL_CAPS): the number is the first manager that has it.
+const rtlVer = (v) => {
+  const p = String(v || "").split(".").map((n) => parseInt(n, 10) || 0);
+  while (p.length < 3) p.unshift(0);
+  return p.slice(-3).reduce((a, n) => a * 1000 + Math.min(n, 999), 0);
+};
+const RTL_CAPS = { run: "1.6", profiles: "1.8", boot: "1.9", sys: "2.0", upgrade: "2.1", decoders: "2.3", ism: "1.4.1", spycfg: "1.4.4", spyown: "1.4.5" };
+const rtlHas = (st, cap) => !!(st && st.version && rtlVer(st.version) >= rtlVer(RTL_CAPS[cap]));
+const RTL_NEEDS = "Needs rtltcp-manager 1.4.1 or newer: update rtltcp-manager (UPDATE key)";
 function renderRtl() {
   const d = rtl.data;
   if (!d) return;
   const list = d.servers || [];
   const html = d.error ? `<span class="muted">${rtlEsc(d.error)}</span>`
     : list.length ? list.map((x) => rtlCard(x, d.latest_manager)).join("")
-    : '<span class="muted">No rtl_tcp server. Add one in SDR setup (Network dongles) and give it to a VFO.</span>';
+    : '<span class="muted">No remote dongle server (rtl_tcp / spyserver) in the LAN or in the SDR sources. Add one in SDR SOURCES and give it to a VFO.</span>';
   if (html !== rtl.html) { $("rtlServers").innerHTML = html; rtl.html = html; }
+  const sc = d.scan || {};
+  const nFound = list.filter((x) => x.found).length;
+  $("rtlScan").disabled = !!sc.running;
+  const ls = d.listen || {};
+  const heard = ls.error ? ls.error : `${ls.count || 0} server${ls.count === 1 ? "" : "s"} heard by broadcast (UDP ${ls.port || 1232})`;
+  const scan = sc.running ? `scanning the LAN ${(sc.nets || []).join(", ")} …`
+    : sc.at ? `manual scan of ${(sc.nets || []).join(", ")}: ${sc.count} found in ${sc.took} s` + (sc.error ? ` (${sc.error})` : "") : "";
+  const info = [heard, scan, nFound ? `${nFound} not in SDR SOURCES` : ""].filter(Boolean).join(" · ");
+  $("rtlScanInfo").textContent = info;
+  $("rtlScanInfo").title = info;
   $("rtlInfo").textContent = list.length ? `${list.length} server${list.length > 1 ? "s" : ""} · refreshed every 3 s` : "";
 }
 async function rtlPost(path, body) {
@@ -21509,17 +22390,117 @@ async function rtlPost(path, body) {
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
 }
+// SCAN LAN: a dialog with every network of this PC (ticks remembered in data\rtltcp_scan.json), SCAN / CANCEL / Esc
+const rtlScanDlg = $("rtlScanDlg");
+const rtlKind = { lan: "LAN", virtual: "VIRTUAL", other: "ADAPTER", configured: "VFOS.JSON" };
+const rtlSrvKind = (s) => /^[a-z]+:\/\//i.test(s) ? "SPYSERVER" : s.includes(":") ? "rtl_tcp" : "MANAGER";
+let rtlScanCtx = null;   // {url, servers (SDR SOURCES: the page's list) | null, go(nets, serversOff)}
+function rtlScanClose() { rtlScanDlg.hidden = true; rtlScanCtx = null; }
+/** Opens the dialog: ctx.url lists the networks (and the unticked saved servers); ctx.servers = show the SAVED SERVERS
+ *  section (SDR SOURCES ⟳); SCAN calls ctx.go(ticked networks, unticked servers). */
+async function rtlScanOpen(ctx) {
+  rtlScanCtx = ctx;
+  rtlScanDlg.hidden = false;
+  const sources = !!ctx.servers;
+  $("rtlScanTitle").textContent = sources ? "REFRESH THE SOURCES" : "SCAN LAN · NETWORKS";
+  $("rtlScanSrvSec").hidden = !sources;
+  $("rtlScanUsbNote").hidden = !sources;
+  const box = $("rtlScanNets");
+  box.innerHTML = '<span class="muted">loading…</span>';
+  $("rtlScanSrv").innerHTML = "";
+  try {
+    const r = await fetch(ctx.url);
+    const j = await r.json();
+    if (sources) {
+      const off = new Set(j.servers_off || []);
+      $("rtlScanSrv").innerHTML = ctx.servers.length ? ctx.servers.map((s) => {
+        const on = !off.has(s);
+        return `<label class="sdg-b rtlsd-net rtlsd-srv${on ? " lit" : ""}" title="${rtlEsc(s)}">
+          <input type="checkbox" value="${rtlEsc(s)}"${on ? " checked" : ""}>
+          <span class="v">${rtlEsc(s)}</span><span class="tag">${rtlSrvKind(s)}</span></label>`;
+      }).join("") : '<span class="muted">No saved server (servers found in the LAN need none; + SERVER adds one).</span>';
+    }
+    const nets = j.networks || [];
+    box.innerHTML = nets.length ? nets.map((n) => {
+      const tip = rtlEsc(`${n.net} · ${n.addr || "-"} · ${n.name || ""}`);
+      return `<label class="sdg-b rtlsd-net${n.checked ? " lit" : ""}" title="${tip}">
+        <input type="checkbox" value="${rtlEsc(n.net)}"${n.checked ? " checked" : ""}>
+        <span class="v">${rtlEsc(n.net)}</span><span>${rtlEsc(n.addr || "")}</span><span>${rtlEsc(n.name || "")}</span>
+        <span class="tag ${rtlEsc(n.kind)}">${rtlKind[n.kind] || ""}</span></label>`;
+    }).join("") : '<span class="muted">No private IPv4 network found on this PC.</span>';
+  } catch (e) { box.innerHTML = `<span class="muted">${rtlEsc(String(e.message || e))}</span>`; }
+  $("rtlScanGo").focus();
+}
+$("rtlScan").addEventListener("click", () => rtlScanOpen({
+  url: vbase + "/api/rtltcp/networks", servers: null,
+  go: async (nets) => {
+    try { await rtlPost("/api/rtltcp/scan", { nets }); } catch (e) { $("rtlScanInfo").textContent = String(e.message || e); return; }
+    rtl.at = 0;
+    rtl.data = Object.assign(rtl.data || { servers: [] }, { scan: { running: true, nets } });
+    renderRtl();
+  },
+}));
+rtlScanDlg.addEventListener("change", (e) => {
+  const l = e.target.closest(".rtlsd-net");
+  if (l) l.classList.toggle("lit", e.target.checked);
+});
+$("rtlScanCancel").addEventListener("click", rtlScanClose);
+rtlScanDlg.addEventListener("click", (e) => { if (e.target === rtlScanDlg) rtlScanClose(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !rtlScanDlg.hidden) { e.stopPropagation(); rtlScanClose(); } }, true);
+$("rtlScanGo").addEventListener("click", () => {
+  const ctx = rtlScanCtx;
+  if (!ctx) return;
+  const nets = [...$("rtlScanNets").querySelectorAll("input:checked")].map((i) => i.value);
+  const serversOff = [...$("rtlScanSrv").querySelectorAll("input:not(:checked)")].map((i) => i.value);
+  rtlScanClose();
+  ctx.go(nets, serversOff);
+});
 $("rtlServers").addEventListener("click", async (e) => {
-  const b = e.target.closest("[data-rtl-power],[data-rtl-restart],[data-rtl-update]");
+  const pb = e.target.closest("[data-rtl-prof]");
+  if (pb) { rtlProfOpen(pb.dataset.server, pb.dataset.rtlProf); return; }
+  const pw = e.target.closest("[data-rtl-pwr]");
+  if (pw) { rtlPwrOpen(pw.dataset.rtlPwr); return; }
+  const kb = e.target.closest("[data-rtl-syskey]");
+  if (kb) { rtlKeyOpen(kb.dataset.server); return; }
+  const cb = e.target.closest("[data-rtl-sys]");
+  if (cb && cb.dataset.rtlSys === "upgrade") { rtlUpgOpen(cb.dataset.server); return; }
+  if (cb && cb.dataset.rtlSys === "recover") {
+    if (!confirm(`RECOVER on ${cb.dataset.server}?\n\nRuns dpkg --configure -a and apt-get -f install to finish an upgrade that was cut off. `
+      + "It can take long on a Pi 1; do not switch the server off.")) return;
+    cb.disabled = true;
+    rtlPost("/api/rtltcp/sys/recover", { server: cb.dataset.server }).then(() => { rtl.at = 0; })
+      .catch((err) => alert(`${cb.dataset.server}: ${err.message}`));
+    return;
+  }
+  if (cb) { cb.disabled = true; rtlSysCheck([cb.dataset.server]); return; }
+  const b = e.target.closest("[data-rtl-mqtt],[data-rtl-power],[data-rtl-restart],[data-rtl-update],[data-rtl-switch],[data-rtl-run]");
   if (!b) return;
   const server = b.dataset.server;
   let path, body, msg;
-  if (b.dataset.rtlPower) {
+  if (b.dataset.rtlMqtt) {
+    const action = b.dataset.rtlMqtt;
+    [path, body, msg] = ["/api/rtltcp/mqtt", { server, action }, action === "off" ? "MQTT off" : "MQTT set to the broker of SETTINGS › MQTT"];
+  } else if (b.dataset.rtlPower) {
     const action = b.dataset.rtlPower;
     const tail = action === "reboot" ? "Its dongles are back in about a minute; the VFOs reconnect by themselves."
       : "It stays off until its power is switched off and on again. The VFOs on its dongles stop receiving.";
     if (!confirm(`${action === "reboot" ? "RESTART" : "SHUT DOWN"} the rtl_tcp server ${server}?\n\n${tail}`)) return;
     [path, body, msg] = ["/api/rtltcp/power", { server, action }, action === "reboot" ? "restarting…" : "shutting down…"];
+  } else if (b.dataset.rtlSwitch) {
+    const serial = b.dataset.rtlSwitch, to = b.dataset.to;
+    const dk = RTL_DECODERS[to] ? to : b.dataset.from;        // only the decoder keys switch the server here
+      const nm = RTL_DECODERS[dk].name, on = to === dk;
+      if (!confirm(on ? `Give dongle ${serial} on ${server} to the ${nm} decoder?\n\n${b.dataset.busy
+        ? `VFO ${b.dataset.busy} uses it: it loses the signal (no VFO can use the dongle while the decoder runs). ` : ""}`
+        + (dk === "adsb" ? "The decoder tunes it to 1090 MHz and sends the aircraft to SETTINGS › ADS-B RECEIVERS (added there by itself)."
+          : "rtl_433 listens at the channel of the profile; the messages show in the small window under the dongle.")
+        : `Stop the ${nm} decoder on ${serial} @ ${server}?\n\nThe dongle is served by rtl_tcp again (free for a VFO).`)) return;
+      [path, body, msg] = ["/api/rtltcp/server", { server, serial, to }, on ? `${nm} decoder started on ${serial}` : `${nm} decoder of ${serial} stopped`];
+  } else if (b.dataset.rtlRun) {
+    const serial = b.dataset.serial, action = b.dataset.rtlRun;
+    if (action === "stop" && !confirm(`Stop serving dongle ${serial} on ${server}?\n\n`
+      + "Its VFO loses the signal and waits until you press START (the dongle stays stopped also after a reboot).")) return;
+    [path, body, msg] = ["/api/rtltcp/run", { server, serial, action }, `${serial} ${action === "stop" ? "stopped" : "started"}`];
   } else if (b.dataset.rtlRestart) {
     const serial = b.dataset.rtlRestart;
     if (!confirm(`Restart rtl_tcp of dongle ${serial} on ${server}?\n\nIts VFO loses the signal for a few seconds and reconnects.`)) return;
@@ -21538,6 +22519,117 @@ $("rtlServers").addEventListener("click", async (e) => {
     alert(`${server}: ${err.message}`);
   } finally {
     b.disabled = false;
+  }
+});
+
+// MQTT of a server (rtltcp-manager 1.4.6+): it publishes its status and the ISM messages to the broker of SETTINGS › MQTT
+function rtlMqttCell(st, x) {
+  const esc = rtlEsc, m = st.mqtt;
+  if (!m) return '<span class="muted">needs rtltcp-manager 1.4.6 or newer (UPDATE key)</span>';
+  const s = m.state || {}, on = m.on && m.server;
+  const txt = !on ? "off" : s.status === "connected" ? `connected to ${esc(m.server)}:${m.port} · topics ${esc(m.prefix_used)}/…`
+    : s.status === "error" ? `error: ${esc(s.error)}` : esc(s.status || "?");
+  const sv = esc(x.server);
+  return `<span class="${on && s.status === "connected" ? "" : "muted"}">${txt}</span> <button class="key small" data-rtl-mqtt="station"
+    data-server="${sv}" title="Publish this server to the broker of SETTINGS › MQTT of this RADIMCOM">${on ? "RESET TO STATION BROKER" : "USE STATION BROKER"}</button>`
+    + (on ? ` <button class="key small" data-rtl-mqtt="off" data-server="${sv}">OFF</button>` : "");
+}
+
+// Community of a server (rtltcp-manager 1.5.2+, optional, off by default): it shares ADS-B / ISM / radiosonde data and its state with
+// the RADIMCOM community MQTT server; the settings are kept on this PC (rtltcp_community.py) and sent from here
+function rtlCommunityCell(st, x) {
+  const esc = rtlEsc, c = st.community;
+  if (!c) return '<span class="muted">needs rtltcp-manager 1.5.2 (UPDATE)</span>';
+  if (c.available === false) return '<span class="muted">community_pi.py is missing on the server: UPDATE once more</span>';
+  const s = c.state || {}, on = c.on && c.server, sv = esc(x.server);
+  const txt = !on ? "off" : s.status === "connected" ? `connected to ${c.server}:${c.port} as ${c.userid} · ${(c.decoders || []).join(", ") || "state only"}${c.ctl_enabled ? " · commands on" : ""}`
+    : s.status === "error" ? `error: ${s.error}` : (s.status || "?");
+  return `<span class="rtl-comm-txt ${on && s.status === "connected" ? "" : "muted"}" title="${esc(txt)}">${esc(txt)}</span>
+    <button class="key small" data-rtl-comm="dialog" data-server="${sv}" title="Share what this server decodes with the RADIMCOM community (optional, off by default)">${on ? "SETTINGS" : "SET UP"}</button>`
+    + (on ? ` <button class="key small" data-rtl-comm="off" data-server="${sv}">OFF</button>` : "")
+    + (!on && c.server ? ` <button class="key small" data-rtl-comm="on" data-server="${sv}" title="Switch the community of this server on again with the settings it has">ON</button>` : "")
+    + (rtlCommunityDiffers(c) ? ` <button class="key small" data-rtl-comm="station" data-server="${sv}" title="Connect this server with the community account of this RADIMCOM (SETTINGS › COMMUNITY). Its shared decoders and commands stay as they are.">USE RADIMCOM SETTINGS</button>` : "")
+    + rtlListenKey(st, c, sv);
+}
+// LISTEN (manager 1.5.5): the members may listen to the dongles ticked "Community" (RADIMCOM SpyServer)
+function rtlListenKey(st, c, sv) {
+  if (!("has_token" in c) || !(rtl.data && rtl.data.community_station) || !(st.spy_own || c.has_token)) return "";   // a Pi 1 cannot
+  const tip = c.has_token
+    ? `Members may listen to the dongles of this server ticked Community (✎ of a dongle). Take the token of the community account back.${c.listen_error ? `\nPort check: ${rtlEsc(c.listen_error)}` : ""}`
+    : "Let members of the community listen to dongles of this server: it gets the account of this RADIMCOM and its API token. Then tick Community at a dongle (✎, RADIMCOM SpyServer).";
+  return ` <button class="key small" data-rtl-comm="${c.has_token ? "nolisten" : "listen"}" data-server="${sv}" title="${tip}">${c.has_token ? "STOP LISTEN" : "ALLOW LISTEN"}</button>`;
+}
+// RADIMCOM has a community account and the server has none, another one, or cannot log in with it
+function rtlCommunityDiffers(c) {
+  const s = rtl.data && rtl.data.community_station;
+  return !!s && (!c.server || (c.state || {}).status === "error" || ["server", "port", "tls", "user", "userid"].some((k) => c[k] !== s[k]));
+}
+const rtlCommunityPost = (server, action, settings) => rtlPost("/api/rtltcp/community", { server, action, settings });
+async function rtlCommunityDialog(server, st) {
+  const esc = rtlEsc;
+  let d = {};
+  try { d = await rtlCommunityPost(server, "get"); } catch (e) { /* first time: empty form */ }
+  const cur = (st && st.community) || {};
+  const v = (k, dflt = "") => esc(d[k] ?? cur[k] ?? dflt);
+  const dec = new Set(d.decoders || cur.decoders || []);
+  const box = document.createElement("div");
+  box.className = "rtl-comm-back";
+  box.innerHTML = `<div class="rtl-comm-win"><div class="rtl-comm-title">COMMUNITY · ${esc(server)}</div>
+    <div class="rtl-comm-grid">
+      <label>Server</label><input id="rcServer" value="${v("server")}" placeholder="community broker">
+      <label>Port</label><input id="rcPort" type="number" value="${v("port", 8883)}">
+      <label>TLS</label><span><input id="rcTls" type="checkbox" ${(d.tls ?? true) ? "checked" : ""}> verify certificate <input id="rcVerify" type="checkbox" ${(d.tls_verify ?? true) ? "checked" : ""}></span>
+      <label>User</label><input id="rcUser" value="${v("user")}" autocomplete="off">
+      <label>Password</label><input id="rcPass" type="password" autocomplete="new-password" placeholder="${d.has_password ? "(kept)" : ""}">
+      <label>User ID</label><input id="rcUid" value="${v("userid")}" placeholder="Nick-1234">
+      <label>Locator</label><input id="rcGrid" value="${v("grid6")}" placeholder="JN88WQ" maxlength="6">
+      <label>Precision</label><select id="rcPrec">${["grid6", "grid4", "hidden"].map((p) => `<option ${((d.prec || cur.prec || "grid6") === p) ? "selected" : ""}>${p}</option>`).join("")}</select>
+      <label>Decoders</label><span>${["adsb", "ism", "sonde"].map((k) => `<label class="rtl-comm-ck"><input type="checkbox" data-rc-dec="${k}" ${dec.has(k) ? "checked" : ""}> ${k.toUpperCase()}</label>`).join(" ")}</span>
+      <label>Commands</label><span><input id="rcCtl" type="checkbox" ${(d.ctl_enabled ?? cur.ctl_enabled) ? "checked" : ""}> allow start / stop / set from the community (never reboot or power off)</span>
+    </div>
+    <div class="rtl-comm-msg muted small" id="rcMsg">Nothing is shared until you press SEND. The local MQTT of this server is never sent.</div>
+    <div class="rtl-btns"><button class="key small" id="rcSend">SEND</button><button class="key small" id="rcCancel">CLOSE</button></div></div>`;
+  document.body.appendChild(box);
+  const $q = (id) => box.querySelector("#" + id);
+  $q("rcCancel").onclick = () => box.remove();
+  $q("rcSend").onclick = async () => {
+    const btn = $q("rcSend");
+    btn.disabled = true;
+    $q("rcMsg").textContent = "sending…";
+    try {
+      await rtlCommunityPost(server, "send", {
+        server: $q("rcServer").value.trim(), port: +$q("rcPort").value || 0, tls: $q("rcTls").checked, tls_verify: $q("rcVerify").checked,
+        user: $q("rcUser").value.trim(), password: $q("rcPass").value, userid: $q("rcUid").value.trim(), grid6: $q("rcGrid").value.trim(),
+        prec: $q("rcPrec").value, decoders: [...box.querySelectorAll("[data-rc-dec]")].filter((i) => i.checked).map((i) => i.dataset.rcDec),
+        ctl_enabled: $q("rcCtl").checked });
+      rtl.at = 0;
+      box.remove();
+    } catch (e) { $q("rcMsg").textContent = e.message; btn.disabled = false; }
+  };
+}
+$("rtlServers").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-rtl-comm]");
+  if (!b) return;
+  const server = b.dataset.server;
+  if (b.dataset.rtlComm === "dialog") {
+    const x = ((rtl.data || {}).servers || []).find((q) => q.server === server);
+    rtlCommunityDialog(server, x && x.status);
+  } else if (b.dataset.rtlComm === "station") {
+    const c = ((((rtl.data || {}).servers || []).find((q) => q.server === server) || {}).status || {}).community || {};
+    const dec = c.server ? c.decoders || [] : ["adsb", "ism", "sonde"];   // never set up: share all three, commands off
+    if (!confirm(`Connect ${server} to the community with the account of this RADIMCOM?\n\nShared: ${dec.join(", ").toUpperCase() || "state only"} · commands ${c.ctl_enabled ? "on" : "off"}`)) return;
+    b.disabled = true;
+    rtlCommunityPost(server, "station", { decoders: dec, ctl_enabled: !!c.ctl_enabled })
+      .then(() => { rtl.at = 0; }).catch((err) => { alert(`${server}: ${err.message}`); b.disabled = false; });
+  } else if (b.dataset.rtlComm === "listen") {
+    const c = ((((rtl.data || {}).servers || []).find((q) => q.server === server) || {}).status || {}).community || {};
+    if (!confirm(`Let members of the community listen to dongles of ${server}?\n\nThe server gets the account of this RADIMCOM including its API token (sent over your LAN, kept on the server). Whoever controls the server can act under this account.`)) return;
+    b.disabled = true;
+    rtlCommunityPost(server, "listen", { decoders: c.server ? c.decoders || [] : [], ctl_enabled: !!c.ctl_enabled })
+      .then(() => { rtl.at = 0; }).catch((err) => { alert(`${server}: ${err.message}`); b.disabled = false; });
+  } else if (["off", "on", "nolisten"].includes(b.dataset.rtlComm)) {
+    b.disabled = true;
+    rtlCommunityPost(server, b.dataset.rtlComm).then(() => { rtl.at = 0; }).catch((err) => { alert(`${server}: ${err.message}`); b.disabled = false; });
   }
 });
 
@@ -21623,30 +22715,10 @@ async function pollProp() {
     prop.d = d; prop.at = Date.now(); prop.err = null;
   } catch (e) { prop.err = e.message; }
   if (bodyTab === "prop" || Date.now() - prop.ft8At > 600000) await pollPropFt8().catch(() => {});
-  renderPropChip();
   if (bodyTab === "prop") renderProp();
 }
 function propOpened() { renderProp(); if (Date.now() - prop.at > 60000) pollProp(); }
 
-function renderPropChip() {
-  const d = prop.d, el = $("propChip");
-  if (!d || (!d.sfi && d.kp == null)) { el.hidden = true; return; }
-  const sc = d.scales?.["0"] || {}, lv = propLevel(d);
-  const rsg = ["R", "S", "G"].map((k) => `${k}${sc[k]?.scale ?? "–"}`).join(" ");
-  el.innerHTML = `<span>SFI</span><b>${d.sfi ? Math.round(d.sfi.sfi) : "–"}</b><span>Kp</span><b class="${propKpCls(d.kp)}">${d.kp != null ? d.kp.toFixed(1) : "–"}</b>` +
-    `<span>A</span><b>${d.a ?? "–"}</b><b class="rsg">${rsg}</b>`;
-  el.className = "prop-chip " + ["ok", "warn", "bad"][lv];
-  const NL = String.fromCharCode(10);
-  el.title = [`Space weather (NOAA SWPC) – click: the PROPAGATION tab`, "",
-    `Solar flux SFI ${d.sfi ? Math.round(d.sfi.sfi) : "–"}${d.sfi?.mean90 ? ` (90-day mean ${Math.round(d.sfi.mean90)})` : ""} · sunspot number ${d.ssn ?? "–"}`,
-    `Kp ${d.kp != null ? d.kp.toFixed(1) : "–"} = ${propGeoText(d.kp)} · A ${d.a ?? "–"}`,
-    `X-ray ${d.xray?.cls || "–"} · solar wind ${d.wind?.speed ?? "–"} km/s, Bz ${d.wind?.bz ?? "–"} nT`,
-    `NOAA scales now: ${rsg} (R = radio blackouts, S = solar radiation storms, G = geomagnetic storms)`,
-    d.prop ? `HF at the station: MUF(3000) about ${Math.round(d.prop.muf)} MHz (own estimate)` : ""].filter(Boolean).join(NL);
-  el.hidden = false;
-}
-$("propChip").addEventListener("click", () => setPropOn(true));
-$("propChip").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setPropOn(true); } });
 
 function propBlocks(d) {
   const out = [], sc = d.scales || {}, now = sc["0"] || {};
@@ -22346,7 +23418,7 @@ setInterval(() => clockLoad(false), 600000);
 const SRCS_NAMES = "ABCDEFGH";
 const SRCS_TYPE = { rtl: "RTL-SDR", rtltcp: "rtl_tcp", lime: "LimeSDR", airspy: "Airspy", spyserver: "SpyServer" };
 const SRCS_NET = ["rtltcp", "spyserver"];
-var srcs = { devs: [], cur: [], slots: [], base: "", max: 4, picked: "", pickedFrom: "pool", found: "", serversEdited: false,
+var srcs = { devs: [], cur: [], slots: [], base: "", max: 4, picked: "", pickedFrom: "pool", found: "", serversEdited: false, servers: [],
   known: new Set(), busy: false, loaded: false };
 
 const srcsKey = (d) => d.driver + "|" + d.serial;
@@ -22380,7 +23452,7 @@ function srcsStart() {
 
 async function srcsLoad(keep) {
   $("srcsPool").innerHTML = '<span class="srcs-spin"></span> <span class="muted">looking for the sources…</span>';
-  const q = srcs.serversEdited ? "?servers=" + encodeURIComponent($("srcsServers").value) : "";
+  const q = srcs.serversEdited ? "?servers=" + encodeURIComponent(srcs.servers.join(", ")) : "";
   let j;
   try { j = await srcsApi("/api/sources" + q); } catch (e) {
     $("srcsPool").innerHTML = "";
@@ -22392,7 +23464,7 @@ async function srcsLoad(keep) {
   srcs.max = j.max_vfos || 4;
   srcs.cur = j.current || [];
   srcs.cal = j.cal || {};
-  if (!srcs.serversEdited || q) $("srcsServers").value = (j.servers || []).join(", ");
+  if (!srcs.serversEdited || q) srcs.servers = (j.servers || []).slice();
   srcs.known = new Set(j.saved_servers || []);
   const warn = (j.server_errors || []).map(escHtml);
   if (!srcs.devs.length) warn.push("No source found. Check the USB connection and the driver (RTL-SDR and Airspy: WinUSB with Zadig, LimeSDR: FTDI D3XX; see DRIVERS.txt), or add a network server.");
@@ -22433,21 +23505,80 @@ function srcsChip(k, where) {
   }
   // as in the former SDR setup: the USB name and index; and the tuner and the VFO that has it open now
   const usb = net ? escHtml(d.name) : `${escHtml(d.name || SRCS_TYPE[d.driver])}${d.index != null ? " · #" + d.index : ""}`;
+  const st = srcsState(d);
   const more = [d.tuner ? `tuner <i>${escHtml(d.tuner)}</i>` : "", d.busy ? `<em>in use by VFO ${escHtml(d.busy)}</em>` : ""].filter(Boolean).join(" · ");
-  return `<div class="srcs-chip ${net ? "net" : ""} ${srcs.picked === k ? "picked" : ""} ${srcs.found === k ? "found" : ""}" draggable="true"
-      data-key="${escHtml(k)}" data-from="${where}" title="Drag onto a VFO (or click it, then click a VFO)">
-    <b><i class="srcs-tag ${d.driver}">${SRCS_TYPE[d.driver] || d.driver}</i>${net ? " network" : " USB"}</b>
+  return `<div class="srcs-chip ${net ? "net st-" + st : ""} ${srcs.picked === k ? "picked" : ""} ${srcs.found === k ? "found" : ""}" draggable="true"
+      data-key="${escHtml(k)}" data-from="${where}" title="${SRCS_ST_TIP[st] || ""}Drag onto a VFO (or click it, then click a VFO)${net && !d.member ? ". Double-click: show it in REMOTE DONGLES" : ""}">
+    <b>${net ? `<i class="srcs-dot ${st}"></i>` : ""}<i class="srcs-tag ${d.driver}" title="${net ? "network source" : "USB"}">${d.member ? "COMMUNITY" : SRCS_TYPE[d.driver] || d.driver}</i>${net ? "" : " USB"}${
+      st === "stop" ? ' <i class="srcs-st err">STOPPED</i>' : st === "off" ? ` <i class="srcs-st err" title="${escHtml(d.error || "")}">OFFLINE</i>` : ""}${d.found
+      ? ' <i class="srcs-st off" title="FOUND IN LAN (rtltcp-manager broadcast or SCAN LAN in REMOTE DONGLES); its server is not saved in the server list. A VFO that gets this dongle keeps its address.">LAN</i>' : ""}</b>
     ${d.owner || d.country
-      ? `<span class="ser" title="${escHtml(d.serial)}${d.antenna ? `\n${escHtml(d.antenna)}` : ""}">${srcsDirFlag(d)} ${escHtml(d.owner || "?")}${d.country ? ` · ${escHtml(d.country)}` : ""}</span>`
+      ? `<span class="ser" title="${escHtml(d.serial)}${d.antenna ? `\n${escHtml(d.antenna)}` : ""}">${d.member ? "" : srcsDirFlag(d)} ${escHtml(d.owner || "?")}${d.country ? ` · ${escHtml(d.country)}` : ""}</span>`
       : `<span class="ser">${escHtml(d.serial) || "(no serial)"}</span>`}
-    <span class="sub" title="${escHtml(d.name)}">${usb}</span>${more ? `<span class="sub">${more}</span>` : ""}
-    ${where !== "pool" ? `<span class="x" data-x="${where}" title="Back to the sources">✕</span>`
-      : d.driver === "spyserver" ? `<span class="x" data-drop-server="${escHtml(d.serial)}" title="Remove this SpyServer from the list (no connection to it)">✕</span>` : ""}</div>`;
+    <span class="sub" title="${escHtml(d.name)}">${usb}</span>${more ? `<span class="sub">${more}</span>` : ""}${d.profile
+      ? `<span class="sub srcs-prof" title="${escHtml(rtlProfTip(d.profile, true))}">${escHtml(rtlProfShort(d.profile))}</span>` : ""}
+    <span class="srcs-acts">${where !== "pool" ? `<span class="x key small srcs-ic" data-x="${where}" title="Back to the sources">✕</span>`
+      : net && !d.found && !d.busy && !d.offline && !d.member ? `<span class="x key small srcs-ic" data-drop-server="${escHtml(d.driver === "spyserver" || !d.serial.includes("@") ? d.serial : d.serial.split("@")[1])}" title="Remove this server from the list of network servers (saved with APPLY)">✕</span>` : ""}${srcsActs(d, st)}</span></div>`;
+}
+
+// state of a network source: run (normal, green dot), stop (its server stopped on the rtltcp-manager: grey dashed,
+// STOPPED), off (its saved server does not answer: grey, OFFLINE); icons START / STOP / switch type on the right
+const SRCS_ST_TIP = { run: "", stop: "The rtl_tcp of this dongle is stopped on the server (STOP in REMOTE DONGLES); it is free for other programs on the server. APPLY starts it first.\n",
+  off: "The server of this dongle does not answer (switched off or not reachable); the dongle is known from the VFO settings.\n" };
+const srcsState = (d) => d.offline ? "off" : d.stopped ? "stop" : "run";
+const SRCS_IC = {
+  start: '<svg viewBox="0 0 10 10"><path d="M2.5 1.5 8.5 5 2.5 8.5Z"/></svg>',
+  stop: '<svg viewBox="0 0 10 10"><rect x="2" y="2" width="6" height="6"/></svg>',
+  switch: '<svg viewBox="0 0 10 10"><path d="M1 3h6.5M5.5 1 7.5 3 5.5 5M9 7H2.5M4.5 5 2.5 7 4.5 9" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
+};
+function srcsActs(d, st) {
+  if (!d.manager || st === "off" || !String(d.serial).includes("@")) return "";
+  const ser = escHtml(d.serial), to = d.driver === "spyserver" ? "rtl_tcp" : "spyserver";
+  return (st === "stop"
+    ? `<button class="key small srcs-ic" data-act="start" data-ser="${ser}" title="START: serve this dongle again on its server">${SRCS_IC.start}</button>`
+    : `<button class="key small srcs-ic" data-act="stop" data-ser="${ser}" data-busy="${escHtml(d.busy || "")}" title="STOP: stop serving this dongle on its server (free for other programs there)">${SRCS_IC.stop}</button>`)
+    + (to === "spyserver" && d.spy_ok === false     // manager 1.9 says no spyserver on that server
+      ? `<button class="key small srcs-ic" data-act="switch" disabled title="spyserver is not installed on this server">${SRCS_IC.switch}</button>`
+      : `<button class="key small srcs-ic" data-act="switch" data-to="${to}" data-ser="${ser}" title="Serve this dongle by ${to === "spyserver" ? "SPY Server" : "rtl_tcp"} (→ ${to.toUpperCase()})">${SRCS_IC.switch}</button>`);
+}
+async function srcsAct(b) {
+  const [ser, host] = b.dataset.ser.split("@");
+  const act = b.dataset.act, to = b.dataset.to;
+  if (act === "stop" && !confirm(`Stop serving dongle ${ser} on ${host}?\n\n`
+    + (b.dataset.busy ? `VFO ${b.dataset.busy} uses it: it loses the signal and waits until you press START` : "It stays free for other programs on the server until START")
+    + " (the dongle stays stopped also after a reboot).")) return;
+  if (act === "switch" && !confirm(`Serve dongle ${ser} on ${host} by ${to === "spyserver" ? "SPY Server" : "rtl_tcp"}?\n\n`
+    + "Its VFO loses the signal for a few seconds and reconnects with the other protocol."
+    + (to === "spyserver" ? " SPY Server gives only the dongle's rate and its halves (e.g. 2.048 and 1.024 MS/s); "
+      + "no bias-tee, no RTL AGC, VDL2 / DAB / ISM need rtl_tcp." : ""))) return;
+  b.disabled = true;
+  let msg, cls = "";
+  try {
+    await srcsApi("/api/sources/dongle", { serial: b.dataset.ser, action: act, to });
+    // the manager acts at its next scan (every 3 s): wait (max 10 s) until it reports the new state, then read the pool
+    const done = (s) => act === "start" ? s.running : act === "stop" ? s.stopped : s.server === to;
+    let ok = false;
+    for (let i = 0; i < 20 && !ok; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      try { ok = done(await srcsApi("/api/sources/dongle?serial=" + encodeURIComponent(b.dataset.ser))); } catch (e) { /* next try */ }
+    }
+    const what = act === "switch" ? "now served by " + to : act === "stop" ? "stopped" : "started";
+    msg = `${escHtml(ser)} on ${escHtml(host)}: ${ok ? what : what + " (asked; the server has not confirmed it within 10 s)"}`;
+    if (!ok) cls = "warn";
+  } catch (err) {
+    msg = `${escHtml(ser)} on ${escHtml(host)}: ${escHtml(err.message)}`;
+    cls = "err";
+  }
+  await srcsLoad(true);
+  if (!$("srcsMsg").textContent) srcsBox("srcsMsg", cls, msg);       // the server warnings of the reload stay first
+  else $("srcsMsg").insertAdjacentHTML("beforeend", `<div class="srcs-msg ${cls}">${msg}</div>`);
 }
 
 function srcsDraw() {
   const used = srcs.slots.map((s) => s.dev).filter(srcsIsDev);
-  const free = srcs.devs.filter((d) => !used.includes(srcsKey(d)));
+  const order = { run: 0, stop: 1, off: 2 };
+  const free = srcs.devs.filter((d) => !used.includes(srcsKey(d)))
+    .sort((a, b) => order[srcsState(a)] - order[srcsState(b)]);
   $("srcsPool").innerHTML = free.length ? free.map((d) => srcsChip(srcsKey(d), "pool")).join("")
     : `<span class="muted">${srcs.devs.length ? "All sources are on a VFO. Drag one back here to take it off." : "No source."}</span>`;
   const base = JSON.parse(srcs.base || "[]");
@@ -22475,6 +23606,7 @@ function srcsDraw() {
         <button class="key small" data-ident="${i}" ${srcs.devs.some((d) => !SRCS_NET.includes(d.driver)) ? "" : "disabled"} title="Unplug the dongle for VFO ${name}: it is found and placed here">IDENTIFY</button>
         ${owners.length ? `<select data-share="${i}"><option value="">or share…</option>${owners.map(([, n]) =>
           `<option value="${n}">the dongle of VFO ${n}</option>`).join("")}</select>` : ""}</div>`}
+      ${cur && cur.ret && !changed ? `<div class="srcs-tools"><button class="key small accent" data-ret="${name}" title="VFO ${name} stops listening and gets back what it had before, with its settings: ${escHtml(cur.ret)}">RETURN</button><span class="srcs-ret" title="${escHtml(cur.ret)}">to ${escHtml(cur.ret)}</span></div>` : ""}
       <div class="srcs-fields">
         <span>PPM</span><input type="number" step="1" data-f="ppm" value="${escHtml(s.ppm)}" ${own ? "" : "disabled"}>
         <span>Upconv.</span><label class="srcs-lo" ${net ? 'title="A network source has its converter at the server"' : ""}><input type="checkbox" data-f="up" ${s.up ? "checked" : ""} ${own && !net ? "" : "disabled"}>
@@ -22487,7 +23619,8 @@ function srcsDraw() {
   $("srcsApply").disabled = srcs.busy || !dirty;
   $("srcsRevert").disabled = srcs.busy || !dirty;
   const run = srcs.cur.filter((v) => v.running).length;
-  $("srcsInfo").textContent = `${srcs.cur.length} VFO · ${run} running · ${srcs.devs.length} sources found`;
+  $("srcsInfo").textContent = `${srcs.cur.length} VFO · ${run} running · ${srcs.devs.length} sources found` + (srcs.scanTxt ? ` · ${srcs.scanTxt}` : "");
+  $("srcsInfo").title = $("srcsInfo").textContent;
 }
 
 // ---- moving the sources
@@ -22498,6 +23631,12 @@ function srcsRelease(i) {                     // the source of slot i goes back;
 // the ppm / upconverter of a source go with it: from the VFO it comes from, else as it was last used (dongle_cal.json)
 const srcsCalOf = (s) => ({ ppm: s.ppm, up: s.up, lo: s.lo });
 function srcsCal(k) {
+  // a dongle profile on its rtltcp-manager (1.8+) first: a new source starts from it (sample rate and antenna: APPLY)
+  const p = (srcs.devs.find((x) => srcsKey(x) === k) || {}).profile;
+  if (p) {
+    const up = p.upconv && p.upconv !== "off" && p.lo_offset_hz > 0;
+    return { ppm: p.ppm || 0, up, lo: up ? String(+(p.lo_offset_hz / 1e6).toFixed(6)) : "100" };
+  }
   const c = (srcs.cal || {})[k];
   if (!c) return { ppm: 0, up: false, lo: "100" };
   const up = c.lo_mhz != null;
@@ -22512,6 +23651,10 @@ function srcsPlace(k, to, from) {
     const prev = target.dev, prevCal = srcsCalOf(target);
     srcsRelease(+from);
     if (srcsIsDev(prev)) Object.assign(srcs.slots[+from], { dev: prev }, prevCal);   // two VFOs swap their sources
+  }
+  if (k.includes("|cmty:")) {                  // a VFO of the community: RETURN gives back only the VFO itself
+    const sh = srcs.slots.map((x, i) => (x.dev === "chain:" + SRCS_NAMES[to] ? SRCS_NAMES[i] : "")).filter(Boolean).join(", ");
+    if (sh && !confirm(`VFO ${sh} shares the dongle of VFO ${SRCS_NAMES[to]} and loses its source too; RETURN will not give it back. Go on?`)) return;
   }
   if (srcsIsDev(target.dev) || srcsIsChain(target.dev)) srcsRelease(to);
   srcs.slots.forEach((x) => { if (x.dev === k) x.dev = ""; });
@@ -22548,12 +23691,13 @@ function srcsPlace(k, to, from) {
     srcsPlace(m.key, +z.dataset.drop, m.from);
   });
   panel.addEventListener("click", async (e) => {
+    const ic = e.target.closest(".srcs-chip button.srcs-ic");
+    if (ic) { e.stopPropagation(); srcsAct(ic); return; }
     const drop = e.target.closest(".srcs-chip .x[data-drop-server]");
     if (drop) {
-      // a SpyServer not on a VFO: out of the servers list, so it is not connected again
+      // a network server not on a VFO: out of the servers list, so it is not connected again (saved with APPLY)
       const hp = drop.dataset.dropServer;
-      $("srcsServers").value = $("srcsServers").value.split(/[,;\s]+/).filter(Boolean)
-        .filter((a) => a.replace(/^[a-z]+:\/\//i, "") !== hp).join(", ");
+      srcs.servers = srcs.servers.filter((a) => a.replace(/^[a-z_]+:\/\//i, "") !== hp);
       srcs.serversEdited = true;
       srcsBox("srcsMsg", "", "");
       srcsLoad(true);
@@ -22562,7 +23706,21 @@ function srcsPlace(k, to, from) {
     const x = e.target.closest(".srcs-chip .x, .srcs-shared .x");
     if (x) { srcsRelease(+x.dataset.x); srcsDraw(); return; }
     const c = e.target.closest(".srcs-chip[draggable]");
-    if (c) { srcs.picked = srcs.picked === c.dataset.key ? "" : c.dataset.key; srcs.pickedFrom = c.dataset.from; srcsDraw(); return; }
+    if (c) {
+      // a double-click on a network block (two clicks on it within 400 ms; the block is drawn again after the first,
+      // so the browser's dblclick does not come): the pick goes back to what it was, REMOTE DONGLES shows the dongle
+      const k = c.dataset.key, last = srcs.lastClick, now = Date.now();
+      if (c.classList.contains("net") && !k.includes("|cmty:") && last && last.k === k && now - last.t < 400) {
+        srcs.lastClick = null;
+        srcs.picked = last.picked; srcs.pickedFrom = last.from;
+        window.getSelection()?.removeAllRanges();
+        srcsDraw();
+        srcsShowRemote(k);
+        return;
+      }
+      srcs.lastClick = { k, t: now, picked: srcs.picked, from: srcs.pickedFrom };
+      srcs.picked = srcs.picked === k ? "" : k; srcs.pickedFrom = c.dataset.from; srcsDraw(); return;
+    }
     const d = e.target.closest(".srcs-drop");
     if (d && srcs.picked) { srcsPlace(srcs.picked, +d.dataset.drop, srcs.pickedFrom); return; }
     const b = e.target.closest("[data-ident]");
@@ -22613,11 +23771,54 @@ async function srcsIdentify(i, b) {
 
 // network servers: the server tells the kind by its protocol (rtltcp.server_kind) and returns the list with sdr:// at the
 // SpyServers; a host alone = rtltcp-manager
-function srcsNetKindApply() {}
-$("srcsServers").addEventListener("input", () => { srcs.serversEdited = true; });
-$("srcsServers").addEventListener("keydown", (e) => { if (e.key === "Enter") { srcsNetKindApply(); srcsLoad(true); } });
-$("srcsFind").onclick = () => { srcs.serversEdited = true; srcsNetKindApply(); srcsLoad(true); };
-$("srcsRefresh").onclick = () => srcsLoad(true);
+// + SERVER: one address into the list (servers found in the LAN need none); saved with APPLY like a DIRECTORY pick
+function srcsAddClose() { $("srcsAdd").hidden = true; $("srcsAddKey").classList.remove("on"); }
+$("srcsAddKey").onclick = () => {
+  const open = $("srcsAdd").hidden;
+  if (!open) { srcsAddClose(); return; }
+  $("srcsAdd").hidden = false;
+  $("srcsAddKey").classList.add("on");
+  $("srcsAddAddr").value = "";
+  $("srcsAddAddr").focus();
+};
+function srcsAddGo() {
+  const adds = $("srcsAddAddr").value.split(/[,;\s]+/).filter(Boolean);
+  if (!adds.length) return;
+  for (const a of adds) if (!srcs.servers.includes(a)) srcs.servers.push(a);
+  srcs.serversEdited = true;
+  srcsAddClose();
+  srcsBox("srcsMsg", "", "");
+  srcsLoad(true);
+}
+$("srcsAddGo").onclick = srcsAddGo;
+$("srcsAddCancel").onclick = srcsAddClose;
+$("srcsAddAddr").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") srcsAddGo();
+  else if (e.key === "Escape") { e.stopPropagation(); srcsAddClose(); }
+});
+// ⟳: the dialog of SCAN LAN with the saved servers on top; SCAN = USB again (always), the ticked servers, a scan of the
+// ticked networks (in the launcher, /api/sources/scan), then the pool is read again
+$("srcsRefresh").onclick = () => rtlScanOpen({
+  url: "/api/sources/networks", servers: srcs.servers.slice(),
+  go: async (nets, serversOff) => {
+    let sc;
+    try { sc = (await srcsApi("/api/sources/scan", { nets, servers_off: serversOff })).scan || {}; } catch (e) {
+      srcsBox("srcsMsg", "err", escHtml(e.message || "the launcher does not answer"));
+      return;
+    }
+    if (nets.length) {
+      $("srcsInfo").textContent = `scanning the LAN ${nets.join(", ")} …`;
+      $("srcsInfo").title = $("srcsInfo").textContent;
+      $("srcsPool").innerHTML = `<span class="srcs-spin"></span> <span class="muted">scanning ${nets.length} network${nets.length > 1 ? "s" : ""} for rtl_tcp servers (about 15 s each)…</span>`;
+      for (let i = 0; i < 600 && sc.running; i++) {
+        await new Promise((r) => setTimeout(r, 1000));
+        try { sc = (await srcsApi("/api/sources/scan")).scan || {}; } catch (e) { break; }
+      }
+      srcs.scanTxt = sc.at ? `LAN scan: ${sc.count} server${sc.count === 1 ? "" : "s"} in ${sc.took} s` + (sc.error ? ` (${sc.error})` : "") : "";
+    }
+    srcsLoad(true);
+  },
+});
 $("srcsRevert").onclick = () => {
   srcs.serversEdited = false;
   srcsBox("srcsSaveMsg", "", "");
@@ -22646,7 +23847,7 @@ $("srcsApply").onclick = async () => {
   srcsDraw();
   srcsBox("srcsSaveMsg", "info", '<span class="srcs-spin"></span> applying…');
   try {
-    const j = await srcsApi("/api/sources/apply", { vfos: list, servers: $("srcsServers").value });
+    const j = await srcsApi("/api/sources/apply", { vfos: list, servers: srcs.servers.join(", ") });
     srcs.serversEdited = false;
     srcsBox("srcsSaveMsg", "ok", (j.restart.length ? `Restarting VFO ${j.restart.join(", ")}` : "Nothing to restart")
       + (j.kept.length ? ` · VFO ${j.kept.join(", ")} kept running` : "")
@@ -22823,7 +24024,7 @@ function srcsDirRender() {
   const q = $("srcsDirQ").value.trim().toLowerCase(), dev = $("srcsDirDev").value, cc = $("srcsDirCc").value;
   const band = $("srcsDirBand").value.split("-").map(Number);
   const free = $("srcsDirFree").checked, ctl = $("srcsDirCtl").checked;
-  const mine = new Set($("srcsServers").value.split(/[,;\s]+/).filter(Boolean));
+  const mine = new Set(srcs.servers);
   const all = list.filter((s) => s.online
       && (!dev || s.device === dev)
       && (!cc || s.cc === cc)
@@ -22920,11 +24121,11 @@ function srcsDirPick(addr) {
   // only one SpyServer from the directory at a time: the others go out of the list (no more connections to them),
   // except those a VFO uses now; rtl_tcp servers stay
   const used = srcsSpyInUse();
-  const now = $("srcsServers").value.split(/[,;\s]+/).filter(Boolean)
+  const now = srcs.servers.slice()
     .filter((a) => !srcsIsSpyAddr(a) || used.has(a.replace(/^[a-z]+:\/\//i, "")));
   if (!now.includes(tr.dataset.addr)) now.push(tr.dataset.addr);
   srcsBox("srcsMsg", "", "");
-  $("srcsServers").value = now.join(", ");
+  srcs.servers = now;
   srcs.serversEdited = true;
   srcsLoad(true);
   srcsDirRender();
@@ -23261,8 +24462,8 @@ $("dxList").addEventListener("click", (e) => {
   if (s) dxTune(s);
 });
 
-/** The spots in the shown part of the spectrum: a ▼ at the bottom edge and the DX call over it (two rows; above the
- *  rows of the CW skimmer while it runs). Fresh spots bright, older than 15 minutes fainter. dxMarkBoxes: click / tooltip. */
+/** The spots in the shown part of the spectrum: a ▼ at the bottom edge and the DX call over it (in the rows of the
+ *  lower half that the CW skimmer left free, specBot). Fresh spots bright, older than 15 minutes fainter. dxMarkBoxes: click / tooltip. */
 function drawDxMarks(ctx, w, h) {
   dxMarkBoxes = [];
   if (!st || !dxSpots || !dxSpots.length || !dxTabShown() || recall("dxMarks") === "0") return;   // dxSpots: undefined before this block ran
@@ -23273,8 +24474,6 @@ function drawDxMarks(ctx, w, h) {
   ctx.font = "600 10px system-ui, sans-serif";
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
-  const base = st.cw ? 2 : 0;   // the CW skimmer uses the two rows at the bottom
-  const used = [[], []];
   const now = Date.now() / 1000;
   for (const s of list) {       // newest first (the order of the list): the newest get the labels
     const x = Math.round(freqToX(s.khz * 1000, w)) + 0.5;
@@ -23284,10 +24483,8 @@ function drawDxMarks(ctx, w, h) {
     dxMarkBoxes.push({ s, x0: x - 5, x1: x + 5, y0: h - 10, y1: h });
     const tw = ctx.measureText(s.dx).width + 8;
     const bx = Math.min(Math.max(x - tw / 2, 2), w - tw - 2);
-    const row = used.findIndex((u) => u.every(([a, b]) => bx + tw + 2 < a || bx - 2 > b));
-    if (row < 0) continue;
-    used[row].push([bx, bx + tw]);
-    const y0 = h - 25 - (row + base) * 16;
+    const y0 = specBotPlace(bx, tw, h);   // the rows the CW skimmer left free (app.js specBot)
+    if (y0 == null) continue;
     ctx.strokeStyle = DX_MARK + "8c";
     ctx.setLineDash([2, 2]);
     ctx.beginPath(); ctx.moveTo(x, h - 9); ctx.lineTo(x, y0 + 13); ctx.stroke();
@@ -24321,12 +25518,12 @@ async function mtWfLoad(v) {
   if (mtWf.base !== v.base || mtWf.span !== span || mtWf.wide !== wide) mtWf = mtWfNew(v.base, span, wide);
   // one column per screen pixel of the waterfall (rounded to 100: a resize by a few pixels keeps the columns)
   const cv = document.getElementById("mtWf");
-  const px = cv && cv.clientWidth ? Math.round(cv.clientWidth * (window.devicePixelRatio || 1)) : 480;
+  const px = cv && typeof mtWfSize === "function" ? mtWfSize(cv)[0] : cv && cv.clientWidth ? Math.round(cv.clientWidth * (window.devicePixelRatio || 1)) : 480;
   const ncol = Math.max(100, Math.round(px / 100) * 100);
   mtWfBusy = true;
-  const perfAsk = performance.now();
+  const perfAsk = performance.now(), since = mtWf.last;
   try {
-    const j = await fetch(v.base + `/api/meteors/wf?span=${span}&since=${mtWf.last}&cols=${ncol}${wide !== "0" ? `&wide=${wide}` : ""}`).then((r) => r.json());
+    const j = await fetch(v.base + `/api/meteors/wf?span=${span}&since=${since}&cols=${ncol}${wide !== "0" ? `&wide=${wide}` : ""}`).then((r) => r.json());
     if (mtWf.base !== v.base || mtWf.span !== span || mtWf.wide !== wide) return;          // switched meanwhile
     if (j.hz.length) {               // the edges as they are (the wide one is narrower when the VFO band is)
       const lbl = (f) => (Math.abs(f) >= 1000 ? `${(f / 1000).toFixed(1).replace(/\.0$/, "")} kHz` : `${Math.round(f)} Hz`);
@@ -24336,7 +25533,10 @@ async function mtWfLoad(v) {
     }
     const hz = j.hz.length ? `${j.hz[0]}:${j.hz[j.hz.length - 1]}:${j.hz.length}` : "";
     let redo = !mtWf.img;
-    if (hz !== mtWf.hz || j.bucket_s !== mtWf.b) { mtWf.hz = hz; mtWf.b = j.bucket_s; mtWf.cols = new Map(); redo = true; }   // retuned: the old ones do not fit
+    if (hz !== mtWf.hz || j.bucket_s !== mtWf.b) {              // retuned or resized (other columns): the old ones do not fit
+      mtWf.hz = hz; mtWf.b = j.bucket_s; mtWf.cols = new Map(); redo = true;
+      if (since >= 0) { mtWf.last = -1; mtWf.img = null; return; }   // only the newest came: the whole history with the next ask
+    }
     const fresh = [];
     for (const [k, b] of j.cols) {
       const raw = atob(b), col = new Uint8Array(raw.length);
@@ -24427,12 +25627,14 @@ function mtWfGrid(nb, R) {
 }
 function mtWfRows() {
   const cv = document.getElementById("mtWf");
+  if (cv && typeof mtWfSize === "function") return mtWfSize(cv)[1];     // no forced layout (gravesgl.js)
   return cv && cv.clientHeight ? Math.round(cv.clientHeight * (window.devicePixelRatio || 1)) : 128;
 }
 /** The image of the waterfall as a ring: column k at x = k mod n (n: the shown span and some more), so a new column is
  *  only painted on its place and the image is never built again while it runs (only after a resize, new colours, a
  *  new span or width: keys = null). mtWfFrame draws the ring twice side by side, moved with the time. */
 function mtWfBuild(keys = null) {
+  if (typeof mtGlOn === "function" && mtGlOn(document.getElementById("mtWf"))) return mtGlBuild(keys);   // WebGL2 (gravesgl.js)
   const first = mtWf.cols.values().next().value, nb = first ? first.length : 128;
   const b = mtWf.b, W = Math.max(1, Math.round(mtSpan() / b)), n = W + 16 + Math.max(8, Math.ceil(W / 4));
   const xOf = (k) => ((k % n) + n) % n;
@@ -24493,11 +25695,19 @@ function mtWfFrame(frameMs) {
   mtWfRaf = requestAnimationFrame(mtWfFrame);
   mtWfDrawFrame(cv, frameMs);
 }
+var mtWfFrameMs = 0;          // the time of the last frame drawn (the chart and the bubbles are moved to the same moment)
 function mtWfDrawFrame(cv, frameMs) {
-  const w = Math.max(1, Math.round(cv.clientWidth * (window.devicePixelRatio || 1))), h = Math.max(1, Math.round(cv.clientHeight * (window.devicePixelRatio || 1)));
+  mtWfFrameMs = frameMs;
+  const [w, h] = typeof mtWfSize === "function" ? mtWfSize(cv) : [Math.max(1, Math.round(cv.clientWidth * (window.devicePixelRatio || 1))), Math.max(1, Math.round(cv.clientHeight * (window.devicePixelRatio || 1)))];
   if (cv.width !== w || cv.height !== h) {
     cv.width = w; cv.height = h;
     if (mtWf.img && mtWf.cols.size) mtWfBuild();            // resized: the rows of the image follow the pixels
+  }
+  if (typeof mtGlOn === "function" && mtGlOn(cv)) {           // WebGL2 (gravesgl.js)
+    if (!mtWf.srvNow) return mtGlDraw(w, h, 0, 1);
+    const t1 = mtWfClock(frameMs);
+    mtScopeShift(t1);
+    return mtGlDraw(w, h, (t1 - mtSpan()) / mtWf.b, w / (mtSpan() / mtWf.b));
   }
   const ctx = cv.getContext("2d");
   ctx.fillStyle = `rgb(${mtLut[0]},${mtLut[1]},${mtLut[2]})`;
@@ -24520,6 +25730,7 @@ function mtWfDrawFrame(cv, frameMs) {
 function mtWfDraw() {          // after a reset: an empty waterfall
   const cv = document.getElementById("mtWf");
   if (!cv) return;
+  if (typeof mtGlOn === "function" && mtGlOn(cv)) return mtGlClear();   // WebGL2 (gravesgl.js)
   const ctx = cv.getContext("2d");
   ctx.fillStyle = `rgb(${mtLut[0]},${mtLut[1]},${mtLut[2]})`;
   ctx.fillRect(0, 0, cv.width, cv.height);
@@ -24677,7 +25888,7 @@ function mtScope(d) {
   }
   $("mtScope").innerHTML = s;
   mtScopeAt = { now: t1, span, W };
-  const c = mtWfClock();
+  const c = mtWfClock(mtWfFrameMs || performance.now());       // the moment of the last frame: no jump back and forth
   if (c != null) mtScopeShift(c);
 }
 /** Moves the curve and the echo marks to the moment t1 (the clock of the waterfall). */
@@ -25317,6 +26528,8 @@ function spNet(name, st, on) {
   if (st.next_in_s != null && st.queued) t += `, next in ${Math.ceil(st.next_in_s / 60)} min`;
   return st.error ? `${t} – ${st.error}` : t;
 }
+/** Why a VFO on a receiver at another place (s.remote = its host) reports nothing (spotting.py). */
+function spRemoteTip(s) { return `it receives from ${s.remote}, not at your station, the spots would carry your locator`; }
 function spFill(s, form) {
   spDecRender(s);
   if (form) {
@@ -25328,7 +26541,8 @@ function spFill(s, form) {
   }
   const any = s.pskreporter || s.wsprnet;
   $("spNow").textContent = !s.callsign ? "off (no callsign)" : !any ? `${s.callsign} · no network on` : `${s.callsign} · ${[s.pskreporter && "PSK Reporter", s.wsprnet && "WSPRnet"].filter(Boolean).join(" + ")}`;
-  $("spStat").textContent = `${spNet("PSK Reporter", s.psk, s.callsign && s.pskreporter)} · ${spNet("WSPRnet", s.wspr, s.callsign && s.wsprnet)}`;
+  $("spStat").textContent = s.remote ? "nothing, the receiver is not at your station" : `${spNet("PSK Reporter", s.psk, s.callsign && s.pskreporter)} · ${spNet("WSPRnet", s.wspr, s.callsign && s.wsprnet)}`;
+  $("spStat").title = s.remote ? `Not sent: ${spRemoteTip(s)}` : "";
   if (s.callsign && any && !s.ready) spMsg(s.why, true);
 }
 async function spLoad(body) {
@@ -25360,6 +26574,7 @@ function spDecRender(s) {
   for (const el of document.querySelectorAll("[data-spot-cnt]")) {
     const net = el.dataset.spotCnt, st = net === "pskreporter" ? s.psk : s.wspr;
     if (!s.callsign || !s[net]) { el.innerHTML = ""; continue; }
+    if (s.remote) { el.textContent = "not sent"; el.title = `Not sent: ${spRemoteTip(s)}`; continue; }
     const sent = st ? st.sent : 0, bad = st ? st.failed : 0, wait = st ? st.queued : 0;
     const next = st && wait && st.next_in_s != null ? ` (next in ${st.next_in_s < 90 ? `${st.next_in_s} s` : `${Math.ceil(st.next_in_s / 60)} min`})` : "";
     el.innerHTML = `${sent} sent` + (wait ? ` · ${wait} waiting${next}` : "") + (bad ? ` · <span class="spot-bad">${bad} failed</span>` : "");
@@ -25393,5 +26608,5 @@ setInterval(() => {      // the counters while SETTINGS › GENERAL › SPOTS or
   if (!set && !spDecShown()) return;
   satFetch("/api/spotting").then((s) => (set ? spFill(s, false) : spDecRender(s))).catch(() => {});
 }, 10000);
-setTimeout(() => satFetch("/api/spotting").then(spDecRender).catch(() => {}), 1500);
+vfoReady.then(() => satFetch("/api/spotting")).then(spDecRender).catch(() => {});   // also the callsign under the logo
 

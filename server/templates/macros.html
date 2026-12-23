@@ -1,0 +1,7 @@
+{% macro act(uid, action, label, cls='', title='') %}<form method="post" action="{{ url_for('admin.user_action', uid=uid, action=action) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="{{ cls }}"{% if title %} title="{{ title }}"{% endif %}>{{ label }}</button></form>{% endmacro %}
+{% macro sure(uid, action, label, text) %}<details><summary>{{ label }}</summary><div class="pop"><p>{{ text }}</p>{{ act(uid, action, 'YES, ' ~ label, 'red') }}</div></details>{% endmacro %}
+{% macro cell(v) %}<td title="{{ v or '' }}">{{ v or '–' }}</td>{% endmacro %}
+{% macro auditlist(rows, uid=true) %}
+<div class="scroll"><table class="audit"><tr><th class="w-time">TIME (UTC)</th><th class="w-who">WHO</th><th class="w-act">ACTION</th>{% if uid %}<th class="w-id">USER</th>{% endif %}<th>DETAIL</th></tr>
+{% for a in rows %}<tr><td>{{ a.ts | when }}</td>{{ cell(a.who) }}{{ cell(a.action) }}{% if uid %}{{ cell(a.userid) }}{% endif %}{{ cell(a.detail) }}</tr>{% endfor %}</table></div>
+{% endmacro %}

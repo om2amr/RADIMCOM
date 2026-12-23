@@ -111,17 +111,54 @@ async function hlFromRig(quiet = false, freqOnly = false) {
     } catch (e) { /* no radio */ }
     finally { hlRigBusy = false; }
   }
+  let sat = null;
+  if (hz) {
+    hlRigBusy = true;
+    try { sat = await hlSatNow(hz); } finally { hlRigBusy = false; }
+  }
+  if (sat && sat.up) { hz = sat.up; from = `${from}, uplink of ${sat.name}`; }   // a satellite QSO: FREQ = the uplink
   if (!hz) { if (!quiet) hlMsg("no frequency: no radio and no VFO", true); return; }
   if (freqOnly) {
     if (hlEdit || hlFreqTyped) return;          // the form changed while asking
+    hlSatSet(sat);
     if (document.activeElement !== $("hlFreq")) hlSetFreq(hz / 1e6);
     if (!hlModeTyped && document.activeElement !== $("hlMode")) hlRigMode(mode);
     return;
   }
-  hlFreqTyped = false; hlModeTyped = false;
+  hlFreqTyped = false; hlModeTyped = false; hlSatTyped = false;
+  hlSatSet(sat);
   hlSetFreq(hz / 1e6);
   hlRigMode(mode);
   if (!quiet) hlMsg(`from ${from}`);
+}
+
+// ---------- satellite QSO: the SAT row from the Doppler of the VFO (SATELLITES › TRACK), else from the rotor tracking ----------
+const HL_SAT_LETTER = { "15m": "H", "10m": "A", "2m": "V", "70cm": "U", "23cm": "L", "13cm": "S", "6cm": "C", "3cm": "X" };
+const HL_SAT_LOTW = { ISS: "ARISS" };      // short names (satShort) that LoTW knows by another name
+let hlSatTyped = false;                    // the SAT row typed by hand: no longer filled
+// amateur satellite segments (Hz): the rotor tracking counts only when the VFO is in one (not on HF beside a pass)
+const HL_SAT_SEGS = [[29.3e6, 29.55e6], [145.8e6, 146e6], [435e6, 438e6], [1260e6, 1270e6], [2400e6, 2450e6], [10450e6, 10500e6]];
+/** {name, rx, up} (Hz in the satellite's frame) of the satellite followed now, null without one. hz: the VFO frequency. */
+async function hlSatNow(hz) {
+  const name = (n) => { const s = satShort(n || "").toUpperCase(); return HL_SAT_LOTW[s] || s; };
+  const d = await satFetch("/api/sat/doppler").catch(() => null);
+  if (d && d.on && d.f_sat) return { name: name(d.name), rx: d.f_sat, up: d.f_up_sat || null };
+  if (!HL_SAT_SEGS.some(([lo, hi]) => hz >= lo && hz <= hi)) return null;
+  const r = typeof rotorBase === "function" ? await satFetch("/api/sat/rotor", undefined, rotorBase()).catch(() => null) : null;
+  return r && r.on && r.name ? { name: name(r.name), rx: null, up: null } : null;
+}
+function hlMhzText(mhz) {
+  return mhz ? (+mhz).toFixed(6).replace(/0+$/, "").replace(/\.$/, "") : "";
+}
+/** Fills the SAT row (not over what was typed); without a satellite it stays as it is (CLEAR empties it). */
+function hlSatSet(sat) {
+  if (!sat || hlSatTyped || hlEdit || [$("hlSat"), $("hlRx"), $("hlRxBand"), $("hlSatMode")].includes(document.activeElement)) return;
+  $("hlSat").value = sat.name;
+  const rx = sat.rx ? sat.rx / 1e6 : null, up = sat.up ? sat.up / 1e6 : null;
+  $("hlRx").value = hlMhzText(rx);
+  $("hlRxBand").value = rx ? hlBandOf(rx) : "";
+  const a = up && HL_SAT_LETTER[hlBandOf(up)], b = rx && HL_SAT_LETTER[hlBandOf(rx)];
+  $("hlSatMode").value = a && b ? `${a}/${b}` : "";
 }
 /** The log mode from the VFO / radio mode; a digital mode chosen in the form stays on USB / LSB / DIG. */
 function hlRigMode(mode) {
@@ -146,14 +183,19 @@ function hlFormGet() {
     call, qso_date: f("hlDate").replace(/-/g, ""), time_on: f("hlTime").replace(/:/g, "").padEnd(6, "0"),
     freq: f("hlFreq").replace(",", "."), band: f("hlBand").toLowerCase(), mode, rst_sent: f("hlRstS"), rst_rcvd: f("hlRstR"),
     tx_pwr: f("hlPwr"), name: f("hlName"), qth: f("hlQth"), gridsquare: f("hlGrid").toUpperCase(), comment: f("hlCmt"),
+    sat_name: f("hlSat").toUpperCase(), freq_rx: f("hlRx").replace(",", "."), band_rx: f("hlRxBand").toLowerCase(),
+    sat_mode: f("hlSatMode").toUpperCase(),
   };
+  // a satellite QSO is PROP_MODE SAT; another propagation of an edited QSO stays, SAT goes with the satellite
+  q.prop_mode = q.sat_name ? "SAT" : hlEdit && hlEdit.prop_mode !== "SAT" ? hlEdit.prop_mode || "" : "";
+  if (!q.band_rx && q.freq_rx) q.band_rx = hlBandOf(+q.freq_rx);
   const v = callCountry(call);
   if (v) q.country = v.name;
   return q;
 }
 function hlFormClear(keepFreq = true) {
-  hlEdit = null; hlStart = null; hlAuto = {}; hlLastCall = ""; hlFreqTyped = false; hlModeTyped = false;
-  for (const id of ["hlCall", "hlName", "hlQth", "hlGrid", "hlCmt"]) $(id).value = "";
+  hlEdit = null; hlStart = null; hlAuto = {}; hlLastCall = ""; hlFreqTyped = false; hlModeTyped = false; hlSatTyped = false;
+  for (const id of ["hlCall", "hlName", "hlQth", "hlGrid", "hlCmt", "hlSat", "hlRx", "hlRxBand", "hlSatMode"]) $(id).value = "";
   hlSetMode($("hlMode").value);
   if (!keepFreq) hlSetFreq(null);
   $("hlNow").classList.add("on");
@@ -178,6 +220,8 @@ function hlFormFill(r) {
   $("hlRstS").value = r.rst_sent || ""; $("hlRstR").value = r.rst_rcvd || "";
   $("hlPwr").value = r.tx_pwr || ""; $("hlName").value = r.name || ""; $("hlQth").value = r.qth || "";
   $("hlGrid").value = r.gridsquare || ""; $("hlCmt").value = r.comment || "";
+  $("hlSat").value = r.sat_name || ""; $("hlRx").value = r.freq_rx ? String(+r.freq_rx) : "";
+  $("hlRxBand").value = r.band_rx || ""; $("hlSatMode").value = r.sat_mode || "";
   $("hlNewTitle").textContent = `EDIT QSO · ${r.source === "manual" ? "typed in" : r.source || ""}`;
   $("hlNewB").classList.add("warn");
   $("hlLog").textContent = "SAVE";
@@ -646,6 +690,11 @@ $("hlFreq").addEventListener("input", () => {
   const f = parseFloat($("hlFreq").value.replace(",", "."));
   $("hlBand").value = f ? hlBandOf(f) : "";
   hlLastCall = ""; hlCallChanged();
+});
+for (const id of ["hlSat", "hlRx", "hlRxBand", "hlSatMode"]) $(id).addEventListener("input", () => { hlSatTyped = true; });
+$("hlRx").addEventListener("input", () => {
+  const f = parseFloat($("hlRx").value.replace(",", "."));
+  $("hlRxBand").value = f ? hlBandOf(f) : "";
 });
 $("hlMode").addEventListener("change", () => { hlModeTyped = true; hlSetMode($("hlMode").value); hlLastCall = ""; hlCallChanged(); });
 for (const id of ["hlDate", "hlTime"]) $(id).addEventListener("input", () => $("hlNow").classList.remove("on"));

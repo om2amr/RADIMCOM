@@ -59,6 +59,8 @@ en.Whisper=Download the ATC speech to text (Whisper, about 1.7 GB: faster-whispe
 en.WhisperUpdate=Install the ATC speech to text again for the new Python of RADIMCOM (faster-whisper, about 200 MB)
 en.D3XX=Install the FTDI D3XX driver for the LimeSDR Mini
 en.Extras=Optional:
+en.Broker=Built-in MQTT broker (instead of a separate one such as Mosquitto)
+en.Rpi=Files for a Raspberry Pi with remote dongles (install script, rtltcp-manager, its updates)
 en.Dsd=Download the DSD-FME decoder (DSD mode, digital voice; shows a patent notice)
 en.Autostart=Start RADIMCOM with Windows (in the tray)
 en.SdrSetup=Configure the SDR dongles and start RADIMCOM (connect the dongles first)
@@ -82,6 +84,8 @@ sk.Whisper=Stiahnuť prepis hlasu ATC na text (Whisper, asi 1,7 GB: faster-whisp
 sk.WhisperUpdate=Znovu nainštalovať prepis ATC na text pre nový Python RADIMCOM (faster-whisper, asi 200 MB)
 sk.D3XX=Nainštalovať ovládač FTDI D3XX pre LimeSDR Mini
 sk.Extras=Voliteľné:
+sk.Broker=Vstavaný MQTT broker (namiesto samostatného, napr. Mosquitto)
+sk.Rpi=Súbory pre Raspberry Pi so vzdialenými donglami (inštalačný skript, rtltcp-manager, jeho aktualizácie)
 sk.Dsd=Stiahnuť dekodér DSD-FME (režim DSD, digitálny hlas; zobrazí upozornenie na patenty)
 sk.Autostart=Spúšťať RADIMCOM so štartom Windows (v oblasti oznámení)
 sk.SdrSetup=Nastaviť SDR dongly a spustiť RADIMCOM (najprv dongly pripojte)
@@ -105,6 +109,8 @@ cs.Whisper=Stáhnout přepis hlasu ATC na text (Whisper, asi 1,7 GB: faster-whis
 cs.WhisperUpdate=Znovu nainstalovat přepis ATC na text pro nový Python RADIMCOM (faster-whisper, asi 200 MB)
 cs.D3XX=Nainstalovat ovladač FTDI D3XX pro LimeSDR Mini
 cs.Extras=Volitelné:
+cs.Broker=Vestavěný MQTT broker (místo samostatného, např. Mosquitto)
+cs.Rpi=Soubory pro Raspberry Pi se vzdálenými dongly (instalační skript, rtltcp-manager, jeho aktualizace)
 cs.Dsd=Stáhnout dekodér DSD-FME (režim DSD, digitální hlas; zobrazí upozornění na patenty)
 cs.Autostart=Spouštět RADIMCOM se startem Windows (v oznamovací oblasti)
 cs.SdrSetup=Nastavit SDR dongly a spustit RADIMCOM (nejprve dongly připojte)
@@ -129,6 +135,9 @@ Name: "d3xx"; Description: "{cm:D3XX}"; GroupDescription: "{cm:Drivers}"; Flags:
 ; DSD-FME: offered for a new installation; at an upgrade only when the installed one is of another version
 Name: "dsd"; Description: "{cm:Dsd}"; GroupDescription: "{cm:Extras}"; Flags: unchecked; Check: (not IsUpgrade) and (not DsdInstalled)
 Name: "dsdupdate"; Description: "{cm:DsdUpdate}"; GroupDescription: "{cm:Extras}"; Check: DsdOutdated
+; optional parts of the program: unticked = their files are not installed (and removed by an upgrade)
+Name: "broker"; Description: "{cm:Broker}"; GroupDescription: "{cm:Extras}"; Flags: unchecked
+Name: "rpi"; Description: "{cm:Rpi}"; GroupDescription: "{cm:Extras}"
 ; ATC speech to text (install_atc.py): offered while lib\whisper is missing; again when it was made for another Python
 Name: "whisper"; Description: "{cm:Whisper}"; GroupDescription: "{cm:Extras}"; Flags: unchecked; Check: not WhisperInstalled
 Name: "whisperupdate"; Description: "{cm:WhisperUpdate}"; GroupDescription: "{cm:Extras}"; Check: WhisperOutdated
@@ -143,9 +152,13 @@ Type: filesandordirs; Name: "{app}\.venv"
 Type: files; Name: "{app}\upgrade.bat"
 Type: files; Name: "{app}\install.bat"
 Type: files; Name: "{app}\UPGRADE.txt"
+Type: files; Name: "{app}\mqttbroker.py"; Check: not WizardIsTaskSelected('broker')
+Type: filesandordirs; Name: "{app}\rpi"; Check: not WizardIsTaskSelected('rpi')
 
 [Files]
-Source: "{#BuildDir}\*"; DestDir: "{app}"; Excludes: "\data\*,\install.bat,\config.json"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BuildDir}\*"; DestDir: "{app}"; Excludes: "\data\*,\install.bat,\config.json,\mqttbroker.py,\rpi"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BuildDir}\mqttbroker.py"; DestDir: "{app}"; Tasks: broker; Flags: ignoreversion
+Source: "{#BuildDir}\rpi\*"; DestDir: "{app}\rpi"; Tasks: rpi; Flags: ignoreversion recursesubdirs createallsubdirs
 ; the configuration template: only for a new installation (data\ belongs to the user)
 Source: "{#BuildDir}\config.json"; DestDir: "{app}\data"; Flags: onlyifdoesntexist uninsneveruninstall
 

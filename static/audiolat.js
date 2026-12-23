@@ -26,6 +26,32 @@ const ALAT_PARTS = [
   ["out", "SOUND CARD", "#74d98c", "the browser's audio output and the sound card"],
 ];
 
+// The least jitter buffer of the page (pumpStream in app.js keeps at least this much sound queued; after a dropout it
+// grows, then shrinks back to it). Chosen in the block, kept in this browser: less = sooner sound, more = fewer skips.
+const ALAT_BUFS = [100, 150, 200, 300, 500];
+const ALAT_BUF_DEF = 150;
+function audioBufMin() {
+  const v = +localStorage.getItem("audioBufMs");
+  return (ALAT_BUFS.includes(v) ? v : ALAT_BUF_DEF) / 1000;
+}
+function audioBufSet(ms) {
+  const old = audioBufMin();
+  localStorage.setItem("audioBufMs", String(ms));
+  const me = typeof audio !== "undefined" && audio;
+  if (!me || me.jbuf == null) return;
+  const add = ms / 1000 - old;
+  me.jbuf = Math.max(ms / 1000, me.jbuf + add);
+  if (alat.me === me) alat.jbuf = me.jbuf;          // not a dropout (audioLatPlay counts a grown buffer as one)
+  // more: the queue is lengthened now by a short silence (else only after the next dropout); less: pumpStream plays
+  // the surplus away a little faster (over 300 ms: cut out)
+  if (add > 0 && me.playTime) me.playTime += add;
+}
+const alatBufSel = () => `<label class="alat-buf">BUFFER<select class="alat-sel" title="BUFFER: the least jitter buffer of this page. Less = sooner ` +
+  `sound, more = fewer skips (dropouts) when the audio comes unevenly; after a dropout it grows by itself and shrinks ` +
+  `back to this. Kept in this browser." onchange="audioBufSet(+this.value)">` +
+  ALAT_BUFS.map((v) => `<option value="${v}"${v / 1000 === audioBufMin() ? " selected" : ""}>${v} ms</option>`).join("") +
+  "</select></label>";
+
 const alat = { at: 0, busy: false, me: null, base: null, chunks: [], seen: 0, rows: [], sync: [], off: null, rtt: null,
   jbuf: null, dry: [], cuts: [] };
 
@@ -121,19 +147,20 @@ function audioLatBlk() {
 }
 
 function audioLatHtml() {
-  if (!audio) return sdgBlk("AUDIO LATENCY", "<span>not listening</span>", "off k-lat", ALAT_TIP0);
+  if (!audio) return sdgBlk("AUDIO LATENCY", `<span class="alat-mm">not listening</span>${alatBufSel()}`, "off k-lat", ALAT_TIP0);
   return sdgBlk("AUDIO LATENCY", '<span class="v alat-v">…</span><span class="alat-mm">measuring</span>' +
     `<span class="alat-bar">${ALAT_PARTS.map(([, , col]) => `<i style="background:${col}"></i>`).join("")}</span>` +
-    `<span class="chips alat-dry">${sdgChip("DROPOUT", "warn", "the sound ran dry in the last minute: the buffer grew")}</span>`,
+    `<span class="chips alat-dry">${sdgChip("DROPOUT", "warn", "the sound ran dry in the last minute: the buffer grew")}</span>` +
+    `<span class="chips alat-cut">${sdgChip("CUT", "warn", "a surplus over the buffer was cut out of the sound in the last minute (a short skip)")}</span>` + alatBufSel(),
   "lit k-lat", ALAT_TIP0);
 }
 
 /** Sets a title in place: under the mouse tooltip.js has taken it off and watches it, so the open tooltip just changes. */
 function alatTitle(el, t) {
   if (el.dataset.tip === t) return;
-  // a part of the bar under the mouse: tooltip.js took the block's title off for it; set back now, the browser would
-  // show it as its own tooltip too
-  if (el.classList.contains("k-lat") && el.querySelector(".alat-bar > i:hover")) return;
+  // anything inside the block under the mouse (a part of the bar, a chip, BUFFER): tooltip.js took the block's title
+  // off for it; set back now, the browser would show it as its own (white) tooltip, blinking with the black one
+  if (el.classList.contains("k-lat") && el.querySelector(":hover")) return;
   el.dataset.tip = t;
   el.setAttribute("title", t);
 }
@@ -148,6 +175,8 @@ function audioLatFill() {
   if (!v || !mm || !dryEl) return;
   if (!recent.length) {
     v.textContent = "…"; mm.textContent = "measuring"; dryEl.style.display = "none";
+    const cutEl = b.querySelector(".alat-cut");
+    if (cutEl) cutEl.style.display = "none";
     b.classList.remove("warn", "bad");
     alatTitle(b, ALAT_TIP0);
     return;
@@ -167,6 +196,12 @@ function audioLatFill() {
   dryEl.style.display = dry ? "" : "none";
   const chip = dryEl.querySelector(".sdg-c");
   if (chip) chip.textContent = `DROPOUT ${dry}`;
+  const cutEl = b.querySelector(".alat-cut"), cuts = alat.cuts.length;
+  if (cutEl) {
+    cutEl.style.display = cuts ? "" : "none";
+    const c = cutEl.querySelector(".sdg-c");
+    if (c) c.textContent = `CUT ${cuts}`;
+  }
   b.classList.toggle("bad", tot > 600);
   b.classList.toggle("warn", tot <= 600 && (tot > 300 || dry > 0));
   const jb = alat.jbuf != null ? Math.round(alat.jbuf * 1000) : null;

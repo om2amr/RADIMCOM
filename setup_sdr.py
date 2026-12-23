@@ -199,7 +199,7 @@ def normalize_servers(servers):
             for s, k in zip(servers, kinds)]
 
 
-def net_devices(servers):
+def net_devices(servers, manager_only=False):
     """Dongles on rtl_tcp servers and SpyServers (sdr://host:port): ([{driver, serial (= network address), name}], [errors])."""
     import rtltcp
     import spyserver
@@ -207,12 +207,13 @@ def net_devices(servers):
     servers = normalize_servers(servers)
     spy = [s for s in servers if str(s).strip().lower().startswith(rtltcp.SPYSERVER)]
     rtl = [s for s in servers if s not in spy]
-    for driver, found in (("rtltcp", rtltcp.list_devices(rtl)), ("spyserver", spyserver.list_devices(spy))):
+    for driver, found in (("rtltcp", rtltcp.list_devices(rtl, manager_only=manager_only)), ("spyserver", spyserver.list_devices(spy))):
         for d in found:
             if d.get("error"):
                 errors.append(f"{d['server']}: {d['error']}")
             else:
-                devs.append({"driver": driver, "serial": d["serial"], "name": d["name"]})
+                devs.append({"driver": d.get("driver", driver), "serial": d["serial"], "name": d["name"],
+                             **{k: d[k] for k in ("manager", "stopped", "profile", "spy_ok") if k in d}})
     return devs, errors
 
 

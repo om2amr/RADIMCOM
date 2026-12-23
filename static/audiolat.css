@@ -4,6 +4,11 @@
 #alatRow { margin-top: 2px; }
 .sdg-b.k-lat .alat-v { display: inline-block; min-width: 7ch; font-variant-numeric: tabular-nums; }
 .sdg-b.k-lat .alat-mm { display: inline-block; min-width: 15ch; font-variant-numeric: tabular-nums; }
+/* BUFFER: the least jitter buffer of the page */
+.sdg-b.k-lat .alat-buf { display: inline-flex; align-items: center; gap: 4px; align-self: center; font-size: 10px;
+  letter-spacing: .06em; color: var(--dim); }
+.sdg-b.k-lat .alat-sel { width: auto; flex: none; font: inherit; font-size: 11px; padding: 0 2px; height: 18px; letter-spacing: 0;
+  background: #111820; color: inherit; border: 1px solid rgba(255, 255, 255, .18); border-radius: 3px; }
 /* the parts as one bar, each its share of the total (its name and ms in its tooltip) */
 .sdg-b.k-lat .alat-bar { display: inline-flex; align-self: center; width: 140px; height: 9px; gap: 1px; overflow: hidden;
   border-radius: 2px; background: rgba(255, 255, 255, .06); }

@@ -1,0 +1,146 @@
+#!/bin/bash
+# rtltcp-sys: the system actions rtltcp-manager may run as root (POST /sys/... of the manager, switched on by enable_sysupdate.sh).
+# Installed root-owned as /usr/local/sbin/rtltcp-sys (the service user cannot change it); sudoers allows the service
+# user exactly these calls. Fixed actions only: nothing from the network reaches a shell here.
+#   check    apt-get update, then a simulated upgrade: how many packages, how much to download (nothing installed)
+#   upgrade  apt-get upgrade (no questions, the config files changed on this Pi are kept), then check again
+#   recover  repairs an upgrade that was cut off (power, network): dpkg --configure -a, apt-get -f install
+#   install-adsb  the ADS-B decoder dump1090-mutability from apt (Debian's readsb has no RTL-SDR input; no lighttpd, no
+#                 web page: --no-install-recommends); its own service is masked first, so only rtltcp-manager runs it,
+#                 on the dongle chosen in RADIMCOM (2.3; 2.4: dump1090-mutability, a readsb of 2.3 is removed)
+#   remove-adsb   removes it again
+#   install-rtl433  the ISM decoder rtl_433 (Debian package "rtl-433", 25.02 in Raspberry Pi OS trixie) from apt, without
+#                 recommended packages; it has no service of its own (rtltcp-manager 1.4.1 runs it on the chosen dongle)
+#   remove-rtl433 removes it again
+# The result goes to /var/lib/rtltcp-sys/check.json (readable by everyone), the progress to stdout.
+set -u
+export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+STATE=/var/lib/rtltcp-sys
+LOCK=/run/rtltcp-sys.lock
+MIN_FREE_MB=300                      # an upgrade needs room for the packages and their unpacking
+NICE=(nice -n 10 ionice -c 3)        # idle I/O class: the dongles' rtl_tcp keeps the SD card and USB first
+APT_OPTS=(-q -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -o Dpkg::Use-Pty=0)
+[ "$(id -u)" -eq 0 ] || { echo "must run as root (sudo)"; exit 2; }
+[ "$#" -eq 1 ] || { echo "usage: rtltcp-sys check|upgrade|recover|install-adsb|remove-adsb|install-rtl433|remove-rtl433"; exit 2; }
+case "$1" in
+check|upgrade|recover|install-adsb|remove-adsb|install-rtl433|remove-rtl433) ACTION=$1 ;;
+*) echo "unknown action"; exit 2 ;;
+esac
+mkdir -p "$STATE" && chmod 755 "$STATE"
+START=$(date +%s)
+exec 9>"$LOCK"
+flock -n 9 || { echo "another action is running"; exit 3; }
+
+json_str() { printf '"%s"' "$(printf '%s' "$1" | tr -cd 'A-Za-z0-9 .,:+()_/-')"; }
+result() {   # ok upgradable packages download_mb -> check.json (keeps last_upgrade), written atomically
+    local names="" n last
+    for n in $3; do names="$names${names:+,}\"$n\""; done
+    last=$(sed -n 's/.*"last_upgrade": \([0-9]*\).*/\1/p' "$STATE/check.json" 2>/dev/null)
+    [ "$ACTION" = "upgrade" ] && [ "$1" = "true" ] && last=$(date +%s)
+    local upd took
+    upd=$(sed -n 's/.*"update_s": \([0-9]*\).*/\1/p' "$STATE/check.json" 2>/dev/null)
+    [ -n "${UPDATE_S:-}" ] && upd=$UPDATE_S
+    took=$(( $(date +%s) - START ))
+    printf '{"time": %s, "ok": %s, "action": "%s", "upgradable": %s, "download_mb": %s, "packages": [%s], "dpkg_broken": %s, "last_upgrade": %s, "update_s": %s, "took_s": %s}\n' \
+        "$(date +%s)" "$1" "$ACTION" "$2" "${4:-null}" "$names" "$(dpkg_broken)" "${last:-null}" "${upd:-null}" "$took" \
+        > "$STATE/check.json.tmp" && chmod 644 "$STATE/check.json.tmp" && mv -f "$STATE/check.json.tmp" "$STATE/check.json"
+}
+dpkg_broken() { [ -n "$(dpkg --audit 2>/dev/null)" ] && echo true || echo false; }
+fail() { echo "$1"; result false null "" null; exit 1; }
+
+count() {    # the simulated upgrade: number, names (max 50), download size in MB
+    local sim mb
+    sim=$(timeout 600 "${NICE[@]}" apt-get -s -q upgrade 2>/dev/null) || fail "apt-get -s upgrade failed"
+    PK=$(printf '%s\n' "$sim" | awk '/^Inst /{print $2}')
+    N=$(printf '%s\n' "$PK" | grep -c .)
+    mb=$(apt-get -q --assume-no upgrade 2>/dev/null | sed -n 's/^Need to get \([0-9.,]*\) \([kMG]\)B.*/\1 \2/p' | head -n 1)
+    MB=null
+    if [ -n "$mb" ]; then
+        MB=$(echo "$mb" | awk '{gsub(",", "", $1); f = ($2 == "k") ? 1/1024 : ($2 == "G") ? 1024 : 1; printf "%.1f", $1 * f}')
+    fi
+    if [ "$MB" = "null" ]; then echo "$N package(s) can be upgraded"; else echo "$N package(s) can be upgraded, $MB MB to download"; fi
+}
+
+case "$ACTION" in
+check)
+    echo "apt-get update ..."
+    t0=$(date +%s)
+    timeout 1800 "${NICE[@]}" apt-get -q update 2>&1
+    rc=$?
+    [ "$rc" -eq 0 ] || fail "apt-get update failed ($rc)"
+    UPDATE_S=$(( $(date +%s) - t0 ))       # the estimate of UPGRADE in RADIMCOM scales with it
+    count
+    result true "$N" "$(printf '%s\n' "$PK" | head -n 50 | tr -cd 'A-Za-z0-9.+:\n-' | tr '\n' ' ')" "$MB"
+    ;;
+upgrade)
+    free=$(df -Pm / | awk 'NR==2 {print $4}')
+    [ "${free:-0}" -ge "$MIN_FREE_MB" ] || fail "only ${free} MB free on the SD card, ${MIN_FREE_MB} MB needed"
+    [ "$(dpkg_broken)" = "false" ] || fail "an earlier upgrade was cut off: RECOVER first"
+    echo "apt-get update ..."
+    timeout 1800 "${NICE[@]}" apt-get -q update 2>&1 || fail "apt-get update failed"
+    echo "apt-get upgrade ..."
+    timeout 28800 "${NICE[@]}" apt-get -y "${APT_OPTS[@]}" upgrade 2>&1 | tee "$STATE/upgrade.log"
+    rc=${PIPESTATUS[0]}
+    [ "$rc" -eq 0 ] || fail "apt-get upgrade failed ($rc)"
+    apt-get -q -y autoclean >/dev/null 2>&1
+    count
+    result true "$N" "$(printf '%s\n' "$PK" | head -n 50 | tr -cd 'A-Za-z0-9.+:\n-' | tr '\n' ' ')" "$MB"
+    echo "upgrade done$( [ -f /var/run/reboot-required ] && echo ': restart the server (RESTART key)')"
+    ;;
+recover)
+    echo "dpkg --configure -a ..."
+    timeout 7200 "${NICE[@]}" dpkg --force-confdef --force-confold --configure -a 2>&1 || fail "dpkg --configure -a failed"
+    echo "apt-get -f install ..."
+    timeout 7200 "${NICE[@]}" apt-get -y "${APT_OPTS[@]}" -f install 2>&1 || fail "apt-get -f install failed"
+    count
+    result true "$N" "$(printf '%s\n' "$PK" | head -n 50 | tr -cd 'A-Za-z0-9.+:\n-' | tr '\n' ' ')" "$MB"
+    echo "recovered"
+    ;;
+install-adsb)
+    free=$(df -Pm / | awk 'NR==2 {print $4}')
+    [ "${free:-0}" -ge 100 ] || { echo "only ${free} MB free on the SD card, 100 MB needed"; exit 1; }
+    [ "$(dpkg_broken)" = "false" ] || { echo "an earlier upgrade was cut off: RECOVER first"; exit 1; }
+    # dump1090-mutability: the Debian package with RTL-SDR input (Debian's readsb has none: files / network only).
+    # Masked before the package is unpacked: its postinst cannot start it (it would take the first free dongle).
+    systemctl mask dump1090-mutability.service >/dev/null 2>&1
+    echo "apt-get update ..."
+    timeout 1800 "${NICE[@]}" apt-get -q update 2>&1 || { echo "apt-get update failed"; exit 1; }
+    echo "apt-get install dump1090-mutability ..."
+    # no lighttpd (Recommends): no web page, no map on this server
+    timeout 3000 "${NICE[@]}" apt-get -y --no-install-recommends "${APT_OPTS[@]}" install dump1090-mutability 2>&1
+    rc=$?
+    [ "$rc" -eq 0 ] || { echo "apt-get install dump1090-mutability failed ($rc)"; exit 1; }
+    systemctl stop dump1090-mutability.service >/dev/null 2>&1
+    if dpkg -s readsb >/dev/null 2>&1; then     # installed by rtltcp-manager 2.3: useless here (no RTL-SDR input)
+        echo "apt-get remove readsb ..."
+        timeout 1800 "${NICE[@]}" apt-get -y "${APT_OPTS[@]}" remove readsb 2>&1
+        systemctl unmask readsb.service >/dev/null 2>&1
+    fi
+    command -v dump1090-mutability >/dev/null || { echo "dump1090-mutability not found after the install"; exit 1; }
+    echo "dump1090-mutability installed ($(dpkg-query -W -f '${Version}' dump1090-mutability 2>/dev/null)): choose ADS-B for a dongle in RADIMCOM"
+    ;;
+remove-adsb)
+    echo "apt-get remove dump1090-mutability ..."
+    timeout 1800 "${NICE[@]}" apt-get -y "${APT_OPTS[@]}" remove dump1090-mutability 2>&1 || { echo "apt-get remove failed"; exit 1; }
+    systemctl unmask dump1090-mutability.service >/dev/null 2>&1
+    echo "ADS-B decoder removed"
+    ;;
+install-rtl433)
+    free=$(df -Pm / | awk 'NR==2 {print $4}')
+    [ "${free:-0}" -ge 60 ] || { echo "only ${free} MB free on the SD card, 60 MB needed"; exit 1; }
+    [ "$(dpkg_broken)" = "false" ] || { echo "an earlier upgrade was cut off: RECOVER first"; exit 1; }
+    echo "apt-get update ..."
+    timeout 1800 "${NICE[@]}" apt-get -q update 2>&1 || { echo "apt-get update failed"; exit 1; }
+    echo "apt-get install rtl-433 ..."
+    timeout 3000 "${NICE[@]}" apt-get -y --no-install-recommends "${APT_OPTS[@]}" install rtl-433 2>&1
+    rc=$?
+    [ "$rc" -eq 0 ] || { echo "apt-get install rtl-433 failed ($rc)"; exit 1; }
+    command -v rtl_433 >/dev/null || { echo "rtl_433 not found after the install"; exit 1; }
+    echo "rtl_433 installed ($(dpkg-query -W -f '${Version}' rtl-433 2>/dev/null)): choose ISM for a dongle in RADIMCOM"
+    ;;
+remove-rtl433)
+    echo "apt-get remove rtl-433 ..."
+    timeout 1800 "${NICE[@]}" apt-get -y "${APT_OPTS[@]}" remove rtl-433 2>&1 || { echo "apt-get remove failed"; exit 1; }
+    echo "ISM decoder removed"
+    ;;
+esac

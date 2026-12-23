@@ -1,0 +1,39 @@
+# -> /etc/systemd/system/webrc.service: RADIMCOM in the browser (webrc.py), its receiver processes are its children.
+# The limits hold for all of them together, so the other services of the machine keep their share.
+[Unit]
+Description=RADIMCOM WebRC
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=webrc
+Group=webrc
+WorkingDirectory=/opt/radimcom-webrc/app
+Environment=RADIMCOM_DATA=/var/lib/radimcom-webrc PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 HOME=/var/lib/radimcom-webrc
+ExecStart=/opt/radimcom-webrc/venv/bin/python webrc.py
+Restart=on-failure
+RestartSec=10
+KillMode=mixed
+TimeoutStopSec=20
+
+Nice=10
+CPUWeight=20
+CPUQuota=90%
+MemoryHigh=450M
+MemoryMax=550M
+MemorySwapMax=150M
+TasksMax=200
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK
+ReadWritePaths=/var/lib/radimcom-webrc
+
+[Install]
+WantedBy=multi-user.target

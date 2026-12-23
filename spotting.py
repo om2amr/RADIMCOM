@@ -12,6 +12,9 @@ process. A callsign is reported once per hour per band, again sooner only when i
 WSPRnet: each WSPR spot as an HTTP request to wsprnet.org/post/ (like WSJT-X, "function=wspr"), from a worker thread
 right after the cycle; a spot that could not be sent is tried again with the next cycle, at most one hour.
 
+A VFO on a receiver somewhere else (a public SpyServer or rtl_tcp server, rtltcp.remote_source) reports nothing: the
+networks would show its reception at our position.
+
 Every VFO process reports what it decodes itself; the counters on the page are those of the VFO that serves it.
 Spots that could not be sent (offline, no locator, WSPRnet refusing) are written to the daily log logs\\spots
 (always, shared by all VFOs, each line with the VFO name).
@@ -388,15 +391,16 @@ class WsprNet:
 _psk = None
 _wspr = None
 _start_lock = threading.Lock()
+_remote = [lambda: ""]          # () -> the host of a receiver at another place ("" = ours); register() sets it
 
 
 def decode(kind, d):
-    """Called for every FT8 / WSPR decode; sends only what the settings allow."""
+    """Called for every FT8 / WSPR decode; sends only what the settings allow, and only what our own station heard."""
     global _psk, _wspr
     if "call" not in d:
         return
     c = _cfg()
-    if not c["callsign"]:
+    if not c["callsign"] or not (c["pskreporter"] or c["wsprnet"]) or _remote[0]():
         return
     if kind == "ft8" and c["pskreporter"]:
         with _start_lock:
@@ -412,13 +416,15 @@ def decode(kind, d):
 
 def info():
     rx, why = _receiver()
-    return dict(load(), ready=rx is not None, why=why, software=software(),
+    return dict(load(), ready=rx is not None, why=why, software=software(), remote=_remote[0](),
                 psk=_psk.status() if _psk else None, wspr=_wspr.status() if _wspr else None)
 
 
-def register(app, same_host, tag=""):
+def register(app, same_host, tag="", remote=None):
     global _log
     from flask import jsonify, request
+    if remote is not None:
+        _remote[0] = remote
     _log = DayLog("spots", tag)
 
     @app.route("/api/spotting", methods=["GET", "POST"])

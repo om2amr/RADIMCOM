@@ -11,7 +11,7 @@ const SET_CATS = [
   { id: "rx", title: "RECEIVERS", note: "SDR sources and the settings of each VFO", color: "#3fd6e6", ico: "rx", groups: [
     ["SOURCES", ["src"]], ["PER VFO", ["vfo"]]] },
   { id: "net", title: "NETWORK", note: "Share the dongles, take in other receivers", color: "#8c8cff", ico: "net", groups: [
-    ["SHARE", ["rtl", "spy"]], ["FEED", ["fr24"]], ["COMMUNITY", ["mqtt"]]] },
+    ["SHARE", ["rtl", "spy"]], ["FEED", ["fr24"]], ["COMMUNITY", ["cmty", "mqtt"]]] },
   { id: "trx", title: "TRANSCEIVER", note: "The FT-897 over CAT, TX", color: "#ff6b6b", ico: "trx", groups: [
     ["CAT · TX", ["rig"]], ["VOICE", ["dvk"]]] },
   { id: "sys", title: "SYSTEM", note: "Logs, data files, profiler", color: "#ffb547", ico: "sys", groups: [
@@ -25,7 +25,7 @@ const SET_INFO = {
   wx: "Weather in the AD: MQTT or Open-Meteo", cal: "Meteor showers, ham contests",
   src: "Dongle / rtl_tcp / SpyServer of each VFO", vfo: "Dongle, audio and TX of one VFO",
   rtl: "Dongles to other programs over rtl_tcp", spy: "Dongles to SDR#, SDR++ as a SpyServer",
-  fr24: "Local ADS-B receiver (SBS)", mqtt: "MQTT server, your weather in the AD", rig: "CAT follow, FT8 TX, HUNT, MIC TX, TX MON",
+  fr24: "Local ADS-B receiver (SBS)", mqtt: "MQTT server, your weather in the AD", cmty: "Your account, what you share with the others", rig: "CAT follow, FT8 TX, HUNT, MIC TX, TX MON",
   dvk: "Digital voice keyer: recorded messages",
   logs: "Browse, export, import; which logs run", dbg: "Where the time goes: page and servers",
 };

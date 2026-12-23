@@ -41,7 +41,8 @@ COLS = ("call", "qso_date", "time_on", "time_off", "freq", "band", "mode", "subm
         "qth", "gridsquare", "country", "dxcc", "cont", "cqz", "ituz", "iota", "distance", "ant_az", "tx_pwr",
         "comment", "notes", "qsl_sent", "qsl_rcvd", "lotw_qsl_sent", "lotw_qsl_rcvd", "eqsl_qsl_sent", "eqsl_qsl_rcvd",
         "station_callsign", "operator", "my_gridsquare", "sat_name", "prop_mode", "contest_id", "srx_string",
-        "stx_string", "lotw_qslrdate", "eqsl_qslrdate", "qrz_qsl_rcvd", "state")
+        "stx_string", "lotw_qslrdate", "eqsl_qslrdate", "qrz_qsl_rcvd", "state", "freq_rx", "band_rx", "sat_mode")
+# a satellite QSO (ADIF): prop_mode SAT, sat_name as LoTW names it, freq / band = uplink, freq_rx / band_rx = downlink
 # a confirmed QSO (IFNULL: NOT of it must be true for a QSO without any QSL field)
 CONF_SQL = ("(IFNULL(lotw_qsl_rcvd,'')='Y' OR IFNULL(eqsl_qsl_rcvd,'')='Y' OR IFNULL(qsl_rcvd,'')='Y' "
             "OR IFNULL(qrz_qsl_rcvd,'')='Y')")
@@ -176,13 +177,17 @@ def _db():
 def _clean(f, here=None, my_grid=""):
     """An ADIF-like dict → the row to store (upper-case calls, band from freq, distance / azimuth from the grid)."""
     r = {k: str(f[k]).strip() for k in COLS if f.get(k) not in (None, "")}
-    for k in ("call", "gridsquare", "mode", "submode", "station_callsign", "operator", "my_gridsquare", "cont", "iota"):
+    for k in ("call", "gridsquare", "mode", "submode", "station_callsign", "operator", "my_gridsquare", "cont", "iota",
+              "sat_name", "sat_mode", "prop_mode"):
         if k in r:
             r[k] = r[k].upper()
-    if "band" in r:
-        r["band"] = r["band"].lower()
-    if r.get("freq") and not r.get("band"):
-        r["band"] = band_of(r["freq"])
+    for b, fq in (("band", "freq"), ("band_rx", "freq_rx")):
+        if b in r:
+            r[b] = r[b].lower()
+        if r.get(fq) and not r.get(b):
+            r[b] = band_of(r[fq])
+    if r.get("sat_name") and not r.get("prop_mode"):
+        r["prop_mode"] = "SAT"
     if r.get("mode") == "MFSK" and r.get("submode") in ("FT4", "JS8", "Q65"):
         r["mode"], r["submode"] = r["submode"], ""        # shown as FT4 / JS8 / Q65, written back as MFSK on export
     if r.get("mode") == "SSB" and r.get("submode") in ("USB", "LSB"):

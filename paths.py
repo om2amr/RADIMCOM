@@ -7,7 +7,7 @@ import os
 import shutil
 
 BASE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(BASE, "data")
+DATA = os.environ.get("RADIMCOM_DATA") or os.path.join(BASE, "data")     # an own folder for each user of WebRC (webrc.py)
 
 LEGACY_DIRS = ("logs", "acars", "wefax", "sstv", "eeprom_backup", "config_backup", "tx_audio")
 LEGACY_FILES = ("config.json", "vfos.json", "memories.json")
@@ -34,6 +34,8 @@ def no_source_setup():
 
 def _migrate():
     os.makedirs(DATA, exist_ok=True)
+    if os.environ.get("RADIMCOM_DATA"):
+        return                              # WebRC: the old data of this installation do not belong to its user
     names = list(LEGACY_FILES) + list(LEGACY_DIRS)
     names += [f for f in os.listdir(BASE) if f.startswith("config_") and f.endswith(".json")]
     for name in names:

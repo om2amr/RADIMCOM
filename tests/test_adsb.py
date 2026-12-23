@@ -86,7 +86,7 @@ class Fields(unittest.TestCase):
         self.assertEqual(adsb._nl(88), 1)
 
 
-def synth(hexes, fs, amp=0.3, noise=0.02, seed=1):
+def synth(hexes, fs, amp=0.3, noise=0.02, seed=1, foff=150e3, dc=0j):
     """uint8 I/Q of an RTL dongle with the messages as 1090 MHz pulses (built at 10× the rate and averaged down)."""
     rng = np.random.default_rng(seed)
     u = 10
@@ -103,7 +103,7 @@ def synth(hexes, fs, amp=0.3, noise=0.02, seed=1):
         pos += (8 + 112 + gap) * spu + rng.uniform(0, u)
     env = hr.reshape(n, u).mean(axis=1)
     t = np.arange(n) / fs
-    z = amp * env * np.exp(2j * np.pi * 150e3 * t) + rng.normal(0, noise, n) + 1j * rng.normal(0, noise, n)
+    z = dc + amp * env * np.exp(2j * np.pi * foff * t) + rng.normal(0, noise, n) + 1j * rng.normal(0, noise, n)
     raw = np.empty(2 * n, np.uint8)
     raw[0::2] = np.clip(np.round(z.real * 127.5 + 127.5), 0, 255)
     raw[1::2] = np.clip(np.round(z.imag * 127.5 + 127.5), 0, 255)

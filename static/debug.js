@@ -149,7 +149,7 @@ try {
 
 // ---- global functions: wrapped while START is on ----
 const DBG_SKIP = new Set(["$", "dbgWhere", "dbgErr", "dbgAdd", "dbgRun", "dbgStart", "dbgStop", "dbgReset", "dbgFrame",
-  "dbgReport", "dbgPoll", "dbgShow", "dbgCopy", "dbgEl", "dbgFrame", "dbgWrapAll", "dbgUnwrapAll",
+  "dbgReport", "dbgText", "dbgPoll", "dbgShow", "dbgCopy", "dbgEl", "dbgFrame", "dbgWrapAll", "dbgUnwrapAll",
   "setTimeout", "setInterval", "requestAnimationFrame", "fetch"]);    // the patched ones above: measured there already
 const DBG_PROXIES = new WeakSet();
 function dbgWrapAll() {
@@ -282,6 +282,8 @@ function dbgReport() {
     out.push(row("server", sys.server));
     for (const x of sys.server.parts || []) out.push(row("  " + x.name, x));
     if (sys.client) out.push(row("window", sys.client));
+    // the GPU process paints and composes the page: work that no script above shows (what causes it: GPU TEST)
+    for (const x of (sys.client && sys.client.parts) || []) out.push(row("  " + x.name, x));
   }
   // threads of each VFO
   for (const [v, s] of dbg.srv) {
@@ -313,6 +315,10 @@ function dbgReport() {
   dbg.text = out.join("\n");
   return dbg.text;
 }
+/** The whole text: the report (running or the last one) and the last GPU TEST (dbggpu.js). */
+function dbgText() {
+  return [dbg.on ? dbgReport() : dbg.text, (dbg.gpu || []).join("\n")].filter(Boolean).join("\n\n");
+}
 function dbgShow(force) {
   const o = dbgEl("dbgOut");
   dbgEl("dbgRun").textContent = dbg.on ? "STOP" : "START";
@@ -321,10 +327,10 @@ function dbgShow(force) {
   if (!o || o.closest("[hidden]")) return;
   const sel = window.getSelection && window.getSelection();
   if (!force && sel && !sel.isCollapsed && o.contains(sel.anchorNode)) return;      // being selected: keep it
-  if (dbg.on || force) o.textContent = dbg.on ? dbgReport() : dbg.text || "Press START, use RADIMCOM for a while (the tab, the decoder, the VFO that are slow), then COPY.";
+  if (dbg.on || force) o.textContent = dbgText() || "Press START, use RADIMCOM for a while (the tab, the decoder, the VFO that are slow), then COPY.";
 }
 async function dbgCopy() {
-  const t = dbg.on ? dbgReport() : dbg.text;
+  const t = dbgText();
   try { await navigator.clipboard.writeText(t); dbgEl("dbgInfo").textContent = "copied"; return; } catch (e) { /* below */ }
   const r = document.createRange();
   r.selectNodeContents(dbgEl("dbgOut"));

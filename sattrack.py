@@ -34,7 +34,7 @@ GROUPS_PATH = data("sat_groups.json")     # {group: [norad]}: which group each s
 SETUP_PATH = data("sat_setup.json")
 TLE_MAX_AGE_S = 24 * 3600
 TLE_RETRY_S = 15 * 60          # after a failed download, the next try is not sooner than this
-TLE_TIMEOUT_S = 15
+TLE_TIMEOUT_S = 45             # CelesTrak often takes 12-20 s before the first byte (measured 2026-12-21)
 TLE_MAX_BYTES = 2_000_000
 TLE_OLD_DAYS = 7               # elements older than this are marked on the page
 
@@ -489,37 +489,61 @@ def _tx_download():
     return keep
 
 
+def _tx_load(refresh=False):
+    """Brings _tx up to date (download when older than TX_MAX_AGE_S); call with _lock held. -> time of the data or None"""
+    try:
+        mtime = os.path.getmtime(TX_PATH)
+    except OSError:
+        mtime = None
+    stale = mtime is None or time.time() - mtime > TX_MAX_AGE_S
+    if refresh or (stale and time.time() - _tx["last_try"] > TLE_RETRY_S):
+        _tx["last_try"] = time.time()
+        try:
+            keep = _tx_download()
+            tmp = f"{TX_PATH}.{os.getpid()}.tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(keep, f, separators=(",", ":"))
+            os.replace(tmp, TX_PATH)
+            mtime, _tx["error"] = os.path.getmtime(TX_PATH), ""
+        except (OSError, ValueError) as e:
+            _tx["error"] = str(getattr(e, "reason", e))
+    if mtime is not None and _tx["mtime"] != mtime:
+        try:
+            with open(TX_PATH, encoding="utf-8") as f:
+                rows = json.load(f)
+        except (OSError, ValueError):
+            rows = []
+        by = {}
+        for t in rows:
+            by.setdefault(t["norad_cat_id"], []).append(t)
+        _tx.update(mtime=mtime, by_norad=by)
+    return mtime
+
+
+# band filter of SETUP: key -> amateur band (Hz)
+TX_BANDS = {"144": (144e6, 146e6), "432": (430e6, 440e6)}
+
+
+def bands():
+    """Satellites with an active downlink or uplink in the 2 m / 70 cm amateur band (the Moon counts for both: EME).
+    -> {"bands": {norad: ["144", "432"]}, "fetched": unix time or None, "error": text of the last failed download}"""
+    with _lock:
+        mtime = _tx_load()
+        out = {moon.MOON_ID: list(TX_BANDS)}
+        for norad, rows in _tx["by_norad"].items():
+            freqs = [f for t in rows for f in (t["downlink_low"], t["uplink_low"]) if f]
+            hit = [k for k, (lo, hi) in TX_BANDS.items() if any(lo <= f <= hi for f in freqs)]
+            if hit:
+                out[norad] = hit
+        return {"bands": out, "fetched": mtime, "error": _tx["error"]}
+
+
 def transmitters(norad, refresh=False):
     """Active transmitters of a satellite with a downlink, transponders and transceivers first.
     -> {"transmitters": [...], "fetched": unix time or None, "error": text of the last failed download}"""
     with _lock:
-        try:
-            mtime = os.path.getmtime(TX_PATH)
-        except OSError:
-            mtime = None
-        stale = mtime is None or time.time() - mtime > TX_MAX_AGE_S
-        if refresh or (stale and time.time() - _tx["last_try"] > TLE_RETRY_S):
-            _tx["last_try"] = time.time()
-            try:
-                keep = _tx_download()
-                tmp = f"{TX_PATH}.{os.getpid()}.tmp"
-                with open(tmp, "w", encoding="utf-8") as f:
-                    json.dump(keep, f, separators=(",", ":"))
-                os.replace(tmp, TX_PATH)
-                mtime, _tx["error"] = os.path.getmtime(TX_PATH), ""
-            except (OSError, ValueError) as e:
-                _tx["error"] = str(getattr(e, "reason", e))
-        if mtime is not None and _tx["mtime"] != mtime:
-            try:
-                with open(TX_PATH, encoding="utf-8") as f:
-                    rows = json.load(f)
-            except (OSError, ValueError):
-                rows = []
-            by = {}
-            for t in rows:
-                by.setdefault(t["norad_cat_id"], []).append(t)
-            _tx.update(mtime=mtime, by_norad=by)
-        order = {"Transponder": 0, "Transceiver": 1, "Transmitter": 2}
+        mtime = _tx_load(refresh)
+        order ={"Transponder": 0, "Transceiver": 1, "Transmitter": 2}
         rows = sorted(_tx["by_norad"].get(int(norad), []), key=lambda t: (order.get(t["type"], 3), t["downlink_low"]))
         return {"transmitters": [dict(t, rx_mode=rx_mode(t["mode"])) for t in rows],
                 "fetched": mtime, "error": _tx["error"]}
@@ -530,18 +554,23 @@ def transmitter(norad, uuid):
 
 
 def uplink_sat(f_sat, down_lo, up_lo, up_hi, invert):
-    """The uplink in the satellite's frame that belongs to the downlink f_sat (Hz): a single frequency is up_lo; on a
-    linear transponder the offset from the bottom of the downlink goes to the same offset from the bottom of the uplink,
-    or from its top when the transponder inverts."""
+    """The uplink in the satellite's frame that belongs to the downlink f_sat (Hz): a single frequency is up_lo, also
+    when the downlink is trimmed by hand; on a linear transponder the offset from the bottom of the downlink goes to the
+    same offset from the bottom of the uplink, or from its top when the transponder inverts."""
     if not up_lo:
         return None
-    if not down_lo:
+    if not down_lo or not up_hi or up_hi == up_lo:
         return float(up_lo)
     off = f_sat - down_lo
-    return float(up_hi) - off if invert and up_hi else float(up_lo) + off
+    return float(up_hi) - off if invert else float(up_lo) + off
 
 
 # ---------- Doppler correction of the receive frequency ----------
+
+def uplink_mode(mode, invert):
+    """The mode to transmit in for a downlink heard in `mode`: USB / LSB swapped when the transponder inverts."""
+    return {"USB": "LSB", "LSB": "USB"}.get(mode, mode) if invert else mode
+
 
 class Doppler:
     """Keeps the VFO on the downlink of a satellite: received = sent x (1 - range rate / c).
@@ -555,6 +584,7 @@ class Doppler:
     STEP_FINE_HZ = 5.0    # retune when the error is this big; keep above HAND_HZ
     HAND_HZ = 3.0         # a VFO frequency this far from the last one set counts as tuned by hand
     AWAY_HZ = 50_000.0    # tuned further than this outside the transponder: Doppler stops
+    EDGE_HZ = 100.0       # PTT is refused this far outside the transponder (tx_block)
 
     def __init__(self, set_freq, get_freq, get_mode, set_mode, clock=time.time):
         self.set_freq, self.get_freq, self.get_mode, self.set_mode = set_freq, get_freq, get_mode, set_mode
@@ -604,12 +634,16 @@ class Doppler:
 
     def info(self):
         try:
-            step = self.STEP_HZ.get(self.get_mode(), self.STEP_FINE_HZ)
+            mode = self.get_mode()
         except Exception:
-            step = self.STEP_FINE_HZ
+            mode = None
+        step = self.STEP_HZ.get(mode, self.STEP_FINE_HZ)
         with self.lock:
+            u = self.up
+            f_up = uplink_sat(self.f_sat, self.span[0], u["lo"], u.get("hi"), u.get("invert")) if u and self.f_sat is not None else None
             return {"on": self.on, "step": step, "norad": self.norad, "name": self.name, "label": self.label, "uuid": self.uuid,
-                    "f_nominal": self.f_nominal, "f_sat": self.f_sat, "span": list(self.span), "last_set": self.last_set,
+                    "f_nominal": self.f_nominal, "f_sat": self.f_sat, "f_up_sat": f_up,
+                    "up_mode": uplink_mode(mode, u.get("invert")) if f_up else None, "span": list(self.span), "last_set": self.last_set,
                     "error": self.error, "stopped": self.stopped, **self.now}
 
     def uplink(self):
@@ -622,6 +656,22 @@ class Doppler:
                 return None
         ul = uplink_sat(f_sat, lo, u["lo"], u.get("hi"), u.get("invert"))
         return (round(ul / factor), bool(u.get("invert"))) if ul else None
+
+    def tx_block(self):
+        """Why PTT must not key while the correction tracks a satellite ("" = it may): without a known uplink it would
+        transmit on the downlink, outside the transponder on somebody else's frequency. The Moon (EME) has no uplink of
+        its own: simplex."""
+        with self.lock:
+            if not self.on or self.norad == moon.MOON_ID:
+                return ""
+            u, f_sat, (lo, hi) = self.up, self.f_sat, self.span
+            if not u:
+                return f"{self.name}: no uplink is known for this transmitter, PTT would transmit on its downlink"
+            if not self.now.get("factor") or f_sat is None:
+                return f"{self.name}: the Doppler correction is not calculated yet"
+            if lo and hi and u.get("hi") and not lo - self.EDGE_HZ <= f_sat <= hi + self.EDGE_HZ:
+                return f"{self.name}: the VFO is outside the transponder ({lo / 1e6:.4f}-{hi / 1e6:.4f} MHz)"
+        return ""
 
     def _run(self):
         while True:

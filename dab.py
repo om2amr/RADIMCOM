@@ -10,6 +10,10 @@ It runs as a separate process. The dongle stays in RADIMCOM: welle-cli connects 
     welle-cli web server (127.0.0.1:WEB) --/mux.json, /mp3/SID, /slide/SID--> app.py proxies them to the browser
 
 The rtl_tcp header says "unknown tuner", so welle-cli does not run its own gain control: gain stays the VFO's.
+
+A SpyServer VFO (spyserver.py) has only the rates of its server (device rate / 2^n): it runs at the nearest one that
+holds the ensemble (pick_rate, 2.048 MS/s when the server has it) with FULL IQ, and the I/Q is resampled here to
+2.048 MS/s (Resampler, polyphase FIR) and its level brought to the 8 bits welle-cli gets.
 """
 import collections
 import datetime
@@ -26,6 +30,7 @@ import urllib.request
 
 import numpy as np
 
+import iqresample
 from paths import BASE, data
 
 HISTORY_DIR = data("dab_history")   # played songs (DLS texts) per station: "<SID> <station>.txt", line "YYYY-MM-DD HH:MM:SS<TAB>text"
@@ -46,6 +51,11 @@ DAB_CHANNELS = [(n, k * 1000) for n, k in (
     ("12A", 223936), ("12N", 224096), ("12B", 225648), ("12C", 227360), ("12D", 229072),
     ("13A", 230784), ("13B", 232496), ("13C", 234208), ("13D", 235776), ("13E", 237488), ("13F", 239200))]
 CHANNEL_HZ = dict(DAB_CHANNELS)
+DAB_BW = 1536000              # occupied band of an ensemble
+DAB_MIN_RATE = 1800000        # a source rate below this does not hold the ensemble with the filter skirts
+DAB_MAX_RATE = 2600000        # above it the DSP of the VFO is not made for (spyserver.MAX_RATE)
+LEVEL_RMS = 0.25              # float I/Q (SpyServer) to u8: RMS held at 32 of 127.5 counts
+LEVEL_ALPHA = 0.05            # per block (~0.1 s): the level follows slowly
 TCP_QUEUE = 64                # raw blocks waiting for welle-cli (~2 s); more = welle-cli is stuck, drop
 ENSEMBLE_CU = 864             # capacity units of an ensemble (ETSI EN 300 401)
 # Country from ECC and the first digit of the ensemble ID (ETSI TS 101 756): Europe.
@@ -56,6 +66,21 @@ ECC_COUNTRIES = {
     0xE3: {1: "me", 2: "ie", 3: "tr", 4: "mk", 8: "nl", 9: "lv", 10: "lb", 11: "az", 12: "hr", 13: "kz", 14: "se", 15: "by"},
     0xE4: {1: "md", 2: "ee", 3: "kg", 6: "ua", 8: "pt", 9: "si", 10: "am", 12: "ge", 15: "ba"},
 }
+
+
+def pick_rate(rates):
+    """Sample rate a VFO runs at under DAB, from the rates its source offers: 2.048 MS/s when there, else the lowest
+    one that holds the ensemble (resampled here); None = no rate fits (e.g. a SpyServer that sends only a narrow band)."""
+    rates = [int(r) for r in rates or ()]
+    if DAB_RATE in rates:
+        return DAB_RATE
+    fit = [r for r in rates if DAB_MIN_RATE <= r <= DAB_MAX_RATE]
+    return min(fit) if fit else None
+
+
+def Resampler(fs):
+    """Streaming resampler fs -> 2.048 MS/s, flat over the ensemble (iqresample.py)."""
+    return iqresample.Resampler(fs, DAB_RATE, DAB_BW / 2)
 
 
 def channel_of(hz):
@@ -167,6 +192,9 @@ class DabDecoder:
         self.want_hz = None           # frequency welle-cli asked for
         self.on_channel = False       # the dongle really is at want_hz and 2.048 MS/s
         self.dropped = 0
+        self.in_rate = DAB_RATE       # rate of the VFO under DAB (another one on a SpyServer: resampled, set by app.py)
+        self.rs = None                # Resampler of in_rate (made in the receiver thread)
+        self.level = None             # RMS of the float I/Q (SpyServer), for the u8 scale
         self.lock = threading.Lock()
         self.proc = None
         self.web_port = None
@@ -227,14 +255,27 @@ class DabDecoder:
         """raw: uint8 I/Q from an RTL dongle (complex64 from LimeSDR is converted); fs and centre of the dongle."""
         if not self.enabled or self.conn is None:
             return
-        ok = int(fs) == DAB_RATE and not lo and self.want_hz is not None and abs(center_hz - self.want_hz) < 1
+        ok = int(fs) == self.in_rate and not lo and self.want_hz is not None and abs(center_hz - self.want_hz) < 1
         if ok != self.on_channel:
             self.on_channel = ok
+            self.rs = None           # a new stream: resampler and level start again
+            self.level = None
             self._emit_state()
         if not ok:
             return                   # retuning: welle-cli waits for the right samples
+        if self.in_rate != DAB_RATE:
+            if self.rs is None:
+                self.rs = Resampler(self.in_rate)
+            raw = self.rs.process(raw.astype(np.complex64, copy=False))
+            if not len(raw):
+                return
         if raw.dtype != np.uint8:
-            raw = np.clip(raw.view(np.float32) * 127.5 + 127.5, 0, 255).astype(np.uint8)
+            # float I/Q (±1, SpyServer): its level depends on the device and decimation, so it is held at LEVEL_RMS
+            # (an Airspy behind a SpyServer is ~-40 dBFS: under 2 counts of 8 bits without it)
+            ms = float(np.mean(raw.real * raw.real + raw.imag * raw.imag)) or 1e-12
+            self.level = ms if self.level is None else self.level + LEVEL_ALPHA * (ms - self.level)
+            k = 127.5 * LEVEL_RMS / np.sqrt(self.level)
+            raw = np.clip(raw.view(np.float32) * np.float32(k) + 127.5, 0, 255).astype(np.uint8)
         try:
             self.q.put_nowait(raw.tobytes())
         except queue.Full:

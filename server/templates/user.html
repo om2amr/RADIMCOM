@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "macros.html" import act, sure, auditlist with context %}
+{% block main %}
+<h1>{{ u.userid }} · <span class="s-{{ u.status }}">{{ u.status }}</span>{% if online(u.userid) %} · <b class="on">● {{ online(u.userid) }}</b>{% endif %}</h1>
+<div class="keys">
+{% if u.status in ('PENDING', 'APPROVED', 'ACTIVE') %}{{ act(u.userid, 'key', 'APPROVE' if u.status == 'PENDING' else 'NEW KEY', 'go') }}{% endif %}
+{% if u.status == 'ACTIVE' %}{{ act(u.userid, 'kick', 'DISCONNECT') }}
+{{ act(u.userid, 'unvip', 'VIP ON', 'go', 'Is a VIP: may listen through the relay. Click to take it away.') if u.vip else act(u.userid, 'vip', 'VIP OFF', '', 'Is not a VIP. Click to allow listening through the relay.') }}
+{{ sure(u.userid, 'reset', 'RESET LOGIN', 'The password stops working now. The user must activate again with a new key.') }}
+{{ sure(u.userid, 'block', 'BLOCK', 'The user is disconnected and cannot connect again.') }}{% endif %}
+{% if u.status == 'BLOCKED' %}{{ act(u.userid, 'unblock', 'UNBLOCK', 'go') }}{% endif %}
+{% if u.status != 'DELETED' %}{{ sure(u.userid, 'delete', 'DELETE', 'Removes the account, its retained messages and the personal data. It cannot be taken back.') }}{% endif %}
+</div>
+<div class="two">
+<section class="b"><h2>ACCOUNT</h2><dl>
+  <dt>E-MAIL</dt><dd title="{{ u.email }}">{{ u.email or '–' }}</dd><dt>LOCATOR</dt><dd>{{ u.grid6 or '–' }}</dd><dt>CALLSIGN</dt><dd>{{ 'yes' if u.callsign else 'no' }}</dd>
+  <dt>VERSION</dt><dd title="{{ u.sw }}">{{ u.sw or '–' }}</dd><dt>LAST SEEN</dt><dd>{{ u.last_seen | when }}</dd><dt>LAST IP</dt><dd>{{ u.last_ip or '–' }}</dd>
+  <dt>REGISTERED</dt><dd>{{ u.created | when }}</dd><dt>APPROVED</dt><dd>{{ u.approved_at | when }}{% if u.approved_by %} · {{ u.approved_by }}{% endif %}</dd>
+  <dt title="May listen through the relay of this server to a VFO whose port is not forwarded">VIP (RELAY)</dt><dd>{{ 'yes' if u.vip else 'no' }}{% if u.vip or relay_gb %} · {{ '%.1f of %.0f GB this month' | format(relay_gb, relay_max) }}{% endif %}</dd></dl>
+  {% if u.note %}<p class="note">{{ u.note }}</p>{% endif %}{% if u.reason %}<p class="err">Rejected: {{ u.reason }}</p>{% endif %}</section>
+<section class="b"><h2>NOTE OF THE ADMIN</h2><form method="post" class="stack" action="{{ url_for('admin.user_action', uid=u.userid, action='note') }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><textarea name="note" rows="5" maxlength="500" aria-label="Note">{{ u.admin_note or '' }}</textarea><button>SAVE</button></form></section>
+<section class="b"><h2>MAY WRITE TO</h2><pre>{{ topics | join('\n') }}</pre></section>
+<section class="b"><h2>DEVICES, LAST STATE</h2><pre>{{ state or "–" }}</pre></section>
+</div>
+<section class="b"><h2>AUDIT</h2>{{ auditlist(audit, false) }}</section>
+{% endblock %}
