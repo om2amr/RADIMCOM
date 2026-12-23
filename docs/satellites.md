@@ -40,8 +40,8 @@ Downloaded data (internet needed only for the download; the last copy is used of
 
 What operators heard from the satellites in the last 72 hours, from the reports at [status.amsat.org](https://status.amsat.org/)
 (CC BY 4.0). The dot: blue = heard, yellow = telemetry only, red = not heard, violet = conflicting reports (at least as many did
-not hear it). PASSES shows it in the **AMSAT** column with the time since it was last heard; the PASS block of PASSES and TRACK
-has the counts and the last 30 reports (times in UTC).
+not hear it). PASSES shows it in the **AMSAT** column with the time since it was last heard; the PASS block of PASSES and the
+**AMSAT STATUS** block of TRACK (also without a coming pass) have the counts and the last 30 reports (times in UTC).
 
 **HEARD** and **NOT HEARD** send your own report: the satellite and mode (chosen beside the keys when it has more of them), the
 time, the callsign and the locator of **SETTINGS › STATION**. They work during the pass and 30 minutes after it (then with the time
@@ -53,13 +53,16 @@ About half of the AMSAT list has no NORAD number and is matched by name; a satel
 
 ## Doppler correction (TRACK)
 
-![TRACK page with a yellow callout for each part: pages, satellite, Doppler, transmitters, rotor plan, TRACK / STOP, polar plot and pass data](images/satellites_annotated.png)
+![TRACK page with a yellow callout for each part: rotor, its keys, Doppler, transmitters, polar plot, pass data, age of the orbital elements and AMSAT status](images/satellites_annotated.png)
 
-![TRACK page with AO-7: Doppler correction off, the transmitters from SatNOGS DB, the rotor not tracking with TRACK and STOP, and the polar plot and elevation chart of the next pass with AOS, LOS, nearest distance and Doppler shift](images/sat_track.png)
+The satellite is chosen on the PASSES or MAP page: **TRACK** there opens it here. Its name stands in the PASS block.
+
+The PASS block shows the age of the orbital elements at AOS. Over 1 day it is orange, with a key **⟳** that downloads them again;
+CelesTrak has new ones every 2 hours at most, so the key waits that long after a download (its tooltip says until when).
 
 A click on a transmitter of the list tunes the VFO to its downlink (the middle of a transponder), sets its mode (FM, USB, CW...) and keeps
 the VFO corrected as the satellite comes and goes; **OFF** stops it. The received frequency is the sent one × (1 − range rate / c),
-calculated every 0.25 s, half a second ahead; the VFO is retuned when it is off by more than 20 Hz (SSB, CW), 500 Hz (AM) or 1 kHz (FM),
+calculated every 0.25 s, half a second ahead; the VFO is retuned when it is off by more than 5 Hz (all modes),
 at most once a second. The page shows the frequency the satellite sends, the one the VFO is tuned to and the exact one now. Tuning
 the VFO by hand moves the frequency within the transponder and the correction keeps it; tuning more than 50 kHz outside the
 transponder stops it. The name frame of the VFO shows the satellite and transponder in blue while the correction is on.
@@ -152,7 +155,7 @@ For a check: a station of G/T −6 dB/K on 144 MHz reads about 8 dB on a Sun of 
 
 1. In **SETTINGS → GENERAL → ROTOR** press **ON** (one rotor for the whole station, whichever VFO is active; settings in `data\rotor.json`) and choose the serial port of the K3NG controller (GS-232 commands, 9600 baud). The page also has the position on a polar plot and an elevation column (a click moves the antenna there), **STOP**, **RESET**, **MONITOR** (AZ / EL in the additional display under the S-meter) and the azimuth calibration.
 2. On the **TRACK** page, the **Rotor** part: **TRACK** follows the passes of the chosen satellite and moves the rotor (it turns the rotor link on), a second press ends it and stops the rotor. Beside it **STOP** stops both motors and ends the tracking. The flag beside *Rotor*: **TRACKING** (the rotor follows), **CALC ONLY** (the tracking runs but the rotor does not move: the link failed, a fault, STOP in SET; TRACK off and on moves it again) or **NOT TRACKING**. The **TRACK** key on the MAP page and in the pass details of PASSES opens that satellite here (one not on the timeline is added to it).
-3. The polar plot shows the antenna as a red cross, the elevation chart (0 to 180 degrees on this page) its real elevation, over 90 when it looks back. A click on the polar plot turns the antenna there, a click on the elevation chart sets only the elevation.
+3. The polar plot shows the antenna as a red cross. A click on the polar plot turns the antenna there.
 
 Each pass is planned ahead from 1 s samples. K3NG takes the shorter way for every command and would unwind about 360° in the middle
 of a pass across the north, so every way of following the pass is simulated with the measured speeds of the rotor (azimuth 5.5°/s,
@@ -167,11 +170,11 @@ elevation 2.3°/s) and the one with the smallest pointing error is used:
 
 On a tie (2° or less) the order of the table decides. The plan gives K3NG its own 0–450 azimuth, so the side of the overlap is decided
 by the plan; where K3NG would take the other side, the rotor goes through a point 90° before the target first. TRACK turns the rotor
-to the start of the next pass in time (the move plus 30 s), follows the pass 2 s ahead and after LOS waits for the next one; the
+to the start of the next pass at once and waits there for AOS, follows the pass 2 s ahead and after LOS waits for the next one; the
 rotor stays where it is between the passes. While TRACK moves the rotor, the clicks on the plots (here and in SETTINGS → ROTOR) are refused.
 
 **Rotor safety:** position readings can be noisy and K3NG does not acknowledge commands, so RADIMCOM checks the position itself. A reading that jumps faster
-than the rotor can move, or a move without progress, stops the rotor and needs **RESET** in SETTINGS → ROTOR. A lost serial connection and STOP also stop it. After these the tracking only calculates (flag CALC ONLY) until TRACK is pressed off and on again.
+than the rotor can move, or a move without progress, stops the rotor and needs **RESET** (beside STOP on the TRACK page, or in SETTINGS → ROTOR), after you have checked the rotor. A lost serial connection and STOP also stop it. After these the tracking only calculates (flag CALC ONLY) until TRACK is pressed off and on again.
 K3NG ends any move after its operation timeout (60 s here), so an unchanged target is sent again every 30 s.
 
 **Azimuth calibration:** K3NG counts 0–450 degrees from the left stop of the rotor, which need not be exactly north. In **SETTINGS → ROTOR**, enter the true azimuth of the antenna at K3NG 0 and at K3NG 450 (measure it, for example, with the antenna parallel to the walls of a house whose orientation is known from a map; 0 and 450 = no correction). The position, the tracking and the clicks on the plots then use true azimuths. K3NG reports its azimuth only modulo 360, so RADIMCOM follows the whole 0–450 position itself and saves it; for the clicks on the plots it picks the command that ends nearest the wanted direction. A direction just beyond a stop is reached as near as the rotor can get, without a fault.

@@ -12,7 +12,13 @@ with a transceiver-style screen (S-meter, 7-segment displays, spectrum, waterfal
 What each part of the screen does: [annotated main screen](docs/images/main_annotated.png).
 
 > [!TIP]
-> **New in 1.4 – QRM, the local interference remover.** A second receiver with a small telescopic antenna, on another
+> **New in 1.5.** **COMMUNITY**: the other stations with RADIMCOM on a map, what they decode, and the VFO of another member
+> with its dongle and antenna as a source of yours. New decoders **GPS** and **CELLS**, the spectrum and waterfall of up to 4
+> VFOs at once, zoom up to 1024×, satellites on a globe with the AMSAT status, ADS-B with wind aloft and GNSS jamming, and the
+> dongles of a Raspberry Pi set from RADIMCOM. → [Change log](CHANGELOG.md#ver-15)
+
+> [!TIP]
+> **QRM – the local interference remover.** A second receiver with a small telescopic antenna, on another
 > VFO, listens to the interference of your own house (switching power supplies, chargers, LED drivers). RADIMCOM
 > subtracts what both antennas hear from the whole band of the main VFO, so the interference is gone from the audio,
 > the spectrum and every decoder, while the stations stay. On 80 m: −8 to −15 dB, with DEEP the lines −13 to −30 dB.
@@ -114,6 +120,7 @@ Up to four SDRs at once, each assigned to a VFO by its serial number; one dongle
 - **QRM – local interference remover:** a second receiver with a small telescopic antenna on another VFO is the reference; the local interference both hear (the comb of a switching supply) is subtracted from the whole I/Q band of the VFO, before the spectrum, the audio and all decoders. → [QRM](docs/qrm.md)
 - **Squelch with ASQ (auto squelch)**: the level follows the measured noise floor plus a margin; **CTCSS / DCS tone squelch** (TSQ-C / TSQ-D) in FM. → [AUDIO keys](docs/controls.md#function-keys)
 - **AGC+**: tuner gain from the A/D and the band's noise floor (inspired by the auto gain of OnAir): **smart clipping** drives the A/D to its top by the mean clipping of 1 s, probes the next tuner step and returns at once when it clips too much, stops when more gain buys nothing, shows *why this gain*; tuned on real short-wave signals, better also on FM, DAB and airband AM. → [GAIN keys](docs/controls.md#function-keys)
+- **MULTI VFO:** the spectrum and waterfall of up to 4 VFOs at once (right click on a key A–H). → [Controls](docs/controls.md)
 - **MULTIWATCH**: up to 32 more demodulators in the band of one VFO (Ctrl+click adds, drag moves), each with its own squelch, the audio left / right where it is in the spectrum; one shared FFT for all. → [TUNE keys](docs/controls.md#function-keys)
 - **ATU (autotune, experimental)**: a click on an AM signal moves the tuning onto its carrier, on an SSB signal the suppressed carrier goes onto the red line, snapped to a whole kHz (e.g. 14.265 MHz) or rounded to 100 Hz. → [TUNE keys](docs/controls.md#function-keys)
 - **Shortwave (HF)** through an upconverter, always showing the real frequency. → [HF upconverter](docs/hf-upconverter.md)
@@ -128,9 +135,11 @@ Up to four SDRs at once, each assigned to a VFO by its serial number; one dongle
 - **PRE-REC:** the last minute of IQ kept in RAM; Alt+click on the waterfall plays what was there, through the AUDIO chain of the VFO. → [PRE-REC](docs/controls.md#retro)
 - **IQ PLAYER:** an IQ file (SDR# / SDR++ / HDSDR WAV, HackRF `.C16`, `.cu8`, SigMF…) plays through a VFO as a virtual dongle, with the waterfall, demodulation and all the decoders; BACK TO VFO returns everything as it was (idea by Dano OM1ATS). → [Features](docs/features.md)
 - **NAVTEX:** maritime safety information on 518 / 490 / 4209.5 kHz and HF MSI, own SITOR-B decoder. → [NAVTEX](docs/decoders/navtex.md)
+- **GPS:** the GPS satellites on 1575.42 MHz with a sky plot, the position fix with the locator, GPS time against the PC clock (SYNC PC) and the clock error of the dongle; needs an active GPS antenna. → [GPS](docs/decoders/gps.md)
 - **CELLS:** the GSM, LTE and NB-IoT cells around (operator, area, cell id, channels) from what the base stations broadcast to every phone; a sweep of all the mobile bands with an RTL dongle, own decoder, no calls and no user data. → [CELLS](docs/decoders/cells.md)
 - **Remote RTL-SDR dongles over the network (rtl_tcp)**, e.g. several dongles on a Raspberry Pi, with an install script for the server and a SETTINGS › RTL_TCP SERVER page (link, CPU, power, dongles, restart, update); *by Brano*.
 - **Network sources:** rtl_tcp dongles and **Airspy SpyServers** (also picked from the public Airspy directory; a click on the network icon pauses a SpyServer VFO). → [Configuration](docs/configuration.md#network-sources-rtl_tcp-and-spyserver)
+- **COMMUNITY** (optional, off by default): the other stations with RADIMCOM on a map, what their VFOs receive and decode, and their VFO as a source of yours. → [Community](docs/community.md)
 - **SpyServer server:** each VFO shares its dongle with SDR#, SDR++ or SDR Console, optionally listed in the Airspy directory. → [SpyServer server](docs/configuration.md#spyserver-server-sharing-a-vfo)
 - **HAMLOG (LOG key):** one station log for every QSO (FT8 by itself, typed-in QSOs, imports of Swisslog, N1MM, WSJT-X…), ADIF export, QRZ.com lookup, QSL from LoTW / eQSL / QRZ.com, eQSL AUTO UPLOAD, DX cluster spot. → [HAMLOG](docs/hamlog.md)
 - **Mobile page (/m):** one VFO with a narrow waterfall and MP3 audio for a phone, ~1/10 of the data. → [Mobile page](docs/mobile.md)
@@ -140,7 +149,7 @@ Up to four SDRs at once, each assigned to a VFO by its serial number; one dongle
 - **COMPOSITE DECODER** (COD key): pages ADS-B, RADIOSONDE, AIS and ISM that join the decoders of all VFOs and the remote decoders (the Raspberry Pis found through MQTT, ADS-B receivers), one row for a message heard by several sources, the COMPOSITE map of the kind, STATS of the sources. → [COD](docs/cod.md)
 - **ATC speech to text (experimental, heavy on the CPU):** the airband voice written as text by a local Whisper model fine-tuned on ATC (no cloud), the callsigns matched to the aircraft on the COMPOSITE map, with the callsigns around from ADS-B / FR24 as a prompt; optional download in the setup (~1.7 GB). Still being tuned: the text is often incomplete, and each transmission keeps several CPU cores busy for seconds. → [ATC speech to text](docs/decoders/atc.md)
 - **DAB / DAB+ radio**, **digital voice** (DMR, P25, D-Star, YSF, …; test version; AFC, talk group names, caller countries) and **ISM** 433 / 868 MHz devices (incl. Wireless M-Bus meters) with device cards, 24 h curves and a timeline. → [DAB](docs/decoders/dab.md) · [DSD](docs/decoders/dsd.md) · [ISM](docs/decoders/ism.md)
-- **Satellite tracking:** passes, world map, Doppler correction and a K3NG rotor, no other program needed. → [Satellites](docs/satellites.md)
+- **Satellite tracking:** passes, world map and globe, the AMSAT status (what operators hear), Doppler correction and a K3NG rotor, no other program needed. → [Satellites](docs/satellites.md)
 - **SUN NOISE:** G/T of the station measured on the Sun with the rotor (Y factor), and SUN SCAN to find and correct the pointing error of the rotor. → [Sun noise](docs/satellites.md)
 - **Rotor control map:** click a place or a memory channel with a location (LAT / LON) and the rotor turns there; channels shown by their MEMORIES groups; beam sector on the map turns with the antenna; page SETTINGS connects the SAT tracker, memory recall, the map, the SONDE tracker or GRAVES to the rotor and holds the rotor controller. → [Rotor control](docs/satellites.md#rotor-control-map)
 - **Scanner** (SCAN tab): memories, a frequency range or the FM broadcast band (FM BCAST, centred on each station) (all 2280 airband 8.33 kHz channels in ~4 s per pass at 1.536 MS/s), all channels in the band of the dongle checked at once from the spectrum; own squelch / ASQ / priority per channel, SKIP, LOCKOUT, carrier lockout, activity log with MP3 recordings, search & store, occupancy heatmap. → [SCAN](docs/controls.md#scan)
@@ -220,7 +229,7 @@ Transmitting (LimeSDR) is off by default and legal only with a valid licence, se
 - [Shortwave (HF) with an upconverter](docs/hf-upconverter.md)
 - [Controls](docs/controls.md)
 - [Configuration](docs/configuration.md): `vfos.json`, chaining, setup, TX, EEPROM, SDR# import, HTTP API
-- Decoders: [Aircraft data link](docs/decoders/aircraft.md) · [ADS-B](docs/decoders/adsb.md) · [HFDL](docs/decoders/hfdl.md) · [AIS](docs/decoders/ais.md) · [Radiosondes](docs/decoders/sonde.md) · [POCSAG](docs/decoders/pocsag.md) · [CW](docs/decoders/cw.md) · [DAB / DAB+](docs/decoders/dab.md) · [DSD](docs/decoders/dsd.md) · [ISM](docs/decoders/ism.md) · [CELLS](docs/decoders/cells.md)
+- Decoders: [Aircraft data link](docs/decoders/aircraft.md) · [ADS-B](docs/decoders/adsb.md) · [HFDL](docs/decoders/hfdl.md) · [AIS](docs/decoders/ais.md) · [Radiosondes](docs/decoders/sonde.md) · [POCSAG](docs/decoders/pocsag.md) · [CW](docs/decoders/cw.md) · [DAB / DAB+](docs/decoders/dab.md) · [DSD](docs/decoders/dsd.md) · [ISM](docs/decoders/ism.md) · [CELLS](docs/decoders/cells.md) · [GPS](docs/decoders/gps.md)
 - [Satellite tracking](docs/satellites.md)
 - [Development](docs/development.md): block diagram, files, `data\` folder, backup and upgrade
 - [HTTP API](API/API.md) · [Change log](CHANGELOG.md)

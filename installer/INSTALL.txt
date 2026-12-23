@@ -10,7 +10,7 @@ Features
 - MULTIWATCH: up to 32 more demodulators in the band of one VFO, each with its own squelch.
 - SpyServer server: each VFO shares its dongle with SDR#, SDR++ or SDR Console. IQ PLAYER: IQ files as a virtual dongle.
 - Transceiver-style screen: S-meter, 7-segment frequency displays, spectrum and waterfall
-  (zoom 1x-32x), frequency shown on mouse hover, tuning by click, drag and mouse wheel.
+  (zoom 1x-1024x), frequency shown on mouse hover, tuning by click, drag and mouse wheel.
 - Modes AM, FM, WFM, LSB, USB, CW with adjustable filter width (drag the filter edge).
 - WFM stereo and RDS (station name, RadioText, PI, PTY, clock).
 - HF through an upconverter (configurable LO), warning when the manual CONV/BYPASS switch
@@ -31,7 +31,7 @@ Features
 - DAB / DAB+ digital radio (Band III): station list, DLS text, slideshow (via welle-cli).
 - VDL2 (aircraft data link, via dumpvdl2): EU or US channels, all channels of the region at once.
 - ISM decoder: devices on 433 and 868 MHz, such as weather sensors (via rtl_433).
-- More decoders: ADS-B, AIS, HFDL, NAVTEX, WSPR, Q65 / JT65, MSK144, BPSK, GRAVES meteor echoes; COMPOSITE map of all
+- More decoders: ADS-B, AIS, HFDL, NAVTEX, GPS, CELLS (GSM / LTE / NB-IoT), WSPR, Q65 / JT65, MSK144, BPSK, GRAVES meteor echoes; COMPOSITE map of all
   of them (with an ADS-B RECEIVER and STCA); PROPAGATION (space weather, aurora, HF bands).
 - ATC speech to text (experimental, heavy on the CPU): the airband voice as text by a local Whisper model.
 - Satellite tracking in the SATELLITES tab: passes, world map, Doppler correction of the receiver
@@ -44,6 +44,7 @@ Features
   message or carrier; only in ham bands, CB 27 MHz and PMR446.
 - Yaesu FT-897 over CAT (optional, PTT off by default): follows a VFO, PTT, voice from the page's microphone (MIC),
   TUNE, FT8 transmitting like WSJT-X with HUNT, HIGH SWR guard. See docs\ft897.md.
+- COMMUNITY (optional): the other stations with RADIMCOM, what they decode, their VFO as a source of yours.
 - HAMLOG: one station log (FT8 QSOs by themselves, typed-in QSOs, imports), ADIF export, QRZ.com lookup, QSL from
   LoTW / eQSL / QRZ.com, eQSL AUTO UPLOAD, DX cluster spot.
 - Clock (local / UTC), all settings remembered per VFO.
@@ -89,63 +90,23 @@ Change log
 ----------
 (also in CHANGELOG.md)
 
-Ver. 1.5beta5
-(test beta, GitHub branch 1.5beta5; continues 1.5beta4)
-Changes
-- HFDL globe: aircraft with a flight level from ADS-B are drawn above the globe (height x 40, not to scale) with a stem
-  to the ground.
-- FT8: the country columns follow the message: To first, then From.
-- SATELLITES > MAP: opened while the rotor or the Doppler tracks a satellite, only that satellite stays on the map.
-- SATELLITES > MAP: ON THE MAP over the whole tab, VIEW beside the map above SATELLITE and TRANSMITTERS.
-- SATELLITES > PASSES: pass colours by the highest elevation, under 10° dark red ... 70° and more green, 7 steps.
+Ver. 1.5
+(what is new against 1.4, tested in the betas 1.5beta1 - 1.5beta5)
+Main Features
+- COMMUNITY (optional, off: nothing is sent before you register and tick Share): the other stations with RADIMCOM on a map,
+  what their VFOs receive and decode, and their VFO as a source of yours. See below.
 - New decoder GPS (DECODERS > UTILITY > GPS): satellites, sky plot, position fix with locator, GPS time against the PC
   clock, clock error of the dongle; SYNC PC sets the PC clock to GPS time. Needs an active GPS antenna and the bias tee
   (tested on an RTL-SDR Blog V4). Receiver pocket_trk of PocketSDR (T. Takasu). First fix 1-3 min; about 32 % of one
   core and 35 MB while on.
-- COMMUNITY: the decoders ADS-B, SONDE and ISM have a switch COMMUNITY beside ON. It sends what the VFOs decode there to
-  the community (the same as SETTINGS > COMMUNITY > I send); greyed without an active account, off by default (by Brano,
-  brjanicek).
-- COMMUNITY tab: VFOs of members who allow listening are offered in SDR SOURCES; USE AS SDR SOURCE instead of LISTEN...;
-  a card with MY VFO, TUNE and FOLLOW (by Brano).
-- rtltcp-manager: Home Assistant MQTT discovery of the Pi is off by default (by Brano).
+- New decoder CELLS (DECODERS > UTILITY > CELLS): the GSM, LTE and NB-IoT cells around, from what the base stations broadcast
+  to every phone (no calls, no data of users): operator, area, cell id, channels. ON sweeps all the mobile bands of the VFO (about
+  2 min 45 s) and tunes it back; a click on a cell opens its details, + ADD ALL stores the cells. About 5 % of one core
+  watching one band, 42 - 64 % during a sweep.
 - MULTI VFO: right click on a key A-H shows the spectrum and waterfall of that VFO beside the selected one (up to 4 VFOs),
   again = away; a click on a tile selects its VFO. 4 VFOs: about +4 to +8 % of one core for the page and for the GPU process.
 - MULTIWATCH: ALC, NTH, NF, DNR, HUM, TNF, APF, SAM, AFI and BPF work on every demodulator. When it is too much for the CPU
   (CPU LIMIT), the highest numbers go without NF, DNR, HUM and NTH EXP.
-- MULTIWATCH: the demodulators keep their numbers while others are added, moved or removed.
-- The OLD RC head is gone, NEW RC is the only one. Gone with it: the VFO / MUTE / CUE keys under the windows, BANK A-D / E-H,
-  VIEW, hiding of KEYS, the row of band keys, S / dBFS and SFI / Kp under the S-meter, the satellite plot in the AD.
-- SKINS: dark and black brushed aluminium are darker.
-- The audio spectrum bubble (mouse over the passband label) is gone: use AFFT, and DECODERS > CW for the text.
-Fixes
-- FT-897: PTT no longer transmits on a satellite's downlink. It is refused (the reason is in the tooltip of the key) without
-  a known uplink, outside the transponder, and on 145.8-146 and 435-438 MHz while no satellite is tracked (also ISS / APRS
-  on 145.825: choose the transmitter in SATELLITES > TRACK). The radio is keyed on an uplink or a repeater input only after
-  it was read back there. A single (FM) uplink stays when the downlink is trimmed by hand. FT8, and CW TX from USB, are
-  refused on an inverting transponder (use CW for CW TX).
-- The callsign under the logo no longer stays empty after a page load when the VFO list comes late; the same for the
-  DVK key (tooltip, LOOP) and the name of the ADS-B receiver.
-- A VFO no longer hangs on close: it closes the FT-897 port and its dongle before it ends. Before, the process could hang
-  in Windows for good, keep the dongle and, with Python from the Microsoft Store, stop RADIMCOM from starting (exit code
-  101) until a reboot.
-- Audio: the 64 ms chunks of the sound join sample by sample (resampled in the page to the sound card's rate), so their
-  joins no longer click (live VFO in CW: 77 clicks in 25 s before, none after; 0.08 % of one core).
-- HAMLOG: the satellite of the rotor tracking fills SATELLITE only while the VFO is in a satellite segment, so a VFO on
-  HF beside a pass no longer gets it back after CLEAR.
-- Spectrum: memory tags near the passband label are no longer hidden, they move down into rows under it (as many as fit);
-  the CW skimmer and DX cluster calls share the rows of the lower half, so many calls close together are all shown.
-- SATELLITES: the TLE download waits up to 45 s (CelesTrak often needs 12-20 s before it answers).
-- AF FFT (layout B): in WFM it no longer blinks while the mouse moves over the spectrum.
-- SpyServer: the dongle follows the display centre of the RADIMCOM that controls it, the channel stays within 75 % of
-  the half band; the signal no longer drops near the edge of the spectrum (by Brano, brjanicek).
-
-Ver. 1.5beta4
-(test beta, GitHub branch 1.5beta4; continues 1.5beta3)
-Changes
-- COMPACT: the VFO of another member takes about 1/4 of the data (SSB 0.91 -> 0.25 Mbit/s, NFM 1.51 -> 0.37 Mbit/s); used
-  by itself between two RADIMCOMs of this version, an older one gets the plain SpyServer protocol.
-- FT8: the search for signals is about 90 times faster (~30 ms instead of ~2.7 s of CPU per slot), same results.
-- WebRC, first stage: RADIMCOM on the community server, used in the browser by invited members (nothing changes at home).
 - Waterfall: zoom up to 1024x; above 64x the section comes from a fine FFT of the channel (about 3 Hz points, centred on the
   tuned frequency, green zoom value; +1 % of one core). Smooth zoom with the wheel over the zoom bar or Ctrl + wheel over the
   spectrum. A narrow carrier is no longer averaged away when zoomed out (about +6 dB at 1x, the noise floor stays), and the
@@ -154,109 +115,81 @@ Changes
   and one row is one point of the screen also on a scaled page (no more jerking); the 3D SPECTRUM glides with it.
   A new zoom is shown at once and glides
   to it (the picture on the screen stretched by the graphics card) until the rows of the new section come.
-- COMMUNITY LISTEN from a Raspberry Pi: members may listen to the dongles of a Pi ticked "Community" in DONGLE PROFILE
-  (RADIMCOM SpyServer only); ALLOW LISTEN / STOP LISTEN in the COMMUNITY row of the server (by Brano, brjanicek).
-- Radiosonde decoder on a Pi: frequency (or search), sonde types, tuner gain and channels in DONGLE PROFILE (by Brano).
-- COMPACT on a Raspberry Pi (manager 1.5.7): about 57 % less data to a member who listens to a dongle of a Pi, at about
-  +15 % of one CPU core of the Pi per client (by Brano).
-- DONGLE PROFILE: both SPY Servers (Airspy, RADIMCOM) are in the one Mode list (by Brano).
-Fixes
-- Updating the SpyServer files of a Pi restarts its running RADIMCOM SpyServers, so they use the new files at once (by Brano).
-
-Ver. 1.5beta3
-(test beta, GitHub branch 1.5beta3; continues 1.5beta2)
+- SATELLITES > MAP: GLOBE shows the satellites above the Earth at their altitude, FOLLOW turns the globe with the chosen
+  one, ALT draws the low orbits up to 5x higher. MAP is the flat map as before.
+- SATELLITES: what operators heard in the last 72 hours (reports of status.amsat.org) in PASSES and TRACK. HEARD and
+  NOT HEARD send your own public report with your callsign (press twice), during the pass and 30 minutes after it.
+- ATUNE (right click on TUNE): the FT-897 sends a tuning carrier step by step over the whole ham band, so that an automatic
+  tuner with memories (LDG AT-200Pro) learns it. Busy channels are avoided, the points to tune by hand are listed at the end.
+- COMPOSITE DECODER and Raspberry Pi (by Brano, brjanicek): the decoders of all VFOs, of the Raspberry Pis and of the community
+  on joined pages; the dongles of a Pi set from RADIMCOM, a built-in MQTT broker. See below.
 Changes
-- DECODERS > ISM has the look of the ISM page of the COMPOSITE DECODER (COD): blocks on top, a section for each type of
-  device with its cards side by side, each message on one line.
-- COD > ISM: a click on a device shows its charts (temperature, humidity, wind, signal, messages...) over 1 / 6 / 24 h,
-  joined from all sources.
-- COMMUNITY > LISTEN...: the VFO of another member as a source of your VFO, with their dongle and antenna; RETURN gives your
-  VFO its own source back. The owner allows it for each VFO in SETTINGS > SPYSERVER (Community, off by default) and has to
-  forward the port on the router.
-- COMMUNITY > LISTEN... works also without a forwarded port, over the relay of the community server: for listeners allowed
-  by the admin (VIP), only a narrow channel (160 kHz, no WFM / DAB / VDL2), encrypted. The owner needs no VIP.
-- AIS works on the VFO of another member and on a SpyServer with Full IQ off (only bad CRC before). Over the relay both members
-  need this version. AGC+ is off on the VFO of another member: its owner sets the gain.
-- SETTINGS > SPYSERVER no longer says "Held by MULTIWATCH" when no demodulator is set.
-- SpyServer source: the waterfall shows the whole band of the device (up to 2.4 MS/s), also when the server limits its I/Q.
-- A VFO on a foreign network receiver (public address) no longer sends spots to PSK Reporter, WSPRnet, AMSAT and the
-  community: they would carry your locator.
+- The OLD RC head is gone, NEW RC is the only one. Gone with it: the VFO / MUTE / CUE keys under the windows, BANK A-D / E-H,
+  VIEW, hiding of KEYS, the row of band keys, S / dBFS and SFI / Kp under the S-meter, the satellite plot in the AD.
+- The window needs much less of the graphics card (GPU process 50 % -> 19 % of a core, measured on a GT 1030).
+- S-meter: the needle moves smoothly, as in a factory radio: up quickly, down slowly, no jumps. All meter layouts, the PWR
+  scale and the phone page /m.
 - The spectrum moves more smoothly: its curve is drawn 30 times a second (16-18 before).
 - SPECTRUM SETTINGS > GLOW: the soft glow around the curve is an option now, off by default; tick it for the earlier look.
 - The page needs less CPU for frequencies, bandwidths and the level meter.
-- ATUNE (right click on TUNE): the FT-897 sends a tuning carrier step by step over the whole ham band, so that an automatic
-  tuner with memories (LDG AT-200Pro) learns it. Busy channels are avoided, the points to tune by hand are listed at the end.
-- NEW RC layout: the window needs about 30 % of a core less (the logo and the clock are no longer painted again with each
-  change in the VFO window and each move of the S-meter needle).
-- SETTINGS > DEBUG: GPU TEST shows which parts of the page load the graphics side of the window; the window's processes are
-  listed one by one.
-- DECODERS > FT8: the audio waterfall moves smoothly instead of jumping by a pixel with each row, also in its bubble.
-Fixes
-- SpyServer server: a client can no longer tune a VFO that the FT-897 follows, or that a decoder, a satellite, SCAN, REC or
-  MULTIWATCH needs; SETTINGS > SPYSERVER shows "Held by ...".
-- SpyServer source: when the owner takes the control or tunes away, the VFO follows his band with the right frequency.
-- SpyServer server: signals in the spectrum of the clients stand at their right frequency.
-- A change of the last 2 seconds (the frequency...) is no longer lost when a VFO or RADIMCOM is stopped.
-- ISM charts: a single message between two silences is drawn as a dot (it was missing).
-- ISM > TIMELINE: the interval of a device no longer runs into its bar.
-- SETTINGS > REMOTE DONGLES no longer stays empty while a VFO uses a shared VFO of another member (by Brano, brjanicek).
-
-Ver. 1.5beta2
-(test beta, GitHub branch 1.5beta2; continues 1.5beta1)
-Fixes
-- SATELLITES > TRACK: the rotor could point beside the satellite (the pass was planned with an old azimuth calibration).
-- NEW RC layout: the rotor AZ / EL shows under the S-meter also while a Doppler correction runs.
-- SATELLITES > SETUP: the names in a long list of satellites are no longer cut off.
-- A VFO no longer stays frozen after its RTL-SDR dongle dropped off the USB: it opens the dongle again.
-- MIC TX, DVK and TUNE on an inverting satellite go out in LSB on the right uplink frequency (was USB, 2.9 kHz low).
-- A click on the globes (FT8, WSPR, HFDL) and on the satellite map hits its mark also in a smaller browser window.
-Changes
-- S-meter: the needle moves smoothly, as in a factory radio: up quickly, down slowly, no jumps. All meter layouts, the PWR
-  scale and the phone page /m.
-- SATELLITES > MAP: GLOBE shows the satellites above the Earth at their altitude, FOLLOW turns the globe with the chosen
-  one, ALT draws the low orbits up to 5x higher. MAP is the flat map as before.
-- SATELLITES: Uplink MHz column in the list of transmitters and a "Transmit on" row (the uplink with its Doppler
-  and its mode now); the VFO window shows the mode on the air in red while transmitting on an uplink.
-- SATELLITES: what operators heard in the last 72 hours (reports of status.amsat.org) in PASSES and TRACK. HEARD and
-  NOT HEARD send your own public report with your callsign (press twice), during the pass and 30 minutes after it.
-- SATELLITES > SETUP: filters 144, 432 (satellites with a frequency on 2 m / 70 cm) and HEARD; SELECT ALL / DESELECT ALL.
-- COMMUNITY: of a VFO that follows a satellite the members see the satellite, the mode and the frequency without Doppler
-  (only with "Show what my VFOs receive" on).
-- Community server: admin page MQTT to debug the broker.
-COMMUNITY: decoded data of the members (by Brano, brjanicek)
-- The PC sends what its VFOs decode (ADS-B, radiosondes, ISM) and what your own ADS-B receiver hears; choose what in
-  SETTINGS > NETWORK > COMMUNITY. Off by default.
-- What other members hear is shown in the COMPOSITE DECODER (ADS-B, RADIOSONDE, ISM) and on the COMPOSITE map, in violet
-  when only they hear it. Off by default.
-- Map settings: a column for Community; Local is now Radimcom, Sharing is Other (adsb.fi); a symbol for each column.
-- COMMUNITY tab: azimuth and distance as A/D.
-- rtltcp-manager 1.5.4: what did not change is sent only from time to time, aircraft carry the age of their position.
-
-Ver. 1.5beta1
-(test beta, GitHub branch 1.5beta1; continues 1.4)
-Fixes
-- ACARS / VDL2 messages: big gaps between rows. The Message column was only 112 px wide, so short texts wrapped into
-  many lines and stretched the row; it now has at least 440 px. The same in HFDL (252 px before).
-- Audio skipped now and then (heard on FM broadcast): a surplus of queued sound was cut out every few tens of seconds
-  when the sound card's clock runs a little slower than the server's. Now it is played away up to 0.3 % faster (not
-  heard); only a surplus over 300 ms (after the page was busy) is still cut out.
-- No more 22 ms hole in the sound at every gain step of AGC+ (RTL-SDR over USB and rtl_tcp).
-- FT8: the audio waterfall goes on after FT8 is switched off and on. The page needs less CPU with the FT8 table open.
-- Tooltips of the AUDIO LATENCY block no longer blink black and white.
-- FT-897: CAT connects also in packet mode reported as FC. P25: the signalling of a trunked site is no longer a call.
-- SpyServer: no flat spectrum after tuning away. VDL2: the error shows why dumpvdl2 ended.
-Changes
-- DAB and VDL2 also on a SpyServer VFO when the server sends a band wide enough (DAB: at least 1.8 MS/s).
-- HAMLOG: satellite QSOs (satellite, RX MHz, RX band, SAT mode), filled from the Doppler / rotor tracking, in ADIF too.
-- SATELLITES > TRACK: the rotor goes to the start of the pass at once and waits there for AOS.
-- GRAVES > LIVE: waterfall drawn with WebGL2; BUBBLES also at 2 M.
+- MULTIWATCH: the demodulators keep their numbers while others are added, moved or removed.
+- SKINS: dark and black brushed aluminium are darker.
+- The audio spectrum bubble (mouse over the passband label) is gone: use AFFT, and DECODERS > CW for the text.
 - Right click on the passband label saves the tuned channel to the memories.
-- CW TX: even gaps also when the server is busy; ready texts with {CALL} {MYCALL} {RST} {NAME} {QTH} {LOC} (up to 8, EDIT...);
-  a click on a CALL in the CW decoder table fills in the call and the report. Nothing is sent until SEND.
-- TX MON keeps the silence between the CW marks (the Morse sounded wrong).
 - SETTINGS > RADIMCOM > AUDIO LATENCY > BUFFER: the least audio buffer of the page, 100 / 150 (default) / 200 / 300 /
   500 ms, kept in the browser. Back at 150 ms by default (FM broadcast skipped with the 100 ms of 1.4).
 - AUDIO LATENCY: CUT n chip (surplus cut out of the sound in the last minute) beside DROPOUT n.
+- SETTINGS > DEBUG: GPU TEST shows which parts of the page load the graphics side of the window; the window's processes are
+  listed one by one.
+- SpyServer source: the waterfall shows the whole band of the device (up to 2.4 MS/s), also when the server limits its I/Q.
+- DAB and VDL2 also on a SpyServer VFO when the server sends a band wide enough (DAB: at least 1.8 MS/s).
+- A VFO on a foreign network receiver (public address) no longer sends spots to PSK Reporter, WSPRnet, AMSAT and the
+  community: they would carry your locator.
+- FT8: the search for signals is about 90 times faster (~30 ms instead of ~2.7 s of CPU per slot), same results.
+- DECODERS > FT8: the audio waterfall moves smoothly instead of jumping by a pixel with each row, also in its bubble.
+- FT8: the country columns follow the message: To first, then From.
+- HFDL globe: aircraft with a flight level from ADS-B are drawn above the globe (height x 40, not to scale) with a stem
+  to the ground.
+- DECODERS > ISM has the look of the ISM page of the COMPOSITE DECODER (COD): blocks on top, a section for each type of
+  device with its cards side by side, each message on one line.
+- GRAVES > LIVE: waterfall drawn with WebGL2; BUBBLES also at 2 M.
+- CW TX: even gaps also when the server is busy; ready texts with {CALL} {MYCALL} {RST} {NAME} {QTH} {LOC} (up to 8, EDIT...);
+  a click on a CALL in the CW decoder table fills in the call and the report. Nothing is sent until SEND.
+- TX MON keeps the silence between the CW marks (the Morse sounded wrong).
+- SATELLITES > TRACK laid out again: ROTOR and DOPPLER on the left, PASS and the new block AMSAT STATUS on the right. The
+  satellite is chosen in PASSES or MAP. RESET beside STOP clears a fault of the rotor. Orbital elements older than 1 day are
+  orange, with a key that downloads them again.
+- SATELLITES: Uplink MHz column in the list of transmitters and a "Transmit on" row (the uplink with its Doppler
+  and its mode now); the VFO window shows the mode on the air in red while transmitting on an uplink.
+- SATELLITES > TRACK: the rotor goes to the start of the pass at once and waits there for AOS.
+- SATELLITES > PASSES: pass colours by the highest elevation, under 10° dark red ... 70° and more green, 7 steps.
+- SATELLITES > MAP: opened while the rotor or the Doppler tracks a satellite, only that satellite stays on the map.
+- SATELLITES > MAP: ON THE MAP over the whole tab, VIEW beside the map above SATELLITE and TRANSMITTERS.
+- SATELLITES > SETUP: filters 144, 432 (satellites with a frequency on 2 m / 70 cm) and HEARD; SELECT ALL / DESELECT ALL.
+- HAMLOG: satellite QSOs (satellite, RX MHz, RX band, SAT mode), filled from the Doppler / rotor tracking, in ADIF too.
+COMMUNITY
+- SETTINGS > NETWORK > COMMUNITY: registration with a nick and a key from the admin, what is shared (position as a locator,
+  exact or hidden; a message; what the VFOs receive). Never sent: e-mail, names of the VFOs, serial numbers, addresses.
+- COMMUNITY tab and key: the members in a list and on a map, their VFOs and decoders. Green = a RADIMCOM runs, amber = only
+  a Raspberry Pi runs, grey = offline. More PCs on one account: give each its own name (This PC).
+- TAKE OVER sets one of your VFOs as a VFO of a member: you choose the VFO and what to take.
+- The VFO of another member as a source of yours: members who allow listening are offered in SDR SOURCES and by USE AS SDR SOURCE
+  in the COMMUNITY tab; RETURN gives your VFO its own source back. The owner allows it for each VFO in SETTINGS > SPYSERVER
+  (Community, off by default) and has to forward the port on the router. Without a forwarded port it goes over the relay of the
+  community server: for listeners allowed by the admin (VIP), only a narrow channel (160 kHz, no WFM / DAB / VDL2), encrypted.
+  Both members need this version. AGC+ is off on such a VFO: its owner sets the gain.
+- COMPACT: the VFO of another member takes about 1/4 of the data (SSB 0.91 -> 0.25 Mbit/s, NFM 1.51 -> 0.37 Mbit/s); used
+  by itself between two RADIMCOMs of this version, an older one gets the plain SpyServer protocol.
+- The PC sends what its VFOs decode (ADS-B, radiosondes, ISM) and what your own ADS-B receiver hears; choose what in
+  SETTINGS > NETWORK > COMMUNITY. Off by default.
+- COMMUNITY: the decoders ADS-B, SONDE and ISM have a switch COMMUNITY beside ON. It sends what the VFOs decode there to
+  the community (the same as SETTINGS > COMMUNITY > I send); greyed without an active account, off by default (by Brano,
+  brjanicek).
+- What other members hear is shown in the COMPOSITE DECODER (ADS-B, RADIOSONDE, ISM) and on the COMPOSITE map, in violet
+  when only they hear it. Off by default.
+- COMMUNITY: of a VFO that follows a satellite the members see the satellite, the mode and the frequency without Doppler
+  (only with "Show what my VFOs receive" on).
+- WebRC, first stage: RADIMCOM on the community server, used in the browser by invited members (nothing changes at home).
 ADS-B
 - EHS: the Comm-B registers the radars read out of the aircraft (DF20 / 21) are decoded too: 1,7 (supported registers),
   2,0, 3,0, 4,0, 4,4, 4,5 (meteo hazards), 5,0, 5,1 / 5,2 (position), 6,0. A register is accepted only when it fits the
@@ -272,45 +205,80 @@ ADS-B
   run off the bottom), a table with a fixed row per value and the COMM-B REGISTERS to open.
 - MESSAGES coloured by type, the Hex column removed.
 - Cost: TX kHz about 0.25 % of one core, the rest below 0.1 %; memory below 1 MB.
-COMMUNITY (optional, off: nothing is sent before you register and tick Share)
-- SETTINGS > NETWORK > COMMUNITY: registration with a nick and a key from the admin, what is shared (position as a locator,
-  exact or hidden; a message; what the VFOs receive). Never sent: e-mail, names of the VFOs, serial numbers, addresses.
-- COMMUNITY tab and key: the members in a list and on a map, their VFOs and decoders. Green = a RADIMCOM runs, amber = only
-  a Raspberry Pi runs, grey = offline. More PCs on one account: give each its own name (This PC).
-- TAKE OVER sets one of your VFOs as a VFO of a member: you choose the VFO and what to take.
-- The decoders do not send their data yet; a Raspberry Pi joins with rtltcp-manager 1.5.3 (UPDATE it).
-- Cost: nothing while off; connected a fraction of a ms per 15 s, 9 ms for a new list of 500 members with the tab open.
-Raspberry Pi server: rtltcp-manager 1.5.2 (by Brano, PR #27, #28, #29)
-- A dongle on the Pi can run ADS-B, ISM, radiosondes or AIS there, or a SPY Server; MQTT in the LAN with Home Assistant;
-  install script for a Pi 1 / Zero. Set in SETTINGS > REMOTE DONGLES, over HTTP or MQTT. See docs/rtltcp-manager.md.
-- Optional community mode (off by default): Community row in SETTINGS > RTL_TCP SERVER; UPDATE sends its module too.
-- System updates of the Pi are off by default (SYSUPDATE=1 before the install script switches them on).
-COMPOSITE DECODER and receiving from the Raspberry Pis (by Brano, PR #31)
+COMPOSITE DECODER and COMPOSITE map (by Brano, brjanicek)
 - COD key: pages ADS-B, RADIOSONDE, AIS and ISM join the decoders of all VFOs and of the Pis: sources, stats, lists, messages
   (the same message heard by several sources is one row) and a MAP of the kind; a sonde PROFILE window. See docs/cod.md.
+- COD > ISM: a click on a device shows its charts (temperature, humidity, wind, signal, messages...) over 1 / 6 / 24 h,
+  joined from all sources.
 - COMPOSITE map: settings column Remote decoders, Sources bar with Stats in full screen and in the map window, a narrow list
   drops columns from the right.
-- The Pis and their decoders are found through MQTT; REMOTE DONGLES shows the decoder on a dongle and what it decoded.
+- Map settings: a column for Community; Local is now Radimcom, Sharing is Other (adsb.fi); a symbol for each column.
 - SETTINGS > ADS-B RECEIVERS: several receivers (FR24 box, dump1090 / readsb, the ADS-B decoder of a Pi by itself).
-- rtltcp-manager 1.5.3 with new MQTT topics: at home radimcom/v1/local/rtltcp/<host>/... (was radimcom/v1/lan/...): update the
-  Pis (UPDATE); own Home Assistant automations need the new topics.
-Remote dongles on the PC, built-in MQTT broker, POWER (by Brano, PR #32)
+Raspberry Pi and remote dongles, rtltcp-manager 1.5.7 (by Brano, brjanicek)
+- UPDATE the manager of your Pis in SETTINGS > REMOTE DONGLES (older than 1.5: press it twice).
 - REMOTE DONGLES: profiles, start / stop, switching rtl_tcp / SPY Server / decoders, system updates and MQTT of a Pi; SCAN LAN.
-- SDR SOURCES shows stopped and offline network dongles and takes a server address (+ SERVER).
+- A dongle on the Pi can run ADS-B, ISM, radiosondes or AIS there, or a SPY Server; MQTT in the LAN with Home Assistant;
+  install script for a Pi 1 / Zero. Set in SETTINGS > REMOTE DONGLES, over HTTP or MQTT. See docs/rtltcp-manager.md.
+- Radiosonde decoder on a Pi: frequency (or search), sonde types, tuner gain and channels in DONGLE PROFILE (by Brano).
+- The Pis and their decoders are found through MQTT; REMOTE DONGLES shows the decoder on a dongle and what it decoded.
 - Built-in MQTT broker (SETTINGS > MQTT, optional at installation): no Mosquitto needed; user name and password required.
+- SDR SOURCES shows stopped and offline network dongles and takes a server address (+ SERVER).
 - POWER: switch a Pi on / off through its socket (MQTT, e.g. Home Assistant); it is always shut down first. Tested without a
   real Pi and socket so far.
+- A Pi in the community (off by default): Community row of the server, ON and USE RADIMCOM SETTINGS.
+- COMMUNITY LISTEN from a Raspberry Pi: members may listen to the dongles of a Pi ticked "Community" in DONGLE PROFILE
+  (RADIMCOM SpyServer only); ALLOW LISTEN / STOP LISTEN in the COMMUNITY row of the server (by Brano, brjanicek).
+- COMPACT on a Raspberry Pi (manager 1.5.7): about 57 % less data to a member who listens to a dongle of a Pi, at about
+  +15 % of one CPU core of the Pi per client (by Brano).
+- System updates of the Pi are off by default (SYSUPDATE=1 before the install script switches them on).
 - Radiosondes RS41, DFM, M10 / M20 are decoded also without the external decoders.
-- Community row of a server: ON and USE RADIMCOM SETTINGS.
 - Setup: the MQTT broker (off) and the files for a Raspberry Pi (on) are optional; unticked at an upgrade they are removed.
-CELLS (new decoder)
-- DECODERS > UTILITY > CELLS: the GSM, LTE and NB-IoT cells around, from what the base stations broadcast to every phone
-  (no calls, no data of users). GSM: operator, LAC, cell id, BSIC, neighbours. LTE: cell id (PCI), width, antennas; the
-  operator only as an estimate from NB-IoT. NB-IoT: networks, TAC, cell id.
-- ON sweeps all the mobile bands of the VFO (700 / 800 / 900 MHz, about 2 min 45 s) and tunes it back; SWEEP keys repeat
-  one band or all.
-- A click on a cell opens its details (explained in tooltips) with TUNE and + MEM; + ADD ALL stores all the cells shown.
-- Cost: about 5 % of one core watching one band; 42 - 64 % and up to 110 MB more memory during a sweep.
+Fixes
+- FT-897: PTT no longer transmits on a satellite's downlink. It is refused (the reason is in the tooltip of the key) without
+  a known uplink, outside the transponder, and on 145.8-146 and 435-438 MHz while no satellite is tracked (also ISS / APRS
+  on 145.825: choose the transmitter in SATELLITES > TRACK). The radio is keyed on an uplink or a repeater input only after
+  it was read back there. A single (FM) uplink stays when the downlink is trimmed by hand. FT8, and CW TX from USB, are
+  refused on an inverting transponder (use CW for CW TX).
+- MIC TX, DVK and TUNE on an inverting satellite go out in LSB on the right uplink frequency (was USB, 2.9 kHz low).
+- FT-897: CAT connects also in packet mode reported as FC. P25: the signalling of a trunked site is no longer a call.
+- FT-897: HIGH SWR ends the transmission only when it lasts 3 s, so an automatic tuner has time to tune.
+- A VFO no longer hangs on close: it closes the FT-897 port and its dongle before it ends. Before, the process could hang
+  in Windows for good, keep the dongle and, with Python from the Microsoft Store, stop RADIMCOM from starting (exit code
+  101) until a reboot.
+- A VFO no longer stays frozen after its RTL-SDR dongle dropped off the USB: it opens the dongle again.
+- Audio: the 64 ms chunks of the sound join sample by sample (resampled in the page to the sound card's rate), so their
+  joins no longer click (live VFO in CW: 77 clicks in 25 s before, none after; 0.08 % of one core).
+- Audio skipped now and then (heard on FM broadcast): a surplus of queued sound was cut out every few tens of seconds
+  when the sound card's clock runs a little slower than the server's. Now it is played away up to 0.3 % faster (not
+  heard); only a surplus over 300 ms (after the page was busy) is still cut out.
+- No more 22 ms hole in the sound at every gain step of AGC+ (RTL-SDR over USB and rtl_tcp).
+- A change of the last 2 seconds (the frequency...) is no longer lost when a VFO or RADIMCOM is stopped.
+- SpyServer: the dongle follows the display centre of the RADIMCOM that controls it, the channel stays within 75 % of
+  the half band; the signal no longer drops near the edge of the spectrum (by Brano, brjanicek).
+- SpyServer server: a client can no longer tune a VFO that the FT-897 follows, or that a decoder, a satellite, SCAN, REC or
+  MULTIWATCH needs; SETTINGS > SPYSERVER shows "Held by ...".
+- SpyServer source: when the owner takes the control or tunes away, the VFO follows his band with the right frequency.
+- SpyServer server: signals in the spectrum of the clients stand at their right frequency.
+- SpyServer: no flat spectrum after tuning away. VDL2: the error shows why dumpvdl2 ended.
+- AIS works also on a SpyServer with Full IQ off (only bad CRC before).
+- Spectrum: memory tags near the passband label are no longer hidden, they move down into rows under it (as many as fit);
+  the CW skimmer and DX cluster calls share the rows of the lower half, so many calls close together are all shown.
+- ACARS / VDL2 messages: big gaps between rows. The Message column was only 112 px wide, so short texts wrapped into
+  many lines and stretched the row; it now has at least 440 px. The same in HFDL (252 px before).
+- FT8: the audio waterfall goes on after FT8 is switched off and on. The page needs less CPU with the FT8 table open.
+- ISM charts: a single message between two silences is drawn as a dot (it was missing).
+- ISM > TIMELINE: the interval of a device no longer runs into its bar.
+- AF FFT (layout B): in WFM it no longer blinks while the mouse moves over the spectrum.
+- The callsign under the logo no longer stays empty after a page load when the VFO list comes late; the same for the
+  DVK key (tooltip, LOOP) and the name of the ADS-B receiver.
+- Tooltips of the AUDIO LATENCY block no longer blink black and white.
+- SATELLITES > TRACK: the rotor could point beside the satellite (the pass was planned with an old azimuth calibration).
+- The rotor AZ / EL shows under the S-meter also while a Doppler correction runs.
+- SATELLITES: the TLE download waits up to 45 s (CelesTrak often needs 12-20 s before it answers).
+- SATELLITES > SETUP: the names in a long list of satellites are no longer cut off.
+- A click on the globes (FT8, WSPR, HFDL) and on the satellite map hits its mark also in a smaller browser window.
+- HAMLOG: the satellite of the rotor tracking fills SATELLITE only while the VFO is in a satellite segment, so a VFO on
+  HF beside a pass no longer gets it back after CLEAR.
 
 Ver. 1.4
 (what is new against 1.3, tested in the betas 1.4beta1 - 1.4beta4)
