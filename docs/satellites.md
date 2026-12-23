@@ -70,6 +70,9 @@ just before keying and back to the downlink after it. On a linear transponder th
 uplink's own Doppler (sent at f / (1 − range rate / c)). The radio takes no CAT tuning on the air, so the uplink is set
 before each transmission and not retuned during it. The PTT key's tooltip and the red TX frequency of the VFO show it,
 the red mode beside it is the one on the air (LSB for a VFO in USB on an inverting transponder; the VFO itself keeps receiving in USB).
+The radio is keyed only after it was read back on the uplink. PTT is refused (the reason is in its tooltip) when the
+transmitter has no known uplink, when the VFO is outside the transponder, for FT8 and for CW TX from a VFO in USB on an
+inverting transponder (use CW), and in the satellite segments 145.8–146 and 435–438 MHz while no satellite is tracked.
 
 ## The Moon (EME)
 

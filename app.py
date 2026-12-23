@@ -1374,7 +1374,8 @@ rig_follow = rigfollow.RigFollow(   # SETTINGS › FT-897: the radio follows one
     data(rigfollow.RIG_FILE), VFO["name"] if VFO else "A",
     lambda: (cfg["tune_hz"], cfg["mode"], ft8.enabled or wspr_dec.enabled or msk_dec.enabled or q65_dec.enabled or rtty.enabled),
     allowed=tx_band, on_change=rig_tx_changed, foreign=bool(CMTY_SRC),
-    get_uplink=lambda: globals().get("doppler") and doppler.uplink()).start()   # satellite uplink of the Doppler correction
+    get_uplink=lambda: globals().get("doppler") and doppler.uplink(),   # satellite uplink of the Doppler correction
+    sat_block=lambda: globals().get("doppler") and doppler.tx_block()).start()
 rigfollow.register(app, rig_follow, ALL_VFOS, same_host)   # /api/rig
 import ft8qso  # noqa: E402
 ft8_station = ft8qso.Ft8Station(   # DECODERS › FT8 › TX: FT8 contacts through the FT-897 held by this VFO

@@ -48,6 +48,11 @@ DEFAULTS = {"vfo": "", "port": "", "baud": 0, "dig": "auto", "ptt": "off", "ppm"
 #   2 m: outputs 145.600-145.7875 MHz (RV48-RV63, 12.5 kHz), input -600 kHz
 #   70 cm: outputs 438.650-439.425 MHz (RU368-RU399, 12.5 kHz), input -7.6 MHz
 RPT_BANDS = (("2m", 145_593_750, 145_793_750), ("70", 438_643_750, 439_431_250))
+# Satellite segments of the IARU Region 1 band plan: no PTT there on the VFO's own frequency (it is a downlink); only on
+# the uplink of the satellite the Doppler correction tracks.
+SAT_SEGMENTS = ((145_800_000, 146_000_000), (435_000_000, 438_000_000))
+TUNE_TRIES = 4        # before PTT on another frequency: the radio may refuse CAT tuning right after a TX, so it is read back
+TUNE_GAP_S = 0.06
 PPM_MAX = 50.0        # the radio's frequency calibration, ± ppm
 DIG_CHOICES = ("auto", "on", "off")
 PTT_CHOICES = ("off", "cat", "rts", "dtr")
@@ -159,10 +164,11 @@ class RigFollow:
     radio's frequency moves into or out of the TX bands (for the page's PTT key)."""
 
     def __init__(self, path, name, get_vfo, opener=rig897.open_serial, clock=time.monotonic, allowed=None,
-                 on_change=None, get_uplink=None, foreign=False):
+                 on_change=None, get_uplink=None, foreign=False, sat_block=None):
         self.foreign = foreign            # the VFO listens to a receiver elsewhere (community_vfo.py): never holds the radio
         self.path, self.name, self.get_vfo = path, name, get_vfo
         self.get_uplink = get_uplink      # () -> (uplink Hz with Doppler, inverting) of the satellite tuned, or None
+        self.sat_block = sat_block        # () -> why the satellite tracked must not be transmitted to ("" = it may)
         self.opener, self.clock = opener, clock
         self.allowed, self.on_change = allowed, on_change
         self.cat = catlog.CatLog()        # SETTINGS › DEBUG › CAT: every exchange with the radio (decoded on request)
@@ -444,6 +450,9 @@ class RigFollow:
             if self.sent[1] != CW_TX_MAP[mode][0]:
                 return f"CW TX: the radio is being switched to {CW_TX_MAP[mode][0]}"
         tt = None if self.transmitting() else self.tx_target()
+        why = "" if self.transmitting() else self.why_no_sat(tt)
+        if why:
+            return why
         if tt:                            # it transmits on the uplink / repeater input, not where it listens
             if not (self.allowed and self.allowed(tt[0])):
                 return f"the {tt[2]} {tt[0] / 1e6:.4f} MHz is outside the allowed TX bands"
@@ -452,6 +461,46 @@ class RigFollow:
         if not self.tx_band():
             return f"{hz / 1e6:.4f} MHz is outside the allowed TX bands" if hz else "the radio's frequency is not known yet"
         return ""
+
+    def why_no_sat(self, tt):
+        """Why PTT is refused because of a satellite ("" = it is not); tt = tx_target()."""
+        try:
+            why = self.sat_block() if self.sat_block else ""
+        except Exception as e:            # not known: better no TX than one on a downlink
+            why = f"the satellite's state is not known ({e})"
+        if why:
+            return why
+        hz, mode, digital = self.get_vfo()
+        if not tt:
+            if any(lo <= hz <= hi for lo, hi in SAT_SEGMENTS):
+                return (f"{hz / 1e6:.4f} MHz is in a satellite segment: choose the satellite's transmitter in "
+                        "SATELLITES › TRACK, PTT then goes to its uplink")
+            return ""
+        # the audio of FT8 / CW TX goes through the DATA jack, which the radio uses only in DIG and PKT
+        if self.radio_target(hz, mode, digital)[1] == "DIG" and self.radio_target(tt[0], tt[1], digital)[1] not in ("DIG", "PKT"):
+            return f"inverting transponder: digital audio cannot go out in {tt[1]}" + (" (CW TX: put the VFO in CW)" if self.cw_tx else "")
+        return ""
+
+    def tune_checked(self, hz, mode):
+        """Before PTT: the radio to hz (as it is told, radio_target) and mode (None = as it is), read back until it is
+        really there. ValueError when it is not: it would transmit where it listens."""
+        rig, got = self.rig, "no answer"
+        for i in range(TUNE_TRIES):
+            if i:
+                time.sleep(TUNE_GAP_S)
+            rig.set_freq(hz)
+            if mode:
+                rig.set_mode(mode)
+            rig.freq_hz = None            # a garbled read must not give back the frequency only asked for
+            try:
+                r_hz, r_mode = rig.read_freq_mode()
+            except ValueError as e:
+                got = str(e)
+                continue
+            if abs(r_hz - hz) <= 10 and (not mode or base_mode(r_mode) == mode):
+                return
+            got = f"it is on {r_hz / 1e6:.5f} MHz {r_mode}"
+        raise ValueError(f"the radio did not go to {hz / 1e6:.5f} MHz {mode or ''}: {got}")
 
     def ptt(self, on):
         """PTT from the page: on=True keys (the first time) or keeps it keyed (every ~300 ms), on=False releases.
@@ -479,22 +528,22 @@ class RigFollow:
                 first = not rig.tx_on
                 if first:
                     self.cat.note("page PTT pressed: split off, read the frequency, key")
-                    rig.split(False)      # the radio transmits on the frequency it shows (satellite split: later)
+                    rig.split(False)      # the radio transmits on the frequency it shows (satellites too: retuned below)
                     tt = self.tx_target()
                     self.rpt_tx = tt[0] if tt else None
                     self.tx_mode = tt[1] if tt else self.get_vfo()[1]
                     if tt:                # to the uplink / repeater input now: on the air the radio takes no CAT tuning
                         to, tx_mode = self.radio_target(tt[0], tt[1], self.get_vfo()[2])
-                        sent_hz, sent_mode = self.sent
                         self.cat.note(f"{tt[2]}: TX on {tt[0] / 1e6:.6f} MHz {tt[1]}")
-                        rig.set_freq(to)
-                        if sent_hz is None or abs(to - sent_hz) > BAND_JUMP_HZ:
-                            sent_mode = None  # another band: the radio took the mode it last had there
-                        if tx_mode and tx_mode != sent_mode:
-                            rig.set_mode(tx_mode)
-                            sent_mode = tx_mode
-                        self.sent = (to, sent_mode)      # follow() tunes back to the downlink / output after TX
-                        self.back_hz = to                # and step() checks that it got there
+                        self.back_hz = to                # step() checks that it got back to the downlink / output
+                        sent_mode = self.sent[1]
+                        self.sent = (None, None)         # until it is read back: follow() sends the VFO again
+                        try:
+                            self.tune_checked(to, tx_mode)
+                        except ValueError as e:
+                            self.cat.note(f"PTT refused: {e}", False)
+                            raise
+                        self.sent = (to, tx_mode or sent_mode)   # follow() tunes back to the downlink / output after TX
                 try:
                     band = rig.ptt(True)  # reads the radio's frequency, refuses it outside the bands, keys / keepalive
                 except ValueError as e:

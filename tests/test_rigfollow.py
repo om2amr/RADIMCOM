@@ -173,6 +173,101 @@ class TestFollow(Base):
         self.assertEqual((self.radio.hz, self.radio.mode), (435_850_000, rig897.MODES["USB"]))
         f.close()
 
+    def refuse_tuning(self, times):
+        """The radio answers the next `times` SET FREQ with F0 and stays where it is."""
+        orig, left = self.radio.handle, [times]
+
+        def handle(fr, baud):
+            if fr[4] == rig897.CMD_SET_FREQ and left[0] > 0:
+                left[0] -= 1
+                self.radio.frames.append(bytes(fr))
+                return b"\xF0"
+            return orig(fr, baud)
+        self.radio.handle = handle
+
+    def test_uplink_refused_by_the_radio(self):
+        """The radio does not take the uplink: never keyed on the downlink; when it takes it at the second try, keyed."""
+        for hz, mode, up in ((145_650_000.0, "FM", 144_500_000), (435_850_000.0, "USB", 145_900_000)):
+            for times, keyed in ((99, False), (1, True)):
+                with self.subTest(hz=hz, times=times):
+                    self.radio = FakeRadio(hz=7_000_000, mode=0x00, baud=38400)
+                    self.vfo.hz, self.vfo.mode = hz, mode
+                    f = self.follower(ptt="cat")
+                    f.get_uplink = lambda: (up, False)
+                    self.run_steps(f)
+                    self.refuse_tuning(times)
+                    if keyed:
+                        f.ptt(True)
+                        self.assertEqual(self.radio.hz, up)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "did not go to"):
+                            f.ptt(True)
+                        self.assertNotIn(rig897.CMD_PTT_ON, [fr[4] for fr in self.radio.frames])
+                    self.assertEqual(self.radio.ptt, keyed)
+                    f.ptt(False)
+                    del self.radio.handle                     # it takes CAT tuning again
+                    self.run_steps(f, 15)
+                    self.assertEqual(self.radio.hz, int(hz))
+                    f.close()
+
+    def test_satellite_segment(self):
+        """On a satellite segment PTT goes only to the uplink of the satellite tracked, never on the VFO's frequency."""
+        for hz, refused in ((145_799_000.0, False), (145_825_000.0, True), (435_000_000.0, True), (436_795_000.0, True)):
+            self.vfo.hz, self.vfo.mode = hz, "FM"
+            f = self.follower(ptt="cat", rpt_2m=False)
+            self.run_steps(f)
+            self.assertEqual("satellite segment" in f.why_no_tx(), refused, hz)
+            if refused:
+                with self.assertRaises(ValueError):
+                    f.ptt(True)
+                self.assertFalse(self.radio.ptt)
+                f.get_uplink = lambda: (145_825_000, False)
+                f.ptt(True)
+                self.assertEqual((self.radio.hz, self.radio.ptt), (145_825_000, True))
+                f.ptt(True)                                   # keepalive
+                f.ptt(False)
+            f.close()
+
+    def test_sat_block(self):
+        """The Doppler correction's own reason (no uplink, outside the transponder) refuses PTT; an error of it too."""
+        self.vfo.hz, self.vfo.mode = 145_500_000.0, "FM"
+        f = self.follower(ptt="cat")
+        self.run_steps(f)
+        f.sat_block = lambda: "outside the transponder"
+        self.assertEqual(f.why_no_tx(), "outside the transponder")
+        with self.assertRaises(ValueError):
+            f.ptt(True)
+        f.sat_block = lambda: 1 / 0
+        self.assertIn("not known", f.why_no_tx())
+        self.assertFalse(self.radio.ptt)
+        f.sat_block = lambda: ""
+        f.ptt(True)
+        self.assertTrue(self.radio.ptt)
+        f.close()
+
+    def test_digital_on_inverting(self):
+        """FT8 or CW TX from a VFO in USB: an inverting transponder needs LSB, where the radio ignores the DATA audio:
+        refused. CW TX from CW and the voice of MIC TX (turned over by mictx.py) go out in DIG."""
+        for mode, digital, cw, voice, inverting, ok in (
+                ("USB", True, False, False, True, False), ("USB", True, False, False, False, True),
+                ("USB", False, True, False, True, False), ("CW", False, True, False, True, True),
+                ("USB", False, False, True, True, True)):
+            with self.subTest(mode=mode, digital=digital, cw=cw, voice=voice, inverting=inverting):
+                self.vfo.hz, self.vfo.mode, self.vfo.digital = 435_850_000.0, mode, digital
+                f = self.follower(ptt="cat")
+                f.cw_tx, f.voice = cw, voice
+                f.get_uplink = lambda: (145_900_000, inverting)
+                self.run_steps(f, 2)
+                if ok:
+                    f.ptt(True)
+                    self.assertEqual((self.radio.ptt, self.radio.mode), (True, rig897.MODES["DIG"]))
+                    f.ptt(False)
+                else:
+                    with self.assertRaisesRegex(ValueError, "inverting"):
+                        f.ptt(True)
+                    self.assertFalse(self.radio.ptt)
+                f.close()
+
     def test_no_repeater_shift(self):
         for hz, mode, cfg in ((145_500_000.0, "FM", {}), (145_650_000.0, "USB", {}), (145_650_000.0, "FM", {"rpt_2m": False})):
             self.vfo.hz, self.vfo.mode = hz, mode

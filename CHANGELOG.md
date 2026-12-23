@@ -50,6 +50,15 @@ Test beta (GitHub branch `1.5beta5`; continues 1.5beta4).
 
 ### Fixes
 
+- **FT-897: PTT no longer transmits on a satellite's downlink.** PTT is refused, with the reason in the tooltip of its
+  key, when the transmitter tracked has no known uplink, when the VFO is outside the transponder, and in the satellite
+  segments 145.8–146 and 435–438 MHz while no satellite is tracked (also for ISS / APRS on 145.825: choose the transmitter
+  in SATELLITES › TRACK). The Moon (EME) stays simplex. Before keying on an uplink or a repeater input the radio is read
+  back: when it did not take the frequency and the mode (up to 4 tries), it is not keyed; before, it would have
+  transmitted where it listened. A single (FM) uplink no longer moves when the downlink is trimmed by hand. FT8, and CW TX
+  from a VFO in USB, are refused on an inverting transponder (the radio would go to LSB, where it ignores the DATA audio;
+  CW TX works from a VFO in CW). Tested on the radio with a linear transponder. Cost: one or two short CAT exchanges per
+  PTT.
 - **The callsign under the logo is always there after a page load.** The page asked for it a fixed 1.5 s after loading;
   when the list of the VFOs came later, the request went to the launcher instead of the VFO and the place stayed empty
   until the next reload. It now asks once the VFO has answered; the same for the DVK key (its tooltip, LOOP) and the

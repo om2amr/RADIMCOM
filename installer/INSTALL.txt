@@ -118,6 +118,11 @@ Changes
 - SKINS: dark and black brushed aluminium are darker.
 - The audio spectrum bubble (mouse over the passband label) is gone: use AFFT, and DECODERS > CW for the text.
 Fixes
+- FT-897: PTT no longer transmits on a satellite's downlink. It is refused (the reason is in the tooltip of the key) without
+  a known uplink, outside the transponder, and on 145.8-146 and 435-438 MHz while no satellite is tracked (also ISS / APRS
+  on 145.825: choose the transmitter in SATELLITES > TRACK). The radio is keyed on an uplink or a repeater input only after
+  it was read back there. A single (FM) uplink stays when the downlink is trimmed by hand. FT8, and CW TX from USB, are
+  refused on an inverting transponder (use CW for CW TX).
 - The callsign under the logo no longer stays empty after a page load when the VFO list comes late; the same for the
   DVK key (tooltip, LOOP) and the name of the ADS-B receiver.
 - A VFO no longer hangs on close: it closes the FT-897 port and its dongle before it ends. Before, the process could hang

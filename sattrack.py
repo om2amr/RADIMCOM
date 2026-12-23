@@ -554,15 +554,15 @@ def transmitter(norad, uuid):
 
 
 def uplink_sat(f_sat, down_lo, up_lo, up_hi, invert):
-    """The uplink in the satellite's frame that belongs to the downlink f_sat (Hz): a single frequency is up_lo; on a
-    linear transponder the offset from the bottom of the downlink goes to the same offset from the bottom of the uplink,
-    or from its top when the transponder inverts."""
+    """The uplink in the satellite's frame that belongs to the downlink f_sat (Hz): a single frequency is up_lo, also
+    when the downlink is trimmed by hand; on a linear transponder the offset from the bottom of the downlink goes to the
+    same offset from the bottom of the uplink, or from its top when the transponder inverts."""
     if not up_lo:
         return None
-    if not down_lo:
+    if not down_lo or not up_hi or up_hi == up_lo:
         return float(up_lo)
     off = f_sat - down_lo
-    return float(up_hi) - off if invert and up_hi else float(up_lo) + off
+    return float(up_hi) - off if invert else float(up_lo) + off
 
 
 # ---------- Doppler correction of the receive frequency ----------
@@ -584,6 +584,7 @@ class Doppler:
     STEP_FINE_HZ = 5.0    # retune when the error is this big; keep above HAND_HZ
     HAND_HZ = 3.0         # a VFO frequency this far from the last one set counts as tuned by hand
     AWAY_HZ = 50_000.0    # tuned further than this outside the transponder: Doppler stops
+    EDGE_HZ = 100.0       # PTT is refused this far outside the transponder (tx_block)
 
     def __init__(self, set_freq, get_freq, get_mode, set_mode, clock=time.time):
         self.set_freq, self.get_freq, self.get_mode, self.set_mode = set_freq, get_freq, get_mode, set_mode
@@ -655,6 +656,22 @@ class Doppler:
                 return None
         ul = uplink_sat(f_sat, lo, u["lo"], u.get("hi"), u.get("invert"))
         return (round(ul / factor), bool(u.get("invert"))) if ul else None
+
+    def tx_block(self):
+        """Why PTT must not key while the correction tracks a satellite ("" = it may): without a known uplink it would
+        transmit on the downlink, outside the transponder on somebody else's frequency. The Moon (EME) has no uplink of
+        its own: simplex."""
+        with self.lock:
+            if not self.on or self.norad == moon.MOON_ID:
+                return ""
+            u, f_sat, (lo, hi) = self.up, self.f_sat, self.span
+            if not u:
+                return f"{self.name}: no uplink is known for this transmitter, PTT would transmit on its downlink"
+            if not self.now.get("factor") or f_sat is None:
+                return f"{self.name}: the Doppler correction is not calculated yet"
+            if lo and hi and u.get("hi") and not lo - self.EDGE_HZ <= f_sat <= hi + self.EDGE_HZ:
+                return f"{self.name}: the VFO is outside the transponder ({lo / 1e6:.4f}-{hi / 1e6:.4f} MHz)"
+        return ""
 
     def _run(self):
         while True:
