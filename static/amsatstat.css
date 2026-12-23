@@ -6,7 +6,10 @@
 .amst-dot.mixed { background: #b06ae0; border-color: #b06ae0; }
 .sats-list .amst-dot { margin: 0; }
 .satp-list td[data-amst] { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.satt-grid #amstBox .satp-h { margin: 8px 0 3px; font: 700 9.5px system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); }
+/* TRACK: a block of its own, the list takes the height left in the column */
+.satt-grid .sdg-b.k-amst { --bc: #4a9dff; flex: 1 0 auto; }
+.satt-grid #amstBox { display: flex; flex-direction: column; flex: 1 0 auto; min-height: 176px; }
+.satt-grid .amst-list { height: auto; flex: 1 0 112px; }
 .amst-sum { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; font-size: 12px; white-space: normal; }
 .amst-sum .amst-dot { margin: 0; }
 .amst-send { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 5px 0; font-size: 12px; white-space: normal; }

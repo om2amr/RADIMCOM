@@ -4559,7 +4559,8 @@ function renderSatPageButtons() {
     b.textContent = p.title;
     return b;
   }));
-  $("amsatRefresh").title = amsatPage === "passes" ? "Calculate the passes again" : amsatPage === "map" ? "Calculate the tracks again" : amsatPage === "track" ? "Download the transmitters from SatNOGS again" : amsatPage === "setup"
+  $("amsatRefresh").hidden = amsatPage === "track";      // there each block keeps itself up to date
+  $("amsatRefresh").title = amsatPage === "passes" ? "Calculate the passes again" : amsatPage === "map" ? "Calculate the tracks again" : amsatPage === "setup"
     ? "Download the orbital elements from CelesTrak again" : "Download the lists from amsat.org again";
 }
 
@@ -4613,7 +4614,6 @@ async function amsatLoad(refresh = false) {
 $("amsatRefresh").addEventListener("click", async () => {
   if (amsatPage === "passes") { satData = null; satLoad(); }
   else if (amsatPage === "map") satMapLoad();
-  else if (amsatPage === "track") { amsatInfo("Downloading the transmitters from SatNOGS…"); satTxLoad(true).then(() => satData && satInfoLine()); }
   else if (amsatPage === "setup") {
     amsatInfo("Downloading the orbital elements…");
     if (await satSetupLoad({ refresh_tle: true })) amsatInfo("Downloaded");
@@ -4702,7 +4702,7 @@ async function satFetch(url, opts, base = vbase) {
 async function satLoad() {
   if (satBusy) return;
   satBusy = true;
-  amsatInfo("Calculating passes…");
+  if (amsatPage !== "track" || !satData) amsatInfo("Calculating passes…");
   try {
     satData = await satFetch(`/api/sat/passes?hours=${satHours}`);
     satLoadedAt = Date.now();
@@ -4711,7 +4711,7 @@ async function satLoad() {
         satInfoLine(); renderSatTimeline(); renderSatList();
       } else renderSatPasses();
     } else if (amsatPage === "track" && bodyTab === "sat") {
-      if ($("satTrackSat")) satInfoLine(); else renderSatTrack();
+      if ($("satRotBox")) satInfoLine(); else renderSatTrack();
     }
   } catch (e) {
     amsatInfo(`Passes: ${e.message}`, true);
@@ -4721,6 +4721,8 @@ async function satLoad() {
 
 function satInfoLine() {
   const d = satData, s = d.setup;
+  // TRACK: the age of the elements is in PASS, the line is only for messages
+  if (amsatPage === "track" && d.tle.fetched && !d.tle.error) { amsatInfo(""); return; }
   const tle = d.tle.fetched ? `orbital elements from ${new Date(d.tle.fetched * 1000).toLocaleString()}` : "no orbital elements";
   amsatInfo(`${s.locator} · min. elevation ${s.min_el}° · ${tle}${d.tle.error ? ` (download failed: ${d.tle.error})` : ""}`, !d.tle.fetched || !!d.tle.error);
 }
@@ -4855,6 +4857,30 @@ function satPolarXY(az, el, R) {
   return [r * Math.sin(a), -r * Math.cos(a)];
 }
 
+const SAT_TLE_AGAIN_S = 2 * 3600;      // CelesTrak has new elements every 2 hours at most and blocks who asks more often
+let satTleBusy = false;
+
+/** PASS, the age of the orbital elements: over 1 day orange, with a key that downloads them again. */
+function satElementsRow(days) {
+  const age = days.toFixed(1), old = Number(age) > 1;
+  const at = satData && satData.tle.fetched, wait = !!at && Date.now() / 1000 - at < SAT_TLE_AGAIN_S;
+  const tip = wait ? `Downloaded at ${satTime(at)}, CelesTrak has no newer ones yet: again after ${satTime(at + SAT_TLE_AGAIN_S)}` : "Download the orbital elements from CelesTrak again";
+  return `<tr${old ? ' class="satp-old"' : ""}><th>Elements</th><td colspan="2">${age} days old at AOS${old
+    ? ` <button class="key small satp-tle" id="satTleGet" title="${tip}" aria-label="${tip}"${wait || satTleBusy ? " disabled" : ""}>⟳</button>` : ""}</td></tr>`;
+}
+
+async function satTleGet() {
+  if (satTleBusy) return;
+  satTleBusy = true;
+  $("satTleGet").disabled = true;
+  amsatInfo("Downloading the orbital elements…");
+  const ok = await satSetupLoad({ refresh_tle: true });      // an error is shown there
+  satTleBusy = false;
+  if (ok) { satDetail = null; await satLoad(); }      // the passes and the chosen one are calculated again
+  if (ok && ["passes", "track"].includes(amsatPage)) renderSatTab();
+  else if ($("satTleGet")) $("satTleGet").disabled = false;
+}
+
 function renderSatDetail() {
   const box = $("satDetail"), d = satDetail;
   if (!box || !d) return;
@@ -4885,14 +4911,15 @@ function renderSatDetail() {
         <tr><th>Length</th><td colspan="2">${satDur(los.t - aos.t)}</td></tr>`;
   const rows2 = d.eme ? satEmeRows(s, near, dop) : `<tr><th>Nearest</th><td colspan="2">${Math.round(near.range)} km</td></tr>
         <tr><th>Doppler</th><td colspan="2">±${(dop * 145.9 / 1000).toFixed(1)} kHz at 145.9 MHz, ±${(dop * 435 / 1000).toFixed(1)} kHz at 435 MHz</td></tr>
-        <tr><th>Elements</th><td colspan="2">${((aos.t - d.tle_epoch) / 86400).toFixed(1)} days old at AOS</td></tr>
+        ${satElementsRow((aos.t - d.tle_epoch) / 86400)}
         <tr><th>Now</th><td colspan="2" id="satNowText">–</td></tr>`;
   // the polar plot with the facts beside it (one table, labels aligned), on PASSES and TRACK alike
-  box.innerHTML = `<div class="satp-dh"><b>${escHtml(d.name)}</b> <span class="muted">NORAD ${d.norad} · ${satDay(aos.t)}</span>
-    ${track ? "" : `<button class="key small" id="satDetailTrack" data-norad="${d.norad}" title="Open this satellite on the TRACK page (Doppler, rotor); a double click on the pass also turns TRACK on">TRACK</button>`}</div>
+  if (track) $("sattPassInfo").textContent = `NORAD ${d.norad} · ${satDay(aos.t)}`;      // the name is above, there without a pass too
+  box.innerHTML = `${track ? "" : `<div class="satp-dh"><b>${escHtml(d.name)}</b> <span class="muted">NORAD ${d.norad} · ${satDay(aos.t)}</span>
+    <button class="key small" id="satDetailTrack" data-norad="${d.norad}" title="Open this satellite on the TRACK page (Doppler, rotor); a double click on the pass also turns TRACK on">TRACK</button></div>`}
     <div class="satp-dbody satt-plots">${polar}<table class="satp-facts satt-facts">${rows1}${rows2}</table></div>
     ${track ? `<p class="muted small" id="satPolarNote">Red cross: the antenna now. A click on the polar plot turns the antenna there (not while TRACK moves the rotor).</p>`
-    : ""}<div id="amstBox"></div>${track ? "" : `<h4 class="satp-h">Transmitters</h4><div id="satDetailTx"></div>`}`;
+    : `<div id="amstBox"></div><h4 class="satp-h">Transmitters</h4><div id="satDetailTx"></div>`}`;
   amstBox();
   satTickNow();
   satPolarRotor();
@@ -4989,7 +5016,7 @@ setInterval(() => {
 // ---------- TRACK: Doppler correction of the receive frequency on this VFO ----------
 
 let satTrackNorad = Number(recall("satTrackNorad")) || null;
-let satTrackPicked = false;  // chosen by hand (list, MAP, PASSES): not replaced by the satellite of a running Doppler or rotor
+let satTrackPicked = false;  // chosen by hand (MAP, PASSES): not replaced by the satellite of a running Doppler or rotor
 
 /** MAP and PASSES: this satellite on the TRACK page; one that is not on the timeline is added to it (SETUP). */
 async function satOpenTrack(norad) {
@@ -5050,6 +5077,7 @@ const SATT_ICO = {
   sat: '<rect x="6" y="6" width="4" height="4" rx=".6"/><path d="M1.5 4.5l3 3M11.5 8.5l3 3M2.8 3.2l1.4-1.4 3 3-1.4 1.4zM8.8 9.2l1.4-1.4 3 3-1.4 1.4z"/>',
   pass: '<path d="M1.5 13h13"/><path d="M3 13a5 5 0 0 1 10 0" stroke-dasharray="1.6 1.4"/><circle cx="10.5" cy="8.7" r="1.3"/>',
   tl: '<path d="M1.5 3.5h13M1.5 8h13M1.5 12.5h13" opacity=".45"/><path d="M3 3.5h3M8 8h4M4.5 12.5h2.5" stroke-width="2.4"/>',   // the timeline
+  amst: '<path d="M2 3h12v7.5H7.5L4.5 13v-2.5H2z"/><path d="M5.2 6.6l2 2 3.6-3.6"/>',                                         // a report: heard
   tle: '<path d="M8 2v7.5M5 6.8L8 9.8l3-3"/><path d="M2.5 11v2.5h11V11"/>',                                                     // a download
   map: '<path d="M1.5 3.5l4-1.5 5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5z"/><path d="M5.5 2v10.5M10.5 3.5V14"/>',                 // a folded map
 };
@@ -5065,16 +5093,15 @@ async function renderSatTrack() {
   if (!sats.some((s) => s.norad === satTrackNorad)) satTrackNorad = (satSel && satSel.norad) || (sats[0] && sats[0].norad) || null;
   const body = $("amsatBody");
   body.classList.add("satp-on");
-  // blocks in the look of SETTINGS › RADIMCOM: SATELLITE | ROTOR over DOPPLER | PASS, each row as high as its taller block
+  // blocks in the look of SETTINGS › RADIMCOM: ROTOR over DOPPLER | PASS over AMSAT STATUS, both columns equally high
   const ico = (k) => `<i class="sdg-ico"><svg viewBox="0 0 16 16">${SATT_ICO[k] || SDG_ICO[k]}</svg></i>`;
   body.innerHTML = `<div class="satt satt-grid">
-    <div class="sdg-b k-sat" id="sattSatB"><b>SATELLITE</b>${ico("sat")}
-      <select id="satTrackSat">${sats.map((s) => `<option value="${s.norad}"${s.norad === satTrackNorad ? " selected" : ""}>${escHtml(satShort(s.name))} · ${escHtml(s.name)}</option>`).join("")}</select>
-      <small>The satellites of the timeline (SETUP). Doppler and rotor work on this VFO and go on when the page is closed.</small></div>
+    <div class="satt-col">
     <div class="sdg-b k-rot" id="sattRotB"><b>ROTOR</b>${ico("rot")}
       <div class="satt-rhead"><span class="flag dim satt-flag" id="satRotFlag">NOT TRACKING</span>
         <button class="key small" id="satRotStart" title="On: plan the next pass of this satellite, turn the rotor to its start (AOS) at once, wait there and follow it (turns the rotor link on). Off: tracking ends, the rotor stays">TRACK</button>
-        <span id="satPanelSlot"></span></div>
+        <span id="satPanelSlot"></span>
+        <button class="key small" id="satRotReset" title="Clear a fault after checking the rotor">RESET</button></div>
       <div class="satt-live satt-rot" id="satRotBox"></div></div>
     <div class="sdg-b k-dop" id="sattDopB"><b>DOPPLER · RECEIVE</b>${ico("dop")}
       <div class="satt-live" id="satDopLive"></div>
@@ -5083,9 +5110,13 @@ async function renderSatTrack() {
         Received = sent × (1 − range rate / c), calculated every 0.25 s; the VFO is retuned when it is off by more than 5 Hz (all modes), at most once a second.
         Tuning the VFO by hand moves the frequency within the transponder and the correction keeps it; tuning more than 50 kHz outside the transponder stops it.
         Transmitters: <a href="https://db.satnogs.org/" target="_blank" rel="noopener noreferrer">SatNOGS DB</a>, downloaded again after 7 days.</small>`}</div>
+    </div><div class="satt-col">
     <div class="sdg-b k-pass" id="sattPassB"><b>PASS</b>${ico("pass")}<span class="satt-count" id="satCount"></span>
+      <div class="satt-pick"><b>${escHtml((sats.find((x) => x.norad === satTrackNorad) || {}).name || "No satellite")}</b>
+        <span class="muted" id="sattPassInfo">${satTrackNorad ? `NORAD ${satTrackNorad}` : ""}</span></div>
       <div class="satp-detail" id="satDetail"><p class="muted">No pass of this satellite in the next ${satData.hours} hours.</p></div></div>
-    </div>`;
+    <div class="sdg-b k-amst" id="sattAmstB"><b>AMSAT STATUS</b>${ico("amst")}<div id="amstBox"></div></div>
+    </div></div>`;
   renderSatTrackLive();
   renderSatRot();
   $("satPanelSlot").append(satPanel);
@@ -5094,14 +5125,15 @@ async function renderSatTrack() {
   satTxLoad();
   const p = satTrackPass();
   if (p) satShowDetail({ norad: p.norad, aos: p.aos, los: p.los }, false);
+  else amstBox();      // the status is there without a pass too
 }
 
-async function satTxLoad(refresh = false) {
+async function satTxLoad() {
   const norad = satTrackNorad;
   if (!norad || norad === SAT_MOON) return;      // the Moon sends nothing: EME bands instead (satEmeHtml)
-  if (!satTx || satTx.norad !== norad || refresh) {
+  if (!satTx || satTx.norad !== norad) {
     try {
-      satTx = { norad, ...(await satFetch(`/api/sat/transmitters?norad=${norad}${refresh ? "&refresh=1" : ""}`)) };
+      satTx = { norad, ...(await satFetch(`/api/sat/transmitters?norad=${norad}`)) };
     } catch (e) {
       const list = $("satTxList");
       if (list) list.innerHTML = `<tbody><tr><td class="error">${escHtml(e.message)}</td></tr></tbody>`;
@@ -5198,6 +5230,7 @@ function renderSatRot() {
   const linked = !(d && d.linked === false);     // RCTRL › SETTINGS: SAT TRACKER connected to the rotor
   const moving = mine && linked && !!(satInfo && satInfo.on && satInfo.control);     // the rotor link is on and takes the commands
   $("satRotStart").classList.toggle("on", mine);
+  $("satRotReset").classList.toggle("warn", !!(satInfo && satInfo.fault));
   // the block: lit while the rotor follows, amber while TRACK only calculates, red when the rotor reports a fault
   const blk = $("sattRotB");
   if (blk) {
@@ -5280,12 +5313,7 @@ async function satDopSend(body) {
 }
 
 $("amsatBody").addEventListener("change", (e) => {
-  if (e.target.id === "satTrackSat") {
-    satTrackNorad = Number(e.target.value);
-    satTrackPicked = true;
-    store("satTrackNorad", satTrackNorad);
-    renderSatTrack();
-  } else if (e.target.name === "satTx") {
+  if (e.target.name === "satTx") {
     for (const tr of document.querySelectorAll(".satt-tx tr.sel")) tr.classList.remove("sel");
     const tr = e.target.closest("tr");
     if (tr) tr.classList.add("sel");
@@ -5315,6 +5343,8 @@ $("amsatBody").addEventListener("click", (e) => {
   }
   // on: off; off, or on with another satellite: tracks the shown one (the server ends the old tracking first)
   if (e.target.id === "satRotStart") satTrackToggle();
+  else if (e.target.id === "satRotReset") rotorPost({ reset: true });
+  else if (e.target.id === "satTleGet") satTleGet();
 });
 
 setInterval(() => {
@@ -12739,7 +12769,7 @@ let satInfo = null;     // the last rotor state, for the clicks
 // -> why the plots do not take a click now, "" if they do
 function satDialRefusal(info) {
   if (!info || !info.connected) return "Rotor is not connected";
-  if (info.fault) return "Reset the fault in RCTRL › SETTINGS";
+  if (info.fault) return "Reset the fault (RESET in TRACK or RCTRL › SETTINGS)";
   if (info.tracker) return "Satellite tracking moves the rotor (SATELLITES tab, TRACK): stop it to set the position by hand";
   if (info.az == null) return "Rotor position is not known yet";
   return "";

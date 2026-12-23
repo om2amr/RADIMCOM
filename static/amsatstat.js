@@ -1,6 +1,6 @@
 "use strict";
 // SATELLITES: the AMSAT status of the satellites (amsatstatus.py, https://status.amsat.org): a dot in PASSES and SETUP,
-// the reports and the HEARD / NOT HEARD keys (our own report) in the PASS block of PASSES and TRACK, the HEARD filter of SETUP.
+// the reports and the HEARD / NOT HEARD keys (our own report) in the PASS block of PASSES and in a block of its own in TRACK, the HEARD filter of SETUP.
 // Uses the globals of app.js; app.js calls amstBox(), amstApply(), amstHeard().
 
 let amstData = null;         // /api/sat/amsat
@@ -58,15 +58,19 @@ function amstApply() {
   }
 }
 
-/** The AMSAT part of the PASS block (satDetail is its satellite): the counts, our report, the last reports. */
+/** The satellite of the box: the chosen one in TRACK (also without a pass), the one of the pass in PASSES. */
+const amstNorad = () => (amsatPage === "track" ? satTrackNorad : satDetail && satDetail.norad);
+
+/** The AMSAT part of PASSES › PASS and the AMSAT STATUS block of TRACK: the counts, our report, the last reports. */
 async function amstBox() {
-  const box = $("amstBox"), norad = satDetail && satDetail.norad;
+  const box = $("amstBox"), norad = amstNorad();
   if (!box || !norad) return;
-  if (norad === SAT_MOON) { box.innerHTML = ""; return; }
-  const s = amstOf(norad);
+  const blk = $("sattAmstB"), s = amstOf(norad);      // TRACK: the block has the title, lit while the satellite is heard
+  if (blk) blk.classList.toggle("lit", !!s && s.st === "heard");
+  if (norad === SAT_MOON) { box.innerHTML = blk ? '<span class="muted">The Moon is not in the AMSAT status list.</span>' : ""; return; }
   const old = $("amstMode") && box.dataset.norad === String(norad) ? $("amstMode").value : recall(`amstMode${norad}`);
   box.dataset.norad = norad;
-  box.innerHTML = `<h4 class="satp-h">AMSAT status</h4>
+  box.innerHTML = `${blk ? "" : '<h4 class="satp-h">AMSAT status</h4>'}
     <div class="amst-sum">${s ? `<i class="amst-dot ${s.st}"></i><b>${AMST_TEXT[s.st]}</b>
       <span class="muted">${amstData.hours} h: heard ${s.h}× · telemetry ${s.t}× · not heard ${s.n}×</span>` : `<span class="muted">${escHtml(amstTip(s))}</span>`}</div>
     ${s ? `<div class="amst-send">${s.names.length > 1 ? `<select id="amstMode" title="The mode you report">${s.names.map(([n, d]) => `<option value="${escHtml(n)}"${n === old ? " selected" : ""}>${escHtml(d)}</option>`).join("")}</select>`
@@ -91,7 +95,7 @@ const amstName = () => { const m = $("amstMode"); return m ? m.value || m.datase
 
 /** The time our report would have now: now during the pass, LOS up to 30 minutes after it, null otherwise. */
 function amstWhen() {
-  const p = satDetail && satDetail.samples;
+  const p = satDetail && satDetail.norad === amstNorad() && satDetail.samples;
   if (!p) return null;
   const now = Date.now() / 1000, los = p[p.length - 1].t;
   return now < p[0].t || now > los + AMST_AFTER_LOS_S ? null : Math.min(now, los);
@@ -150,7 +154,7 @@ $("amsatBody").addEventListener("click", async (e) => {
 
 $("amsatBody").addEventListener("change", (e) => {
   if (e.target.id !== "amstMode") return;
-  store(`amstMode${satDetail.norad}`, e.target.value);
+  store(`amstMode${amstNorad()}`, e.target.value);
   $("amstNote").textContent = "";
   amstKey();
 });
