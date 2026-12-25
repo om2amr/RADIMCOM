@@ -1,6 +1,9 @@
 """METEOR-M (lrpt.py): the channel filter, the carrier search, the picture and the geometry. No dongle, no network."""
+import io
 import os
+import struct
 import tempfile
+import types
 import unittest
 
 import numpy as np
@@ -50,7 +53,6 @@ class TestSignal(unittest.TestCase):
         t = np.arange(n) / fs
         z = oqpsk(n, fs, 2500, rng) + 0.7 * (rng.normal(size=n) + 1j * rng.normal(size=n))
         dirty = z + 2.0 * np.exp(2j * np.pi * -6100 * t) + 1.5 * np.exp(2j * np.pi * 21000 * t)
-        self.assertGreater(abs(lrpt.carrier(dirty, fs)[1] - 2500), 100)
         f = lrpt.Notch(fs)
         y = np.concatenate([f.process(dirty[p:p + 8192].astype(np.complex64)) for p in range(0, n, 8192)])
         db, hz = lrpt.carrier(y[lrpt.NOTCH_N:], fs)
@@ -64,7 +66,7 @@ class TestSignal(unittest.TestCase):
 
     def test_known_carrier_is_used_again(self):
         """After good frames a fade does not need the line: the receiver starts on the offset of this satellite at once."""
-        d = lrpt.Lrpt()
+        d = lrpt.Lrpt(vfo="B", partners=["A", "C"])
         d.key, d.up = (2048000, 137.5e6), {"norad": 59051}
         d._doppler = lambda t: 0.0
         d._known[59051] = (137.9e6, -3430.0)
@@ -78,7 +80,19 @@ class TestSignal(unittest.TestCase):
         finally:
             lrpt.subprocess.Popen, lrpt.EXE = real, real_exe
         self.assertEqual((d.hz, d.resid), (137.9e6, -3430.0))
-        self.assertEqual(started[0][2], str(lrpt.RANGE_HZ))
+        self.assertEqual(started[0][1:], ["256000.0", "-n", "B", "-t", f"{T0 + 1:.3f}", "-p", "A", "-p", "C"])      # after 1 s searched
+
+    def test_status_of_the_receiver(self):
+        """The 'S' record of lrpt_rx: the VFOs added up are shown, the offset is kept after good frames."""
+        d = lrpt.Lrpt()
+        body = struct.pack("<fiifIIi", -12.0, 1, 5, 1.26, 40, 10, 2) + bytes(256)
+        d.proc = types.SimpleNamespace(stdout=io.BytesIO(b"LRS\0" + struct.pack("<I", len(body)) + body))
+        d.hz, d.resid = 137.9e6, -3430.0
+        d._reader(d.proc, {"norad": 59051})
+        self.assertEqual({k: d.stat[k] for k in ("hz", "locked", "good", "bad", "snr", "vfos")},
+                         {"hz": -12, "locked": True, "good": 40, "bad": 10, "snr": 1.3, "vfos": 2})
+        self.assertEqual(len(d.stat["sym"]), 256)
+        self.assertEqual(d._known[59051], (137.9e6, -3442.0))
 
     def test_nothing_runs_without_a_satellite(self):
         d = lrpt.Lrpt()
@@ -119,6 +133,16 @@ class TestPicture(unittest.TestCase):
         pic.add(64, 28, round(T0 % 86400 * 1000), px, T0)
         self.assertEqual(np.argwhere(pic.img[64][0] == 200).tolist(), [[5, (28 + 3) * 8 + 2]])
 
+    def test_two_vfos_save_the_same_pass(self):
+        with tempfile.TemporaryDirectory() as d:
+            names = [lrpt.save(self.picture(), d, v) for v in ("", "A", "B", "../x y")]
+            self.assertEqual([n.partition("N2-4")[2] for n in names], ["", "_A", "_B", "_xy"])
+            dec = lrpt.Lrpt(folder=lambda: d, vfo="B")
+            self.assertEqual(sorted(dec.saved()), sorted(names))
+            self.assertTrue(dec.delete(names[1]))
+            self.assertEqual(dec.picture(names[2]).rows, 40)
+            self.assertEqual(sorted(dec.saved()), sorted(names[:1] + names[2:]))
+
     def test_views_save_load_delete(self):
         pic = self.picture()
         self.assertEqual(lrpt.views(pic), ["221", "321", "ch1", "ch2", "ch3"])
@@ -147,6 +171,7 @@ class TestGeometry(unittest.TestCase):
         """The point under the satellite is in the middle of its row; left of the flight is the right half of the line."""
         r, down, along, left = lrpt.frame(self.sat, np.array([self.t[200]]))
         u = r[0] / np.linalg.norm(r[0])
+        self.assertAlmostEqual(float(down[0] @ u), -1, delta=1e-9)            # the camera looks to the centre of the Earth
         lat, lon = np.degrees(np.arctan(np.tan(np.arcsin(u[2])) / (1 - lrpt._E2))), np.degrees(np.arctan2(u[1], u[0]))
         nadir = lrpt.ecef(np.array([lat]), np.array([lon]))
         row, x, seen = lrpt.project(self.sat, self.t, np.concatenate([nadir, nadir + 500 * left, nadir - 500 * left]))
@@ -179,6 +204,21 @@ class TestGeometry(unittest.TestCase):
         row, x, _ = lrpt.project(sat, t, lrpt.ecef(lat(c).ravel(), lon(c).ravel()))
         self.assertLess(np.abs(row * 8 - (k[:-2, :-1].ravel() * 8 + 16)).max(), 1)
         self.assertLess(np.abs(x - (p[:-2, :-1].ravel() + 7)).max(), 1)
+
+    def test_channels_are_moved_onto_channel_2(self):
+        """A point that channel 4 has 2 pixels right and a line earlier than channel 2 falls on it, also asked in parts."""
+        dx, dy = lrpt.SHIFT[59051][67]
+        pic = lrpt.Picture(59051, "x", TLE, T0)
+        for apid, x, y in ((65, 115, 19), (67, 115 + dx, 19 + dy)):         # block 1, row 2, line 3
+            for k in range(4):
+                img = np.full((8, 112), 50, np.uint8)
+                if k == y // 8:
+                    img[y % 8, x - 112] = 200
+                pic.add(apid, 14, 43200e3 + k * lrpt.ROW_S * 1000, img.reshape(8, 14, 8).transpose(1, 0, 2), T0)
+        for apid in (65, 67):
+            whole = pic.channel(apid, 0, 4)
+            self.assertEqual(np.unravel_index(whole.argmax(), whole.shape), (19, 115))
+            self.assertTrue((np.concatenate([pic.channel(apid, 0, 2), pic.channel(apid, 2, 4)]) == whole).all())
 
     def test_cover_follows_the_blocks_and_the_filled_gaps(self):
         pic = lrpt.Picture(59051, "x", TLE, T0)

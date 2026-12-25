@@ -92,6 +92,20 @@ Change log
 
 Ver. 1.6beta2
 (test beta, GitHub branch 1.6beta2; continues 1.6beta1)
+- METEOR-M: new receiver for weak signals, needs about 3 dB less signal than the old one. With METEOR-M on on two or more VFOs
+  with their own dongles and antennas, their signals are added up by itself: 2.8 times the frames of the old receiver from one
+  N2-4 pass. Cost 10-15 % of one core for the receiver (before 4.5 %).
+- METEOR-M: coastlines and borders lie on the picture of Meteor-M N2-4 within about a pixel, by day and at night (before, up to
+  about 5 km off at night), and the colour pictures have no coloured edges. PNG files saved before keep the old lines. The
+  borders on N2-3 are not checked yet.
+- METEOR-M: a saved pass has the VFO in its name and in the list, so two VFOs on the same pass do not write over each other.
+- GRAVES > MAP: identified satellites and aircraft at their place, the zone the meteors come from, and the part of it where the
+  active showers can reflect to you.
+- GRAVES: a satellite reported as a meteor is recognised by the weak rest of its line and taken out of the meteors.
+- GRAVES: satellites are compared also with dead satellites, rocket bodies and debris (SETTINGS > SOURCES - SATELLITES). A ? after the
+  name = not sure.
+- GRAVES: a line along the track of a satellite on the LIVE waterfall (SAT LINE), a finer +-1 kHz waterfall, fewer false echoes at a
+  low THR, calmer AFC, less load when a satellite is named.
 
 Ver. 1.6beta1
 (test beta, GitHub branch 1.6beta1; continues 1.5)

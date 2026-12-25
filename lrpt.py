@@ -3,8 +3,10 @@ LRPT on 137.9 or 137.1 MHz: OQPSK 72 kBd, convolutional code + Reed-Solomon, JPE
 camera (1568 pixels = 2800 km across, ~1 km a pixel, 6.5 lines a second).
 
     raw samples of the VFO --queue--> worker: channel filter and decimation to ~250 kS/s, Doppler from the orbital
-    elements (sattrack.py) + the residual carrier (the x^4 line of the OQPSK) --stdin--> lib\\lrpt\\lrpt_rx.exe
-    (meteor_demod + meteor_decode of dbdexter, installer/build_lrpt.sh) --stdout--> strips -> Picture
+    elements (sattrack.py) + the residual carrier (the two lines of the squared OQPSK) --stdin--> lib\\lrpt\\lrpt_rx2.exe
+    (ours, installer/lrpt_rx.c; packets and JPEG of meteor_decode by dbdexter) --stdout--> strips -> Picture
+
+The lrpt_rx of several VFOs with their own dongles and antennas add up their signals before they decode.
 
 The satellite is the Meteor-M over the horizon, the frequency the one of the two on which the signal is (both are tried
 when both are inside the band of the VFO). While no Meteor-M is up nothing is calculated and no program runs.
@@ -36,7 +38,7 @@ import numpy as np
 
 from paths import data
 
-EXE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "lrpt", "lrpt_rx.exe")
+EXE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "lib", "lrpt", "lrpt_rx2.exe")
 BORDERS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "borders10m.npz")
 SAVE_DIR = data("lrpt")
 CHANNELS_HZ = (137.9e6, 137.1e6)
@@ -50,25 +52,25 @@ QUEUE_BLOCKS = 48            # ~3 s of RTL blocks
 TICK_S = 1.0                 # the satellite over the horizon is looked for this often
 ACQ_S = 2.0                  # samples for one carrier search
 ACQ_EVERY_S = 4.0
-ACQ_DB = 15.0                # x^4 line over the median; noise gives 11 ... 13 dB
+ACQ_DB = 3.5                 # the lines of the signal over the median; noise gives up to 2.5 dB
 ACQ_RANGE_HZ = 9000.0
-NO_FRAME_S = 15.0            # locked but no good frame for this long: the carrier is searched again
-RANGE_HZ = 100               # the carrier loop of lrpt_rx stays this near to the carrier found: a fade does not lose it
-KNOWN_TRIES = 4              # the carrier that gave frames before is tried this often before another line is believed
+BAUD = 72e3
+NO_SIGNAL_S = 30.0           # lrpt_rx sees no lines for this long: the carrier is searched again
 NOTCH_N = 4096               # FFT of the notch filter
 NOTCH_SEG = 32               # bins of one piece of its noise floor (~2 kHz)
 NOTCH_LIMIT = 3.0            # a bin this much over the floor is a carrier of a spur
 NOTCH_S = 0.5                # averaging of the spectrum
-AVOID_S = 60.0               # a line that gave no frames (a carrier of a spur) is left out for this long
 EMIT_S = 1.0
 RMS = 100.0                  # level lrpt_rx wants
 
-# the camera (MSU-MR): norad -> (roll in degrees, seconds added to the time of a row). N2-4: fitted to the coasts of Italy
-# and Albania (24 Dec 2026, 9 pixels and 3 lines from the numbers SatDump uses); N2-3: SatDump's, not checked yet
+# the camera (MSU-MR): norad -> (roll in degrees, seconds added to the time of a row, yaw in degrees). N2-4: fitted to the
+# coasts of four passes of 24 and 25 Dec 2026, northbound by day and southbound at night; N2-3: SatDump's, not checked yet
 WIDTH = 1568
 SCAN_DEG = 110.4
-CAMERA = {59051: (0.44, -0.04), 57166: (-0.19, -0.5)}
-CAMERA_OTHER = (0.0, 0.0)
+CAMERA = {59051: (0.343, -0.47, 0.20), 57166: (-0.19, -0.5, 0.0)}
+CAMERA_OTHER = (0.0, 0.0, 0.0)
+# where a channel sees the same point as channel 2: norad -> {apid: (pixels right, lines later)}, measured on day pictures
+SHIFT = {59051: {64: (0, 1), 67: (2, -1)}, 57166: {67: (3, 3)}}
 ROW_S = 1.2311               # one scan of 8 lines (measured: 82 rows in 100.952 s)
 LINE_S = ROW_S / 8
 BLOCK_PX = 112               # one packet: 14 JPEG blocks
@@ -76,7 +78,7 @@ MESH_ROWS, MESH_PX = 4, 14     # the net of points that puts the picture on the 
 FILL_ROWS = 3              # gaps up to this many rows are filled for viewing
 PASS_GAP_S = 600.0           # a picture this long without new rows is finished
 MIN_ROWS = 4                 # shorter ones are not saved
-SAVE_RE = re.compile(r"^meteor-m_\d{8}_\d{6}_N2-\d$")
+SAVE_RE = re.compile(r"^meteor-m_\d{8}_\d{6}_N2-\d(_[A-Za-z0-9]{1,8})?$")      # the VFO at the end since 1.6beta2
 MAX_BODY_ROWS = 1500
 
 APID_CH = {64: 1, 65: 2, 66: 3, 67: 4, 68: 5, 69: 6}
@@ -159,7 +161,8 @@ class Picture:
             return 1 - float(np.mean([x.mean() for x in h])) if h and n else 0.0
 
     def channel(self, apid, a, b):
-        """Rows a ... b of a channel as lines (8 per row), short gaps filled from the rows above and below."""
+        """Rows a ... b of a channel as lines (8 per row), short gaps filled from the rows above and below, moved onto
+        channel 2 (SHIFT)."""
         n = self.rows
         a0, b0 = max(0, a - FILL_ROWS - 1), min(n, b + FILL_ROWS + 1)
         if apid not in self.img:
@@ -173,7 +176,12 @@ class Picture:
                     m = (q - p - 1) * 8
                     w = ((np.arange(m) + 1) / (m + 1))[:, None]
                     img[p + 1:q, :, x] = (img[p, 7, x] * (1 - w) + img[q, 0, x] * w + 0.5).astype(np.uint8).reshape(-1, 8, BLOCK_PX)
-        return img[a - a0:b - a0].reshape(-1, WIDTH)
+        img = img.reshape(-1, WIDTH)
+        dx, dy = SHIFT.get(self.norad, {}).get(apid, (0, 0))
+        if not dx and not dy:
+            return img[(a - a0) * 8:(b - a0) * 8]
+        y = np.arange((a - a0) * 8, (b - a0) * 8)
+        return img[np.clip(y + dy, 0, len(img) - 1)][:, np.clip(np.arange(WIDTH) + dx, 0, WIDTH - 1)]
 
     def levels(self, apid):
         """(lo, hi) of the stretch of a channel: its 1 % and 99.5 % levels, measured again when the picture grew by a third."""
@@ -267,21 +275,20 @@ def ecef(lat, lon):
 
 
 def frame(sat, t):
-    """The camera at the unix times t: position (n, 3) km, unit vectors down, along the flight, to the left (n, 3)."""
+    """The camera at the unix times t: position (n, 3) km, unit vectors down, along the flight, to the left (n, 3).
+    Down is the centre of the Earth, not the vertical of the ellipsoid (up to 2.8 km on the ground): left free in the fit
+    it came out at 88 % of the way from the vertical to the centre."""
     import sattrack
-    _, x, y, z, vx, vy, vz = sattrack._ecef(sat, np.asarray(t, float) + CAMERA.get(sat.satnum, CAMERA_OTHER)[1])
+    _, delay, yaw = CAMERA.get(sat.satnum, CAMERA_OTHER)
+    _, x, y, z, vx, vy, vz = sattrack._ecef(sat, np.asarray(t, float) + delay)
     r = np.stack([x, y, z], axis=-1)
     v = np.stack([vx - _EARTH_W * y, vy + _EARTH_W * x, vz], axis=-1)      # the attitude follows the orbit, not the ground
-    p = np.hypot(x, y)
-    la = np.arctan2(z, p * (1 - _E2))
-    for _ in range(3):
-        n = 6378.137 / np.sqrt(1 - _E2 * np.sin(la) ** 2)
-        la = np.arctan2(z + n * _E2 * np.sin(la), p)
-    down = -np.stack([np.cos(la) * x / p, np.cos(la) * y / p, np.sin(la)], axis=-1)
+    down = -r / np.linalg.norm(r, axis=-1, keepdims=True)
     along = v - np.sum(v * down, axis=-1, keepdims=True) * down
     along /= np.linalg.norm(along, axis=-1, keepdims=True)
     left = np.cross(along, down)                                           # the mirror scans from right to left
-    return r, down, along, left
+    c, s = math.cos(math.radians(yaw)), math.sin(math.radians(yaw))
+    return r, down, along * c - left * s, left * c + along * s
 
 
 def project(sat, times, pts):
@@ -433,9 +440,13 @@ def render(pic, view, stretch=True, lines=True, up=True):
     return rgb[::-1, ::-1] if up and northbound(pic.tle, pic.t) else rgb
 
 
-def save(pic, folder):
-    """Writes the pass; returns its name (without extension)."""
+def save(pic, folder, vfo=""):
+    """Writes the pass; returns its name (without extension). With the VFO in it two VFOs that receive the same pass do
+    not write over each other."""
     name = time.strftime("meteor-m_%Y%m%d_%H%M%S_", time.gmtime(pic.t[0])) + pic.name.split()[-1]
+    vfo = re.sub(r"[^A-Za-z0-9]", "", vfo)[:8]
+    if vfo:
+        name += "_" + vfo
     os.makedirs(folder, exist_ok=True)
     n, ap = pic.rows, pic.apids()
     meta = {"norad": pic.norad, "name": pic.name, "tle": pic.tle, "freq": pic.freq}
@@ -554,27 +565,31 @@ def to_float(raw):
 
 
 def carrier(z, fs):
-    """(dB over the median, Hz) of the x^4 line of the OQPSK within +- ACQ_RANGE_HZ."""
-    n = 1 << 16
+    """(dB over the median, Hz) of the OQPSK within +- ACQ_RANGE_HZ. Its square has two lines, at 2f + and - the symbol rate;
+    only a place with both counts, so the carrier of a spur is not taken for it. They show at 5 dB less than decoding needs."""
+    n = 1 << 15
     if len(z) < n:
         return 0.0, 0.0
-    p = 0
+    a = np.clip((np.abs(np.fft.fftfreq(n, 1 / fs)) / BAUD - 0.2) / 0.6, 0, 1)
+    h = np.cos(np.pi / 2 * a).astype(np.float32)                   # the matched filter, RRC 0.6
     w = np.hanning(n).astype(np.float32)
-    x = z / (np.sqrt(np.mean(np.abs(z) ** 2)) or 1)
-    x = x * x
-    x = x * x
+    k = np.arange(-int(2 * ACQ_RANGE_HZ * n / fs), int(2 * ACQ_RANGE_HZ * n / fs) + 1)
+    s = round(BAUD * n / fs)
+    up = dn = 0
     for i in range(0, len(z) - n + 1, n // 2):
-        p = p + np.abs(np.fft.fft(x[i:i + n] * w)) ** 2
-    f = np.fft.fftfreq(n, 1 / fs)
-    i = np.flatnonzero(np.abs(f) < 4 * ACQ_RANGE_HZ)
-    k = i[int(np.argmax(p[i]))]
-    return 10 * math.log10(p[k] / np.median(p[i])), float(f[k] / 4)
+        y = np.fft.ifft(np.fft.fft(z[i:i + n]) * h)
+        p = np.abs(np.fft.fft(y * y * w)) ** 2
+        up, dn = up + p[(k + s) % n], dn + p[(k - s) % n]
+    q = np.sqrt(up / (np.median(up) or 1) * dn / (np.median(dn) or 1))
+    j = int(np.argmax(q))
+    return 10 * math.log10(q[j] or 1), float(k[j] * fs / n / 2)
 
 
 class Lrpt:
-    def __init__(self, on_event=None, clock=time.time, folder=None):
+    def __init__(self, on_event=None, clock=time.time, folder=None, vfo="", partners=()):
+        self.vfo = vfo                            # name of the VFO, for the names of the saved passes
+        self.partners = list(partners)            # VFOs with other dongles: their signal of the same pass is added
         self.on_event = on_event or (lambda kind, d: None)
-        self._avoid = {}                          # (channel Hz, offset / 200 Hz) -> until when it is left out
         self._known = {}                          # norad -> (channel Hz, offset Hz) that gave good frames
         self.clock = clock                        # the time of the samples (register(): of the file in the IQ PLAYER)
         self.folder = folder or (lambda: SAVE_DIR)
@@ -759,47 +774,41 @@ class Lrpt:
             self.proc.stdin.flush()
         except OSError:
             self._stop()
-            raise RuntimeError("lrpt_rx.exe stopped")
-        if time.monotonic() - self._good_at > NO_FRAME_S:         # no frames: the carrier was wrong or the signal is gone
-            if self._got:
-                self._tries = 0
-            elif self._from_known:
-                self._tries += 1
-            else:
-                self._avoid[(self.hz, round(self.resid / 200))] = time.monotonic() + AVOID_S
+            raise RuntimeError("lrpt_rx2.exe stopped")
+        if time.monotonic() - self._good_at > NO_SIGNAL_S:        # the carrier was wrong or the signal is gone
             self._stop()
 
     def _search(self, blocks, fs, center):
         """The carrier on the channels of the band; found: starts lrpt_rx on it."""
         best = (0.0, 0.0, None)
-        now = time.monotonic()
         raw = np.concatenate([to_float(b) for b, _ in blocks])
         mid = blocks[0][1] + len(raw) / 4 / fs
         for hz in self._channels():
             ddc = Ddc(fs, hz - center)
             dop = self._doppler(mid) * hz
             db, f = carrier(ddc.mix(Notch(ddc.fs_out).process(ddc.process(raw)), dop, dop)[NOTCH_N:], ddc.fs_out)
-            if self._avoid.get((hz, round(f / 200)), 0) > now:
-                continue
             if db > best[0]:
                 best = (db, f, hz)
         self.line_db = round(best[0], 1)
-        known = self._known.get(self.up["norad"])                 # the offset of this satellite and this dongle: it hardly moves
-        self._from_known = bool(known and known[0] in self._channels() and (best[0] < ACQ_DB or self._tries < KNOWN_TRIES))
-        if self._from_known:
+        if best[0] < ACQ_DB:                                       # the offset of this satellite and this dongle hardly moves
+            known = self._known.get(self.up["norad"])
+            if not known or known[0] not in self._channels():
+                self.phase = "searching"
+                return
             best = (best[0], known[1], known[0])
-        elif best[0] < ACQ_DB:
-            self.phase = "searching"
-            return
         if not os.path.isfile(EXE):
-            raise RuntimeError("lib\\lrpt\\lrpt_rx.exe is missing (installer/build_lrpt.sh)")
+            raise RuntimeError("lib\\lrpt\\lrpt_rx2.exe is missing (installer/build_lrpt.sh)")
         self.hz, self.resid = best[2], best[1]
         self._ddc = Ddc(fs, self.hz - center)
         self._notch = Notch(self._ddc.fs_out)
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "BELOW_NORMAL_PRIORITY_CLASS", 0)
-        self.proc = subprocess.Popen([EXE, str(round(self._ddc.fs_out)), str(RANGE_HZ)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                     stderr=subprocess.DEVNULL, creationflags=flags)
-        self._rms, self._good_at, self._got = None, time.monotonic(), 0
+        args = [EXE, repr(float(self._ddc.fs_out))]
+        if self.vfo:                               # the receivers of the VFOs add up their signals (shared memory, lrpt_rx.c)
+            args += ["-n", self.vfo, "-t", f"{blocks[0][1] + len(raw) / 2 / fs:.3f}"]
+            for name in self.partners:
+                args += ["-p", name]
+        self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=flags)
+        self._rms, self._good_at = None, time.monotonic()
         self.phase = "receiving"
         threading.Thread(target=self._reader, args=(self.proc, dict(self.up)), name="lrpt-rx", daemon=True).start()
 
@@ -819,7 +828,6 @@ class Lrpt:
     proc = None
     phase = "off"
     _acq, _acq_n, _acq_at = [], 0, 0.0
-    _tries, _from_known = 0, False
     line_db = None
 
     # ---------- the output of lrpt_rx ----------
@@ -833,19 +841,17 @@ class Lrpt:
                 return
             body = f.read(struct.unpack("<I", head[4:])[0])
             if head[2:3] == b"S":
-                hz, locked, rs, vit, ok, bad = struct.unpack("<fiiiII", body[:24])
+                hz, locked, rs, snr, ok, bad, nr = struct.unpack("<fiifIIi", body[:28])
                 if proc is not self.proc:
                     continue
+                if ok > good or locked:
+                    self._good_at = time.monotonic()
                 if ok > good:
-                    self._good_at, self._got = time.monotonic(), ok
-                    self._known[up["norad"]] = (self.hz, self.resid)
+                    self._known[up["norad"]] = (self.hz, self.resid + hz)
                 good = ok
-                s = np.frombuffer(body, np.int8, offset=24).astype(np.float32)
-                a = np.abs(s)
-                m, sd = float(a.mean()), float(a.std())
                 self.stat = {"hz": round(hz), "locked": bool(locked), "rs": rs, "good": ok, "bad": bad,
-                             "snr": round(20 * math.log10(m / sd), 1) if sd > 0 and m > 0 else None,
-                             "sym": np.frombuffer(body, np.int8, offset=24).tolist()}
+                             "snr": round(snr, 1) if locked and math.isfinite(snr) else None, "vfos": nr,
+                             "sym": np.frombuffer(body, np.int8, offset=28).tolist()}
             elif head[2:3] == b"P":
                 apid, _, block, _, ms = struct.unpack("<HHHHI", body[:12])
                 self._strip(up, apid, block, ms, np.frombuffer(body, np.uint8, offset=12).reshape(14, 8, 8))
@@ -869,7 +875,7 @@ class Lrpt:
             self.pic = None
             return
         try:
-            save(pic, self.folder())
+            save(pic, self.folder(), self.vfo)
         except OSError as e:
             pic.file = "-"
             self.error = f"not saved: {e}"

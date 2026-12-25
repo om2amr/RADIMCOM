@@ -23,7 +23,11 @@ picture is 1568 pixels wide, about 2800 km on the ground, 1 km a pixel under the
 - Doppler correction and mode of the VFO do not matter, the decoder takes the raw samples and corrects them itself. It
   excludes the other decoders on the IQ (DAB, ACARS, VDL2, ISM, AIS, ADS-B, HFDL, SONDE, CELLS, GPS).
 - A finished pass (at least 4 rows of 8 lines) is saved in `data\lrpt`: `.png` (the picture with borders, north up) and
-  `.npz` (the channels as received, so every view can be made again later). The name holds the UTC time of the first line.
+  `.npz` (the channels as received, so every view can be made again later). The name holds the UTC time of the first line,
+  the satellite and the VFO (`meteor-m_20261225_085716_N2-3_B`); the list shows the VFO too.
+- **Two antennas are better than one:** with METEOR-M on on several VFOs that have dongles of their own, their signals are added up
+  before they are decoded, by itself. Each still saves its own picture. A weaker antenna helps too, and one that hears nothing
+  does no harm. On the recordings below this gave 1.6 times the frames of the better antenna alone. SIGNAL shows how many VFOs are added up.
 
 | Control | |
 |---|---|
@@ -38,7 +42,7 @@ picture is 1568 pixels wide, about 2800 km on the ground, 1 km a pixel under the
 | Block | Shows |
 |---|---|
 | **SATELLITE** | the Meteor-M over the horizon, its elevation and azimuth, what the decoder does |
-| **SIGNAL** | frequency, SNR, good frames and share of bad ones, what is left of the carrier offset after the Doppler correction (the clock error of the dongle), the symbols (four separate clouds = a good signal) |
+| **SIGNAL** | frequency, SNR (Es/N0; a picture needs about 1 dB) and the number of VFOs added up, good frames and share of bad ones, what is left of the carrier offset after the Doppler correction (the clock error of the dongle), the symbols (four separate clouds = a good signal) |
 | **PICTURE** | time of the first and last line (UTC), lines, share of lost blocks, channels, saved or not |
 | **NEXT PASSES** | AOS, satellite and highest elevation of the next four |
 
@@ -67,20 +71,32 @@ is no fault of the receiver.
 ## How it works
 
 1. `lrpt.py` cuts the channel (about 250 kS/s) out of the raw samples, takes away steady carriers (interference) and the
-   Doppler shift from the orbital elements, and looks for the line of the OQPSK in the 4th power of the signal every 4 s. The
-   frequency and the offset found are tried first after a fade.
-2. `lib\lrpt\lrpt_rx.exe` demodulates it (OQPSK, 72 kBd) and decodes it: Viterbi (rate 1/2, K = 7), frame
-   synchronisation, Reed–Solomon, JPEG. The differential code (NRZ-M) is taken off **after** the Viterbi decoder; taking it
-   off the soft symbols before, as meteor_decode does, lost 2–3 dB: on the same recordings 2–5 times fewer blocks.
+   Doppler shift from the orbital elements, and looks for the two lines that the squared OQPSK signal has, every 4 s. After
+   good frames the offset found is used again even without the lines.
+2. `lib\lrpt\lrpt_rx2.exe` is our own receiver for weak signals (OQPSK, 72 kBd, convolutional code 1/2, K = 7,
+   Reed–Solomon 255/223 four times interleaved):
+   - No loops that could slip. The clock and the carrier are calculated from the two lines of the squared signal around each
+     moment, so the place of the frames is kept through a fade.
+   - The start of the frames is looked for by adding up the sync words of many frames.
+   - Each frame (0.11 s) is decoded as a whole, up to 8 times. A BCJR decoder gives the probability of every bit; Reed–Solomon
+     takes the least sure bytes as lost. Every one of the 4 code words that comes out is certain for the next run and helps the
+     others, and so do the sync word and the header that follows from the frame before.
+   - The decided symbols make the carrier and the level more exact for the next run.
+   - The receivers of several VFOs exchange their symbols (shared memory), find the time shift between them and add them up,
+     each with the weight of its quality. For this a frame waits up to 0.45 s. When the sum fails, the own signal alone is tried.
+   - A frame passes only when Reed–Solomon with at least 4 check bytes to spare accepts it. In simulated passes no wrong
+     frame got through.
 3. Each row gets its place from the time the satellite wrote into it, so lost data leave a gap where it belongs.
 4. The place of a pixel on the Earth follows from the orbit, the time of the line and the angle of the mirror (110.4°
-   across), with a small correction of the mounting of the camera for each satellite. For N2-4 it was measured on the
-   coasts of a real picture (the shift is below a pixel); for N2-3 it is not checked yet.
+   across). The camera is taken to look at the centre of the Earth, with a small correction of its mounting (roll, yaw) and
+   of the time for each satellite. For N2-4 they were fitted to the coasts of four passes, by day and at night: the lines
+   then lie within about a pixel (1 km under the satellite). For N2-3 they are not checked yet.
+   The channels of the camera do not see quite the same point; channels 1 and 4 are moved onto channel 2 by whole pixels
+   (up to 3), so that the colour pictures have no coloured edges. Channels 3, 5 and 6 are not measured and stay as they are.
 5. For 3D the server sends a net of points (every 4 rows, every 14 pixels) and the graphics card stretches the picture over it.
 
-`lrpt_rx.exe` is built by `installer/build_lrpt.sh` from our `installer/lrpt_rx.c` and parts of
-[meteor_demod](https://github.com/dbdexter-dev/meteor_demod) and
-[meteor_decode](https://github.com/dbdexter-dev/meteor_decode) by dbdexter (MIT). Ideas of the geometry and the colour views:
+`lrpt_rx2.exe` is built by `installer/build_lrpt.sh` from our `installer/lrpt_rx.c`; the packets and the JPEG strips are read by
+parts of [meteor_decode](https://github.com/dbdexter-dev/meteor_decode) by dbdexter (MIT). Ideas of the geometry and the colour views:
 [SatDump](https://github.com/SatDump/SatDump) (no code of it is used). Borders: Natural Earth 1:10m.
 
 ## Cost
@@ -91,7 +107,7 @@ Measured 2026-12-24 and 25 on the development PC (i7-10700K), RTL-SDR at 2.048 M
 |---|---|
 | Off, or on and no Meteor-M over the horizon | 0 (no program runs) |
 | Over the horizon, searching for the signal | about 21 % |
-| Receiving | about 12 % `lrpt.py` + 4.5 % `lrpt_rx` |
+| Receiving | about 12 % `lrpt.py` + 10 % `lrpt_rx`, 15 % when it adds up two VFOs |
 | 3D, server | 8 ms once for a whole pass (212 KB) |
 | 3D, browser | 0.1 ms for each redraw, only when something changes |
 

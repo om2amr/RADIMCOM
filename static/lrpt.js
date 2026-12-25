@@ -1,4 +1,4 @@
-// ---------- DECODERS › WEATHER › METEOR-M (lrpt.py + lib\lrpt\lrpt_rx.exe: pictures of the Meteor-M satellites) ----------
+// ---------- DECODERS › WEATHER › METEOR-M (lrpt.py + lib\lrpt\lrpt_rx2.exe: pictures of the Meteor-M satellites) ----------
 // Loaded after app.js and uses its globals ($, st, active, escHtml, store, recall, adError); app.js calls lrptStatus /
 // lrptState / lrptReset / lrptLoad from its state, events and VFO switch. Blocks in the STATION style (.sdg-b), the
 // picture under them: its rows are fetched as they come, only while the page is shown. The borders are lines on a canvas
@@ -43,8 +43,9 @@ function lrptRender() {
   // SIGNAL
   blk("lrptSigB", !on || !sat ? "off" : good ? "lit" : s ? "warn" : "");
   set("lrptHz", i.hz ? `${(i.hz / 1e6).toFixed(1)} MHz` : "–");
-  set("lrptSnr", s && s.snr != null ? `SNR ${s.snr.toFixed(1)} dB` : i.line_db != null ? `carrier ${i.line_db.toFixed(0)} dB` : "–",
-    s ? "Signal to noise ratio of the symbols" : "The carrier line of the signal over the noise: 15 dB and more is taken for a signal");
+  set("lrptSnr", s && s.snr != null ? `SNR ${s.snr.toFixed(1)} dB${s.vfos > 1 ? ` · ${s.vfos} VFOs` : ""}` : i.line_db != null ? `carrier ${i.line_db.toFixed(1)} dB` : "–",
+    s ? "Signal to noise ratio of the symbols (Es/N0); about 1 dB is needed for a picture. VFOs: the signals of this many are added up"
+      : "The lines of the signal over the noise: 3.5 dB and more is taken for a signal");
   const all = s ? s.good + s.bad : 0;
   set("lrptFr", s ? `${s.good} frames · ${all ? Math.round(100 * s.bad / all) : 0} % bad` : "–");
   set("lrptOff", s ? `offset ${i.resid + s.hz > 0 ? "+" : ""}${i.resid + s.hz} Hz` : "–", "What is left of the carrier offset after the Doppler correction: the clock error of the dongle");
@@ -190,7 +191,7 @@ async function lrptSaved() {
   if (!active) return;
   try {
     const r = await fetch(active.base + "/api/lrpt/saved").then((x) => x.json());
-    const txt = (n) => { const m = n.match(/_(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)\d\d_(.*)$/); return `${m[6]} · ${+m[3]}. ${+m[2]}. ${m[4]}:${m[5]}`; };
+    const txt = (n) => { const m = n.match(/_(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)\d\d_(.*)$/); return `${m[6].replace("_", " ")} · ${+m[3]}. ${+m[2]}. ${m[4]}:${m[5]}`; };
     $("lrptSel").innerHTML = '<option value="live">LIVE</option>' + r.saved.map((n) => `<option value="${n}" title="${n} (UTC)">${txt(n)}</option>`).join("");
     if (lrptPic.pic !== "live" && !r.saved.includes(lrptPic.pic)) lrptPick("live");
     $("lrptSel").value = lrptPic.pic;

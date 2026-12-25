@@ -31,7 +31,7 @@ All components and how the signals flow between them, from the hardware at the b
 | `cellscan.py` | CELLS decoder: captures of the raw samples, the scan in its own thread, SWEEP, `/api/cellscan` |
 | `cell_gsm.py`, `cell_lte.py`, `cell_nbiot.py` | CELLS: GSM (FCCH, SCH, BCCH, System Information), LTE (PSS, SSS, MIB) and NB-IoT (NPSS, NSSS, MIB-NB, SIB1-NB) |
 | `gnss.py` | GPS decoder: runs `lib\gnss\pocket_trk.exe`, gives it the raw samples (CS8) and reads its log over local TCP ports, the PC clock offset and SYNC PC (`clocksync.adjust`), `/api/gnss` |
-| `lrpt.py` | METEOR-M decoder: channel filter, Doppler, carrier search, runs `lib\lrpt\lrpt_rx.exe` (`installer/lrpt_rx.c`, `build_lrpt.sh`), the picture, its geometry, borders (`static/borders10m.npz`, made by `installer/make_borders.py`) and the net for 3D, `/api/lrpt`; page: `static/lrpt.js`, `static/lrptglobe.js` (3D on `static/globe.js`) |
+| `lrpt.py` | METEOR-M decoder: channel filter, Doppler, carrier search, runs `lib\lrpt\lrpt_rx2.exe` (`installer/lrpt_rx.c`, `build_lrpt.sh`), the picture, its geometry, borders (`static/borders10m.npz`, made by `installer/make_borders.py`) and the net for 3D, `/api/lrpt`; page: `static/lrpt.js`, `static/lrptglobe.js` (3D on `static/globe.js`) |
 | `recorder.py` | audio recording to MP3 files in `data\recordings` (REC, REC SQ) |
 | `rotor.py` | antenna rotor (K3NG, GS-232): position checks, azimuth calibration, the K3NG 0–450 azimuth |
 | `satellites.py` | SATELLITES tab: the lists of active satellites from amsat.org, cleaned and cached |

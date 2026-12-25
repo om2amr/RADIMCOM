@@ -4,6 +4,41 @@
 
 Test beta (GitHub branch `1.6beta2`; continues 1.6beta1).
 
+- **METEOR-M: new receiver for weak signals**, written for RADIMCOM. It needs about 3 dB less signal than the old one (simulated).
+  From the recordings of one N2-4 pass came 1.8 times the frames on one antenna.
+  - **Several VFOs together**: METEOR-M on on two or more VFOs with their own dongles and antennas adds up their signals by
+    itself. In the same pass a vertical and a yagi together gave 2.8 times the frames the old receiver got from the better one.
+  - SIGNAL shows the SNR as Es/N0 (a picture needs about 1 dB) and how many VFOs are added up.
+  - Passes too weak even for this stay empty: an evening pass of N2-3 gave nothing.
+  - Cost, measured: `lrpt_rx` 10 % of one core (before 4.5 %), 15 % on each VFO when two are added up; `lrpt.py` about 12 % as before.
+    See [METEOR-M](docs/decoders/meteor-m.md).
+- **METEOR-M: coastlines and borders lie on the picture** of Meteor-M N2-4 within about a pixel, on day and night passes (before,
+  they were up to about 5 km off at night). The channels are aligned with each other, the coloured edges are gone. Saved passes are
+  drawn right too; the PNG files saved before keep the old lines. Cost: 8 ms more for drawing a whole pass. The borders on
+  N2-3 are not checked yet.
+- **METEOR-M: the VFO in the name of a saved pass** and in the list (`N2-3 B`), so two VFOs that receive the same pass never write
+  over each other. Passes saved before stay in the list without it.
+- **GRAVES: new tab MAP.** Identified satellites (with the arc they flew) and aircraft at the place they were, for the last 1 to 48
+  hours. A meteor has no place with one receiver, so the zone it must be in is shown, and in colour the part of it where the
+  active showers can reflect to you. A click shows the data of the object, MAP in the detail of an echo opens it there.
+- **GRAVES: satellites reported as meteors** are recognised by the weak rest of their falling line, at once or 8 s later; the meteor is
+  then taken out of the list and the counts. Simulated: 1 of 864 meteors taken for a satellite.
+- **GRAVES: more satellites get a name.** An echo is compared also with dead satellites, rocket bodies and debris (CelesTrak, once a
+  day; SETTINGS › SOURCES · SATELLITES switches each), marked DEAD, R/B and DEB in the table. The AFC carrier narrows the choice, and the
+  name is looked for again from the whole line 15–45 s later. A **?** after the name = not sure; a name without it can still be
+  wrong. Simulated: 88 % right names with AFC, 66 % without. Only a few live echoes so far.
+- **GRAVES: SAT LINE** on the LIVE waterfall: a fine line along the whole track of a satellite, also where it faded and came back
+  (SETTINGS › BUBBLES, on by default).
+- **GRAVES: ±1 kHz waterfall** as fine as the narrow ones (4 Hz × 16 ms, before ~16 Hz bins).
+- **GRAVES: fewer false echoes** at a low THR: beyond ±60 Hz of the carrier an echo needs 0.6 dB more. Noise alone at 9 dB: about 9 an
+  hour instead of 27 (simulated).
+- **GRAVES: calmer AFC.** 12 meteors trim the carrier, then it follows only the last 60 together, or at once when it is 30 Hz or more
+  off; kept over a restart.
+- **GRAVES: naming a satellite** no longer holds up the server: about 115 ms of CPU instead of 800, the longest stall about 20 ms. This
+  should also end the short audio dropouts at a satellite; not confirmed live yet.
+  - Cost, measured: ±1 kHz waterfall 0.5 % of one core and about 20 MB (calculated), the three sources about 22 MB and 2–3 MB of download a
+    day, MAP nothing while it is closed. See [GRAVES](docs/decoders/meteors.md).
+
 ## Ver. 1.6beta1
 
 Test beta (GitHub branch `1.6beta1`; continues 1.5).
