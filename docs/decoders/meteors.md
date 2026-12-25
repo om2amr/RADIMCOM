@@ -13,7 +13,8 @@ something reflects the carrier:
 - an **aircraft**: a long echo within ±250 Hz, looked up on adsb.fi.
 
 Modules: `meteor.py` (the detector, classification, detail), `meteor_fine.py` (the fine waterfall), `meteor_sat.py`
-(the wide spectrum, satellite tracks and their identification), `meteor_air.py` (aircraft), `meteor_weak.py` (FAST,
+(the wide spectrum, satellite tracks and their identification), `meteor_line.py` (the weak rest of a satellite's line around
+an echo), `meteor_place.py` (the places on the map), `meteor_air.py` (aircraft), `meteor_weak.py` (FAST,
 SAT·TLE, SAT·LINES), `meteor_audio.py` (the sound of the echoes), `meteor_store.py` (the daily log and the marked
 echoes).
 
@@ -28,8 +29,8 @@ hour), **60 MIN**, **TODAY**, **PLANES** and **SATS** (since the start, not coun
 ### LIVE
 
 - **Waterfall** (fills the height of the block), with the chart under it.
-  - Width: **±250 Hz** and **±500 Hz** are the meteor band in the fine cells of **1 Hz × 16 ms** (below); **±1 kHz** is a
-    part of the wide spectrum (aircraft and slow satellites larger); **±8 kHz** is the wide spectrum where the satellites
+  - Width: **±250 Hz** and **±500 Hz** are the meteor band in the fine cells of **1 Hz × 16 ms** (below); **±1 kHz** is made
+    the same way in cells of 4 Hz × 16 ms and shows more of a satellite's track; **±8 kHz** is the wide spectrum where the satellites
     are looked for (~16 Hz bins).
   - Time: **10 S**, **30 S**, **1 M**, **2 M**, **10 M**, **1 H**. One column per screen pixel; every 16 ms cell is kept
     for 3 minutes, longer views take the strongest value of each column. It scrolls smoothly.
@@ -40,9 +41,11 @@ hour), **60 MIN**, **TODAY**, **PLANES** and **SATS** (since the start, not coun
     background from the start; every signal covers it.
   - The page always shows the VFO where GRAVES runs (named in the status when it is not the active VFO), so its
     waterfall and history stay when another VFO is chosen.
-  - The ±250 / ±500 Hz views are about **1.3 s behind the sound**: a 1 s frame needs half a second of signal after each
-    moment before its cell is final. The ±1 kHz and ±8 kHz views are about 1.2 s behind (the chart's answers come once a
+  - The ±250 Hz to ±1 kHz views are about **1.3 s behind the sound**: a 1 s frame needs half a second of signal after each
+    moment before its cell is final. The ±8 kHz view is about 1.2 s behind (the chart's answers come once a
     second).
+  - **SAT LINE** (SETTINGS › BUBBLES, on by default): a fine line along the whole track of each satellite found, at every
+    time span. About 15 s after the echo it is drawn further, over the places where the satellite faded and came back.
 - **Chart:** the strongest bin over its floor, the threshold **THR** dashed (its value in a frame); the mouse wheel over the
   chart moves THR by 0.5 dB. Echoes are marked; satellites at the same time each in a lane of their own.
 - **ECHOES**: **NOW** (the last 500 since the start), **DAY…** (an earlier UTC day from the daily log; no detail unless
@@ -50,7 +53,8 @@ hour), **60 MIN**, **TODAY**, **PLANES** and **SATS** (since the start, not coun
   Filters **ALL**, **METEORS**, **SAT**, **PLANE**, **H** (with a head echo), a minimum SNR, and **CLR** (clears NOW;
   statistics, log and marks stay). The *Type* column has a coloured tag in the colours of the charts: **UNDER** (green),
   **OVER** (amber), **PLANE** (blue; flight / registration after it, a click on it opens the aircraft on adsb.fi), **SAT**
-  (violet; the satellite found, *?* when none), **HEAD** (pink, a head echo found), and how it was found: **FAST BURST**,
+  (violet; the satellite found, a *?* after its name when it is not sure, *?* alone when none; **DEAD**, **R/B** or **DEB** = a
+  satellite that does not work any more, a rocket body, debris), **HEAD** (pink, a head echo found), and how it was found: **FAST BURST**,
   **KNOWN (TLE)**, **UNKNOWN LINE** / **LINE** (a PLANE with LINE: a slow line near the carrier found by SAT·LINES).
 - **Detail** (a click on a row): the title with the same tags; **◀ PREV** / **NEXT ▶** (fixed at its left) open the
   echo before / after it among those the table shows (its source, kinds and minimum SNR).
@@ -67,6 +71,24 @@ hour), **60 MIN**, **TODAY**, **PLANES** and **SATS** (since the start, not coun
   - **▶ PLAY** / **WAV**: the echo as on 143.049 MHz USB (the carrier = a 1 kHz tone). A satellite is followed along its
     Doppler track: only ±60 Hz around it is kept (a weak one is heard over the noise), and it sounds as a tone that
     follows its Doppler; a sweep wider than 2 kHz is squeezed into the audio band.
+
+### MAP
+
+Where the echoes of the last **1 H**, **6 H**, **24 H** or **48 H** came from.
+
+- **SAT**: an identified satellite at the place it was over, with the arc it flew during the echo. **PLANE**: an aircraft
+  identified on adsb.fi, at its position at the time of the echo.
+- **METEOR ZONE** (yellow): a meteor is never a point. One receiver and an unmodulated carrier give neither its distance nor its
+  direction, only the zone it must be in: lit by GRAVES at the height of the trails (about 100 km) and over your horizon. It
+  lights up for a moment with every new meteor.
+- **Shower bands** (coloured, the three strongest active showers): a trail reflects like a mirror, so a meteor of a shower
+  can be heard only from the part of the zone where its radiant stands right. The band moves during the day. Which shower
+  a meteor belonged to is not known.
+- A click on a mark shows its data in **SELECTED** beside the map (type, time, place, height, distances) and the path
+  GRAVES → object → station; **DETAIL** opens the echo. **MAP** in the detail of an echo goes the other way; for a meteor it
+  shows the bands at its time.
+
+Needs the station location. The background map is OpenStreetMap.
 
 ### STATS
 
@@ -94,14 +116,18 @@ Blocks in the style of STATION (lit when in use, amber when something needs atte
 - **RECEIVER:** the dial and the mode; **TUNE 143.049 USB**. The counter reads the baseband of the VFO, not the audio,
   so any mode works with the dial within about ±10 kHz of the carrier.
 - **DETECTOR:**
-  - **THR**: the threshold in dB above the noise floor (default 10 dB; noise alone stays under about 8.5 dB).
+  - **THR**: the threshold in dB above the noise floor (default 10 dB; noise alone stays under about 8.5 dB). It holds within
+    ±60 Hz of the carrier, where the meteors are; further out an echo needs 0.6 dB more. False echoes of noise alone
+    (short simulated runs): about 9 an hour at 9 dB (27 before), 1 at 9.5 dB, none in 1.5 hours at 10 dB.
   - **RESET STATS** deletes the hourly and daily statistics of this VFO.
   - **AFC** (on by default): the meteor trails are at ~0 Hz, so they show where the carrier really is when the receiver
     is a few ppm off. How it works:
     - The trails drift only a few tens of Hz with the wind, so their Doppler is the receiver's error.
     - **First lock:** the first meteor of at least 13 dB SNR moves the carrier of all the detectors to its Doppler.
-    - **Trim:** the median Doppler of the last 12 meteors (at least 5) moves it again when it is 8 Hz or more off;
+    - **Trim:** the median Doppler of the next 12 meteors (at least 5) moves it again when it is 8 Hz or more off;
       smaller corrections are not made, so the noise floor is not learned again for nothing.
+    - **Then slowly:** a crystal hardly moves, the wind in the trails does. The carrier follows only the last 60 meteors
+      together, or at once when the last 12 are 30 Hz or more off (a warm-up, another dongle). This is kept over a restart.
     - **Lost carrier:** with no meteor for 10 minutes, the carrier is looked for in the ±8 kHz spectrum. Three short
       flashes (under 1.5 s, at most 60 Hz of drift, 12 dB or more) within 40 Hz of each other in 20 minutes are
       meteors, and the carrier moves to their median. The next strong meteor locks it again.
@@ -127,6 +153,9 @@ Blocks in the style of STATION (lit when in use, amber when something needs atte
     - The SNR of a weak satellite is the median level along its streak on its own bin (noise alone about −0.5 dB), not
       its strongest point (a meteor it crosses at the carrier).
     - What the tracker or the meteor detector already has is not reported twice.
+- **SOURCES · SATELLITES:** the orbital elements a satellite is compared with. **ACTIVE** (working satellites) is always on;
+  **DEAD** (names with COSMOS that are not among the active), **ROCKETS** and **DEBRIS** can be switched off each. The number of
+  objects is in the key. All from CelesTrak once a day; a source switched off is neither downloaded nor kept in memory.
 
 ## How it works
 
@@ -192,6 +221,11 @@ measured.
     chance is measured on the same points shifted in frequency. Near the carrier about 230 of ~470 lit satellites are
     within ±300 Hz, so a short ping is not decided by TLE, a longer track is. The share of satellites without public
     elements (debris) is learnt from the identifications (30 % before).
+- **A meteor that was a piece of a satellite** (`meteor_line.py`): a satellite may be strong enough for the detector only for half
+  a second. So the power of the fine waterfall is added up along the falling lines through the echo (18–121 Hz/s), up to 8 s
+  before and after it. A line of a satellite there → the echo is SAT. It is looked at when the echo is reported and once more
+  8 s later; a meteor already reported is then taken out of the list and the counts. Simulated: 1 of 864 meteors taken
+  for a satellite.
 - **A "satellite" track made of meteors:** the tracker can join meteors at different Dopplers into one curve. Each
   piece of a track is weighed: a satellite drifts along its curve in every piece, meteors stand still; with the TLE
   evidence added.
@@ -207,8 +241,17 @@ seconds later, when that is decided.
 
 **Which satellite:** its bistatic Doppler GRAVES → satellite → station is compared with every satellite with public
 orbital elements (CelesTrak *active*, *visual*, *stations* in `data\graves_tle.txt`, downloaded once a day, plus the
-elements of SATELLITES), with the receiver offset fitted. Name, NORAD, AZ / EL / distance and the fit are shown. Debris
-and objects without public elements stay *?*. Needs the station location.
+elements of SATELLITES) and with the dead satellites, rocket bodies and debris switched on in SOURCES. Name, NORAD, AZ / EL /
+distance and the fit are shown. Objects without public elements stay *?*. Needs the station location.
+
+- With the AFC locked the receiver offset is known, so an object must fit within a few tens of Hz of it; otherwise anything
+  within ±300 Hz fits. Nothing above 3000 km is taken. Debris must fit twice as well as a satellite, most pieces are too
+  small for an echo.
+- **Not sure (*?* after the name):** another object fits almost as well, or the fit is worse than 10 Hz. A name without *?* is no
+  proof either: tracks shifted in time on purpose still got such a name by chance in about 10 % of cases.
+- The name is looked for again from the whole line, usually 15–45 s after the echo; the list and HISTORY then have the new
+  one, the daily log keeps the first.
+- These sources only name a satellite. Whether an echo is a satellite or a meteor is decided without them.
 
 ### Aircraft
 
@@ -251,6 +294,13 @@ The head echo is looked for when the echo ends, before it is classified (it deci
 - a short meteor on a slow satellite's line stays a meteor; a ping drifting with the line but with a head echo is a
   meteor; meteors joined into a curve are not a satellite, a satellite in pieces is one (`tests/test_meteor_phys.py`);
 - a faint head echo too weak for its points is found, noise alone gives none (`tests/test_meteor_head.py`).
+
+### Cost of the satellite parts
+
+Measured on the development PC, outside the running server: naming a satellite about 115 ms of CPU in its own thread, the
+second naming about 0.1 s, following its line 30–70 ms. The ±1 kHz waterfall takes 0.5 % of one core and about 20 MB
+(calculated). DEAD, ROCKETS and DEBRIS together about 22 MB of memory and 2–3 MB of download a day. MAP: 29 ms of the server for
+the first request, under 0.1 ms for the next ones; nothing while it is closed.
 
 ## Tips
 

@@ -10,7 +10,8 @@
 
 const GLOBE_TEX_W = 2048, GLOBE_ZMIN = 0.8, GLOBE_ZMAX = 25, GLOBE_ZVEC = 2.5, GLOBE_RAD = Math.PI / 180;
 let globeVec = null;     // the coasts and borders as vectors (sharp above GLOBE_ZVEC, where the texture gets blurred), shared
-const GLOBE_PLANE = typeof Path2D === "function" ? new Path2D("M12 2c.6 0 1 .9 1 2v5.2l8 4.6v2l-8-2.5v4.9l2.2 1.6V21L12 20.2 8.8 21v-1.2L11 18.2v-4.9l-8 2.5v-2l8-4.6V4c0-1.1.4-2 1-2z") : null;
+const GLOBE_PLANE_D = "M12 2c.6 0 1 .9 1 2v5.2l8 4.6v2l-8-2.5v4.9l2.2 1.6V21L12 20.2 8.8 21v-1.2L11 18.2v-4.9l-8 2.5v-2l8-4.6V4c0-1.1.4-2 1-2z";
+const GLOBE_PLANE = typeof Path2D === "function" ? new Path2D(GLOBE_PLANE_D) : null;
 
 // ---------- WebGL: the sphere, its shading by the sun, the locator fields ----------
 

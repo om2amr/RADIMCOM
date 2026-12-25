@@ -32,6 +32,7 @@
 <link rel="stylesheet" href="/static/contest.css"><!-- HAMLOG › CONTEST (contest.js) -->
 <link rel="stylesheet" href="/static/hamcal.css"><!-- SETTINGS › CALENDAR (hamcal.js) -->
 <link rel="stylesheet" href="/static/mtbubble.css"><!-- GRAVES: info bubbles over the LIVE waterfall (mtbubble.js) -->
+<link rel="stylesheet" href="/static/mtmap.css"><!-- GRAVES: MAP (mtmap.js) -->
 <link rel="stylesheet" href="/static/mthist.css"><!-- GRAVES: LIVE over the whole width, HISTORY = echoes | detail (mthist.js) -->
 <link rel="stylesheet" href="/static/amsatstat.css"><!-- SATELLITES: AMSAT status, HEARD (amsatstat.js) -->
 <link rel="stylesheet" href="/static/audiolat.css"><!-- SETTINGS › RADIMCOM › AUDIO LATENCY (audiolat.js) -->
@@ -1014,7 +1015,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               seconds) sweeping over hundreds of Hz to kHz, often in pieces as the beam moves on. A ±8 kHz spectrum always
               runs for them; a satellite is not counted as a meteor. Which one it was: its Doppler between GRAVES and this
               station is compared with every satellite with public orbital elements (CelesTrak, data\graves_tle.txt,
-              downloaded once a day; needs the location in SETUP). Debris and secret objects stay unknown (?).</li>
+              downloaded once a day; needs the location in SETUP) and with dead satellites, rocket bodies and debris (SETTINGS › SOURCES). A <b>?</b> after the name: not sure; <b>?</b> alone: secret objects and what does not fit.</li>
             <li>Weak ones (SETTINGS › DETECTOR, each off by default): <b>FAST</b> looks for pings of a few tens of ms in
               the time signal (32 ms spectra every 8 ms, as the BRAMS network does), which the meteor detector dilutes;
               found ones count as underdense, <b>FAST BURST</b> in the table. <b>SAT·TLE</b> sums the ±8 kHz spectrum along the
@@ -1022,8 +1023,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               named (<b>KNOWN (TLE)</b>). <b>SAT·LINES</b> finds weak straight streaks with a Hough transform and identifies them
               like the tracker (<b>UNKNOWN LINE</b> / <b>LINE</b>); one within the Doppler an aircraft can have (±350 Hz) is an aircraft (PLANE, looked up on adsb.fi). What the tracker has already is not reported twice.</li>
             <li><b>AFC</b>: the meteor trails are at ~0 Hz, so they show where the carrier really is when the receiver is
-              off. The first strong meteor moves the carrier of the detectors there, then the median of the last meteors
-              trims it; with no meteor for 10 minutes (the carrier further off than ±500 Hz) it is looked for in the
+              off. The first strong meteor moves the carrier of the detectors there, the next 12 trim it, then it
+              follows slowly, by the last 60 meteors together; with no meteor for 10 minutes (the carrier further off than ±500 Hz) it is looked for in the
               ±8 kHz spectrum. The VFO stays where it is. More than a few hundred Hz: set the PPM of the dongle.</li>
             <li>The waterfall (LIVE) is the spectrum around the GRAVES carrier in dB over the noise floor of each bin, the
               strongest value of each column, over the time chosen (10 S … 1 H). It shows <b>±250 Hz</b> or <b>±500 Hz</b>
@@ -1051,6 +1052,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <div class="set-subtabs mt-tabs" id="mtTabs" role="tablist">
             <button class="key small on" data-mt-tab="live" role="tab" aria-selected="true" title="The waterfall over the whole width">LIVE</button>
             <button class="key small" data-mt-tab="hist" role="tab" aria-selected="false" title="The echoes of the last 48 hours in pages, the detail of the one clicked beside them">HISTORY</button>
+            <button class="key small" data-mt-tab="map" role="tab" aria-selected="false" title="Where the echoes came from: satellites and aircraft at their place, the zone of the meteors">MAP</button>
             <button class="key small" data-mt-tab="stats" role="tab" aria-selected="false" title="Echoes per hour over 48 hours and per day over the year">STATS</button>
             <button class="key small" data-mt-tab="set" role="tab" aria-selected="false" title="Rotor, receiver and detector (THR, AFC, HEAD ECHO, ADS-B)">SETTINGS</button></div>
           <div class="mt-cnt" id="mtCntB">
@@ -1073,7 +1075,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             <small id="mtRxSub"></small></div>
           <div class="sdg-b k-tune" id="mtDetB"><b>DETECTOR</b><i class="sdg-ico"><svg viewBox="0 0 16 16"><path d="M2 12h2l1.5-7 2 9 1.5-5 1 3H14"/></svg></i>
             <span class="v" id="mtDetV">off</span>
-            <div class="chips"><label class="mt-thr" title="Detection threshold: how far above its noise floor the strongest bin must be (noise alone stays under ~8.5 dB)">THR <input id="mtThr" type="number" min="3" max="30" step="0.5"> dB</label>
+            <div class="chips"><label class="mt-thr" title="Detection threshold: how far above its noise floor the strongest bin must be. It holds within ±60 Hz of the carrier, where the meteors are; further out 0.6 dB more is needed, noise alone would give most of its false echoes there. Noise alone: about 9 false echoes an hour at 9 dB, 1 at 9.5 dB, hardly any at 10 dB">THR <input id="mtThr" type="number" min="3" max="30" step="0.5"> dB</label>
               <button id="mtReset" class="key small" title="Delete the hourly and daily statistics of this VFO">RESET STATS</button></div>
             <div class="chips">
               <label class="key small toggle" id="mtAfcK" title="AFC: where the GRAVES carrier really is, found from the meteors"><input id="mtAfc" type="checkbox"><span id="mtAfcT">AFC</span></label>
@@ -1104,7 +1106,16 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               <label class="key small toggle" title="Bubbles at meteors (underdense, overdense, head echo)"><input data-bubkind="met" type="checkbox">METEORS</label>
               <label class="key small toggle" title="Bubbles at satellites"><input data-bubkind="sat" type="checkbox">SAT</label>
               <label class="key small toggle" title="Bubbles at aircraft"><input data-bubkind="plane" type="checkbox">PLANE</label></div>
-            <small>LIVE waterfall at 2 M and shorter; mag and size are estimates (within a factor of a few)</small></div>
+            <div class="chips"><label class="key small toggle" title="SAT LINE: on the LIVE waterfall a fine line along the whole track of each satellite found, at every time span (independent of BUBBLES)"><input id="mtSatLine" type="checkbox">SAT LINE</label></div>
+            <small>Bubbles at 2 M and shorter; mag and size are estimates (within a factor of a few)</small></div>
+          <!-- the orbital elements a satellite echo is compared with (meteor_sat.DEAD) -->
+          <div class="sdg-b k-dop" id="mtSrcB"><b>SOURCES · SATELLITES</b><i class="sdg-ico"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2"/><path d="M2 12c3-1 6-4 12-10M3 4.5l2 2M11 9.5l2 2"/></svg></i>
+            <span class="v" id="mtSrcV">…</span>
+            <div class="chips"><span class="sdg-c" id="mtSrcAct" title="Working satellites (CelesTrak groups active, visual, stations and the elements of SATELLITES): always on">ACTIVE</span>
+              <label class="key small toggle" title="Satellites that do not work any more (CelesTrak, names with COSMOS, not in the active list): DEAD in the table"><input data-mt-dead="dead" type="checkbox">DEAD<span></span></label>
+              <label class="key small toggle" title="Rocket bodies (CelesTrak, names with R/B): R/B in the table"><input data-mt-dead="rb" type="checkbox">ROCKETS<span></span></label>
+              <label class="key small toggle" title="Debris (CelesTrak, names with DEB): DEB in the table. Most pieces are too small for an echo, so one is named only when it fits twice as well as a satellite"><input data-mt-dead="deb" type="checkbox">DEBRIS<span></span></label></div>
+            <small><a href="https://celestrak.org/NORAD/elements/" target="_blank" rel="noopener">CelesTrak</a>, once a day · <span id="mtSrcAge"></span></small></div>
         </div></div>
         <!-- ? (mtHowBtn): how an echo is classified, the rules of meteor.py / meteor_sat.py / meteor_weak.py -->
         <div class="mt-page mt-howp" data-mt-page="how" hidden>
@@ -1148,7 +1159,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <!-- LIVE: the waterfall, under it the echoes -->
         <div class="mt-page mt-live" data-mt-page="live">
           <div class="sdg-b k-cmt" id="mtScopeB"><i class="sdg-ico"><svg viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M4.5 6h3M9 6h2.5M4.5 9h1.5M8 9h4M4.5 11.5h5"/></svg></i><div class="mt-scopehead"><b>LAST <span id="mtSpanT">1 MINUTE</span> · waterfall <span id="mtWideT">±500 Hz</span> around GRAVES, under it the strongest bin above its floor, echoes marked</b>
-              <span class="mt-spans" id="mtWides" role="group" aria-label="Width shown"><button class="key small" data-wide="250" title="±250 Hz around GRAVES in 1 Hz × 16 ms (a part of the ±500 Hz one, larger)">±250 HZ</button><button class="key small" data-wide="0" title="The meteor band ±500 Hz (what the meteor detector watches) in 1 Hz × 16 ms: a reassigned spectrogram of 64 ms and 1 s frames, sharp in time and frequency at once; ~1.3 s behind the sound (a 1 s frame needs half a second after each moment). Views over 3 minutes: columns of at least 0.128 s">±500 HZ</button><button class="key small" data-wide="1000" title="±1 kHz around GRAVES: a part of the wide spectrum (~16 Hz bins), aircraft and slow satellites larger than in ±8 kHz">±1 KHZ</button><button class="key small" data-wide="1" title="The wide spectrum ±8 kHz where the satellites are looked for (their echoes sweep over kHz), in ~16 Hz bins">±8 KHZ</button></span>
+              <span class="mt-spans" id="mtWides" role="group" aria-label="Width shown"><button class="key small" data-wide="250" title="±250 Hz around GRAVES in 1 Hz × 16 ms (a part of the ±500 Hz one, larger)">±250 HZ</button><button class="key small" data-wide="0" title="The meteor band ±500 Hz (what the meteor detector watches) in 1 Hz × 16 ms: a reassigned spectrogram of 64 ms and 1 s frames, sharp in time and frequency at once; ~1.3 s behind the sound (a 1 s frame needs half a second after each moment). Views over 3 minutes: columns of at least 0.128 s">±500 HZ</button><button class="key small" data-wide="1000" title="±1 kHz around GRAVES, as fine as ±500 Hz (4 Hz × 16 ms, about a screen pixel): more of the track of a satellite">±1 KHZ</button><button class="key small" data-wide="1" title="The wide spectrum ±8 kHz where the satellites are looked for (their echoes sweep over kHz), in ~16 Hz bins">±8 KHZ</button></span>
               <span class="mt-spans" id="mtSpans" role="group" aria-label="Time shown"><button class="key small" data-span="10" title="10 seconds: down to one column per 16 ms">10 S</button><button class="key small" data-span="30">30 S</button><button class="key small" data-span="60">1 M</button><button class="key small" data-span="120">2 M</button><button class="key small" data-span="600">10 M</button><button class="key small" data-span="3600">1 H</button></span></div>
             <!-- the small waterfall: time to the right as in the chart under it, Doppler up; a meteor is a short bright flash -->
             <div class="mt-wfbox"><!-- what it shows: in the i panel (mtInfo), no tooltip over the waterfall -->
@@ -1202,6 +1213,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 <button type="button" class="key small" id="mtDetNext" title="The echo after this one (of those the table shows: its source, kinds and min SNR; only those whose detail is still kept)">NEXT ▶</button><span id="mtDetT"></span>
                 <button type="button" class="key small" id="mtDetPlay" hidden title="Play the echo as on 143.049 MHz USB (the carrier = a 1 kHz tone). A satellite: its signal followed along its track (±60 Hz kept, a weak one is heard too) as a tone that follows its Doppler, a sweep over 2 kHz squeezed into the audio band">▶ PLAY</button>
                 <a class="key small" id="mtDetWav" hidden download title="Save the sound of this echo (WAV)">WAV</a>
+                <button type="button" class="key small" id="mtDetMap" title="This echo on the MAP: the place of a satellite or aircraft, the zone of a meteor">MAP</button>
                 <button type="button" class="key small" id="mtDetSave" title="SAVE: this echo into the recordings folder (RECORDINGS tab, source GRAVES): its sound as MP3, its IQ around the carrier and, with PRE-REC on, the IQ of the whole band – whatever is still kept of it">SAVE</button>
                 <button type="button" class="key small" id="mtDetX" title="Close the detail">×</button></div>
               <audio id="mtDetAudio" preload="none"></audio>
@@ -1210,6 +1222,19 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               <div class="mt-detbox" id="mtDetHB" title="HEAD ECHO: ±5 kHz, ~15 ms frames, from 1.5 s before the echo to 0.5 s after its start. A head echo = a steep streak ending at the trail echo (two green dashed lines over and under it: the one found)">
                 <canvas id="mtDetHv" class="mt-detcv"></canvas></div>
               <small id="mtDetSub"></small></div></div>
+        </div>
+        <!-- MAP: where the echoes came from (mtmap.js, meteor_place.py) -->
+        <div class="mt-page mt-mapp" data-mt-page="map" hidden>
+          <div class="mtg-head">
+            <span class="mt-spans" id="mtgSpan" role="group" aria-label="Echoes of the last hours">
+              <button class="key small" data-h="1">1 H</button><button class="key small" data-h="6">6 H</button><button class="key small" data-h="24">24 H</button><button class="key small" data-h="48">48 H</button></span>
+            <label class="key small toggle" title="Identified satellites: the arc they flew over during the echo"><input type="checkbox" data-mtg="sat">SAT</label>
+            <label class="key small toggle" title="Aircraft identified on adsb.fi"><input type="checkbox" data-mtg="plane">PLANE</label>
+            <label class="key small toggle" title="The zone meteor echoes can come from (lit by GRAVES at about 100 km, over the horizon here): one receiver cannot tell where in it. In colour: where the trails of the active showers reflect to us"><input type="checkbox" data-mtg="met">METEOR ZONE</label>
+            <span class="mtg-shs" id="mtgSh"></span></div>
+          <div class="mtg-body"><div class="mtg-map" id="mtgMap"></div>
+            <div class="sdg-b k-cmt mtg-selb"><b>SELECTED</b><div class="mtg-sel" id="mtgSel"></div></div></div>
+          <div class="mtg-note" id="mtgNote"></div>
         </div>
         <!-- STATS: 48 hours | the year -->
         <div class="mt-page mt-statsp" data-mt-page="stats" hidden>
@@ -4199,7 +4224,9 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/contest.js"></script><!-- HAMLOG › CONTEST: contest log (contest.py, contest.css) -->
 <script src="/static/hamcal.js"></script><!-- SETTINGS › CALENDAR: meteor showers, contests (hamcal.py, hamcal.css) -->
 <script src="/static/mtbubble.js"></script><!-- DECODERS › GRAVES: info bubbles over the LIVE waterfall (mtbubble.css) -->
+<script src="/static/mtsatline.js"></script><!-- DECODERS › GRAVES: a line along the track of each satellite on the LIVE waterfall -->
 <script src="/static/mthist.js"></script><!-- DECODERS › GRAVES › HISTORY: 48 hours of echoes in pages (meteor_hist.py, mthist.css) -->
+<script src="/static/mtmap.js"></script><!-- DECODERS › GRAVES › MAP: where the echoes came from (meteor_place.py, mtmap.css) -->
 <script src="/static/mtstats.js"></script><!-- DECODERS › GRAVES › STATS: LAST HOUR and LAST DAY charts (meteor_hist.py) -->
 <script src="/static/audiolat.js"></script><!-- SETTINGS › RADIMCOM › AUDIO LATENCY: the age of the sound, part by part (audiolat.py, audiolat.css) -->
 </body>

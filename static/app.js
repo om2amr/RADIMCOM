@@ -25430,17 +25430,25 @@ function mtAirName(e, long) {
     `FL${String(Math.round(a.alt_ft / 100)).padStart(3, "0")} · ${a.km} km from here · fit ${a.rms} Hz` +
     `${a.others ? ` · ${a.others} other${a.others > 1 ? "s" : ""} fit almost as well` : ""}`;
 }
+/** What does not work any more (meteor_sat.DEAD): the badge of the table and its tooltip. */
+const MT_DEAD = { rb: ["R/B", "Rocket body"], dead: ["DEAD", "Satellite that does not work any more"], deb: ["DEB", "Debris"] };
+/** The kind of a satellite echo in MT_DEAD, or undefined: from the server, for the log lines from the name. */
+const mtDeadKind = (e) => {
+  if (e.kind !== "sat") return undefined;
+  const k = e.sat && e.sat.type, n = e.log ? e.name || "" : "";
+  return k ? (k === "sat" ? undefined : k) : / DEB\??$/.test(n) ? "deb" : /R\/B/.test(n) ? "rb" : undefined;
+};
 /** Which satellite a SAT echo was (meteor_sat.identify): a short name for the table, the whole text for the detail. */
 function mtSatName(e, long) {
   if (e && e.kind === "plane") return mtAirName(e, long);
   const s = e && e.sat;
   if (!s) return long ? "identifying…" : "";
   if (!s.norad) return long ? `not identified: ${s.why || ""}` : "?";
-  if (!long) return s.name;
+  if (!long) return s.name + (s.others || s.sure === false ? "?" : "");
   if (s.how === "tle") return `${s.name} (NORAD ${s.norad}) · from here AZ ${Math.round(s.az)}° EL ${Math.round(s.el)}° ${s.km} km · ` +
     `found by SAT·TLE along its predicted Doppler (z ${s.z}), receiver offset ${s.offset > 0 ? "+" : ""}${s.offset} Hz`;
-  return `${s.name} (NORAD ${s.norad}) · from here AZ ${Math.round(s.az)}° EL ${Math.round(s.el)}° ${s.km} km · fit ${s.rms} Hz, receiver offset ${s.offset > 0 ? "+" : ""}${s.offset} Hz` +
-    `${s.lit ? "" : " · outside the sector GRAVES lights (less sure)"}${s.others ? ` · ${s.others} other${s.others > 1 ? "s" : ""} fit almost as well (e.g. a train of satellites)` : ""}`;
+  return `${s.name} (NORAD ${s.norad}) · from here AZ ${Math.round(s.az)}° EL ${Math.round(s.el)}° ${s.km} km · ${s.span ? `named from ${s.span} s of its line · ` : ""}fit ${s.rms} Hz, receiver offset ${s.offset > 0 ? "+" : ""}${s.offset} Hz` +
+    `${s.lit ? "" : " · outside the sector GRAVES lights (less sure)"}${s.others ? ` · ${s.others} other${s.others > 1 ? "s" : ""} fit almost as well (e.g. a train of satellites)` : s.sure === false ? " · not sure: a loose fit, it may be another object" : ""}`;
 }
 const MT_GRAVES = 143050000, MT_DIAL = 143049000;
 var mtData = null, mtBusy = false, mtLastEv = "", mtRot = null, mtRotAt = 0, mtRotMsg = "";
@@ -25483,6 +25491,7 @@ function mtReset() {
   mtWf = mtWfNew();
   mtWfDraw(0);
   if (typeof mtBubRender === "function") mtBubRender(null);
+  if (typeof mtSlRender === "function") mtSlRender(null);
 }
 
 // ---------- GRAVES › the small waterfall: ±500 Hz around the carrier (the whole watched band), 2 minutes, the same time axis as the chart under it ----------
@@ -25529,7 +25538,7 @@ const MT_WF_LAG = 1.2;      // over the 1 s of the chart's answers too: the curv
 function mtWfClock(frameMs = performance.now()) {
   // the meteor band: its cells are final ~1.25 s late (its long frames last 1 s: half of one after the moment) and come
   // with the next answer. frameMs: the time of the frame from requestAnimationFrame (even, at the screen's refresh)
-  return mtWf.srvNow && mtWf.off != null ? frameMs / 1000 + mtWf.off - (mtWf.wide !== "1" && mtWf.wide !== "1000" ? 1.8 : MT_WF_LAG) : null;
+  return mtWf.srvNow && mtWf.off != null ? frameMs / 1000 + mtWf.off - (mtWfCoarse() ? MT_WF_LAG : 1.8) : null;
 }
 var mtWfBusy = false, mtWfRaf = 0;
 async function mtWfLoad(v) {
@@ -25586,6 +25595,8 @@ var mtWfLo = mtNum("mtWfLo", 10, 0, 15), mtWfHi = mtNum("mtWfHi", 25, 6, 30);
 // the wide spectrum (±1 / ±8 kHz) is smoothed over a few frames: its noise reaches about half as many dB as the fine
 // cells (p99.9 5.9 vs 11.5 dB), so its dB count MT_WIDE_K times: the same levels look the same in every width
 const MT_WIDE_K = 1.9;
+/** Is it the wide spectrum (~16 Hz bins)? ±1 kHz only when the VFO band is too narrow for its fine cells. */
+const mtWfCoarse = () => mtWf.wide === "1" || (mtWf.wide === "1000" && Number(mtWf.hz.split(":")[2]) < 250);
 const mtWfV = (c, k = 1) => Math.max(0, Math.min(255, ((c * 30 * k) / 255 - mtWfLo) * (255 / Math.max(1, mtWfHi - mtWfLo)))) | 0;
 function mtWfCfgShow() {
   $("mtSchemes").innerHTML = Object.entries(WF_SCHEMES).map(([k, v]) =>
@@ -25662,7 +25673,7 @@ function mtWfBuild(keys = null) {
   const R = Math.max(1, Math.min(nb, mtWfRows()));
   const rowOf = new Int32Array(nb), m = new Uint8Array(R);
   for (let q = 0; q < nb; q++) rowOf[q] = Math.min(R - 1, Math.floor((q * R) / nb));
-  const k = mtWf.wide === "1" || mtWf.wide === "1000" ? MT_WIDE_K : 1;   // the wide spectrum: its noise as the fine one's
+  const k = mtWfCoarse() ? MT_WIDE_K : 1;   // the wide spectrum: its noise as the fine one's
   const grid = mtWfGrid(nb, R);
   const paint = (px, w, x, col) => {
     m.fill(0);
@@ -25834,7 +25845,7 @@ function mtRender() {
   const afcHz = `${d.afc_hz > 0 ? "+" : d.afc_hz < 0 ? "−" : ""}${Math.abs(Math.round(d.afc_hz || 0))} Hz`;
   mtSet($("mtAfcT"), "textContent", d.afc ? `AFC ${afcHz}` : "AFC");
   mtSet($("mtAfcK"), "title", `AFC: the GRAVES carrier is found from the meteors (their trails are at ~0 Hz). The first strong meteor sets it, ` +
-    `then the median Doppler of the last ${12} meteors trims it; with no meteor for 10 minutes it is looked for in the wide spectrum ±8 kHz ` +
+    `the next 12 trim it, then it follows slowly: the last 60 meteors together (the wind in the trails does not move it), at once only when it jumps by 30 Hz; with no meteor for 10 minutes it is looked for in the wide spectrum ±8 kHz ` +
     `(short flashes without drift at one frequency). Only the GRAVES detectors move, the VFO stays where it is.\n` +
     (d.afc ? `Now: the carrier ${afcHz} from where the dial says${d.afc_locked ? " (confirmed by a meteor)" : " (waiting for a meteor)"}. ` +
       `More than a few hundred Hz = set the PPM of the dongle.` : "Off: the carrier exactly where the dial says."));
@@ -25842,6 +25853,7 @@ function mtRender() {
   $("mtFast").checked = !!d.fast;
   $("mtTle").checked = !!d.sat_tle;
   $("mtLines").checked = !!d.sat_lines;
+  mtSrcRender(d);
   mtSet($("mtFastT"), "textContent", d.fast && d.fasts ? `FAST ${d.fasts}` : "FAST");
   $("mtTleK").classList.toggle("warn", !!d.sat_tle && d.enabled && (!d.path || (!d.sat_hz && /listening/.test(d.status))));  // no location / ±8 kHz
   $("mtLinesK").classList.toggle("warn", !!d.sat_lines && !d.sat_hz && d.enabled && /listening/.test(d.status));
@@ -25863,6 +25875,8 @@ function mtRender() {
   const tab = ["live", "stats", "set"].includes(recall("mtTab")) ? recall("mtTab") : "live";
   mtScope(d); mtTable(d);
   if (typeof mtBubRender === "function") mtBubRender(d);      // info bubbles over the waterfall (mtbubble.js)
+  if (typeof mtSlRender === "function") mtSlRender(d);        // the lines of the satellites (mtsatline.js)
+  if (typeof mtgUpdate === "function") mtgUpdate();         // MAP (mtmap.js)
   if (tab === "stats") { mtHours(d); mtDays(d); }
   if (tab === "set") { mtRenderRx(); mtRenderRot(); rotDialDraw("mt", rotorInfo); }
 }
@@ -25914,6 +25928,7 @@ function mtScope(d) {
 /** Moves the curve and the echo marks to the moment t1 (the clock of the waterfall). */
 function mtScopeShift(t1) {
   if (typeof mtBubShift === "function") mtBubShift(t1);
+  if (typeof mtSlShift === "function") mtSlShift(t1);
   const g = document.getElementById("mtScopeMv"), a = mtScopeAt;
   if (!g || !a) return;
   g.setAttribute("transform", `translate(${(-((t1 - a.now) / a.span) * a.W).toFixed(2)},0)`);
@@ -26063,7 +26078,7 @@ async function mtMarkToggle(ts) {
 }
 /** The sub-pages LIVE · STATS · SETTINGS (remembered); the charts are drawn again at their real width when shown. */
 function mtTabShow() {
-  const t = ["live", "hist", "stats", "set", "how"].includes(recall("mtTab")) ? recall("mtTab") : "live";
+  const t = ["live", "hist", "map", "stats", "set", "how"].includes(recall("mtTab")) ? recall("mtTab") : "live";
   $("mtHowBtn").classList.toggle("open", t === "how");
   for (const b of $("mtTabs").querySelectorAll("[data-mt-tab]")) {
     b.classList.toggle("on", b.dataset.mtTab === t);
@@ -26132,6 +26147,7 @@ function mtRowHtml(e) {
     const cls = [e.kind === "plane" || e.kind === "sat" ? "mt-dim" : "", h ? "mt-headrow" : "", mtDet && mtDet.ts === e.ts ? "sel" : ""].join(" ").trim();
     const sn0 = e.kind === "sat" || e.kind === "plane" ? (e.log ? e.name || "" : mtSatName(e)) : "";
     const sn = e.how === "lines" && sn0 === "?" ? "" : sn0;      // UNKNOWN LINE says it
+    const dk = mtDeadKind(e), snT = dk ? sn.replace(/ (DEB|R\/B)(?=\??$)/, "") : sn;      // the badge says it
     const day = e.log || mtView.src === "marks" ? `${new Date(e.ts * 1000).toISOString().slice(5, 10)} ` : "";
     return `<tr class="${cls}" data-ts="${e.ts}" title="${e.det === false && e.log ? "From the log: no detail kept" : "Click: the detail of this echo"}">` +
       `<td class="mt-star${star ? " on" : ""}" data-star="${e.ts}" title="${star ? "Marked: kept for good (click: unmark)" : "Mark: keep this echo and its detail for good"}">${star ? "★" : "☆"}</td>` +
@@ -26139,7 +26155,8 @@ function mtRowHtml(e) {
       `<td class="num">${e.doppler > 0 ? "+" : ""}${e.doppler}</td><td class="num">${e.drift ? e.drift.toFixed(1) : ""}</td><td><span class="mt-k ${k[1]}" title="${k[0]}">${k[2]}</span>` +
       `${sn ? (e.kind === "plane" && e.air && e.air.hex
         ? `<a class="mt-satn" href="https://globe.adsb.fi/?icao=${mtEsc(e.air.hex.toLowerCase())}" target="_blank" rel="noopener" title="${mtEsc(mtSatName(e, true))}\nClick: open on adsb.fi">`
-        : `<span class="mt-satn" title="${mtEsc(mtSatName(e, true))}">`) + mtEsc(sn.length > 18 ? sn.slice(0, 17) + "…" : sn) + (e.kind === "plane" && e.air && e.air.hex ? "</a>" : "</span>") : ""}` +
+        : `<span class="mt-satn" title="${mtEsc(mtSatName(e, true))}">`) + mtEsc(snT.length > 18 ? snT.slice(0, 16) + "…" + (/\?$/.test(snT) ? "?" : "") : snT) + (e.kind === "plane" && e.air && e.air.hex ? "</a>" : "</span>") : ""}` +
+      `${dk ? `<span class="mt-k mt-sat" title="${MT_DEAD[dk][1]}">${MT_DEAD[dk][0]}</span>` : ""}` +
       `${h ? `<span class="mt-k mt-head" title="${h.log ? "Head echo (from the log)" : `Head echo${h.weak ? " (faint, found along its line)" : ""}: ${h.f0 > 0 ? "+" : ""}${h.f0} → ${h.f1 > 0 ? "+" : ""}${h.f1} Hz, ${(h.slope / 1000).toFixed(1)} kHz/s, ${h.t} s before the echo`}">HEAD</span>` : ""}` +
       `${e.fast ? `<span class="mt-hd mt-how" title="Found by FAST (a short ping in the time signal), not by the meteor detector">FAST BURST</span>` : ""}` +
       `${e.how === "tle" ? `<span class="mt-hd mt-how" title="Found by SAT·TLE along the predicted Doppler (too weak for the tracker)${e.z ? `, z ${e.z}` : ""}">KNOWN (TLE)</span>` : ""}` +
@@ -26446,6 +26463,29 @@ $("mtHead").addEventListener("change", () => {
   fetch(mtVfo().base + "/api/meteors", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ head: $("mtHead").checked }) })
     .then((r) => r.json()).then((d) => { mtData = d; mtRender(); }).catch(() => {});
 });
+/** SOURCES in GRAVES › SETTINGS: the orbital elements a satellite echo is compared with, their number and age. */
+function mtSrcRender(d) {
+  if (!d.dead) return;                          // a server before 1.6beta2
+  const age = (t) => { const h = (Date.now() / 1000 - t) / 3600; return h < 1 ? "under 1 h old" : `${Math.floor(h)} h old`; };
+  const num = (n) => Math.round(n).toLocaleString("en"), t = d.tle || {}, all = Object.values(d.dead).filter((x) => x.on);
+  const err = [t.error, ...all.map((x) => x.error)].filter(Boolean);
+  mtSet($("mtSrcV"), "textContent", `${num((t.sats || 0) + all.reduce((a, x) => a + x.n, 0))} objects`);
+  mtSet($("mtSrcAct"), "textContent", t.sats ? `ACTIVE ${num(t.sats)}` : "ACTIVE");
+  for (const el of document.querySelectorAll("[data-mt-dead]")) {
+    const x = d.dead[el.dataset.mtDead];
+    el.checked = x.on;
+    mtSet(el.nextElementSibling, "textContent", x.n ? ` ${num(x.n)}` : "");
+  }
+  const old = [t.fetched, ...all.map((x) => x.fetched)].filter(Boolean), wait = all.some((x) => !x.fetched);
+  mtSet($("mtSrcAge"), "textContent", err.length ? "download failed" : wait ? "downloaded at the next satellite" : old.length ? `up to ${age(Math.min(...old))}` : "not downloaded yet");
+  mtSet($("mtSrcAge"), "title", err.join("\n"));
+  $("mtSrcB").classList.toggle("warn", !!err.length);
+}
+document.querySelectorAll("[data-mt-dead]").forEach((el) => el.addEventListener("change", () => {
+  if (!mtVfo()) return;
+  fetch(mtVfo().base + "/api/meteors", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dead: { [el.dataset.mtDead]: el.checked } }) })
+    .then((r) => r.json()).then((d) => { mtData = d; mtRender(); }).catch(() => {});
+}));
 // the weak detectors (meteor_weak.py): FAST, SAT·TLE, SAT·LINES
 [["mtFast", "fast"], ["mtTle", "sat_tle"], ["mtLines", "sat_lines"]].forEach(([id, key]) => $(id).addEventListener("change", () => {
   if (!mtVfo()) return;

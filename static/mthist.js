@@ -22,7 +22,7 @@ async function mthLoad(force = false) {
     if (v !== mtVfo()) return;
     if (!Array.isArray(j.events)) throw new Error(j.error || "no answer");
     const ev = j.events.slice().reverse();
-    const sig = JSON.stringify(ev.map((e) => [e.ts, e.det, e.sat && e.sat.name, e.air && e.air.hex, !!e.head]));
+    const sig = JSON.stringify(ev.map((e) => [e.ts, e.det, e.sat && [e.sat.name, e.sat.sure, e.sat.span], e.air && e.air.hex, !!e.head]));
     const changed = key !== mtHist.key || sig !== mtHist.sig || j.page !== mtHist.page;
     Object.assign(mtHist, { page: j.page, pages: j.pages, total: j.total, at: Date.now(), err: j.error || "",
       key: `${v.base}|${kind}|${min}|${j.page}` });

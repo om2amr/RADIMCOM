@@ -399,6 +399,92 @@ class MeteorTest(unittest.TestCase):
         self.assertIsNone(bad["norad"], bad)
         self.assertIsNone(ms.identify(pts, None)["norad"])
 
+    def test_satellite_named_again_from_its_whole_line(self):
+        """The name of the first seconds is replaced by that of the whole line; a sure one the line denies loses "sure"."""
+        with tempfile.TemporaryDirectory() as d:
+            c = meteor.MeteorCounter("t", path=os.path.join(d, "m.json"))
+            line = [(100.0 + i, 50.0 - 40 * i) for i in range(12)]
+            det = {"t0": 103.0, "dt": 0.1, "n": 30, "curve": [[103, 1], [104, 2]]}
+            e = {"ts": 104.0, "kind": "sat", "sat": {"norad": 1, "name": "A", "sure": False, "others": 9}}
+            c.details[104.0], c.rx_offsets = det, [[104, 200.0], [50, 5.0]]
+            new = {"norad": 2, "name": "B", "sure": True, "others": 0, "rms": 3.0, "offset": 7, "curve": [list(p) for p in line]}
+            c._sat_name = lambda pts, qth: dict(new)
+            c._sat_rename(e, line)
+            self.assertEqual((e["sat"]["name"], e["sat"]["span"]), ("B", 11.0))
+            self.assertEqual([p[0] for p in det["curve"]], [103.0, 104.0, 105.0, 106.0])
+            self.assertEqual(c.rx_offsets, [[50, 5.0], [104, 7]])
+            c._sat_name = lambda pts, qth: {"norad": None, "why": "no"}
+            c._sat_rename(e, line)
+            self.assertEqual((e["sat"]["name"], e["sat"]["sure"]), ("B", False))
+            c._sat_rename(e, line)
+            self.assertIsNone(e["sat"]["norad"])
+            self.assertEqual(c.rx_offsets, [[50, 5.0]])
+
+    def test_dead_sources(self):
+        """Each kind has its own file, a kind switched off is not loaded, debris of a COSMOS is debris."""
+        import meteor_sat as ms
+        l1 = "1 25544U 98067A   26357.50000000  .00016717  00000-0  10270-3 0  9005"
+        l2 = "2 25544  51.6400 208.9163 0006317  69.9862  25.2906 15.49560000    12"
+        real, down = dict(ms.DEAD), ms._download
+        with tempfile.TemporaryDirectory() as d:
+            try:
+                for k, names in (("rb", ["SL-16 R/B"]), ("dead", ["COSMOS 1", "COSMOS 2251 DEB"]), ("deb", ["COSMOS 2251 DEB", "CZ-6A DEB"])):
+                    ms.DEAD[k] = (real[k][0], os.path.join(d, k))
+                    with open(ms.DEAD[k][1], "w") as f:
+                        for n in names:
+                            no = 10000 + sum(map(ord, n))
+                            f.write(f"{n}\n{l1.replace('25544', str(no))}\n{l2.replace('25544', str(no))}\n")
+                asked = []
+                ms._download = lambda *a: asked.append(a)
+                sets = ms._dead_sets([], {"rb", "dead"})
+                self.assertEqual([x[1] for x in sets], [["SL-16 R/B"], ["COSMOS 1"]])
+                self.assertEqual({k: (v["on"], v["n"]) for k, v in ms.dead_state({"rb", "dead"}).items()},
+                                 {"rb": (True, 1), "dead": (True, 1), "deb": (False, 2)})
+                self.assertEqual([x[1] for x in ms._dead_sets([], {"deb"})], [["COSMOS 2251 DEB", "CZ-6A DEB"]])
+                self.assertIsNone(ms._dead["rb"]["arr"])
+                self.assertEqual(asked, [])
+            finally:
+                ms.DEAD.update(real)
+                ms._download = down
+                for v in ms._dead.values():
+                    v.update(key=None, arr=None, names=[], norads=[], count=(None, 0))
+
+    def test_identify_debris(self):
+        """The dead objects have a file of their own: a rocket body is named; a piece of debris only when no working
+        satellite fits about as well (here the same orbit twice)."""
+        import meteor_sat as ms
+        from sgp4.api import Satrec, SatrecArray
+        l1 = "1 25544U 98067A   26357.50000000  .00016717  00000-0  10270-3 0  9005"
+        l2 = "2 25544  51.6400 208.9163 0006317  69.9862  25.2906 15.49560000    12"
+        sat = Satrec.twoline2rv(l1, l2)
+        tx, qth = (meteor.GRAVES_LAT, meteor.GRAVES_LON), (48.69, 17.88)
+        t0 = (sat.jdsatepoch + sat.jdsatepochF - 2440587.5) * 86400
+        one = SatrecArray([sat])
+        for a in range(0, 86400, 20):           # a moment when it is over both
+            t = t0 + a + np.arange(0, 20.0, 0.5)
+            _, r, v = ms._ecef(one, t)
+            if ms._look(r, ms._site(*tx))[0].min() > 12 and ms._look(r, ms._site(*qth))[0].min() > 5:
+                break
+        f = ms.bistatic_doppler(r, v, ms._site(*tx)[0], ms._site(*qth)[0], meteor.GRAVES_HZ)[0]
+        pts = list(zip(t, f))
+        far = Satrec.twoline2rv(l1, l2.replace("208.9163", "028.9163"))
+        real = ms._elements, ms._dead_sets
+        try:
+            ms._elements = lambda: (SatrecArray([far]), ["WORKING"], ["00001"])
+            ms._dead_sets = lambda known, kinds: [(one, ["SL-16 R/B"], ["25544"])]
+            self.assertEqual(ms.identify(pts, qth, tx, meteor.GRAVES_HZ)["name"], "SL-16 R/B")
+            ms._elements = lambda: (one, ["WORKING"], ["00001"])
+            ms._dead_sets = lambda known, kinds: [(one, ["COSMOS 2251 DEB"], ["25544"])]
+            self.assertEqual(ms.identify([(a, b + 8 * (-1) ** i) for i, (a, b) in enumerate(pts)], qth, tx, meteor.GRAVES_HZ)["name"], "WORKING")
+            ms._dead_sets = lambda known, kinds: []
+            self.assertEqual(ms.identify(pts, qth, tx, meteor.GRAVES_HZ)["name"], "WORKING")
+            # the receiver offset known (AFC): the same shape at another frequency is not it
+            self.assertEqual(ms.identify(pts, qth, tx, meteor.GRAVES_HZ, offset=(0.0, 20.0))["type"], "sat")
+            self.assertIsNone(ms.identify([(a, b + 150) for a, b in pts], qth, tx, meteor.GRAVES_HZ, offset=(0.0, 20.0))["norad"])
+            self.assertTrue(ms.identify([(a, b + 150) for a, b in pts], qth, tx, meteor.GRAVES_HZ)["norad"])
+        finally:
+            ms._elements, ms._dead_sets = real
+
     def test_identify_aircraft(self):
         """An aircraft over southern Germany: its bistatic Doppler found among others; the receiver offset is known."""
         import meteor_air as ma
@@ -480,6 +566,53 @@ class MeteorTest(unittest.TestCase):
         for e in ev[1:]:
             self.assertLess(abs(e["doppler"]), 40, ev)
 
+    def test_afc_slow_after_the_first_meteors(self):
+        """The wind in the trails does not move the carrier, a slow drift of the crystal and a jump do; over a restart
+        it stays as it was."""
+        rng = np.random.default_rng(5)
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "m.json")
+            c = meteor.MeteorCounter(path=path)
+
+            def hear(n, carrier):
+                moves = 0
+                for _ in range(n):
+                    was = c.afc_hz
+                    c._afc_meteor({"doppler": round(carrier + rng.normal(0, 17) - was), "snr": 20.0}, 0.0, was)
+                    moves += c.afc_hz != was
+                return moves
+            hear(200, -39.0)
+            self.assertTrue(c.afc_slow)
+            self.assertAlmostEqual(c.afc_hz, -39, delta=9)
+            self.assertLessEqual(hear(600, -39.0), 2)               # ~5 hours: hardly a correction (before: ~30)
+            for i in range(40):
+                hear(10, -39.0 + i)                                 # 40 Hz in 400 meteors: it follows
+            self.assertAlmostEqual(c.afc_hz, 0, delta=14)
+            hear(40, 90.0)                                          # another dongle: at once
+            self.assertAlmostEqual(c.afc_hz, 90, delta=14)
+            c._dirty = True
+            c.save()
+            b = meteor.MeteorCounter(path=path)
+            self.assertTrue(b.afc_slow and b.afc_locked)
+            b._afc_meteor({"doppler": 45, "snr": 25.0}, 0.0, b.afc_hz)     # one meteor in a strong wind: no first lock
+            self.assertEqual(b.afc_hz, c.afc_hz)
+
+    def test_threshold_higher_far_from_the_carrier(self):
+        """The same level just over THR is an echo near the carrier, not at 300 Hz; a stronger one is an echo there too."""
+        for off, over, want in ((20.0, 0.3, 1), (300.0, 0.3, 0), (300.0, 1.2, 1), (-300.0, 0.3, 0)):
+            c = meteor.MeteorCounter(path=os.path.join(tempfile.gettempdir(), "no_such_meteor.json"))
+            c.set_afc(False)
+            c.set_enabled(True)
+            c._setup(FS, DIAL)
+            k = int(np.argmin(np.abs(c.bin_hz - off)))
+            n = int(6 / c.dt)
+            for i in range(n + 8):
+                p = np.ones(len(c.bin_hz))
+                if i >= n:
+                    p[k] = 10 ** ((c.threshold_db + over) / 10)
+                c._frame(p, T0 + i * c.dt)
+            self.assertEqual(int(c._ev is not None), want, (off, over))
+
     def test_afc_off_keeps_the_dial(self):
         with tempfile.TemporaryDirectory() as d:
             c = meteor.MeteorCounter(path=os.path.join(d, "m.json"))
@@ -524,11 +657,12 @@ class MeteorTest(unittest.TestCase):
         the ping gets the fine cells too."""
         import base64
         _, c = run(baseband(11, [(5.0, 10.0, 100.0, 0.1, 0.0), (5.0, 10.0, 106.0, 0.1, 0.0),
-                                 (7.0, 7.2, -60.0, 0.3, 0.0)]))
+                                 (7.0, 7.2, -60.0, 0.3, 0.0), (8.0, 10.0, 800.0, 0.3, 0.0)]))
         meteor.time.time, real = (lambda: T0 + 10.5), meteor.time.time
         try:
             w = c.waterfall(span=10, cols=1000)
             nw = c.waterfall(span=10, wide="narrow", cols=1000)
+            kw = c.waterfall(span=10, wide="wide1k", cols=1000)
             lw = c.waterfall(span=600, cols=1000)
         finally:
             meteor.time.time = real
@@ -551,6 +685,15 @@ class MeteorTest(unittest.TestCase):
         hot = ks[cols[:, p] > 10 * 255 / meteor.WF_DB] * cell - T0
         self.assertAlmostEqual(hot.min(), 7.0, delta=0.03)
         self.assertAlmostEqual(hot.max(), 7.2, delta=0.03)
+        khz = np.array(kw["hz"])                                    # ±1 kHz: the same cells, 4 Hz each
+        self.assertEqual(len(khz), 501)
+        kc = np.array([np.frombuffer(base64.b64decode(b), np.uint8) for _, b in kw["cols"]], int)
+        kt = np.array([k for k, _ in kw["cols"]]) * cell - T0
+        hot = kt[kc[:, int(np.argmin(abs(khz + 60)))] > 10 * 255 / meteor.WF_DB]
+        self.assertAlmostEqual(hot.min(), 7.0, delta=0.03)
+        self.assertAlmostEqual(hot.max(), 7.2, delta=0.03)
+        far = kc[(kt > 8.5) & (kt < 9.5)].mean(axis=0)
+        self.assertAlmostEqual(khz[int(np.argmax(far))], 800, delta=3)
         ev, c = run(baseband(15, [(6.0, 6.2, -60.0, 0.3, 0.0)]))     # alone (the tones above are an echo too)
         self.assertEqual(len(ev), 1, ev)
         d = c.detail(ev[0]["ts"])
