@@ -90,6 +90,9 @@ Change log
 ----------
 (also in CHANGELOG.md)
 
+Ver. 1.6beta2
+(test beta, GitHub branch 1.6beta2; continues 1.6beta1)
+
 Ver. 1.6beta1
 (test beta, GitHub branch 1.6beta1; continues 1.5)
 - New decoder METEOR-M (DECODERS > WEATHER > METEOR-M): pictures of the weather satellites Meteor-M N2-3 and N2-4 on 137 MHz,
