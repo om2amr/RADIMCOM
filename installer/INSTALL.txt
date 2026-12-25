@@ -90,6 +90,9 @@ Change log
 ----------
 (also in CHANGELOG.md)
 
+Ver. 1.6beta3
+(test beta, GitHub branch 1.6beta3; continues 1.6beta2)
+
 Ver. 1.6beta2
 (test beta, GitHub branch 1.6beta2; continues 1.6beta1)
 - METEOR-M: new receiver for weak signals, needs about 3 dB less signal than the old one. With METEOR-M on on two or more VFOs

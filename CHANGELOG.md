@@ -1,5 +1,9 @@
 # Changelog
 
+## Ver. 1.6beta3
+
+Test beta (GitHub branch `1.6beta3`; continues 1.6beta2).
+
 ## Ver. 1.6beta2
 
 Test beta (GitHub branch `1.6beta2`; continues 1.6beta1).
