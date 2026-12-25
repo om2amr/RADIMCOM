@@ -36,6 +36,7 @@
 <link rel="stylesheet" href="/static/amsatstat.css"><!-- SATELLITES: AMSAT status, HEARD (amsatstat.js) -->
 <link rel="stylesheet" href="/static/audiolat.css"><!-- SETTINGS › RADIMCOM › AUDIO LATENCY (audiolat.js) -->
 <link rel="stylesheet" href="/static/gnss.css"><!-- DECODERS › GPS (gnss.js) -->
+<link rel="stylesheet" href="/static/lrpt.css"><!-- DECODERS › METEOR-M (lrpt.js) -->
 <link rel="stylesheet" href="/static/multivfo.css"><!-- MULTI VFO: more VFOs in the spectrum (multivfo.js) -->
 <!-- SET → SKINS: the chosen finish is applied before the first paint (app.js keeps it up to date) -->
 <script>try { const d = document.documentElement, k = localStorage.getItem("skin"), c = localStorage.getItem("skinPaint");
@@ -763,7 +764,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <table class="ft8-tbl">
           <colgroup><col class="c-utc"><col class="c-snr"><col class="c-dt"><col class="c-hz"><col class="c-km"><col class="c-f"><col><col class="c-cty"><col class="c-cty"></colgroup>
           <thead><tr><th>UTC</th><th title="Signal-to-noise ratio in 2.5 kHz">SNR dB</th><th class="num" title="Time offset from the PC clock">DT s</th>
-            <th class="num" title="Audio offset in the 0–3 kHz passband">AF Hz</th><th class="num" title="Distance from our locator to the centre of the sending station's locator (from this message or one heard before), great circle">km</th><th class="num">kHz</th><th class="ft8-msg-th">Message<span class="ft8-only" id="ft8Only" title="Show only some decodes (messages to me always stay). The NEW kinds add up; CQ/73 narrows them to the stations free to call (CQ, or a QSO ending with RR73 / RRR / RR / 73), which a double click answers at once"><span class="lbl">ONLY</span><label title="NEW DXCC or NEW BAND (needs NEEDED)"><input type="checkbox" data-fo="dx">DXCC/BAND</label><label title="NEW GRID: the locator not yet on this band (needs NEEDED)"><input type="checkbox" data-fo="grid">GRID</label><label title="NEW CALL: never worked (needs NEEDED)"><input type="checkbox" data-fo="call">CALL</label><label title="Only stations that can be called at once (a double click): calling CQ, or just ending a QSO with RR73 / RRR / RR / 73"><input type="checkbox" data-fo="cq">CQ/73</label></span></th><th class="cty" title="Country of the called station, from its callsign prefix">To</th><th class="cty" title="Country of the sending station, from its callsign prefix">From</th></tr></thead>
+            <th class="num" title="Audio offset in the 0–3 kHz passband">AF Hz</th><th class="num" title="Distance from our locator to the centre of the sending station's locator (from this message or one heard before), great circle">km</th><th class="num">kHz</th><th class="ft8-msg-th"><span class="ft8-msg-t">Message</span><span class="ft8-only" id="ft8Only" title="Show only some decodes (messages to me always stay). The NEW kinds add up; CQ/73 narrows them to the stations free to call (CQ, or a QSO ending with RR73 / RRR / RR / 73), which a double click answers at once"><span class="lbl">ONLY</span><label title="NEW DXCC or NEW BAND (needs NEEDED)"><input type="checkbox" data-fo="dx">DXCC/BAND</label><label title="NEW GRID: the locator not yet on this band (needs NEEDED)"><input type="checkbox" data-fo="grid">GRID</label><label title="NEW CALL: never worked (needs NEEDED)"><input type="checkbox" data-fo="call">CALL</label><label title="Only stations that can be called at once (a double click): calling CQ, or just ending a QSO with RR73 / RRR / RR / 73"><input type="checkbox" data-fo="cq">CQ/73</label></span></th><th class="cty" title="Country of the called station, from its callsign prefix">To</th><th class="cty" title="Country of the sending station, from its callsign prefix">From</th></tr></thead>
           <tbody id="ft8Rows"></tbody>
         </table>
         <div id="ft8Empty" class="ft8-empty">No messages yet.</div>
@@ -903,6 +904,31 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         </table>
         <div id="cellscanEmpty" class="ft8-empty">No cells yet. Press a SWEEP key, or tune the VFO into a mobile band.</div>
       </div>
+    </section>
+
+    <!-- METEOR-M (lrpt.py + lib\lrpt\lrpt_rx.exe: pictures of the Meteor-M weather satellites); static/lrpt.js, lrpt.css -->
+    <section class="card ft8 lrpt" id="lrptCard" data-dec="lrpt" hidden>
+      <div class="ft8-head">
+        <label class="key small toggle" data-dec-on="lrpt" title="METEOR-M on/off: tunes the VFO to 137.5 MHz when neither 137.9 nor 137.1 MHz is in its band, waits for the passes and receives them by itself"><input id="lrptOn" type="checkbox">ON</label>
+        <select id="lrptSel" title="The pass received now (LIVE) or a saved one"><option value="live">LIVE</option></select>
+        <select id="lrptView" title="Channels of the picture: colours 221 / 321 by day, infrared (inverted: cold clouds are white) at night"><option value="auto">AUTO</option></select>
+        <label class="key small toggle" title="Coastlines and state borders over the picture; the circle is your station"><input id="lrptBorders" type="checkbox">BORDERS</label>
+        <label class="key small toggle" title="Stretches each channel to the full range of brightness"><input id="lrptStretch" type="checkbox">CONTRAST</label>
+        <label class="key small toggle" title="The picture on the globe, where the satellite saw it: drag to turn, wheel to zoom; lost blocks show the map"><input id="lrpt3d" type="checkbox">3D</label>
+        <button class="key small" id="lrptPng" title="Download the picture as shown (PNG, full size, north up)">PNG</button>
+        <button class="key small" id="lrptDel" title="Delete the saved pass shown" disabled>DELETE</button>
+      </div>
+      <div class="lrpt-grid">
+        <div class="sdg-b lrpt-b off" id="lrptSatB"><b>SATELLITE</b><span class="v" id="lrptSat">–</span><span id="lrptPos">–</span><span id="lrptPhase">off</span></div>
+        <div class="sdg-b lrpt-b lrpt-sig off" id="lrptSigB"><b>SIGNAL</b><span class="v" id="lrptHz">–</span><span id="lrptSnr">–</span><span id="lrptFr">–</span><span class="muted" id="lrptOff">–</span><canvas id="lrptSym" width="72" height="72" title="The symbols (OQPSK): four separate clouds are a good signal"></canvas></div>
+        <div class="sdg-b lrpt-b off" id="lrptPicB"><b>PICTURE</b><span class="v" id="lrptPicT">–</span><span id="lrptPicN">–</span><span id="lrptPicC">–</span><span class="muted" id="lrptPicF">–</span></div>
+        <div class="sdg-b lrpt-b" id="lrptNextB"><b>NEXT PASSES</b><div class="lrpt-next" id="lrptNext"><span>–</span></div></div>
+      </div>
+      <div class="lrpt-box" id="lrptBox">
+        <div class="lrpt-wrap" id="lrptWrap" hidden><canvas id="lrptImg" width="1568" height="0"></canvas><canvas id="lrptLines" width="1568" height="0"></canvas></div>
+        <div id="lrptEmpty" class="ft8-empty">No picture yet. Switch METEOR-M ON: it receives every pass over the horizon by itself.</div>
+      </div>
+      <div class="lrpt-box lrpt-globe" id="lrptGlobe" hidden><div id="lrptGlobeNote" class="ft8-empty lrpt-globe-note" hidden></div></div>
     </section>
 
     <!-- GPS (gnss.py + lib\gnss\pocket_trk.exe of PocketSDR: position, time, satellites); static/gnss.js, gnss.css -->
@@ -4105,6 +4131,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/bpsk.js"></script><!-- DECODERS › BPSK (bpsk.py, funcube.py) -->
 <script src="/static/cellscan.js"></script><!-- DECODERS › CELLS (cellscan.py) -->
 <script src="/static/gnss.js"></script><!-- DECODERS › GPS (gnss.py) -->
+<script src="/static/lrpt.js"></script><!-- DECODERS › METEOR-M (lrpt.py) -->
 <script src="/static/navtex.js"></script><!-- DECODERS › NAVTEX (navtex.py) -->
 <script src="/static/iqplay.js"></script><!-- IQ PLAYER (iqplay.py) -->
 <script src="/static/atc.js"></script><!-- AUDIO › ATC: airband speech to text, subtitle in the AD (atc.py) -->
@@ -4140,6 +4167,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/ft8globe.js"></script><!-- DECODERS › FT8: the stations map as a globe with the gray line (WebGL2) -->
 <script src="/static/decglobe.js"></script><!-- DECODERS › WSPR and HFDL › MAP: their maps as the globe -->
 <script src="/static/satglobe.js"></script><!-- SATELLITES › MAP: the satellites above the globe at their altitude -->
+<script src="/static/lrptglobe.js"></script><!-- DECODERS › METEOR-M › 3D: the picture on the globe (lrpt.py) -->
 <script src="/static/colorsedit.js"></script><!-- colour editor of the spectrum / waterfall schemes (double click on a scheme) -->
 <script src="/static/specphoto.js"></script><!-- SPECTRUM SETTINGS › Photo: own picture as the spectrum background -->
 <script src="/static/adsbehs.js"></script><!-- ADS-B › WIND, the EHS and TCAS RA lines of an aircraft (ehs.py) -->

@@ -4,6 +4,27 @@
 
 Test beta (GitHub branch `1.6beta1`; continues 1.5).
 
+- **New decoder: METEOR-M** (DECODERS › WEATHER › METEOR-M). Pictures of the weather satellites Meteor-M N2-3 and N2-4
+  (LRPT, 137.9 / 137.1 MHz), live line by line. ON tunes the VFO when needed, waits for the passes and receives each of them by
+  itself with its own Doppler correction; a finished pass is saved in `data\lrpt` (PNG and all the channels). Colours by
+  day, infrared at night or a single channel, coastlines and state borders over the picture (Natural Earth 1:10m).
+  - **3D: the picture on a globe**, where the satellite saw it: drag to turn, wheel to zoom. Lost blocks show the map, day and
+    night are those of the pass; during a pass the picture grows with the satellite above it.
+  - The receiver is `lrpt_rx.exe`, own Viterbi decoder on parts of meteor_demod and meteor_decode by dbdexter (MIT). It takes the
+    differential code off after the Viterbi decoder, which gains 2–3 dB: 2–5 times more blocks from the same recordings.
+  - Tested live on N2-4 (day and night) and N2-3; the signal of N2-3 is weak (its antenna did not open fully), many of its passes
+    give no picture. Needs a dongle of its own and an antenna for 137 MHz.
+  - Cost, measured: receiving about 12 % of one core + 4.5 % for `lrpt_rx`, searching for the signal 21 %, nothing while no
+    Meteor-M is over the horizon. 3D: 8 ms of the server for a whole pass, 0.1 ms of the browser for a redraw, about 40 MB of
+    graphics memory. See [METEOR-M](docs/decoders/meteor-m.md).
+- **SATELLITES › PASSES: TRACK takes the pass you chose.** A double click on a pass (or TRACK in its detail) opens that pass on the
+  TRACK page and the rotor is planned for it; before, it was always the next pass of the satellite. After it the tracking goes
+  on with the following pass.
+- **FT8: switching TX on switches MIC TX off**, so the audio of a microphone, TUNE or DVK left on is not sent together with FT8.
+- **TX MON / level:** the silence of an armed MIC TX no longer cuts into the measured audio of FT8 (it looked like a wide
+  signal).
+- **FT8 table:** in a narrow window the ONLY filters go under *Message* and wrap, nothing is cut off.
+
 ## Ver. 1.5
 
 What is new against 1.4 (tested in the betas `1.5beta1` … `1.5beta5`).

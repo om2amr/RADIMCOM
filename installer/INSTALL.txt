@@ -31,8 +31,8 @@ Features
 - DAB / DAB+ digital radio (Band III): station list, DLS text, slideshow (via welle-cli).
 - VDL2 (aircraft data link, via dumpvdl2): EU or US channels, all channels of the region at once.
 - ISM decoder: devices on 433 and 868 MHz, such as weather sensors (via rtl_433).
-- More decoders: ADS-B, AIS, HFDL, NAVTEX, GPS, CELLS (GSM / LTE / NB-IoT), WSPR, Q65 / JT65, MSK144, BPSK, GRAVES meteor echoes; COMPOSITE map of all
-  of them (with an ADS-B RECEIVER and STCA); PROPAGATION (space weather, aurora, HF bands).
+- More decoders: ADS-B, AIS, HFDL, NAVTEX, GPS, CELLS (GSM / LTE / NB-IoT), WSPR, Q65 / JT65, MSK144, BPSK, GRAVES meteor echoes, METEOR-M
+  weather satellite pictures; COMPOSITE map of all of them (with an ADS-B RECEIVER and STCA); PROPAGATION (space weather, aurora, HF bands).
 - ATC speech to text (experimental, heavy on the CPU): the airband voice as text by a local Whisper model.
 - Satellite tracking in the SATELLITES tab: passes, world map, Doppler correction of the receiver
   and a K3NG antenna rotor over USB.
@@ -92,6 +92,14 @@ Change log
 
 Ver. 1.6beta1
 (test beta, GitHub branch 1.6beta1; continues 1.5)
+- New decoder METEOR-M (DECODERS > WEATHER > METEOR-M): pictures of the weather satellites Meteor-M N2-3 and N2-4 on 137 MHz,
+  live line by line, with coastlines and borders. ON waits for the passes and receives them by itself; saved in data\lrpt.
+  3D lays the picture on a globe (drag to turn, wheel to zoom). About 17 % of one core while receiving, 21 % while searching
+  for the signal, nothing without a satellite. N2-3 is weak (its antenna did not open fully). Receiver based on meteor_demod
+  and meteor_decode (dbdexter).
+- SATELLITES > PASSES: a double click on a pass (or TRACK in its detail) tracks that pass, not always the next one.
+- FT8: switching TX on switches MIC TX off, so its audio is not sent together with FT8. TX MON no longer shows FT8 as a wide
+  signal while MIC TX is armed. In a narrow window the ONLY filters wrap and are not cut off.
 
 Ver. 1.5
 (what is new against 1.4, tested in the betas 1.5beta1 - 1.5beta5)

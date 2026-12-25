@@ -39,6 +39,7 @@ Decoders:
 | [ISM](decoders/ism.md) | 433 / 868 MHz devices via rtl_433 |
 | [CELLS](decoders/cells.md) | GSM, LTE and NB-IoT cells: the information the base stations broadcast, sweep of the mobile bands, own decoder |
 | [GPS](decoders/gps.md) | GPS L1 C/A: satellites, position fix, GPS time, SYNC PC, clock error of the dongle, via pocket_trk of PocketSDR |
+| [METEOR-M](decoders/meteor-m.md) | pictures of the weather satellites Meteor-M N2-3 and N2-4 (LRPT, 137 MHz), borders, on a 3D globe |
 | [MSK144](decoders/msk144.md) | Meteor scatter (MSK144) on 6 m and 2 m, own decoder, no PC clock needed |
 | [GRAVES](decoders/meteors.md) | Echoes of the GRAVES radar (143.050 MHz): meteors per hour and day, head echoes (also faint ones), satellites and aircraft told apart by their physics and identified, fine waterfall, sound, recordings |
 | [NAVTEX](decoders/navtex.md) | Maritime safety information on 518 / 490 / 4209.5 kHz and HF MSI, own SITOR-B decoder |

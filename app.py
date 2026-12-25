@@ -66,6 +66,7 @@ import community_vfo
 import navtex as navtex_mod
 import cellscan as cellscan_mod
 import gnss as gnss_mod
+import lrpt as lrpt_mod
 import atc as atc_mod
 import iqplay
 import meteor
@@ -452,6 +453,7 @@ bpsk_dec = bpsk_mod.BpskDecoder(on_decode=lambda d: decoder_event("bpsk", d), on
 navtex_dec = navtex_mod.NavtexDecoder(on_event=decoder_event)
 cell_scan = cellscan_mod.CellScanner(on_event=decoder_event)
 gnss_rx = gnss_mod.Gnss(on_event=decoder_event)       # DECODERS › UTILITY › GPS (pocket_trk of PocketSDR)
+lrpt_rx = lrpt_mod.Lrpt(on_event=lambda kind, d: hub.event(kind, d))   # DECODERS › WEATHER › METEOR-M
 atc_stt = atc_mod.AtcStt(on_event=decoder_event, on_state=lambda: hub.event("status", state()))   # ATC key: airband speech to text
 meteors = meteor.MeteorCounter(_tag, on_echo=lambda e: decoder_event("meteor", e))
 
@@ -562,7 +564,7 @@ def state():
     capable = tx_capable()
     return rig_tx_state(dict(receiver.state(), ft8=ft8.enabled, ft8_error=ft8.error, wspr=wspr_dec.enabled, wspr_error=wspr_dec.error, wspr_info=wspr_dec.info, wspr_prog=wspr_dec.progress(), msk144=msk_dec.enabled, msk144_error=msk_dec.error, msk144_info=msk_dec.info, meteor=meteors.enabled, meteor_error=meteors.error, meteor_info=meteors.info, wefax=wefax.enabled, cw=cw.enabled, rtty=rtty.enabled, packet=packet.enabled, pocsag=pocsag.enabled, sonde=sonde.enabled, sonde_multi=sonde.multi,
                 sstv=sstv.enabled, acars=acars.enabled, vdl2=vdl2.enabled, vdl2_error=vdl2.error, vdl2_na=VDL2_NA, vdl2_region=vdl2.region, cpdlc=acars.cpdlc_on,
-                dsd=dsd.info(), dab=dab.enabled, dab_error=dab.error, dab_na=DAB_NA, dab_channel=dab.channel, dab_sids=cfg.get("dab_sids") or {}, ism=ism.enabled, ism_error=ism.error, ism_raw=ism.raw, hfdl=hfdl.enabled, hfdl_error=hfdl.error, ais=ais.enabled, ais_error=ais.error, adsb=adsb.enabled, adsb_error=adsb.error, ism_hz=cfg.get("ism_hz", ISM_DEFAULT), audio_muted=audio_muted(), recording=recorder.state(), iq_rec=iq_recorder.state(), retro=retro.state(), **q65_dec.status(), **bpsk_dec.status(), **navtex_dec.status(), **cell_scan.status(), **gnss_rx.status(), **atc_stt.status(), **drm_dec.status(),logs={k: log_on(k) for k in LOG_KEYS},
+                dsd=dsd.info(), dab=dab.enabled, dab_error=dab.error, dab_na=DAB_NA, dab_channel=dab.channel, dab_sids=cfg.get("dab_sids") or {}, ism=ism.enabled, ism_error=ism.error, ism_raw=ism.raw, hfdl=hfdl.enabled, hfdl_error=hfdl.error, ais=ais.enabled, ais_error=ais.error, adsb=adsb.enabled, adsb_error=adsb.error, ism_hz=cfg.get("ism_hz", ISM_DEFAULT), audio_muted=audio_muted(), recording=recorder.state(), iq_rec=iq_recorder.state(), retro=retro.state(), **q65_dec.status(), **bpsk_dec.status(), **navtex_dec.status(), **cell_scan.status(), **gnss_rx.status(), **lrpt_rx.status(), **atc_stt.status(), **drm_dec.status(),logs={k: log_on(k) for k in LOG_KEYS},
                 **doppler_trsp(), antenna=cfg.get("antenna", ""),
                 **(globals()["nc_session"].state() if "nc_session" in globals() else {}),   # NC (noisecancel.py)
                 spy=receiver.spy_server.brief() if receiver.spy_server else None,   # SpyServer clients: VFO display icon (spyshare.py)
@@ -747,6 +749,7 @@ bpsk_dec.configure(cfg)
 navtex_dec.configure(cfg)
 cell_scan.configure(cfg)
 gnss_rx.configure(cfg)
+lrpt_rx.configure(cfg)
 meteors.set_enabled(cfg.get("meteor", False))
 wefax.slant_ppm = float(cfg.get("wefax_slant_ppm", 0.0))
 wefax.afc_vfo = bool(cfg.get("wefax_afc_vfo", True))
@@ -782,6 +785,7 @@ def on_raw(raw, fs, center_hz):
     adsb.feed_raw(raw, fs, center_hz)
     cell_scan.feed_raw(raw, fs, center_hz)
     gnss_rx.feed_raw(raw, fs, center_hz)
+    lrpt_rx.feed_raw(raw, fs, center_hz)
     if sonde.enabled and sonde.multi:
         sonde.feed_wide(raw, fs, center_hz, visible_view(fs, center_hz))
     if cw.enabled and cw.span == "visible":
@@ -868,7 +872,7 @@ def cors(resp):
     resp.headers["Access-Control-Allow-Origin"] = "*"
     resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
     resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, DELETE, OPTIONS"
-    resp.headers["Access-Control-Expose-Headers"] = "X-Sample-Rate, X-Channels, X-Rate, X-Seq"   # X-Rate / X-Seq: /api/txmon
+    resp.headers["Access-Control-Expose-Headers"] = "X-Sample-Rate, X-Channels, X-Rate, X-Seq, X-Rows, X-Key"   # X-Rate / X-Seq: /api/txmon, X-Rows / X-Key: /api/lrpt
     return resp
 
 
@@ -1302,6 +1306,7 @@ q65_mod.register(app, q65_dec)      # /api/q65: DECODERS › Q65 / JT65 (jt9 of 
 bpsk_mod.register(app, bpsk_dec)    # /api/bpsk: DECODERS › BPSK (satellite telemetry: FUNcube AO-40 FEC, AX.25)
 cellscan_mod.register(app, cell_scan, receiver)    # /api/cellscan: DECODERS › CELLS (GSM / LTE / NB-IoT cells)
 gnss_mod.register(app, gnss_rx, receiver)    # /api/gnss: DECODERS › GPS (position, time, satellites)
+lrpt_mod.register(app, lrpt_rx, receiver)    # /api/lrpt: DECODERS › METEOR-M (pictures of the weather satellites)
 navtex_mod.register(app, navtex_dec)    # /api/navtex: DECODERS › NAVTEX (SITOR-B maritime safety information)
 drm_mod.register(app, drm_dec)      # /api/drm: the DRM tab (DRM mode: Dream's state, the stations heard)
 atc_mod.register(app, atc_stt, lambda on: (cfg.__setitem__("atc", on), save_config_later()))   # /api/atc: ATC key
@@ -1397,6 +1402,7 @@ import mictx  # noqa: E402
 mic_tx = mictx.MicTx(   # MIC key: the page's microphone through the FT-897's DATA input (SSB as DIG, FM as PKT)
     data(mictx.SETTINGS_FILE), rig_follow, lambda: ft8_station.cfg["device"], lambda: hub.event("status", state()),
     vfo_cfg=lambda: receiver.cfg)   # TSQ-C / TSQ-D of this VFO: sent under the FM voice
+ft8_station.mic_off = lambda: mic_tx.armed and mic_tx.arm(False)   # FT8 TX on: MIC TX off, one source of TX audio
 mictx.register(app, mic_tx, same_host)   # /api/mictx
 import cwtx  # noqa: E402
 cw_tx = cwtx.CwTx(   # DECODERS › CW › TX (experimental): text as Morse, a keyed tone through the DATA input (DIG)
@@ -1584,13 +1590,15 @@ def set_vdl2(on, changes):
 # (DAB plays its own) and most hold the dongle on their band, so at most one of them runs; switching one on switches the
 # others off (their sample rate, centre and gain come back). Request key -> decoder.
 IQ_ONE = {"dab": "dab", "acars": "acars", "vdl2": "vdl2", "ism": "ism", "ais": "ais", "ais_center": "ais", "adsb": "adsb",
-          "hfdl": "hfdl", "hfdl_band": "hfdl", "sonde": "sonde", "cellscan": "cellscan", "gnss": "gnss"}
+          "hfdl": "hfdl", "hfdl_band": "hfdl", "sonde": "sonde", "cellscan": "cellscan", "gnss": "gnss", "lrpt": "lrpt"}
 
 
 def iq_only(keep, changes):
     """Switches off every IQ decoder of IQ_ONE except keep; True when one was on."""
     was = False
     if keep != "cellscan" and cell_scan.apply({"cellscan": False} if cell_scan.enabled else {}, cfg):
+        was = True
+    if keep != "lrpt" and lrpt_rx.apply({"lrpt": False} if lrpt_rx.enabled else {}, cfg):
         was = True
     if keep != "gnss" and gnss_rx.apply({"gnss": False} if gnss_rx.enabled else {}, cfg):
         was = True
@@ -3015,7 +3023,7 @@ def api_sat_doppler():
 @app.route("/api/sat/rotor", methods=["GET", "POST"])
 def api_sat_rotor():
     """Own satellite tracking with the rotor (held by the first VFO, see ROTOR_HERE): GET the state and the plan of the pass;
-    POST {"start": {"norad", "force": true/false}} or {"stop": true}."""
+    POST {"start": {"norad", "force": true/false, "aos": the chosen pass, else the next one}} or {"stop": true}."""
     if sattrack is None:
         return jsonify(SGP4_MISSING), 503
     if not ROTOR_HERE:
@@ -3029,10 +3037,10 @@ def api_sat_rotor():
         start = body.get("start")
         if start:
             try:
-                norad = int(start["norad"])
+                norad, aos = int(start["norad"]), float(start.get("aos") or 0)
             except (KeyError, TypeError, ValueError):
-                return jsonify({"error": "start: norad must be a number"}), 400
-            err = sat_tracker.start(norad, force=bool(start.get("force")))
+                return jsonify({"error": "start: norad and aos must be numbers"}), 400
+            err = sat_tracker.start(norad, force=bool(start.get("force")), aos=aos)
             if err:
                 return jsonify({"error": err}), 409
     return jsonify(sat_tracker.info())
@@ -3109,7 +3117,7 @@ def api_memory_add():
 
 SCAN_RAW_DECODERS = (("DAB", lambda: dab.enabled), ("VDL2", lambda: vdl2.enabled), ("ISM", lambda: ism.enabled),
                      ("HFDL", lambda: hfdl.enabled), ("AIS", lambda: ais.enabled), ("ADS-B", lambda: adsb.enabled),
-                     ("CELLS", lambda: cell_scan.enabled), ("GPS", lambda: gnss_rx.enabled))
+                     ("CELLS", lambda: cell_scan.enabled), ("GPS", lambda: gnss_rx.enabled), ("METEOR-M", lambda: lrpt_rx.enabled))
 
 
 def scan_store(entry):
@@ -3465,7 +3473,7 @@ def forward_to_owner(changes):
 
 # the decoders of the DECODERS tab: at most one runs on a VFO (switching one on switches the others off)
 ONE_DECODER = ("cw", "ft8", "packet", "pocsag", "rtty", "sstv", "wefax", "wspr", "msk144", "meteor", "q65", "bpsk", "acars", "adsb", "hfdl", "vdl2", "ais",
-               "sonde", "ism", "navtex", "cellscan", "gnss")
+               "sonde", "ism", "navtex", "cellscan", "gnss", "lrpt")
 # NC noise canceller: another VFO's antenna as the noise reference (noisecancel.py)
 nc_session = receiver.nc = noisecancel.Session(receiver, VFO, ALL_VFOS, cfg, save_config_later, ONE_DECODER + ("dab",))
 
@@ -3719,6 +3727,9 @@ def api_set():
         save_config_later()
         hub.event("status", state())
     if cell_scan.apply(body, cfg):
+        save_config_later()
+        hub.event("status", state())
+    if lrpt_rx.apply(body, cfg):
         save_config_later()
         hub.event("status", state())
     if gnss_rx.apply(body, cfg):
@@ -4240,6 +4251,7 @@ def exit_with_parent():
     recorder.stop_all()
     iq_recorder.stop()
     gnss_rx.shutdown()
+    lrpt_rx.shutdown()
     rotor_link.stop()
     if doppler is not None:
         doppler.stop()
@@ -4301,5 +4313,6 @@ if __name__ == "__main__":
         recorder.stop_all()
         iq_recorder.stop()
         gnss_rx.shutdown()
+        lrpt_rx.shutdown()
         rotor_link.stop()
         stop_devices()

@@ -4253,7 +4253,7 @@ function setBodyTab(tab, save = true) {
 // order of the page keys; "|" = a vertical separator between the groups (HF digital, aircraft, ships, radiosondes, ISM)
 const DEC_LAYOUT = [
   { key: "cw", title: "CW" }, { key: "ft8", title: "FT8" }, { key: "packet", title: "PACKET" }, { key: "pocsag", title: "POCSAG" }, { key: "rtty", title: "RTTY" },
-  { key: "sstv", title: "SSTV" }, { key: "wefax", title: "WEFAX" }, { key: "wspr", title: "WSPR" }, { key: "msk144", title: "MSK144" }, { key: "q65", title: "Q65/JT65" }, { key: "meteor", title: "GRAVES" }, { key: "bpsk", title: "BPSK" }, { key: "navtex", title: "NAVTEX" }, { key: "cellscan", title: "CELLS" }, { key: "gnss", title: "GPS" }, "|",
+  { key: "sstv", title: "SSTV" }, { key: "wefax", title: "WEFAX" }, { key: "wspr", title: "WSPR" }, { key: "msk144", title: "MSK144" }, { key: "q65", title: "Q65/JT65" }, { key: "meteor", title: "GRAVES" }, { key: "bpsk", title: "BPSK" }, { key: "navtex", title: "NAVTEX" }, { key: "cellscan", title: "CELLS" }, { key: "gnss", title: "GPS" }, { key: "lrpt", title: "METEOR-M" }, "|",
   { key: "acars", title: "ACARS" }, { key: "adsb", title: "ADS-B" }, { key: "hfdl", title: "HFDL" }, { key: "vdl2", title: "VDL2" }, "|",
   { key: "ais", title: "AIS" }, "|",
   { key: "sonde", title: "SONDE" }, "|",
@@ -4345,7 +4345,7 @@ const DEC_RTL_ONLY = { vdl2: "VDL2", ism: "ISM" };
 
 /** Why the decoder of the page cannot run on the receiver of the active VFO ("" = it can). */
 function decUnavailable(key) {
-  if ((key === "hfdl" || key === "ais" || key === "adsb" || key === "cellscan" || key === "gnss") && st && st.chain_owner) return `${key === "adsb" ? "ADS-B" : key === "cellscan" ? "CELLS" : key === "gnss" ? "GPS" : key.toUpperCase()} needs its own dongle: ${active ? `VFO ${active.name}` : "this VFO"} shares the dongle of VFO ${st.chain_owner}.`;
+  if ((key === "hfdl" || key === "ais" || key === "adsb" || key === "cellscan" || key === "gnss" || key === "lrpt") && st && st.chain_owner) return `${key === "adsb" ? "ADS-B" : key === "cellscan" ? "CELLS" : key === "gnss" ? "GPS" : key === "lrpt" ? "METEOR-M" : key.toUpperCase()} needs its own dongle: ${active ? `VFO ${active.name}` : "this VFO"} shares the dongle of VFO ${st.chain_owner}.`;
   const name = DEC_RTL_ONLY[key];
   if (!name || !st) return "";
   const vfo = active ? `VFO ${active.name}` : "this VFO";
@@ -4511,7 +4511,7 @@ function decOnlyThis(key) {
   }
   if (key !== "ism" && st) st.ism = false;
 }
-for (const id of ["ft8On", "wefaxOn", "cwOn", "rttyOn", "sstvOn", "packetOn", "pocsagOn", "sondeOn", "acarsOn", "vdl2On", "hfdlOn", "aisOn", "adsbOn", "wsprOn", "msk144On", "meteorOn", "q65On", "bpskOn", "navtexOn", "cellscanOn", "gnssOn"]) {
+for (const id of ["ft8On", "wefaxOn", "cwOn", "rttyOn", "sstvOn", "packetOn", "pocsagOn", "sondeOn", "acarsOn", "vdl2On", "hfdlOn", "aisOn", "adsbOn", "wsprOn", "msk144On", "meteorOn", "q65On", "bpskOn", "navtexOn", "cellscanOn", "gnssOn", "lrptOn"]) {
   $(id).addEventListener("change", (e) => {
     if (e.target.checked) decOnlyThis(id.slice(0, -2));
     renderDecTab();
@@ -4624,7 +4624,8 @@ $("amsatPages").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-page]");
   if (!b) return;
   amsatPage = b.dataset.page;
-  satTrackPicked = false;     // back on TRACK: the satellite of a running Doppler or rotor again
+  satTrackPicked = false;     // back on TRACK: the satellite (and the pass) of a running Doppler or rotor again
+  satTrackAos = 0;
   store("amsatPage", amsatPage);
   renderSatTab();
   if (amsatPage === "map") satMapOnlyTracked();
@@ -4806,7 +4807,7 @@ function renderSatList() {
 
 async function satShowDetail(sel, fetchNew = true) {
   satSel = sel;
-  const box = $("satDetail");
+  const box = $("satDetail"), page = amsatPage;
   if (!box) return;
   for (const el of document.querySelectorAll(".tl-pass.sel, .satp-list tr.sel")) el.classList.remove("sel");
   for (const el of document.querySelectorAll(`.tl-pass[data-norad="${sel.norad}"], .satp-list tr[data-norad="${sel.norad}"]`)) {
@@ -4814,12 +4815,15 @@ async function satShowDetail(sel, fetchNew = true) {
   }
   if (fetchNew || !satDetail || satDetail.norad !== sel.norad || Math.abs(satDetail.samples[0].t - sel.aos) > 1) {
     box.innerHTML = '<p class="muted">Calculating…</p>';
+    let d;
     try {
-      satDetail = await satFetch(`/api/sat/pass?norad=${sel.norad}&aos=${sel.aos}&los=${sel.los}`);
+      d = await satFetch(`/api/sat/pass?norad=${sel.norad}&aos=${sel.aos}&los=${sel.los}`);
     } catch (e) {
       box.innerHTML = `<p class="error">${escHtml(e.message)}</p>`;
       return;
     }
+    if (satSel !== sel || amsatPage !== page || $("satDetail") !== box) return;     // another pass or page was opened meanwhile
+    satDetail = d;
   }
   renderSatDetail();
 }
@@ -4916,7 +4920,7 @@ function renderSatDetail() {
   // the polar plot with the facts beside it (one table, labels aligned), on PASSES and TRACK alike
   if (track) $("sattPassInfo").textContent = `NORAD ${d.norad} · ${satDay(aos.t)}`;      // the name is above, there without a pass too
   box.innerHTML = `${track ? "" : `<div class="satp-dh"><b>${escHtml(d.name)}</b> <span class="muted">NORAD ${d.norad} · ${satDay(aos.t)}</span>
-    <button class="key small" id="satDetailTrack" data-norad="${d.norad}" title="Open this satellite on the TRACK page (Doppler, rotor); a double click on the pass also turns TRACK on">TRACK</button></div>`}
+    <button class="key small" id="satDetailTrack" data-norad="${d.norad}" data-aos="${aos.t}" title="Open this pass on the TRACK page (Doppler, rotor); a double click on the pass also turns TRACK on">TRACK</button></div>`}
     <div class="satp-dbody satt-plots">${polar}<table class="satp-facts satt-facts">${rows1}${rows2}</table></div>
     ${track ? `<p class="muted small" id="satPolarNote">Red cross: the antenna now. A click on the polar plot turns the antenna there (not while TRACK moves the rotor).</p>`
     : `<div id="amstBox"></div><h4 class="satp-h">Transmitters</h4><div id="satDetailTx"></div>`}`;
@@ -5017,10 +5021,13 @@ setInterval(() => {
 
 let satTrackNorad = Number(recall("satTrackNorad")) || null;
 let satTrackPicked = false;  // chosen by hand (MAP, PASSES): not replaced by the satellite of a running Doppler or rotor
+let satTrackAos = 0;         // AOS of the pass chosen in PASSES (0 = the one the rotor has planned, else the next one)
+const satSamePass = (a, b) => Math.abs(a - b) < 60;     // two AOS of one pass: newer elements move it a little
 
-/** MAP and PASSES: this satellite on the TRACK page; one that is not on the timeline is added to it (SETUP). */
-async function satOpenTrack(norad) {
+/** MAP and PASSES: this satellite (and pass) on the TRACK page; one that is not on the timeline is added to it (SETUP). */
+async function satOpenTrack(norad, aos = 0) {
   satTrackNorad = norad;
+  satTrackAos = aos;
   satTrackPicked = true;
   store("satTrackNorad", norad);
   if (satData && !satData.sats.some((s) => s.norad === norad)) {
@@ -5037,14 +5044,14 @@ async function satOpenTrack(norad) {
   renderSatTab();
 }
 
-// PASSES: a double click on a pass (timeline or list) opens the satellite on TRACK and turns TRACK on (left on when it already tracks it)
+// PASSES: a double click on a pass (timeline or list) opens that pass on TRACK and turns TRACK on (left on when it already tracks that pass)
 $("amsatBody").addEventListener("dblclick", async (e) => {
   const pass = amsatPage === "passes" && e.target.closest(".tl-pass, .satp-list tr[data-norad]");
   if (!pass) return;
-  const norad = Number(pass.dataset.norad);
-  await satOpenTrack(norad);
+  const norad = Number(pass.dataset.norad), aos = Number(pass.dataset.aos);
+  await satOpenTrack(norad, aos);
   satRot = await satFetch("/api/sat/rotor", undefined, rotorBase()).catch(() => satRot);
-  if (!(satRot && satRot.on && satRot.norad === norad)) await satTrackToggle();
+  if (!(satRot && satRot.on && satRot.norad === norad && satRot.pass && satSamePass(satRot.pass.aos, aos))) await satTrackStart();
 });
 let satTx = null;            // /api/sat/transmitters of satTrackNorad
 let satDop = null;           // /api/sat/doppler
@@ -5066,10 +5073,13 @@ async function satTrackPoll() {
   satDopBusy = false;
 }
 
-/** The next (or current) pass of the tracked satellite, for the sky plot. */
+/** The pass shown on TRACK: the one chosen in PASSES, else the one the rotor has planned, else the next (or current) one. */
 function satTrackPass() {
+  if (!satData) return null;
   const now = Date.now() / 1000;
-  return satData && satData.passes.find((p) => p.norad === satTrackNorad && p.los > now);
+  const list = satData.passes.filter((p) => p.norad === satTrackNorad && p.los > now);
+  const aos = satTrackAos || (satRot && satRot.on && satRot.norad === satTrackNorad && satRot.pass ? satRot.pass.aos : 0);
+  return list.find((p) => satSamePass(p.aos, aos)) || list[0];
 }
 
 // line icons of the TRACK blocks (as SDG_ICO, 16 × 16): a satellite with its panels; a pass arching over the horizon
@@ -5296,7 +5306,13 @@ async function satTrackToggle() {
   if (satRot && satRot.on && satRot.norad === satTrackNorad) {
     await satRotSend({ stop: true });
     await rotorPost({ stop: true });
-  } else if (await satRotSend({ start: { norad: satTrackNorad } })) {
+  } else await satTrackStart();
+  renderSatRot();
+}
+
+/** Tracking of the shown satellite from the chosen pass on (without one from the next pass). */
+async function satTrackStart() {
+  if (await satRotSend({ start: { norad: satTrackNorad, aos: satTrackAos } })) {
     if (!(satInfo && satInfo.on && satInfo.control)) await rotorPost({ start: true });
   }
   renderSatRot();
@@ -5934,7 +5950,7 @@ $("amsatBody").addEventListener("mouseout", (e) => {
 
 $("amsatBody").addEventListener("click", (e) => {
   if (e.target.id === "satMapTrack" || e.target.id === "satDetailTrack") {
-    satOpenTrack(Number(e.target.dataset.norad));
+    satOpenTrack(Number(e.target.dataset.norad), Number(e.target.dataset.aos) || 0);
     return;
   }
   if (e.target.id === "satMapCanvas" && satMapData) {
@@ -13634,7 +13650,7 @@ $("medSaveCur").addEventListener("click", () => {   // the tuned frequency, mode
 
 const RECORD_NAMES = { off: "OFF", on: "ON", sq: "SQ", asq: "ASQ" };   // RECORD of a memory: recording at recall
 const DECODER_NAMES = { "": "—", ft8: "FT8", wefax: "WEFAX", cw: "CW", rtty: "RTTY", sstv: "SSTV", packet: "PACKET", pocsag: "POCSAG", sonde: "SONDE",
-  acars: "ACARS", vdl2: "VDL2", hfdl: "HFDL", ais: "AIS", adsb: "ADS-B", ism: "ISM", navtex: "NAVTEX", cellscan: "CELLS", gnss: "GPS" };
+  acars: "ACARS", vdl2: "VDL2", hfdl: "HFDL", ais: "AIS", adsb: "ADS-B", ism: "ISM", navtex: "NAVTEX", cellscan: "CELLS", gnss: "GPS", lrpt: "METEOR-M" };
 const NO_GROUP = "\u0000none";   // value of "(no group)" in the group filters
 let memGroupList = [];           // [{name, note, count}] from /api/memory_groups
 let medTab = recall("medTab") || "channels";
@@ -14796,6 +14812,7 @@ function onStatus(s) {
   navtexStatus(s);
   cellscanStatus(s);
   gnssStatus(s);     // DECODERS › GPS (static/gnss.js)
+  lrptStatus(s);     // DECODERS › METEOR-M (static/lrpt.js)
   atcStatus(s);      // AUDIO › ATC key (static/atc.js)
   drmStatus(s);      // DRM mode: the DRM tab and the AD (static/drm.js)
   mtStatus(s);
@@ -15008,6 +15025,7 @@ function connectEvents(v) {
   on("cellscan", (c) => { cellscanAdd(c); decActivity("cellscan"); });
   on("cellscanstate", (i) => cellscanState(i));
   on("gnss", (i) => gnssState(i));   // DECODERS › GPS: the state once a second (gnss.js)
+  on("lrpt", (i) => lrptState(i));   // DECODERS › METEOR-M: the state once a second (lrpt.js)
   on("atc", (d) => atcText(d));   // ATC speech to text (atc.js)
   on("meteor", (d) => { mtEvent(d); if (d.kind !== "plane") decActivity("meteor"); });
   on("wsprcycle", (d) => { wsprInfo(st, d.info); wsprProg = { ...wsprProg, ...d }; renderWsprProg(); });
@@ -15613,6 +15631,7 @@ async function selectVfo(v, keepTab) {
   navtexReset();
   cellscanReset();
   gnssReset();
+  lrptReset();
   mtTarget();        // GRAVES: a reset only when the page shows another VFO now (it stays on the VFO where GRAVES runs)
   cwReset(); rttyOut.clear();
   packetReset();
@@ -15686,6 +15705,7 @@ async function loadDecoders() {
   await navtexLoad(v);
   await cellscanLoad(v);
   await gnssLoad(v);
+  await lrptLoad(v);
   mtLoad(mtTarget());
   const ac = await fetch(vbase + "/api/acars").then((r) => r.json());
   const cp = await fetch(vbase + "/api/cpdlc").then((r) => r.json());
@@ -20738,10 +20758,10 @@ var sdg = { rotor: null, dop: {}, qth: null, at: 0, timer: null, html: "" };   /
 const SDG_DEC = [["ft8", "FT8"], ["cw", "CW"], ["rtty", "RTTY"], ["packet", "PACKET"], ["pocsag", "POCSAG"], ["sstv", "SSTV"],
   ["wefax", "WEFAX"], ["acars", "ACARS"], ["vdl2", "VDL2"], ["hfdl", "HFDL"], ["adsb", "ADS-B"], ["ais", "AIS"], ["ism", "ISM"],
   ["sonde", "SONDE"], ["dab", "DAB"], ["wspr", "WSPR"], ["msk144", "MSK144"], ["q65", "Q65/JT65"], ["meteor", "GRAVES"],
-  ["bpsk", "BPSK"], ["navtex", "NAVTEX"], ["cellscan", "CELLS"], ["gnss", "GPS"]];     // every new decoder goes here too (state key, chip text); SDG_RAW when it takes the raw IQ
+  ["bpsk", "BPSK"], ["navtex", "NAVTEX"], ["cellscan", "CELLS"], ["gnss", "GPS"], ["lrpt", "METEOR-M"]];     // every new decoder goes here too (state key, chip text); SDG_RAW when it takes the raw IQ
 // where a decoder takes its samples: the raw A/D samples of the whole band (IQ, before DC, NB and the channel filter),
 // otherwise the baseband of the channel or the demodulated audio (SSTV, DSD); SONDE MULTI works on the raw samples
-const SDG_RAW = new Set(["vdl2", "dab", "ism", "hfdl", "ais", "adsb", "cellscan", "gnss"]);
+const SDG_RAW = new Set(["vdl2", "dab", "ism", "hfdl", "ais", "adsb", "cellscan", "gnss", "lrpt"]);
 const sdgIsRaw = (k, s) => SDG_RAW.has(k) || (k === "sonde" && s.sonde_multi !== false);
 // the rest take the baseband after MIXER and SP, before the filter (app.py on_baseband); only these the demodulated audio
 const SDG_AUDIO_DEC = new Set(["sstv"]);
