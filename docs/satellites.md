@@ -56,6 +56,8 @@ About half of the AMSAT list has no NORAD number and is matched by name; a satel
 ![TRACK page with a yellow callout for each part: rotor, its keys, Doppler, transmitters, polar plot, pass data, age of the orbital elements and AMSAT status](images/satellites_annotated.png)
 
 The satellite is chosen on the PASSES or MAP page: **TRACK** there opens it here. Its name stands in the PASS block.
+From PASSES the chosen pass is taken, not always the next one: the block shows it and the rotor is planned for it (a double
+click on the pass also turns the rotor TRACK on); after it the tracking goes on with the following pass.
 
 The PASS block shows the age of the orbital elements at AOS. Over 1 day it is orange, with a key **⟳** that downloads them again;
 CelesTrak has new ones every 2 hours at most, so the key waits that long after a download (its tooltip says until when).

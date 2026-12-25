@@ -31,6 +31,7 @@ PREFER_DEG = 2.0         # a mode later in MODES must be better by more than thi
 MODES = ("normal", "overlap", "flipped", "over top")
 TLE_MAX_DAYS = 14.0      # older elements need a confirmation
 HORIZON_S = 24 * 3600    # the next pass is looked for this far ahead
+AOS_EARLY_S = 60.0       # a chosen pass is looked for from this long before its AOS (newer elements move it a little)
 TICK_S = 0.5
 
 
@@ -157,10 +158,12 @@ class Tracker:
         self.now = {}            # the satellite and the command now
         self.note = ""           # what the rotor said to the last command
         self.stopped = ""
+        self.aos = 0.0           # AOS of the pass chosen by hand: the earlier ones are left out (0 = the next pass)
         self._planned_at = 0.0
         self._plan_cal = None    # rotor.az_cal the plan was made with
 
-    def start(self, norad, force=False):
+    def start(self, norad, force=False, aos=0.0):
+        """aos: begin with the pass that rises then (a later one than the next); 0 = the next pass."""
         sat = sattrack.satellites().get(int(norad))
         if not sat:
             return f"satellite {norad} is not in the orbital elements"
@@ -169,7 +172,7 @@ class Tracker:
             return f"the orbital elements of {sat['name']} are {age:.0f} days old: positions may be far off"
         self.stop()
         with self.lock:
-            self.norad, self.name = int(norad), sat["name"]
+            self.norad, self.name, self.aos = int(norad), sat["name"], float(aos)
             self.state, self.pas, self.plan, self.prep_at, self.now, self.note, self.stopped = "", None, None, None, {}, "", ""
             self.on = True
             self.rotor.tracker = bool(self.linked())
@@ -242,7 +245,8 @@ class Tracker:
         if not sat:
             raise ValueError("the satellite is no longer in the orbital elements")
         setup = sattrack.load_setup()
-        found = [p for p in sattrack.find_passes(sat["sat"], now, HORIZON_S / 3600, setup) if p["los"] > now + 5]
+        begin = max(now, self.aos - AOS_EARLY_S)     # the pass chosen by hand, once it is on or over simply the next one
+        found = [p for p in sattrack.find_passes(sat["sat"], begin, HORIZON_S / 3600, setup) if p["los"] > begin + 5]
         if not found:
             with self.lock:
                 self.pas, self.plan, self.prep_at, self.state = None, None, None, f"no pass in the next {HORIZON_S // 3600} hours"
