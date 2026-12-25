@@ -238,6 +238,7 @@ class Ft8Station:
         self._skipped_slot = None
         self._km_cache = (None, None)
         self.hunter = None                   # ft8hunt.Hunter (HUNT), set by app.py
+        self.mic_off = lambda: None          # disarms MIC TX (mictx.MicTx.arm), set by app.py
         self.last_tx_slot = None             # slot number (unix time // 15) of our last transmission
         self.pending = []                    # stations that called us while a QSO ran, first caller first: {call, msg, snr,
                                              # time, df, t} (AUTO ANSWER takes them one by one as QSOs end, _answer_pending)
@@ -538,6 +539,7 @@ class Ft8Station:
                 self.rx_hz = f
 
     def _arm(self):
+        self.mic_off()                       # MIC / TUNE / DVK left on (its page closed): its audio would go out too
         self.armed = True
         self.why_off = ""
         self.user_off = False

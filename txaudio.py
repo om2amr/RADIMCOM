@@ -35,11 +35,15 @@ def is_card(name):
 # stream plays it. One max(abs) per block, only while something plays.
 METER_HOLD_S = 0.3              # a peak is held this long, then the next block's peak replaces it
 METER_IDLE_S = 0.5              # no block for this long: no level (nothing is being sent)
-_meter = {"peak": 0.0, "held": 0.0, "at": 0.0}
+_meter = {"peak": 0.0, "held": 0.0, "at": 0.0, "src": None}
 
 
-def _measure(x, rate):
+def _measure(x, rate, src=None):
+    """One block given to the card by the player / stream src."""
     p, now, m = float(np.max(np.abs(x))) if len(x) else 0.0, time.monotonic(), _meter
+    if p == 0.0 and src is not m["src"] and now - m["at"] < METER_IDLE_S:
+        return      # MIC armed plays silence while another player sends: cut into its audio it looked like splatter
+    m["src"] = src
     if p >= m["peak"] or now - m["held"] > METER_HOLD_S:
         m["peak"], m["held"] = p, now
     m["at"] = now
@@ -197,7 +201,7 @@ class Player:
                     break
                 if self._swap is not None:      # a late decode changed the message (replace)
                     (audio, frames), self._swap = self._swap, None
-                _measure(audio[i:i + BLOCK], self.rate)
+                _measure(audio[i:i + BLOCK], self.rate, self)
                 stream.write(np.ascontiguousarray(frames[i:i + BLOCK]).tobytes())
                 self.pos = i + BLOCK
         except Exception as e:  # noqa: BLE001
@@ -274,7 +278,7 @@ class Stream:
 
     def _cb(self, in_data, frame_count, time_info, status):
         x = self.take(frame_count)
-        _measure(x, self.rate)
+        _measure(x, self.rate, self)
         if self.channels > 1:
             x = np.repeat(x[:, None], self.channels, axis=1)
         return x.tobytes(), self._continue
@@ -351,7 +355,7 @@ class BlockStream:
 
     def measure(self, x):
         """The level meter, AF FFT and TX MON for a block that was sent (mono, before the gain); not from play()."""
-        _measure(np.clip(x * self.gain, -1.0, 1.0), self.rate)
+        _measure(np.clip(x * self.gain, -1.0, 1.0), self.rate, self)
 
     def close(self):
         try:

@@ -6212,11 +6212,13 @@ body.map-only .hl-mapbox.map-only-box { flex-direction: column; gap: 4px; }
 .hl-pop-b4 { color: #ffb547; }
 .hl-pop-here { color: #5fd7ff; text-decoration: underline; }
 /* ONLY filters (hamlog.js hlFt8Only): the NEW kinds add up, CQ narrows; a message to me always stays */
-.ft8 .ft8-tbl th.ft8-msg-th { white-space: nowrap; overflow: hidden; text-overflow: clip; }
-.ft8-only { display: inline-flex; align-items: center; gap: 8px; margin-left: 14px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px;
+/* a narrow column: the box goes under "Message", then its own items wrap; nothing is cut off */
+.ft8 .ft8-tbl th.ft8-msg-th { white-space: normal; overflow: hidden; }
+.ft8-msg-t { margin-right: 14px; }
+.ft8-only { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 8px; max-width: 100%; box-sizing: border-box; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px;
   font: 400 10px system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--text); vertical-align: middle; }
 .ft8-only .lbl { font-weight: 700; letter-spacing: .08em; color: var(--muted); }
-.ft8-only label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
+.ft8-only label { display: inline-flex; white-space: nowrap; align-items: center; gap: 3px; cursor: pointer; }
 .ft8-only input { width: 12px; height: 12px; margin: 0; }
 #ft8Rows.fo-new tr[data-msg]:not(.to-me) { display: none; }
 #ft8Rows.fo-dx tr.need-dxcc[data-msg], #ft8Rows.fo-dx tr.need-band[data-msg],

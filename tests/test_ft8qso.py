@@ -125,6 +125,11 @@ class TestStation(unittest.TestCase):
     def decode(self, msg, snr=-10, t="12:00:15"):
         self.st.on_decode({"msg": msg, "snr": snr, "time": t})
 
+    def test_tx_on_disarms_mic(self):
+        self.st.mic_off = mock.Mock()
+        self.st.command({"cmd": "cq", "parity": 0})
+        self.st.mic_off.assert_called_once_with()
+
     def test_cq_qso_logged(self):
         self.st.command({"cmd": "cq", "parity": 0})
         self.wait_sent(1)
