@@ -485,6 +485,37 @@ class MeteorTest(unittest.TestCase):
         finally:
             ms._elements, ms._dead_sets = real
 
+    def test_tle_search_looks_only_at_satellites_near_the_horizon(self):
+        """SAT·TLE: all satellites at once only for 3 single moments (sgp4 holds the GIL, the audio of the VFO stops),
+        the whole window only for the few near both horizons; a satellite there is among them."""
+        import meteor_sat as ms
+        from sgp4.api import Satrec
+        l1 = "1 25544U 98067A   26357.50000000  .00016717  00000-0  10270-3 0  9005"
+        l2 = "2 25544  51.6400 208.9163 0006317  69.9862  25.2906 15.49560000    12"
+        tles = [l1 + "\n" + l2.replace("208.9163", f"{n:03d}.9163") for n in range(0, 360, 4)]
+        sats = [Satrec.twoline2rv(*x.split("\n")) for x in tles]
+        arr = ms._array(sats, tles)
+        el = (arr, [f"S{i}" for i in range(len(sats))], [str(i) for i in range(len(sats))])
+        site_t, site_r = ms._site(meteor.GRAVES_LAT, meteor.GRAVES_LON), ms._site(48.69, 17.88)
+        t0 = (sats[0].jdsatepoch + sats[0].jdsatepochF - 2440587.5) * 86400
+        real, asked = ms._ecef, []
+        n = 0
+        try:
+            for a in range(0, 6000, 300):
+                t = t0 + a + np.arange(0, 41.0)
+                err, pos, _ = real(arr, t)
+                up = ((ms._look(pos, site_t)[0] > 0) & (ms._look(pos, site_r)[0] > 0)).any(axis=1)
+                ms._ecef = lambda q, tt: asked.append(len(tt)) or real(q, tt)
+                names = ms._over(el, np.linspace(t[0], t[-1], 3), site_t, site_r, min_el=meteor.meteor_weak.TLE_NEAR_EL)[1]
+                ms._ecef = real
+                self.assertLessEqual({f"S{i}" for i in np.nonzero(up)[0]}, set(names))
+                self.assertLess(len(names), len(sats) / 3)
+                n += int(up.sum())
+        finally:
+            ms._ecef = real
+        self.assertGreater(n, 10)
+        self.assertEqual(set(asked), {1})
+
     def test_identify_aircraft(self):
         """An aircraft over southern Germany: its bistatic Doppler found among others; the receiver offset is known."""
         import meteor_air as ma

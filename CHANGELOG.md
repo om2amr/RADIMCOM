@@ -4,6 +4,12 @@
 
 Test beta (GitHub branch `1.6beta3`; continues 1.6beta2).
 
+- **GRAVES: audio dropouts every 15 s with SAT·TLE on are fixed.** The search calculated the orbits of all satellites (about 16 000)
+  at once and stopped the sound of its VFO for 0.2 to 0.3 s. Now only those near the horizon are calculated along the whole
+  window, with the same results. Reading the orbital elements (at the first satellite after a start) has pauses for the sound
+  too. Cost, measured: about 0.4 s of CPU per search (before 0.8 s), under 3 % of one core.
+- **GRAVES: the help (?)** explains uncertain names, the marks DEAD, R/B and DEB, and SOURCES.
+
 ## Ver. 1.6beta2
 
 Test beta (GitHub branch `1.6beta2`; continues 1.6beta1).

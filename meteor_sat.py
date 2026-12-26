@@ -81,6 +81,8 @@ ID_KNOWN_RMS_HZ = 20.0          # with the receiver offset known (AFC) a real on
 ID_KNOWN_SD = 4.0               # is within this many deviations of the offset,
 ID_KNOWN_W = 5.0                # and one deviation counts as this many Hz of the fit
 ID_SURE_HZ = 10.0              # a worse fit (with the miss of the offset in it) is not sure: other tracks reach it by chance
+OVER_PAUSE_S = 0.03             # _over: the pause between two moments of all satellites (sgp4 holds the GIL ~10 ms)
+LOAD_STEP = 100                 # _breaths: elements read between two pauses (~1 ms)
 ID_TOP_KM = 3000.0              # nothing higher gives an echo (geostationary ones have a Doppler near 0 all the time)
 ID_OUTSIDE = 1.5                # the fit counts this much worse outside the sector GRAVES illuminates
 TLE_SD_HZ = 25.0                # the Doppler predicted from public elements is this good (a day old, LEO)
@@ -412,6 +414,15 @@ def tle_state():
     return {"sats": len(_tle["norads"]), "fetched": m, "error": _tle["error"]}
 
 
+def _breaths(items):
+    """The items of a long loop with a short pause every LOAD_STEP of them: thousands of elements read at once kept the
+    GIL so busy that the audio of the VFO stopped."""
+    for i, x in enumerate(items):
+        if i % LOAD_STEP == LOAD_STEP - 1:
+            time.sleep(0.001)
+        yield x
+
+
 def _array(sats, tle):
     """SatrecArray of the sats that keeps their elements (.tle, for _over)."""
     from sgp4.api import SatrecArray
@@ -449,12 +460,12 @@ def _elements():
             for path in (TLE_PATH, sattrack.TLE_PATH):
                 try:
                     with open(path, encoding="ascii", errors="replace") as f:
-                        for k, v in _parse(f.read()).items():
+                        for k, v in _breaths(_parse(f.read()).items()):
                             parsed.setdefault(k, v)
                 except OSError:
                     pass
             sats, tle, names, norads = [], [], [], []
-            for norad, (name, l1, l2) in parsed.items():
+            for norad, (name, l1, l2) in _breaths(parsed.items()):
                 try:
                     sats.append(Satrec.twoline2rv(l1, l2))
                 except (ValueError, IndexError):
@@ -501,7 +512,7 @@ def _dead_sets(known, kinds):
                 with open(path, encoding="ascii", errors="replace") as f:
                     parsed = _parse(f.read())
                 have, sats, tle, names, norads = set(known), [], [], [], []
-                for norad, (name, l1, l2) in parsed.items():
+                for norad, (name, l1, l2) in _breaths(parsed.items()):
                     if norad in have or obj_kind(name) != ("sat" if kind == "dead" else kind):
                         continue        # e.g. COSMOS 2251 DEB belongs to the debris only
                     try:
@@ -587,17 +598,23 @@ def bistatic_doppler(r, v, tx, rx, f_hz):
     return -rate * f_hz / C_KM_S
 
 
-def _over(el, t, site_t, site_r, top_km=np.inf):
-    """Those of el (SatrecArray, names, norads) over the horizon of both sites and under top_km at the unix time t, a few per cent of
-    them, so only these are calculated along a whole track; the array is None when there is none."""
+def _over(el, times, site_t, site_r, top_km=np.inf, min_el=0.0):
+    """Those of el (SatrecArray, names, norads) over min_el (degrees) at both sites and under top_km at any of the unix
+    times, a few per cent of them, so only these are calculated along a whole track; the array is None when there is
+    none. Between the times the other threads (the audio) get a turn (OVER_PAUSE_S)."""
     from sgp4.api import Satrec
     arr, names, norads = el
     tle = getattr(arr, "tle", None)
     if tle is None:                     # given by a test
         return el
-    err, r, _ = _ecef(arr, [t])
-    k = np.nonzero((err[:, 0] == 0) & (_look(r[:, 0], site_t)[0] > 0) & (_look(r[:, 0], site_r)[0] > 0) &
-                   (np.linalg.norm(r[:, 0], axis=-1) < EARTH_A_KM + top_km))[0]
+    ok = np.zeros(len(tle), bool)
+    for i, t in enumerate(times):
+        if i:
+            time.sleep(OVER_PAUSE_S)
+        err, r, _ = _ecef(arr, [t])
+        ok |= ((err[:, 0] == 0) & (_look(r[:, 0], site_t)[0] > min_el) & (_look(r[:, 0], site_r)[0] > min_el) &
+               (np.linalg.norm(r[:, 0], axis=-1) < EARTH_A_KM + top_km))
+    k = np.nonzero(ok)[0]
     tle = [tle[i] for i in k]
     return (_array([Satrec.twoline2rv(*x.split("\n")) for x in tle], tle) if tle else None,
             [names[i] for i in k], [norads[i] for i in k])
@@ -620,7 +637,7 @@ def identify(pts, qth, tx=(47.348, 5.515), f_hz=143050000.0, elements=None, offs
     t = np.array([p[0] for p in pts])
     f = np.array([p[1] for p in pts])
     site_t, site_r = _site(tx[0], tx[1]), _site(*qth)
-    sets = [_over(x, t[len(t) // 2], site_t, site_r, ID_TOP_KM) for x in ([el] if elements else [el] + _dead_sets(el[2], dead))]
+    sets = [_over(x, [t[len(t) // 2]], site_t, site_r, ID_TOP_KM) for x in ([el] if elements else [el] + _dead_sets(el[2], dead))]
     sets = [x for x in sets if x[0] is not None]
     if not sets:
         return {"norad": None, "why": "no satellite with orbital elements was over both GRAVES and the station"}
@@ -697,7 +714,7 @@ def tle_evidence(pts, qth, tx, f_hz, offset, offset_sd, q_unknown, bin_hz=16.0, 
     t = np.array([p[0] for p in pts])
     f = np.array([p[1] for p in pts])
     site_t, site_r = _site(tx[0], tx[1]), _site(*qth)
-    arr, names, _ = _over(el, t[len(t) // 2], site_t, site_r)
+    arr, names, _ = _over(el, [t[len(t) // 2]], site_t, site_r)
     if arr is None:                     # nothing there: only a satellite without elements could be it
         return math.log(min(max(q_unknown, 0.02), 0.98)), None
     err, r, v = _ecef(arr, t)

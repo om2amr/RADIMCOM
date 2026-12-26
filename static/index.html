@@ -1141,7 +1141,10 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               <tbody>
                 <tr><td>Tracker</td><td><span class="mt-k mt-sat">SAT</span></td><td>A track ≥ 1 s, ≥ 8 points, ≥ 2 points/s, 80 % on a smooth curve, rms ≤ 30 Hz, and either ≥ 40 Hz/s over ≥ 250 Hz or ≥ 450 Hz off the carrier (where no aircraft gets). <b>Not a satellite:</b> a head echo braking onto a trail (a meteor), a duplicate of a side lobe, pieces whose Bayes factor (their drifts + TLE) is &lt; 0 (meteors joined by chance).</td></tr>
                 <tr><td>TLE evidence</td><td>for / against</td><td>A satellite lit by GRAVES and over the horizon predicted at the echo's Doppler; the chance of that by accident measured on 16 shifted copies (decoys). Over 50 %: no evidence (short pings near the carrier). The share of satellites without public elements is learnt from the identifications.</td></tr>
-                <tr><td>Identification</td><td>name, NORAD</td><td>The best TLE candidate on the curve with the known receiver offset.</td></tr>
+                <tr><td>Identification</td><td>name, NORAD</td><td>The best TLE candidate on the curve with the known receiver offset. When the line of the satellite turns out longer than the first track, it is named again from the whole line.</td></tr>
+                <tr><td>Not sure</td><td>name<b>?</b></td><td>The fit is loose or others fit almost as well (a train of satellites): it may be another object. Only <b>?</b>: nothing fits.</td></tr>
+                <tr><td>Not a working satellite</td><td><span class="mt-k mt-sat">DEAD</span> <span class="mt-k mt-sat">R/B</span> <span class="mt-k mt-sat">DEB</span></td><td>A satellite that does not work any more, a rocket body, debris. A piece of debris is named only when it fits twice as well as a satellite: most are too small for an echo.</td></tr>
+                <tr><td>SOURCES</td><td>SETTINGS</td><td>Which elements are compared: ACTIVE always, DEAD, ROCKETS and DEBRIS can be turned off. From CelesTrak once a day; an object without public elements never gets its name.</td></tr>
               </tbody>
             </table></div>
           <div class="sdg-b k-tune"><b>WEAK DETECTORS · SETTINGS › DETECTOR</b><i class="sdg-ico"><svg viewBox="0 0 16 16"><path d="M2 8h2l1-3 2 6 2-8 2 7 1-2h2"/></svg></i>

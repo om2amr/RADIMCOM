@@ -32,7 +32,7 @@ import time
 
 import numpy as np
 
-from meteor_sat import (GRAVES_AZ, GRAVES_EL, SAT_GAP_S, _ecef, _elements, _look, _site, bistatic_doppler)
+from meteor_sat import (GRAVES_AZ, GRAVES_EL, SAT_GAP_S, _ecef, _elements, _look, _over, _site, bistatic_doppler)
 
 # ---- FAST ----
 FAST_RATE = 1000.0              # the carrier mixed down and decimated to this
@@ -66,6 +66,8 @@ TLE_COARSE_S = 1.0              # the orbit computed every this, interpolated be
 TLE_MIN_S = 1.0                 # a run at least this long
 TLE_AZ_MARGIN = 15.0            # the sector GRAVES lights, a little wider
 TLE_EL_MARGIN = 8.0
+TLE_NEAR_EL = -3.0              # looked at only when over this (degrees) at the start, middle or end of the window (a
+                                # low satellite climbs ~1° in the 10 s to the nearest of them)
 
 # ---- SAT·LINES ----
 LINE_STEP_S = 3.0
@@ -292,14 +294,18 @@ class TleSearch:
         {"norad", "name", "pts": [(t, Hz, dB)], "z", "offset", "az", "el", "km"}."""
         if not qth:
             return []
-        arr, names, norads = elements or _elements()
-        if arr is None:
+        el = elements or _elements()
+        if el[0] is None:
             return []
         xs = _bins3(x)
         mu, sd = _noise(xs)
         xc = xs - mu                                    # over the noise: a curve sums to ~0 in noise alone
         site_t, site_r = _site(tx[0], tx[1]), _site(*qth)
-        # every satellite every TLE_COARSE_S: lit by GRAVES and over the station's horizon, its Doppler
+        # those near or over both horizons: all ~10 000 along the whole window stopped the audio of the VFO for 0.3 s
+        arr, names, norads = _over(el, np.linspace(t[0], t[-1], 3), site_t, site_r, min_el=TLE_NEAR_EL)
+        if arr is None:
+            return []
+        # each of them every TLE_COARSE_S: lit by GRAVES and over the station's horizon, its Doppler
         tc = np.arange(t[0], t[-1] + TLE_COARSE_S, TLE_COARSE_S)
         err, r, v = _ecef(arr, tc)
         el_t, az_t, _ = _look(r, site_t)
