@@ -9,6 +9,14 @@ Test beta (GitHub branch `1.6beta3`; continues 1.6beta2).
   window, with the same results. Reading the orbital elements (at the first satellite after a start) has pauses for the sound
   too. Cost, measured: about 0.4 s of CPU per search (before 0.8 s), under 3 % of one core.
 - **GRAVES: the help (?)** explains uncertain names, the marks DEAD, R/B and DEB, and SOURCES.
+- **QRM works on VHF / UHF with a keychain dongle as the reference.** Such a dongle is several kHz off there and wobbles too fast for
+  QRM to subtract its signal. QRM now finds the interference lines that both antennas hear, and DEEP alone turns them down
+  (STATE: `DEEP only (no phase lock)`). Measured on 143 MHz with a 30.5 kHz comb: the lines −25 dB, nothing changed
+  between them; used on 137 MHz too. A station exactly on a line goes down with it. HF works as before.
+- **QRM: AUTO sets DEEP and its width too**, not only the gain of the reference: the lines just down to the noise floor, the width as
+  far as their humps go, at least half of the band left alone. On by default, unless DEEP was off; it replaces a DEEP and
+  width set by hand before. Moving a slider sets it by hand again.
+  Cost, measured: QRM on VHF 16 to 21 % of one core, about as before on HF; AUTO adds nothing measurable. See [QRM](docs/qrm.md).
 
 ## Ver. 1.6beta2
 

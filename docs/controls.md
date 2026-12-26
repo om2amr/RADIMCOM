@@ -219,7 +219,7 @@ first, then one of the same four (A–D, E–H).
     cutoff, over the right half = LPF cutoff; right click = AF SETTINGS, where the HPF / LPF labels switch each side
     alone. The cutoffs are also typed in SET.
   - QRM: local interference remover. A second antenna (another VFO) is the reference, and the comb of switching supplies
-    is taken out of the whole I/Q band of the VFO. Right click = QRM quick group (DEEP depth and width). See
+    is taken out of the whole I/Q band of the VFO. Right click = QRM quick group (AUTO, reference gain, DEEP depth and width). See
     [QRM](qrm.md).
     The AF FFT darkens what they cut off. You hear and REC the filtered audio, decoders still get the full audio.
   - SP: remove spurs from local sources. A press forgets all stored spur lines of the VFO, learns the band received now

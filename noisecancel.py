@@ -24,6 +24,8 @@ The way an MFJ-1026 / Flex ESC works, but in software with two independent dongl
     humps around them that it does not hear at all) is turned down by that much within ±1 … 15 kHz (default 2) of
     the grid lines, never under the local floor: below it, noise of the floor fills in (_deep). At 30 dB a notch; a
     station in those places goes down with it, less at a smaller depth.
+  * Notch only, above 30 MHz (_notch_only): when the reference has the same lines at a clear offset but no phase lock is
+    to be had (a cheap dongle on VHF), the grid comes from the lines both hear and DEEP alone turns them down.
   * The output is one block late (64 ms at 2.048 MS/s): the reference block of the same time must have arrived.
 
 Measured on the 47 kHz SMPS comb of the station (dipole + WIMO yagi, two RTL-SDR Blog V4), two recordings a day
@@ -72,7 +74,11 @@ DEEP_KHZ = 2.0                # DEEP: the rest of a line is pulled down to the f
 DEEP_KHZ_MAX = 15.0           # settable 1 … 15 kHz (nc_deep_khz)
 DEEP_DB = 30.0                # DEEP depth (nc_deep_db), 0 … DEEP_DB_MAX dB; 0 = off. At 30 dB the rest is noise
 DEEP_DB_MAX = 30.0            # of the floor (a notch, as the old DEEP switch)
-DEEP_MARGIN = 1.4             # only where the rest stands 1.5 dB over the local floor (noise for noise is harmless)
+AUTO_EDGE_DB = (2.0, 3.0)     # DEEP AUTO: the width ends where the hump is under this over the floor (going down, up)
+AUTO_PCT = 90                 # … the depth brings this many % of the lines down to the floor
+AUTO_DB_MIN = 3.0
+AUTO_GAP = 0.25               # … and at most this much of the spacing on each side: half of the band is never touched
+DEEP_MARGIN = 1.4            # only where the rest stands 1.5 dB over the local floor (noise for noise is harmless)
 DEEP_FLOOR_BINS = 95          # local floor: 15th percentile of A over two comb spacings (at ±15 kHz only a
 DEEP_FLOOR_PCT = 15           # third of a 47 kHz spacing is outside the humps)
 LEAK_TAU_S = 2.0              # weights of the bins not adapted fade out
@@ -80,6 +86,18 @@ LOOP_HZ = 1.5                 # natural frequency of the phase / delay loop
 STEPS = (-4, -3, -2, -1, 1, 2, 3, 4)   # timing steps (samples) tried in every chunk
 STEP_MARGIN = 1.5             # a step is taken when it sums the phasors this much better than none
 LOST_S = 4.0                  # no adapted bin this long after lock: acquire again
+# Notch only (above VHF_HZ): a cheap dongle wobbles by ±5 Hz several times a second at 143 MHz and nearly pure lines give
+# GCC-PHAT nothing to hold, so there is no phase lock. The lines both antennas hear, on a grid, are left to DEEP.
+VHF_HZ = 30e6                 # only above it: on HF the stations of an AM raster would make a common grid too
+FREQ_SEARCH_PPM = 50.0        # ± searched there, when it is more than FREQ_SEARCH_HZ (35 ppm measured at 143 MHz)
+NOTCH_TRIES = 4               # acquisitions failed with a clear offset before notch only
+NOTCH_RETRY_S = 10.0          # the phase lock tried again this often, twice as long after each lock lost …
+NOTCH_RETRY_MAX_S = 640.0     # … up to this (a false lock costs NOTCH_LOST_S without DEEP)
+NOTCH_LOST_S = 1.5            # a lock with no adapted bin this long is given up there (LOST_S on HF)
+NOTCH_A = 10.0                # a common line: this much over the local floor in A …
+NOTCH_REF = 4.0               # … and in the reference (power)
+NOTCH_MIN = 8                 # common lines on the grid, at least, and its score (0.98 / 0.86 measured)
+NOTCH_SCORE = 0.6
 LOG = 1e-30
 
 
@@ -149,8 +167,15 @@ class Canceller:
     """The DSP of one VFO: process() takes every block of this VFO, returns the block before it with the noise of the
     reference subtracted (one block late). Not thread safe; the reference arrives in RefRing from another thread."""
 
-    def __init__(self, fs, ref, deep_db=0.0, deep_khz=DEEP_KHZ):
+    def __init__(self, fs, ref, deep_db=0.0, deep_khz=DEEP_KHZ, center_hz=0.0, deep_auto=False):
         self.fs = float(fs)
+        self.deep_auto = deep_auto                          # DEEP depth and width found by itself (_auto_deep)
+        self.auto_seen = False                              # … once: from then on in small steps
+        self.vhf = center_hz > VHF_HZ
+        self.search_hz = max(FREQ_SEARCH_HZ, FREQ_SEARCH_PPM * 1e-6 * center_hz) if self.vhf else FREQ_SEARCH_HZ
+        self.retry_s = NOTCH_RETRY_S
+        self.retry_at = 0.0                                 # A time before which no phase lock is tried
+        self.lost_s = NOTCH_LOST_S if self.vhf else LOST_S
         self.ref = ref
         self.deep_db_set = float(deep_db)                   # DEEP: turn down what the subtraction leaves of the comb
         self.deep = self.deep_db_set > 0
@@ -178,6 +203,14 @@ class Canceller:
 
     # ---- lock ---------------------------------------------------------------------------------------------------
     def reset_lock(self, why):
+        if getattr(self, "mode", "") in ("freq", "track") and self.vhf:   # a lock that did not hold: again later
+            self.retry_at = self.a_n / self.fs + self.retry_s
+            self.retry_s = min(2 * self.retry_s, NOTCH_RETRY_MAX_S)
+        self.fails = 0                                      # acquisitions failed with a clear offset
+        self.pa = np.zeros(NFFT, np.float32)                # notch only: spectra of A and of the reference (2 s)
+        self.pc = np.zeros(NFFT, np.float32)
+        self.pvar = np.zeros(NFFT, np.float32)
+        self.pn = 0
         self.locked = False
         self.why = why
         self.lag = 0                                        # C counter = A counter + lag (+ delta)
@@ -240,7 +273,7 @@ class Canceller:
         r = np.real(sfft.ifft(sfft.fft(lps(y)) * np.conj(sfft.fft(lps(hist)))))
         self.f_acc = r if self.f_acc is None else self.f_acc + r
         r = self.f_acc
-        lim = int(FREQ_SEARCH_HZ / (self.fs / m))
+        lim = int(self.search_hz / (self.fs / m))
         k = np.r_[0:lim + 1, m - lim:m]
         i = int(k[np.argmax(r[k])])
         med = float(np.median(r[k]))
@@ -284,6 +317,9 @@ class Canceller:
         guess = int(c_end + (time.monotonic() - c_t) * self.fs - (self.a_n + backlog * n))
         x0 = self.a_n - len(hist)
         self._coarse(hist, min(x0 + guess, c_end - len(hist)))   # the time need not match: the newest there is
+        if self.mode == "acquire" and now < self.retry_at and self.f_q >= FREQ_MIN_Q:   # the last lock did not hold
+            self.mode, self.why = "notch", "looking for common lines"
+            return
         segs = range(0, n - ACQ_SEG + 1, ACQ_SEG)
         # the window ends at the newest reference sample at most: shifted back, it searches more of the past
         lo = min(guess - ACQ_SEARCH, c_end - (x0 + segs[-1] + ACQ_SEG + 2 * ACQ_SEARCH))
@@ -299,8 +335,17 @@ class Canceller:
         med = float(np.median(r))
         self.acq_q = float((r[i] - med) / (1.4826 * np.median(np.abs(r - med)) + LOG))
         if self.acq_q < ACQ_MIN_Q:
+            if self.mode == "notch":
+                return
             self.why = f"no common signal (q {self.acq_q:.0f}, offset {self.f_ref:+.0f} Hz)"
+            self.fails = self.fails + 1 if self.vhf and self.f_q >= FREQ_MIN_Q else 0
+            if self.fails >= NOTCH_TRIES:                   # the same lines, but no phase to be had: DEEP alone
+                self.mode, self.why = "notch", "looking for common lines"
             return
+        if self.mode == "notch":                            # the phase lock after all: DEEP again from its own grid
+            self.locked, self.comb_hz, self.deep_idx = False, None, np.zeros(0, np.intp)
+            self.on_grid = np.zeros(NFFT, bool)
+            self.grid_t = self.grid_ok = -1e9
         self.lag = lo + i                                   # C counter of A sample k = k + lag
         self.mode = "freq"
         self.why = "LO offset"
@@ -320,7 +365,10 @@ class Canceller:
             self.tail[:] = 0
             return np.zeros(n, np.complex64) if prev is None or len(prev) != n else prev
         if self.ref.gaps != self.gaps:
-            self.reset_lock("reference block lost")
+            if self.mode == "notch":                        # no time match needed there
+                self.gaps = self.ref.gaps
+            else:
+                self.reset_lock("reference block lost")
         if not adapt:                                       # the FT-897 transmits (its audio is muted anyway)
             self._pause(n)
             return prev
@@ -332,7 +380,15 @@ class Canceller:
                 self.tail[:] = 0
                 self.cpu_s += time.perf_counter() - t0
                 return prev
-        o = self.a_n - 2 * n                                # output region [o, o + n), frames to o + n + HOP
+        if self.mode == "notch":
+            if self.a_n / self.fs >= max(self.retry_at, self.acq_t + NOTCH_RETRY_S):
+                self.f_acc = None                           # the offset of now, not the mean since the start
+                self._acquire(hist, backlog)
+            if self.mode == "notch":
+                out = self._notch_only(prev, hist, n)
+                self.cpu_s += time.perf_counter() - t0
+                return out
+        o = self.a_n - 2 * n                               # output region [o, o + n), frames to o + n + HOP
         c = self._ref(o + self.lag, n + HOP)
         if c is None:
             self.late += 1
@@ -373,28 +429,84 @@ class Canceller:
             self._stats(xr.mean(axis=0), pa.mean(axis=0), pc.mean(axis=0), n / self.fs)
         if deep:
             yw = self._deep(af_all, cf if yw is None else yw, yw is None, adapt, n / self.fs)
-        out = prev.copy()
-        if yw is not None:
-            y = sfft.ifft(yw, axis=1, overwrite_x=True) * self.win
-            ola = np.zeros(n + HOP, np.complex64)
-            v = ola.reshape(-1, HOP)
-            v[:-1] += y[:, :HOP]
-            v[1:] += y[:, HOP:]
-            ola[:HOP] += self.tail
-            self.tail = ola[n:].copy()
-            out -= ola[:n]
-        else:
-            self.tail[:] = 0
+        out = self._subtract(prev, yw, n)
         m = int(round(self.delta))
         if abs(self.delta) > 4:                             # the delay drifted by whole samples: move the frames
             self.lag += m
             self.delta -= m
-        if self.locked and self.a_n / self.fs - self.last_good > LOST_S:
+        if self.locked and self.a_n / self.fs - self.last_good > self.lost_s:
             self.reset_lock("lock lost")
-        elif not self.locked and self.mode == "track" and self.a_n / self.fs - self.last_good > LOST_S:
+        elif not self.locked and self.mode == "track" and self.a_n / self.fs - self.last_good > self.lost_s:
             self.reset_lock("no coherent line")
         self.cpu_s += time.perf_counter() - t0
         return out
+
+    def _subtract(self, prev, yw, n):
+        """prev minus the resynthesised frames yw (None: nothing to take)."""
+        out = prev.copy()
+        if yw is None:
+            self.tail[:] = 0
+            return out
+        y = sfft.ifft(yw, axis=1, overwrite_x=True) * self.win
+        ola = np.zeros(n + HOP, np.complex64)
+        v = ola.reshape(-1, HOP)
+        v[:-1] += y[:, :HOP]
+        v[1:] += y[:, HOP:]
+        ola[:HOP] += self.tail
+        self.tail = ola[n:].copy()
+        out -= ola[:n]
+        return out
+
+    def _notch_only(self, prev, hist, n):
+        """No phase lock: the grid of the lines that A and the reference (its offset taken out) both hear, whatever
+        their phase and time, and DEEP over it. Nothing is subtracted, a station on a line goes down with it."""
+        if time.monotonic() - self.ref.t > 2:
+            self.reset_lock("reference stopped")
+            return self._subtract(prev, None, n)
+        if not self.deep:
+            self.locked, self.comb_hz = False, None
+            self.why = "no phase lock, DEEP is off"
+            return self._subtract(prev, None, n)
+        dt, now = n / self.fs, self.a_n / self.fs
+        fr = _frames(hist[:n + HOP])
+        notch = len(self.deep_idx) > 0
+        af = sfft.fft((fr if notch else fr[::STAT]) * self.win, axis=1, overwrite_x=True)
+        s = af[::STAT] if notch else af
+        pa = (s.real ** 2 + s.imag ** 2).mean(axis=0)
+        al = max(1 - np.exp(-dt / TAU_LONG_S), 1.0 / (self.pn + 1))
+        self.pa += al * (pa - self.pa)
+        self.pvar += al * ((pa - self.pa) ** 2 - self.pvar)
+        if self.pn % STAT == 0:                             # the reference only says where its lines are
+            c = self._ref(self.ref.newest()[0] - n, n)      # any time will do: the newest there is
+            if c is not None:
+                r = sfft.fft(c.reshape(-1, NFFT)[::2] * self.win, axis=1, overwrite_x=True)
+                pc = (r.real ** 2 + r.imag ** 2).mean(axis=0)
+                self.pc += max(1 - np.exp(-STAT * dt / TAU_LONG_S), STAT / (self.pn + STAT)) * (pc - self.pc)
+        self.pn += 1
+        if self.pn * dt >= 0.5 and now - self.grid_t >= GRID_S:
+            self.grid_t = now
+            self._notch_grid(now)
+        yw = None
+        if notch and len(self.deep_idx):
+            yw = self._deep(af, np.zeros_like(af), False, True, dt)
+        return self._subtract(prev, yw, n)
+
+    def _notch_grid(self, now):
+        """The grid through the steady lines over the floor on both antennas; kept GRID_HOLD_S when not found."""
+        def over(p):
+            return p / (percentile_filter(p, 50, DEEP_FLOOR_BINS // 3, mode="wrap") + LOG)
+        ref = over(self.pc)
+        ref = np.maximum(ref, np.maximum(np.roll(ref, 1), np.roll(ref, -1)))     # half a bin off is the same line
+        cand = (over(self.pa) > NOTCH_A) & (ref > NOTCH_REF) & (self.pvar < CV2_MAX * self.pa ** 2)
+        fit = self._fit(self.pa, cand, NOTCH_MIN, NOTCH_SCORE)
+        if fit is not None:
+            self.comb_hz, self.grid_ok = fit[1], now
+            self._auto_deep(fit[0], fit[1], self.pa, self.pa)
+            self.deep_idx, self.floor = self._notch_bins(fit[0], self.pa)
+            self.locked, self.why = True, "DEEP only (no phase lock)"
+        elif now - self.grid_ok > GRID_HOLD_S:
+            self.locked, self.comb_hz, self.deep_idx = False, None, np.zeros(0, np.intp)
+            self.why = "looking for common lines"
 
     def _pause(self, n):
         """TX: nothing measured, acquired or learnt from the transmitter; the A-time timers (lock lost, grid,
@@ -600,6 +712,32 @@ class Canceller:
         u = (self.bf - f0) / dd
         return np.abs(u - np.round(u)) * dd, dd
 
+    def _auto_deep(self, dist, dd, p, rest):
+        """DEEP AUTO, with every grid found: the lines laid over each other (dist: Hz of each bin from its line, dd the
+        spacing), the rest of the comb over the local floor against the distance. The width goes as far as the
+        hump of the median line stands over the floor (a station beside one line does not count), the depth just
+        brings the lines down to the floor: a station stronger than the line keeps the difference."""
+        if not (self.deep and self.deep_auto):
+            return
+        top = int(min(DEEP_KHZ_MAX, max(1.0, AUTO_GAP * dd / 1e3)))
+        self.deep_hz, was = (top + 0.5) * 1e3, self.deep_hz     # the floor from the bins that stay outside
+        fl = self._notch_bins(dist, p)[1]
+        self.deep_hz = was
+        ex = 10 * np.log10((rest + LOG) / (fl + LOG))
+        now = was / 1e3
+        khz = 1
+        for d in range(2, top + 1):
+            ring = np.abs(dist - d * 1e3) <= 500
+            if not ring.any() or np.median(ex[ring]) < AUTO_EDGE_DB[0 if self.auto_seen and d <= now else 1]:
+                break
+            khz = d
+        db = float(np.clip(np.ceil(np.percentile(ex[dist <= 500], AUTO_PCT)), AUTO_DB_MIN, DEEP_DB_MAX))
+        if self.auto_seen:                                  # 1 kHz and 3 dB a second: nothing jumps
+            khz = float(np.clip(khz, now - 1, now + 1))
+            db = float(np.clip(db, self.deep_db_set - 3, self.deep_db_set + 3))
+        self.auto_seen = True
+        self.deep_hz, self.deep_db_set = khz * 1e3, db
+
     def _notch_bins(self, dist, p):
         """DEEP: the bins within deep_hz of the grid lines and the local floor of p (calibrated)."""
         idx = np.flatnonzero(dist <= self.deep_hz)
@@ -620,6 +758,8 @@ class Canceller:
             self.on_grid = dist[0] <= GRID_TOL_HZ
             self.comb_hz, self.grid_ok = dist[1], now
             if self.deep:
+                rest = np.where(cand & self.on_grid, self.saal * (1 - self.g), self.saal)   # after the subtraction
+                self._auto_deep(dist[0], dist[1], self.saal, rest)
                 self.deep_idx, self.floor = self._notch_bins(dist[0], self.saal)
             return
         if now - self.grid_ok > GRID_HOLD_S:
@@ -628,9 +768,10 @@ class Canceller:
             self.deep_idx = np.zeros(0, np.intp)
 
     def state(self):
+        notch = self.mode == "notch"                        # DEEP alone: no subtraction, no lag
         return {"state": "paused (TX)" if self.paused else self.why, "locked": self.locked, "bins": self.peak_bins,
-                "db": round(float(self.cancel_db), 1) if self.locked else None,
-                "lag_ms": round((self.lag + self.delta) / self.fs * 1e3, 3),
+                "notch": notch, "db": round(float(self.cancel_db), 1) if self.locked and not notch else None,
+                "lag_ms": None if notch else round((self.lag + self.delta) / self.fs * 1e3, 3),
                 "lo_hz": round(self.omega / (2 * np.pi * self.chunk_s) - self.f_ref, 2), "q": round(self.acq_q),
                 "steps": self.steps, "late": self.late,
                 "comb_khz": round(self.comb_hz / 1e3, 2) if self.comb_hz else None,
@@ -752,10 +893,39 @@ class Session:
         self._peak_run = 0.0
         threading.Thread(target=self._set_gain, args=(int(r["port"]), steps[k]), name="nc-gain", daemon=True).start()
 
-    def set(self, on=None, ref=None, deep=None, deep_khz=None, deep_db=None, ref_gain=None):
-        """-> error text or None. deep: the old switch (True = full depth, False = 0 dB)."""
+    def deep_auto(self):
+        """DEEP AUTO (default, unless DEEP was turned off by hand): depth and width found by the canceller."""
+        return self.cfg.get("nc_deep_auto", self.deep_db() > 0) is True
+
+    def deep_now(self):
+        """(depth dB, width kHz) in use: what AUTO found, or the settings."""
+        can = self.can
+        if can is not None and can.deep_auto and can.auto_seen:
+            return round(can.deep_db_set, 1), round(can.deep_hz / 1e3, 1)
+        return self.deep_db(), self.deep_khz()
+
+    def _set_deep_auto(self, on):
+        """Off keeps the depth and width AUTO has now."""
+        db, khz = self.deep_now()
+        self.cfg["nc_deep_db"], self.cfg["nc_deep_khz"] = (db or DEEP_DB) if on else db, khz
+        self.cfg["nc_deep_auto"] = on
+        self.cfg.pop("nc_deep", None)
+        self.save()
+        can = self.can
+        if can is not None:
+            if on and not can.deep:
+                can.deep_db_set, can.deep, can.deep_n = self.cfg["nc_deep_db"], True, 0
+            can.deep_auto, can.auto_seen, can.grid_t = on, False, -1e9
+
+    def set(self, on=None, ref=None, deep=None, deep_khz=None, deep_db=None, ref_gain=None, deep_auto=None):
+        """-> error text or None. deep: the old switch (True = full depth, False = 0 dB). A depth or width set by
+        hand turns DEEP AUTO off."""
         if deep is not None and deep_db is None:
             deep_db = DEEP_DB if deep else 0.0
+        if deep_auto is None and self.deep_auto() and (deep_db is not None or deep_khz is not None):
+            deep_auto = False
+        if deep_auto is not None and bool(deep_auto) != self.deep_auto():
+            self._set_deep_auto(bool(deep_auto))
         if ref_gain is not None:
             if ref_gain != "auto":
                 try:
@@ -981,7 +1151,8 @@ class Session:
         if self.can is None or self.can.fs != band[1]:
             if self.ring is None:
                 return iq
-            self.can = Canceller(band[1], self.ring, self.deep_db(), self.deep_khz())
+            self.can = Canceller(band[1], self.ring, self.deep_db(), self.deep_khz(), band[0],
+                                 self.deep_auto())
         self.tx = not adapt                                 # TX: the reference's AUTO gain holds too
         t0 = time.perf_counter()
         out = self.can.process(iq, adapt, backlog)
@@ -993,8 +1164,9 @@ class Session:
         return out
 
     def state(self):
-        d = {"nc": self.on, "nc_ref": self.ref_name(), "nc_refs": self.refs(), "nc_deep": self.deep_db() > 0,
-             "nc_deep_db": self.deep_db(), "nc_deep_khz": self.deep_khz(), "nc_ref_gain": self.ref_gain(),
+        db, khz = self.deep_now()
+        d = {"nc": self.on, "nc_ref": self.ref_name(), "nc_refs": self.refs(), "nc_deep": db > 0,
+             "nc_deep_db": db, "nc_deep_khz": khz, "nc_deep_auto": self.deep_auto(), "nc_ref_gain": self.ref_gain(),
              "nc_ref_gain_auto": self.gain_auto(),
              "nc_ref_gains": self.gains.get(self.ref_name(), RTL_GAINS)}
         if self.on:

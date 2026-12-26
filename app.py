@@ -3941,9 +3941,9 @@ def api_set():
         return jsonify({"error": str(e)}), 400
     if "rec_iq" in body:
         iq_recorder.set(bool(body["rec_iq"]))
-    if any(k in body for k in ("nc", "nc_ref", "nc_deep", "nc_deep_khz", "nc_deep_db", "nc_ref_gain")):   # NC (noisecancel.py)
+    if any(k in body for k in ("nc", "nc_ref", "nc_deep", "nc_deep_khz", "nc_deep_db", "nc_ref_gain", "nc_deep_auto")):   # NC
         err = nc_session.set(body.get("nc"), body.get("nc_ref"), body.get("nc_deep"), body.get("nc_deep_khz"),
-                             body.get("nc_deep_db"), body.get("nc_ref_gain"))
+                             body.get("nc_deep_db"), body.get("nc_ref_gain"), body.get("nc_deep_auto"))
         if err:
             return jsonify({"error": err}), 400
         hub.event("status", state())

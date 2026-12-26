@@ -94,6 +94,10 @@ Ver. 1.6beta3
 (test beta, GitHub branch 1.6beta3; continues 1.6beta2)
 - GRAVES: audio dropouts every 15 s with SAT-TLE on are fixed; the search also needs half the CPU.
 - GRAVES: the help (?) explains uncertain names, the marks DEAD, R/B and DEB, and SOURCES.
+- QRM works on VHF / UHF with a keychain dongle as the reference: the interference lines both antennas hear are turned down by
+  DEEP (measured on 143 MHz: -25 dB, nothing changed between the lines). A station exactly on a line goes down with it.
+- QRM: AUTO sets DEEP and its width too, not only the gain of the reference. It is on by default (unless DEEP was off) and
+  replaces a DEEP and width set by hand before. Moving a slider sets it by hand again.
 
 Ver. 1.6beta2
 (test beta, GitHub branch 1.6beta2; continues 1.6beta1)

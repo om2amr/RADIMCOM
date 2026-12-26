@@ -92,22 +92,50 @@ signal. The dynamic range of the converter itself stays the same.
    of that floor fills in, so no black hole is left in the waterfall. At 30 dB the bin is a notch: a station exactly
    there goes down with it. A smaller depth leaves part of it.
 
+### On VHF and UHF: DEEP only
+
+Above 30 MHz a keychain dongle is often too unsteady as the reference to be subtracted. Measured on 143 MHz: 5.07 kHz (35 ppm) off,
+and its frequency wobbled by about ±5 Hz several times a second. The lines of that comb were nearly pure tones, so the
+cross-correlation could not find the time offset either. QRM then works without the phase:
+
+1. The frequency offset is searched within ±50 ppm of the frequency (at least ±5 kHz).
+2. The phase lock is tried first. When it is not found, or does not hold for 1.5 s, QRM goes on without it. It tries the lock
+   again after 10 s, and after every lock that did not hold it waits twice as long (up to about 10 minutes).
+3. The lines that stand over the floor on **both** antennas and are steady give the grid. It takes at least 8 lines.
+4. DEEP turns these lines down. Nothing is subtracted, so CUT, LAG and SUB show "–" and STATE shows `DEEP only (no phase lock)`.
+
+This needs DEEP above 0 dB. **A station exactly on a line goes down with it**, by up to the DEEP depth. On HF QRM never works this
+way: the carriers of broadcast stations stand on a regular grid too and would be taken for a comb.
+
+### AUTO
+
+AUTO sets the three sliders. REF gain follows the A/D peak of the reference (step 1). DEEP and Width come from the spectrum, once a
+second with every grid found:
+
+- **Width:** all lines are laid over each other, and the width goes as far as the hump of the median line stands about 3 dB over the
+  floor. A station beside one line does not widen it. It is at most a quarter of the comb spacing on each side, so at least
+  half of the band is never touched.
+- **DEEP:** as much as brings 90 % of the lines down to the floor, 3 … 30 dB.
+
+After the first values they change by at most 1 kHz and 3 dB a second. Moving a slider sets it by hand and turns AUTO off; the other
+values stay as they were.
+
 ## Settings
 
 | Setting | Range | Default | What it does |
 |---|---|---|---|
 | QRM | on / off | off | the subtraction |
 | Reference | another VFO with its own dongle | C | the antenna that hears the interference. Changing it while QRM is on switches to the new reference |
-| REF gain AUTO | on / off | on | QRM sets the RF gain of the reference itself: one gain step a second towards an A/D peak of −10 … −3 dBFS, as much gain as the reference takes without clipping. It starts from the last gain found for that VFO (40.2 dB the first time). Another band needs another gain: on 14 MHz the interference reached the keychain reference weaker than on 80 m |
+| AUTO | on / off | on | sets REF gain, DEEP and Width (see [AUTO](#auto)). If DEEP was at 0 before this version, DEEP and Width stay by hand until AUTO is clicked. QRM sets the RF gain of the reference itself: one gain step a second towards an A/D peak of −10 … −3 dBFS, as much gain as the reference takes without clipping. It starts from the last gain found for that VFO (40.2 dB the first time). Another band needs another gain: on 14 MHz the interference reached the keychain reference weaker than on 80 m |
 | REF gain | the gain steps of the reference dongle | (AUTO) | the gain by hand, kept per reference VFO; moving the slider turns AUTO off. Keep REF ADC below about −1 dBFS |
-| DEEP | 0 … 30 dB | 30 | how much the rest of the lines is turned down after the subtraction; 0 = off (and its CPU too) |
-| Width ± | 1 … 15 kHz | 2 | how far from each line DEEP works. 2 kHz = the line itself; ±8 kHz = most of its hump, but a third of the band; ±15 kHz = two thirds |
+| DEEP | 0 … 30 dB | (AUTO) | how much the rest of the lines is turned down after the subtraction; 0 = off (and its CPU too) |
+| Width ± | 1 … 15 kHz | (AUTO) | how far from each line DEEP works. 2 kHz = the line itself; ±8 kHz = most of its hump, but a third of the band; ±15 kHz = two thirds |
 
 Live numbers in the card: STATE (starting, acquire, tracking, locked, and why it is not locked), COMB (spacing found), DEEP (how
 much of the rest it takes now), CUT (expected suppression by the subtraction, from the coherence), BINS (bins subtracted),
 LAG (time offset of the reference), LO (frequency offset), STEPS (timing steps followed), CPU, REF ADC (the A/D peak of the
 reference over 1 s: amber from −3 dBFS, red CLIP above −1 dBFS).
-The quick group has QRM, AUTO (REF gain), REF gain, the DEEP depth and width (mouse wheel one gain step / 1 dB / 1 kHz), COMB
+The quick group has QRM, AUTO, REF gain, the DEEP depth and width (mouse wheel one gain step / 1 dB / 1 kHz), COMB
 and the SUB and DEEP bars.
 
 ## The reference antenna
@@ -123,7 +151,35 @@ and the SUB and DEEP bars.
 | VFO E: keychain RTL-SDR + 100 MHz upconverter, own wire, 80 m | +20 … +28 dB over its floor | 0.9–0.99 | −13.5 … −15 dB (~105 bins) | rest −25 dB |
 | the same on 14 MHz (comb 9–12 dB over its floor, full gain) | weakly | 0.8–0.9 | ~−7 dB (16–36 bins) | |
 
-Strong stations (FT8 3573 kHz, AM 3855 / 3955 kHz) stayed at 0.0 dB in all tests.
+On 143 MHz (30.53 kHz comb, main antenna on an RTL-SDR Blog V4, the keychain dongle without the upconverter, DEEP only; the same 8 s
+recording of both):
+
+| | DEEP 22 dB, ±7 kHz | AUTO (chose 30 dB, ±2 kHz) |
+|---|---|---|
+| Comb lines (median) | −21 dB | −25 dB |
+| Midway between the lines | 0.0 dB | 0.0 dB |
+| Band changed by more than 1 dB | ~530 of 2048 kHz | ~350 of 2048 kHz |
+
+Live on 143 MHz it found the comb in about 2 s.
+
+Two more recordings of 8 s with the same two dongles (E behind the upconverter on 80 m). Only the comb lines more than 10 dB over
+the floor count; the change is the median, in brackets 10 % and 90 % of the lines:
+
+| | 80 m (3.0–5.1 MHz) | 137.3–139.3 MHz |
+|---|---|---|
+| Comb spacing | 47.24 kHz | 30.54 kHz |
+| Lines, median height over the floor | 40, +27 dB | 26, +17 dB |
+| Lock | subtraction and DEEP, after 0.6 s | DEEP only, after 1.4 s |
+| Subtraction alone (DEEP 0) | −13 dB (−17 … −8) | – |
+| AUTO | **−23 dB** (−27 … −20), chose 14 dB, ±2 kHz | **−15 dB** (−18 … −10), chose 21 dB, ±1 kHz |
+| DEEP 30 dB, ±5 kHz by hand | −25 dB (−29 … −21) | −20 dB (−24 … −15) |
+| Band changed by more than 1 dB: AUTO / by hand | 242 / 351 of 2048 kHz | 210 / 325 of 2048 kHz |
+| Midway between the lines (median) | 0.0 dB | 0.0 dB |
+
+AUTO takes a little less than the full DEEP by hand, but leaves more of the band alone. The main antenna must hear the lines
+too: with only 3.7 dB of RF gain on 137 MHz QRM found no comb, with 40.2 dB it did.
+
+On 80 m, strong stations (FT8 3573 kHz, AM 3855 / 3955 kHz) stayed at 0.0 dB in all tests.
 
 The keychain dongle had a −68 … −112 Hz offset that wandered by about 5 Hz in 10 s, and a 36–90 ms time offset
 that differed after each restart. QRM found and followed all of it by itself.
@@ -147,14 +203,17 @@ Measured on the station (SETTINGS profiler, card CPU):
 |---|---|---|
 | QRM on, DEEP 0 | ~16–19 % (module), VFO process +22 % | +11 MB (reference ring 8 MB) |
 | QRM on, DEEP 1–30 dB | ~21–24 % (one more FFT of the band per frame) | the same |
+| DEEP only (VHF / UHF) | ~16–21 % (module; ±2 … ±5 kHz) | not measured (the same ring) |
+| AUTO | not measurable (once a second, from spectra already there) | 0 |
 | QRM off | 0 | 0 |
 
 Acquiring the lock (GCC-PHAT over ±64 ms, the coarse offset) runs only until the lock is found.
 
 ## HTTP API
 
-`POST /api/set` of the VFO: `nc` (on / off), `nc_ref` (the reference VFO), `nc_deep_db` (0 … 30), `nc_deep_khz` (1 … 15).
-The status has `nc`, `nc_ref`, `nc_refs`, `nc_deep_db`, `nc_deep_khz` and `nc_info` (state, locked, bins, db, deep_db,
+`POST /api/set` of the VFO: `nc` (on / off), `nc_ref` (the reference VFO), `nc_deep_db` (0 … 30), `nc_deep_khz` (1 … 15),
+`nc_deep_auto` (on / off), `nc_ref_gain` (`"auto"` or dB).
+The status has `nc`, `nc_ref`, `nc_refs`, `nc_deep_db`, `nc_deep_khz`, `nc_deep_auto` and `nc_info` (state, locked, notch, bins, db, deep_db,
 comb_khz, lag_ms, lo_hz, steps, late, cpu, ref_peak_db). See [API](../API/API.md).
 
 Code: `noisecancel.py` (the canceller and the borrowing of the reference), `static/nc.js` and `static/nc.css` (key, card, quick group).
