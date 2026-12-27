@@ -199,6 +199,8 @@ const lbFRow = document.createElement("div");      // the row RX FILTER, GAIN, T
 lbFRow.className = "lb-frow";
 const lbGain = document.querySelector('.r-keys > .kgroup[data-g="GAIN"]'), lbTune = document.querySelector('.r-keys > .kgroup[data-g="TUNE"]');
 function lbBwSync() {
+  // a fixed width (DSD, DRM, FREEDV): spare keys without a function beside it, so the group stays 2 × 2 as in the other modes
+  if ($("bandwidths").children.length === 1) $("bandwidths").insertAdjacentHTML("beforeend", `<button disabled></button>`.repeat(3));
   for (const k of $("bandwidths").children) {
     const hz = Number(k.dataset.v);
     if (!hz) continue;

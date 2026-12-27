@@ -124,13 +124,12 @@ html[data-layout="b"] .lb-mcol > .kgroup[data-g="AI"] { --kc: #e45cff; position:
 html[data-layout="b"] .lb-mcol #lbAi { grid-template-columns: 45px; grid-template-rows: 22px; }
 html[data-layout="b"] .lb-mcol #lbAi > button { grid-area: auto; height: 22px; }
 /* RX FILTER (the FILTER group, layoutb.js) at the bottom right of TUNE STEP: its rows level with TUNE STEP, the keys of
-   the same size, 2 rows (4 widths: 2 columns, FM's 6: 3, a fixed width: 1 key); its orange */
+   the same size, 2 rows (4 widths: 2 columns, FM's 6: 3, a fixed width: 1 key + 3 spare ones); its orange */
 html[data-layout="b"] .lb-frow { display: flex; align-items: flex-end; justify-content: space-between; margin-top: auto; }
 html[data-layout="b"] .lb-frow > .kgroup[data-g="FILTER"] { --kc: #ff9a3c; margin-top: 0; }
 html[data-layout="b"] .lb-mcol #bandwidths { --fc: 2; grid-template-columns: repeat(var(--fc), 45px); grid-template-rows: none;
   grid-auto-rows: 22px; }
 html[data-layout="b"] .lb-mcol #bandwidths:has(> :nth-child(5)) { --fc: 3; }
-html[data-layout="b"] .lb-mcol #bandwidths:has(> :only-child) { --fc: 1; }
 html[data-layout="b"] .lb-mcol #bandwidths > button { grid-row: auto; }
 /* GAIN and TUNE (layoutb.js) in the row of RX FILTER, each 16 px from the one before, their rows level with it; colours
    */
