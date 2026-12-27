@@ -101,7 +101,7 @@ def kind_for(mode, adsb=False, dab=False):
 def passband(mode, tune, bw):
     """(lo, hi) Hz of the channel of a mode."""
     bw = max(float(bw or 0), 500.0)
-    if mode == "USB":
+    if mode in ("USB", "FREEDV"):
         return tune + 100, tune + bw
     if mode == "LSB":
         return tune - bw, tune - 100
@@ -256,7 +256,20 @@ class SmartAgc:
         self.lin_probe = None                   # ("up" | "down", gain before, gain after, time): a step being checked
         self.lin_next, self.lin_wait = 0.0, 30.0   # the next check one step down, and the wait after a linear one
         self.lin_last = None                    # the last result (for the page)
+        self.center = None                      # centre of the band (Hz) the ceiling belongs to
         self.reset()
+
+    def band(self, center_hz, fs):
+        """The centre of the dongle, on every block: a ceiling belongs to the stations of its band, so once the dongle
+        is tuned further than the width of the band it goes (else 80 m would hold the gain down on VHF, up to 15 min)."""
+        if self.center is None or self.ceil is None or self.t >= self.ceil_until:
+            self.center = center_hz
+        elif abs(center_hz - self.center) > fs:
+            self.center = center_hz
+            self.ceil, self.ceil_until, self.ceil_ref = None, 0.0, None
+            self.up_from = None
+            self.cwin.clear()
+            self.limit = ""
 
     def reset(self, settle=0, acquire=True):
         self.skip = settle

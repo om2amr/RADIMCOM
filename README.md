@@ -116,7 +116,7 @@ Up to four SDRs at once, each assigned to a VFO by its serial number; one dongle
 ### Receiver
 
 - **Up to eight SDRs as eight VFOs (A–H, two banks of four windows)**, or one dongle shared by several VFOs (chaining). → [Configuration](docs/configuration.md)
-- **Modes** AM (and SAM, synchronous AM), FM, WFM (stereo + RDS), LSB, USB, CW, DAB and DSD, with notch, ALC, NB (noise blanker), HUM (mains hum filter), DNR (spectral noise reduction: WIENER or NR4, also under speech), NTH (quiet between words), TNF (tracking notches), APF (CW audio peak filter), BIN (binaural), audio LPF / HPF and AFI (voice inversion); automatic LSB / USB on ham bands, AM on shortwave broadcast bands. → [Function keys](docs/controls.md#function-keys)
+- **Modes** AM (and SAM, synchronous AM), FM, WFM (stereo + RDS), LSB, USB, CW, DAB, DSD and FREEDV, with notch, ALC, NB (noise blanker), HUM (mains hum filter), DNR (spectral noise reduction: WIENER or NR4, also under speech), NTH (quiet between words), TNF (tracking notches), APF (CW audio peak filter), BIN (binaural), audio LPF / HPF and AFI (voice inversion); automatic LSB / USB on ham bands, AM on shortwave broadcast bands. → [Function keys](docs/controls.md#function-keys)
 - **QRM – local interference remover:** a second receiver with a small telescopic antenna on another VFO is the reference; the local interference both hear (the comb of a switching supply) is subtracted from the whole I/Q band of the VFO, before the spectrum, the audio and all decoders. → [QRM](docs/qrm.md)
 - **Squelch with ASQ (auto squelch)**: the level follows the measured noise floor plus a margin; **CTCSS / DCS tone squelch** (TSQ-C / TSQ-D) in FM. → [AUDIO keys](docs/controls.md#function-keys)
 - **AGC+**: tuner gain from the A/D and the band's noise floor (inspired by the auto gain of OnAir): **smart clipping** drives the A/D to its top by the mean clipping of 1 s, probes the next tuner step and returns at once when it clips too much, stops when more gain buys nothing, shows *why this gain*; tuned on real short-wave signals, better also on FM, DAB and airband AM. → [GAIN keys](docs/controls.md#function-keys)
@@ -150,6 +150,7 @@ Up to four SDRs at once, each assigned to a VFO by its serial number; one dongle
 - **COMPOSITE DECODER** (COD key): pages ADS-B, RADIOSONDE, AIS and ISM that join the decoders of all VFOs and the remote decoders (the Raspberry Pis found through MQTT, ADS-B receivers), one row for a message heard by several sources, the COMPOSITE map of the kind, STATS of the sources. → [COD](docs/cod.md)
 - **ATC speech to text (experimental, heavy on the CPU):** the airband voice written as text by a local Whisper model fine-tuned on ATC (no cloud), the callsigns matched to the aircraft on the COMPOSITE map, with the callsigns around from ADS-B / FR24 as a prompt; optional download in the setup (~1.7 GB). Still being tuned: the text is often incomplete, and each transmission keeps several CPU cores busy for seconds. → [ATC speech to text](docs/decoders/atc.md)
 - **DAB / DAB+ radio**, **digital voice** (DMR, P25, D-Star, YSF, …; test version; AFC, talk group names, caller countries) and **ISM** 433 / 868 MHz devices (incl. Wireless M-Bus meters) with device cards, 24 h curves and a timeline. → [DAB](docs/decoders/dab.md) · [DSD](docs/decoders/dsd.md) · [ISM](docs/decoders/ism.md)
+- **FREEDV:** the digital voice of radio amateurs on HF (RADE V2 and V1), receiving and transmitting, with the stations of FreeDV Reporter. → [FREEDV](docs/decoders/freedv.md)
 - **Satellite tracking:** passes, world map and globe, the AMSAT status (what operators hear), Doppler correction and a K3NG rotor, no other program needed. → [Satellites](docs/satellites.md)
 - **SUN NOISE:** G/T of the station measured on the Sun with the rotor (Y factor), and SUN SCAN to find and correct the pointing error of the rotor. → [Sun noise](docs/satellites.md)
 - **Rotor control map:** click a place or a memory channel with a location (LAT / LON) and the rotor turns there; channels shown by their MEMORIES groups; beam sector on the map turns with the antenna; page SETTINGS connects the SAT tracker, memory recall, the map, the SONDE tracker or GRAVES to the rotor and holds the rotor controller. → [Rotor control](docs/satellites.md#rotor-control-map)
@@ -179,6 +180,7 @@ Transmitting functions:
   **BW TEST** measures the radio's TX passband.
 - **TX MON:** listen to exactly what goes into the radio, after all the processing.
 - **DVK – digital voice keyer:** recorded messages, also in a LOOP (CQ).
+- **FreeDV digital voice** (RADE V2 / V1) from the same microphone; V1 is not tried on the air yet.
 - **FT8 transmitting like WSJT-X:** auto-sequence, auto answer and **HUNT** for the stations new for the log.
 - **CW TX (experimental):** typed text sent as Morse, 5–45 WPM.
 - **CONTEST log** with F-key messages, Cabrillo / EDI export; every QSO also in HAMLOG.
@@ -230,7 +232,7 @@ Transmitting (LimeSDR) is off by default and legal only with a valid licence, se
 - [Shortwave (HF) with an upconverter](docs/hf-upconverter.md)
 - [Controls](docs/controls.md)
 - [Configuration](docs/configuration.md): `vfos.json`, chaining, setup, TX, EEPROM, SDR# import, HTTP API
-- Decoders: [Aircraft data link](docs/decoders/aircraft.md) · [ADS-B](docs/decoders/adsb.md) · [HFDL](docs/decoders/hfdl.md) · [AIS](docs/decoders/ais.md) · [Radiosondes](docs/decoders/sonde.md) · [POCSAG](docs/decoders/pocsag.md) · [CW](docs/decoders/cw.md) · [DAB / DAB+](docs/decoders/dab.md) · [DSD](docs/decoders/dsd.md) · [ISM](docs/decoders/ism.md) · [CELLS](docs/decoders/cells.md) · [GPS](docs/decoders/gps.md)
+- Decoders: [Aircraft data link](docs/decoders/aircraft.md) · [ADS-B](docs/decoders/adsb.md) · [HFDL](docs/decoders/hfdl.md) · [AIS](docs/decoders/ais.md) · [Radiosondes](docs/decoders/sonde.md) · [POCSAG](docs/decoders/pocsag.md) · [CW](docs/decoders/cw.md) · [DAB / DAB+](docs/decoders/dab.md) · [DSD](docs/decoders/dsd.md) · [FREEDV](docs/decoders/freedv.md) · [ISM](docs/decoders/ism.md) · [CELLS](docs/decoders/cells.md) · [GPS](docs/decoders/gps.md)
 - [Satellite tracking](docs/satellites.md)
 - [Development](docs/development.md): block diagram, files, `data\` folder, backup and upgrade
 - [HTTP API](API/API.md) · [Change log](CHANGELOG.md)

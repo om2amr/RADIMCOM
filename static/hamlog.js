@@ -13,7 +13,7 @@ var hlCallT = null, hlQT = null, hlTick = null, hlLastCall = "", hlCfg = null;
 var hlFreqTyped = false, hlRigBusy = false;  // FREQ typed by hand (not followed then); a /api/rig question running
 var hlModeTyped = false;                     // MODE chosen by hand (not followed then)
 const HL_POLL_MS = 15000, HL_PAGE = 200;
-const HL_RST = { SSB: ["59", "59"], FM: ["59", "59"], AM: ["59", "59"], CW: ["599", "599"], RTTY: ["599", "599"], PSK31: ["599", "599"],
+const HL_RST = { SSB: ["59", "59"], FREEDV: ["59", "59"], FM: ["59", "59"], AM: ["59", "59"], CW: ["599", "599"], RTTY: ["599", "599"], PSK31: ["599", "599"],
   SSTV: ["595", "595"], PKT: ["", ""] };   // the rest (FT8, FT4, JT65, Q65, MSK144, JS8): dB reports, left empty
 const HL_BANDS_MHZ = [["160m", 1.8, 2], ["80m", 3.5, 4], ["60m", 5.06, 5.45], ["40m", 7, 7.3], ["30m", 10.1, 10.15], ["20m", 14, 14.35],
   ["17m", 18.068, 18.168], ["15m", 21, 21.45], ["12m", 24.89, 24.99], ["10m", 28, 29.7], ["6m", 50, 54], ["4m", 70, 71], ["2m", 144, 148],
@@ -164,7 +164,7 @@ function hlSatSet(sat) {
 function hlRigMode(mode) {
   const m = String(mode || "").toUpperCase();
   const dig = ["FT8", "FT4", "RTTY", "PSK31", "JT65", "Q65", "MSK144", "JS8", "SSTV", "PKT"].includes($("hlMode").value);
-  const map = { USB: "SSB", LSB: "SSB", CW: "CW", CWR: "CW", FM: "FM", NFM: "FM", AM: "AM", WFM: "FM" };
+  const map = { USB: "SSB", LSB: "SSB", CW: "CW", CWR: "CW", FM: "FM", NFM: "FM", AM: "AM", WFM: "FM", FREEDV: "FREEDV" };
   if (m === "DIG" || m === "PKT" || m === "DATA") { if (!dig) hlSetMode("FT8"); }
   else if (map[m] && !(dig && (m === "USB" || m === "LSB")) && $("hlMode").value !== map[m]) hlSetMode(map[m]);
 }

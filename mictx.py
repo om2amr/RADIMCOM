@@ -18,6 +18,9 @@ the radio's DATA input, at the level ssb_db / fm_db (menus 037 DIG GAIN / 071 PK
 The answer of each block carries a small spectrum of the processed voice (before the turn-over: as spoken, 0-3.5 kHz),
 its peak and the compressor's gain reduction, for the bubble under the passband label while transmitting.
 
+FREEDV: the voice only with the microphone's EQ, NR and Mic gain (FdvVoice) goes to the FreeDV encoder (fdvtx.py), its
+signal to the card at ssb_db + fdv_db. PTT released: the radio stays keyed until the end of the over is out (finish).
+
 Settings for the whole station in data\\mictx.json; the output card is the one of FT8 TX AUDIO (the same DATA input).
 Cost: nothing while not transmitting (armed is only a flag); while transmitting the chain at 16 kHz, the ×3 filter and
 a 512-point FFT per block: ~1-2 % of one core, one output stream, < 1 MB. MIC NR (micnr.py, right after the
@@ -33,6 +36,7 @@ import numpy as np
 from flask import jsonify, request
 from scipy.signal import bilinear_zpk, butter, ellip, freqz_zpk, sosfilt, sosfilt_zi, zpk2sos
 
+import fdvlevel
 import miccheck
 import micnr
 import rigfollow
@@ -46,14 +50,19 @@ SETTINGS_FILE = "mictx.json"
 DEFAULTS = {"mic_db": 0.0, "comp_db": 10.0, "ssb_db": -10.0, "fm_db": -10.0, "low_hz": 300, "high_hz": 2700,
             "preemph": False, "treble_db": 10.0, "clip_db": 3.0, "fm_comp_db": 6.0, "fm_treble_db": 0.0, "eq": {},
             "dexp_db": ssbproc.GATE_DB, "dexp_depth_db": -ssbproc.GATE_FLOOR_DB,
-            "nr": "", "nr_level": float(micnr.LEVEL_DEFAULT)}
+            "nr": "", "nr_level": float(micnr.LEVEL_DEFAULT), "fdv_db": -15.0}
+# fdv_db: FREEDV against ssb_db; at 0 its PEP is that of the voice / TONE, but it is sent without pauses (as FT8). The
+# default is a safe start: the user raises it until the radio's ALC begins to move (-9 on the station's FT-897)
 # NR: spectral noise reduction of the microphone (micnr.py): "" off, "dnr", "nr4"; nr_level 1-10 (6-30 dB)
 # DEXP (downward expander, USB / LSB / FM): under dexp_db (dBFS after Mic) the voice is a pause and goes down by
 # dexp_depth_db (0 = off): the room's noise between the words; MIC CHECK proposes the threshold from the room's noise
 LIMITS = {"mic_db": (-20.0, 40.0), "comp_db": (0.0, 20.0), "ssb_db": (-40.0, 0.0), "fm_db": (-40.0, 0.0),
           "low_hz": (100, 500), "high_hz": (2000, 3000), "treble_db": (0.0, 15.0), "clip_db": (0.0, 12.0),
           "fm_comp_db": (0.0, 20.0), "fm_treble_db": (0.0, 15.0), "dexp_db": (-70.0, -20.0),
-          "dexp_depth_db": (0.0, 40.0), "nr_level": (micnr.LEVEL_MIN, micnr.LEVEL_MAX)}
+          "dexp_depth_db": (0.0, 40.0), "nr_level": (micnr.LEVEL_MIN, micnr.LEVEL_MAX),
+          "fdv_db": (-20.0, 0.0)}
+FDV_BUF_S = 1.5         # FREEDV: the card's buffer may hold this much (a part of the modem's signal must not be dropped)
+FDV_TAIL_S = 0.1        # FREEDV: PTT after the last sample has left our buffer (the card's own buffer)
 HEADROOM = 4.0          # the page sends the microphone ×1/HEADROOM (12 dB), so no peak is cut in its 16-bit samples
 # Treble: a presence peak (RBJ peaking EQ) at TREBLE_HZ, the consonants that carry the words on HF SSB; the rest of the
 # voice stays (+3.5 dB at 1.5 kHz, -2.5 dB at 300-500 Hz against 1 kHz with 10 dB). Q chosen against the target curve
@@ -160,6 +169,23 @@ class PeakLimiter:
         return np.clip(x * gain, -self.ceiling, self.ceiling)   # what the look-ahead missed at a block's edge
 
 
+class FdvVoice:
+    """FREEDV: the voice for the FreeDV encoder, only the Mic gain, the automatic level (fdvlevel.py) and a limiter (the
+    vocoder wants a natural voice). Used in the place of MicChain."""
+    ceiling, last_gr_db = 0.9, 0.0
+
+    def __init__(self, fs, gain_db, level=None):
+        self.gain, self.lim = 10 ** (gain_db / 20), PeakLimiter(fs, self.ceiling)
+        self.level = level or fdvlevel.Leveler(fs)
+        self.level.begin()
+
+    def process(self, x, det=None):
+        y = self.lim.process(self.level.process(np.asarray(x) * self.gain))
+        self.level.measure(y)
+        self.last_gr_db = 20 * np.log10(max(self.lim.g, 1e-3))
+        return y
+
+
 class PreEmphasis:
     """+6 dB/octave between f1 and f2 (first order), 0 dB at norm_hz. FM pre-emphasis: 300-3000 Hz, 0 dB at 1 kHz."""
 
@@ -254,22 +280,22 @@ def _card_rate(device):
     return txaudio.find(device, "output")["rate"]
 
 
-def build(c, fs, mode, eq_gains=None, t0=0.0, nr=None):
+def build(c, fs, mode, eq_gains=None, t0=0.0, nr=None, level=None):
     """The processing of one transmission (or of TEST, or of MIC CHECK's offline runs of its recording): settings c,
     the mode (USB / LSB / FM), the microphone's EQ gains (MIC CHECK); nr: MIC NR's reducer kept between
     transmissions (micnr.Keeper), None = a new one when NR is on."""
     if nr is None:
         nr = micnr.make(c.get("nr", ""), fs, c.get("nr_level", micnr.LEVEL_DEFAULT))
-    fm = mode == "FM"
+    fm, fdv = mode == "FM", mode == "FREEDV"
     comp = c["fm_comp_db"] if fm else c["comp_db"]
-    treble = c["fm_treble_db"] if fm else c["treble_db"]
+    treble = 0.0 if fdv else c["fm_treble_db"] if fm else c["treble_db"]
     dexp_db, depth = c.get("dexp_db", DEFAULTS["dexp_db"]), c.get("dexp_depth_db", DEFAULTS["dexp_depth_db"])
     chain = txdsp.MicChain(fs=fs, low_hz=c["low_hz"], high_hz=c["high_hz"], threshold_db=-6.0 - comp, ratio=4.0,
                            makeup_db=0.75 * comp, gain_db=c["mic_db"], gate_db=dexp_db,
-                           gate_floor=10 ** (-depth / 20))
+                           gate_floor=10 ** (-depth / 20)) if not fdv else FdvVoice(fs, c["mic_db"], level)
     # USB / LSB: the envelope processor (ssbproc.py: most talk power for the PEP, envelope = TONE's); FM: MicChain
     # Clip 0 = the plain MicChain (+ Inverter in LSB), as before ssbproc
-    ssb = None if fm or c["clip_db"] <= 0 else ssbproc.SsbProc(fs, c["low_hz"], c["high_hz"], mic_db=c["mic_db"],
+    ssb = None if fm or fdv or c["clip_db"] <= 0 else ssbproc.SsbProc(fs, c["low_hz"], c["high_hz"], mic_db=c["mic_db"],
                                                                comp_db=comp, clip_db=c["clip_db"], ceiling=TONE_PEAK,
                                                                lsb_shift_hz=rigfollow.LSB_SHIFT_HZ if mode == "LSB" else None,
                                                                gate_db=dexp_db, gate_floor_db=depth)
@@ -321,6 +347,7 @@ class MicTx:
         self.rate_in = None             # the page's capture rate (set when armed)
         self.error = ""
         self.last = {}                  # summary of the last transmission (_keep_last)
+        self.levels = {}                # FREEDV: microphone -> fdvlevel.Leveler, kept from one over to the next
         self.tone = False               # TONE: a steady TONE_HZ instead of the voice, for setting the levels
         self._tone_phi = 0.0
         self.two_tone = False           # 2-TONE (with tone): TWO_TONE_HZ instead of TONE_HZ, the same PEP
@@ -333,6 +360,9 @@ class MicTx:
         self.check = miccheck.Check()   # MIC CHECK: fed with the raw microphone of TEST while it runs
         self.check.cfg_fn = lambda: self.cfg   # its offline runs start from these settings
         self.nr_keep = micnr.Keeper()   # MIC NR: its noise estimate kept from one transmission to the next
+        self.fdv = None                 # FREEDV: fdvtx.FdvTx (set by app.py)
+        self.tail = False               # FREEDV: PTT released, the end of the over still goes out (finish)
+        follow.on_release = self.finish
 
     @property
     def armed(self):
@@ -381,6 +411,10 @@ class MicTx:
                 except Exception as e:  # noqa: BLE001  the card is missing or busy
                     raise ValueError(f"sound card: {e}") from e
             else:
+                self.finish()               # FREEDV on the air: the end of the over first
+                t0 = time.monotonic()
+                while self.tail and self.follow.transmitting() and time.monotonic() - t0 < 3.0:
+                    time.sleep(0.02)
                 self.stop()
                 self.tone = False
                 self.tuning = self._tune_armed = False     # MIC off ends TUNE too
@@ -393,15 +427,90 @@ class MicTx:
     def _build(self, mode):
         """The processing of one transmission (or of TEST) for the VFO's mode."""
         nr = self.nr_keep.get(self.cfg["nr"], self.rate_in, self.cfg["nr_level"])
-        return build(self.cfg, self.rate_in, mode, (self.cfg.get("eq") or {}).get(self.mic_name), self.clock(), nr)
+        return build(self.cfg, self.rate_in, mode, (self.cfg.get("eq") or {}).get(self.mic_name), self.clock(), nr,
+                     self._level() if mode == "FREEDV" else None)
+
+    def _level(self):
+        v = self.levels.get(self.mic_name)
+        if v is None or v.fs != self.rate_in:
+            v = self.levels[self.mic_name] = fdvlevel.Leveler(self.rate_in)
+        return v
 
     def _start(self, mode):
         s = self._build(mode)
         self._open_stream()             # armed before a restart of the card (e.g. closed after an error) or a new card
-        self.stream.gain = np.float32(10 ** ((self.cfg["fm_db"] if mode == "FM" else self.cfg["ssb_db"]) / 20))
+        level = self.cfg["fm_db"] if mode == "FM" else self.cfg["ssb_db"] + (self.cfg["fdv_db"] if mode == "FREEDV" else 0)
+        self.stream.gain = np.float32(10 ** (level / 20))
         s["stream"], s["u0"] = self.stream, getattr(self.stream, "underruns", 0)
         s["sub"] = sub_tone(self.rate_in, self.vfo_cfg()) if mode == "FM" else None
+        if mode == "FREEDV" and not self.tone:
+            if self.fdv is None:
+                raise ValueError("no FreeDV encoder")
+            stream, up = self.stream, Up(self.rate_in * UP, 3000.0)
+            s["max0"], stream.max = getattr(stream, "max", None), int(FDV_BUF_S * self.rate_in * UP)
+            # V1 has short peaks 4 dB over its level: cut at the peak of TONE (as the transmitter's own limit)
+            s["enc"] = self.fdv.begin(self.follow.get_vfo()[0], self.rate_in,
+                                      lambda y: stream.write(up.process(np.clip(y, -TONE_PEAK, TONE_PEAK))))
         self.session = s
+
+    def _drop_encoder(self, s):
+        """The FreeDV encoder of a session ended (at the end of the over, or without it when TX was cut)."""
+        if s.get("enc") is not None:
+            s["enc"].abort()
+            s["enc"] = None
+            if s.get("max0"):
+                s["stream"].max = s["max0"]
+            self.fdv.end()
+
+    def finish(self):
+        """FREEDV: PTT was released. The voice ends, the encoder sends its rest and the "end of over" mark and only then
+        the radio is unkeyed (_tail). True = that is going on: PTT must not be switched off now. Called without any lock
+        of the radio; when the lock here is not free soon, PTT goes off at once."""
+        if self.tail:
+            return True
+        if not self.lock.acquire(timeout=0.5):
+            return False
+        try:
+            s = self.session
+            if s is None or s.get("enc") is None or not self.follow.transmitting():
+                return False
+            self.session = None
+            self.tail = True
+            s["enc"].finish()
+            threading.Thread(target=self._tail, args=(s,), name="mictx-tail", daemon=True).start()
+            return True
+        finally:
+            self.lock.release()
+
+    def _tail(self, s):
+        """Keeps the radio keyed until the end of the over has left the card, at most fdvtx.TAIL_MAX_S."""
+        import fdvtx
+        f, enc, t0, keep = self.follow, s["enc"], time.monotonic(), 0.0
+        try:
+            while f.transmitting() and time.monotonic() - t0 < fdvtx.TAIL_MAX_S:
+                if enc.done.is_set() and s["stream"].buffered_s() <= 0.01:
+                    time.sleep(FDV_TAIL_S)
+                    break
+                if time.monotonic() - keep > 0.3:       # the page has let go: the keepalive of the radio's watchdog
+                    keep = time.monotonic()
+                    f.ptt(True)
+                time.sleep(0.02)
+        except Exception as e:  # noqa: BLE001  refused / a serial error: PTT off below
+            self.error = f"FREEDV end of over: {e}"
+        finally:
+            try:
+                f.ptt(False, now=True)
+            finally:
+                self.tail = False
+                self._drop_encoder(s)
+                self._keep_last(s)
+
+    def queued_s(self):
+        """Seconds of voice given to audio() and not played yet (DVK feeds by it)."""
+        s, st = self.session, self.stream
+        q = st.buffered_s() if st is not None else 0.0
+        enc = s.get("enc") if s else None
+        return q + (max(0.0, enc.fed_s - enc.out_s) if enc is not None else 0.0)
 
     def _open_stream(self):
         """The card's stream on the chosen card: opened when there is none, opened again when the card changed (the
@@ -451,6 +560,7 @@ class MicTx:
         with self.lock:
             s, self.session = self.session, None
             if s is not None:             # the card's stream stays open (silence) while MIC is armed
+                self._drop_encoder(s)
                 self._keep_last(s)
 
     def release(self):
@@ -459,7 +569,8 @@ class MicTx:
         watchdog) is cleared here, else every later press stayed WAIT (seen 2026-12-17 after a HIGH SWR on 80 m)."""
         with self.lock:
             self.ended = False
-        self.stop()
+        if not self.finish():
+            self.stop()
 
     def _keep_last(self, s):
         """The last transmission for checking it: data\\mictx_last.wav (left = the microphone as it came, right = what
@@ -478,6 +589,7 @@ class MicTx:
                      "underruns": getattr(s["stream"], "underruns", 0) - s.get("u0", 0),
                      "in_peak_db": db(np.max(np.abs(a))), "in_rms_db": db(np.sqrt(np.mean(a * a))),
                      "out_peak_db": db(np.max(np.abs(b))), "out_rms_db": db(np.sqrt(np.mean(b * b))),
+                     "auto_db": round(s["chain"].level.gain, 1) if s["mode"] == "FREEDV" else None,
                      "level_db": self.cfg["fm_db"] if s["mode"] == "FM" else self.cfg["ssb_db"]}
         try:
             from scipy.io import wavfile
@@ -500,6 +612,8 @@ class MicTx:
             self.capture_rate()         # the card may have changed while armed: the page then reopens at the new rate
             if rate != self.rate_in:
                 raise ValueError(f"the microphone must be sent at {self.rate_in} Hz, not {rate}")
+            if self.tail:               # the end of the last FREEDV over: a new one after it
+                return {"on_air": False}
             f = self.follow
             mode = f.air_mode()         # not the VFO's: an inverting transponder swaps USB / LSB
             if not f.tx_req:            # PTT not held (not yet keyed, released or refused): the voice goes nowhere
@@ -516,6 +630,9 @@ class MicTx:
                 return {"on_air": False}
             if mode not in rigfollow.VOICE_MAP:
                 raise ValueError(f"MIC TX: USB, LSB or FM only (the VFO is {mode})")
+            if s is not None and mode == "FREEDV" and (s.get("enc") is None) != self.tone:
+                self.stop()             # TONE switched on / off during a FREEDV over
+                s = None
             if s is None or s["mode"] != mode:
                 self.stop()
                 try:
@@ -550,12 +667,21 @@ class MicTx:
                 y = s["ssb"].out(s["z"])                # USB as it is, LSB turned over with the same envelope
             elif s["inv"] is not None:
                 y = s["inv"].process(y)
-            y = s["lim"].process(y)     # the peaks of the FM sub-tone under the ceiling (SSB: already under it)
+            if s.get("enc") is None:
+                y = s["lim"].process(y)     # the peaks of the FM sub-tone under the ceiling (SSB: already under it)
             if len(s.setdefault("rec_in", [])) < 120 * 20:        # up to ~2 minutes for mictx_last.wav
                 s["rec_in"].append(x_in)
                 s.setdefault("rec_out", []).append(y)
                 s.setdefault("arrivals", []).append(self.clock())
-            s["stream"].write(s["up"].process(y))
+            if s.get("enc") is not None:
+                s["enc"].feed(y)        # the encoder's thread writes its signal to the card
+                if s["enc"].error or s["enc"].done.is_set():
+                    err = s["enc"].error or "the FreeDV encoder ended"
+                    self.ended = True   # no more until PTT is released
+                    self.stop()
+                    raise ValueError(f"FREEDV: {err}")
+            else:
+                s["stream"].write(s["up"].process(y))
             return dict(m, on_air=f.transmitting(), buf_ms=round(s["stream"].buffered_s() * 1000))
 
     def _meter(self, s, y, x_in):
@@ -572,7 +698,8 @@ class MicTx:
         pin = float(np.max(np.abs(x_in))) if len(x_in) else 0.0
         return {"spec": np.round(db).astype(int).tolist(), "bin_hz": bin_hz, "mode": s["mode"],
                 "peak_db": round(20 * np.log10(pk + 1e-7), 1), "in_db": round(20 * np.log10(pin + 1e-7), 1), "gr_db": round(float((s.get("ssb") or s["chain"]).last_gr_db), 1),
-                "low_hz": self.cfg["low_hz"], "high_hz": self.cfg["high_hz"]}
+                # FREEDV: the whole voice goes to the encoder, no voice band
+                "low_hz": 0 if s["mode"] == "FREEDV" else self.cfg["low_hz"], "high_hz": 0 if s["mode"] == "FREEDV" else self.cfg["high_hz"]}
 
     # ---------- TUNE (an antenna tuner, PO / SWR): keyed by the page like PTT, the audio made here ----------
     def tune(self, on, src=None):

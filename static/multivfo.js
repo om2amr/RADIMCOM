@@ -249,7 +249,8 @@
       const seen = x >= 0 && x <= 100;
       this.pass.hidden = this.tune.hidden = this.lbl.hidden = !seen;
       if (!seen) return;
-      const a = mode === "USB" ? 300 : mode === "LSB" ? -bw : -bw / 2, b = mode === "USB" ? bw : mode === "LSB" ? -300 : bw / 2;
+      const usb = mode === "USB" || mode === "FREEDV";
+      const a = usb ? 300 : mode === "LSB" ? -bw : -bw / 2, b = usb ? bw : mode === "LSB" ? -300 : bw / 2;
       this.pass.style.left = `${x + (a / view.span) * 100}%`;
       this.pass.style.width = `${((b - a) / view.span) * 100}%`;
       this.tune.style.left = `${x}%`;

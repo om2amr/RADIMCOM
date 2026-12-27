@@ -85,7 +85,7 @@ def wf_squeeze(p, n=WF_BINS):
     return np.maximum(mean, peak)
 WF_DB_MIN = -130.0
 WF_DB_STEP = 0.5
-MODES = ("AM", "FM", "WFM", "LSB", "USB", "CW", "DSD", "DRM")
+MODES = ("AM", "FM", "WFM", "LSB", "USB", "CW", "DSD", "DRM", "FREEDV")
 TNF_MODES = ("AM", "LSB", "USB", "CW")      # the tracking notches act only in these (static/app.js renderAudioFx)
 DSD_MODE = "DSD"       # digital voice (dsd.py): FM discriminator to the decoder, its voice to the audio output
 DSD_BW = 12500.0       # channel width of the DSD mode; fixed, 12.5 kHz covers the protocols it decodes
@@ -94,6 +94,8 @@ DSD_BW = 12500.0       # channel width of the DSD mode; fixed, 12.5 kHz covers t
 DSD_FILTERS = (12500.0, 11000.0, 10000.0, 9000.0, 8000.0)
 DRM_MODE = "DRM"       # digital broadcasting (drm.py): the channel baseband to Dream, its audio to the output
 DRM_BW = 10000.0       # channel width of the DRM mode; fixed (S-meter, the channel on the waterfall)
+FREEDV_MODE = "FREEDV"   # ham digital voice (freedv.py): the channel baseband to freedv_rx, its voice to the output
+FREEDV_BW = 2700.0       # the channel of USB, fixed (S-meter, the channel on the waterfall)
 UPCONV_MAX_HZ = 30e6   # in auto mode only HF (below 30 MHz) goes through the upconverter
 TUNER_MIN_HZ = 24e6    # R820T tuner range without a converter
 V4_MIN_HZ = 0.5e6      # RTL-SDR Blog V4: HF direct (its driver switches on the built-in upconverter below 28.8 MHz)
@@ -2128,6 +2130,7 @@ class Receiver:
         cfg["bandwidth"].setdefault("WFM", 200000)
         cfg["bandwidth"][DSD_MODE] = DSD_BW
         cfg["bandwidth"][DRM_MODE] = DRM_BW
+        cfg["bandwidth"][FREEDV_MODE] = FREEDV_BW
         sq = cfg.get("squelch")
         if not isinstance(sq, dict):               # older version: one level for FM and WFM
             cfg["squelch"] = {} if sq is None else {"FM": float(sq), "WFM": float(sq)}
@@ -2139,6 +2142,7 @@ class Receiver:
         self.on_demod = on_demod
         self.on_dsd = on_dsd      # DSD mode: gets the discriminator, returns the voice
         self.on_drm = on_drm      # DRM mode: gets the channel baseband, returns the decoded audio
+        self.on_freedv = None     # FREEDV mode: gets the channel baseband, returns the decoded voice; app.py sets it
         self.on_voice = None      # (audio float, squelch envelope or None = open, rate): app.py sets it (ATC)
         self.sq_env = None
         self.on_raw = None        # raw dongle samples (VDL2), set by app.py
@@ -2640,7 +2644,7 @@ class Receiver:
         if c["tune_hz"] != hz and isinstance(self.wfm, Wfm):
             self.wfm.rds.reset()
         c["tune_hz"], c["mode"] = float(hz), mode
-        if mode not in (DSD_MODE, DRM_MODE):
+        if mode not in (DSD_MODE, DRM_MODE, FREEDV_MODE):
             c.setdefault("bandwidth", {})[mode] = float(bw)
         old = c["center_hz"]
         self._recenter(c["tune_hz"], only_if_outside=True)
@@ -2673,7 +2677,7 @@ class Receiver:
         mode = c["mode"]
         bw = DSD_BW if mode == DSD_MODE else DRM_BW if mode == DRM_MODE else float(c.get("bandwidth", {}).get(mode, 3000))
         raw = self.raw_bw() if self.raw_bw else 0
-        wide = raw or mode in (DSD_MODE, DRM_MODE) or (self.wide_dec and self.wide_dec())
+        wide = raw or mode in (DSD_MODE, DRM_MODE, FREEDV_MODE) or (self.wide_dec and self.wide_dec())
         return max(2 * bw, raw), None if wide else 2 * bw if mode in ("USB", "LSB", "CW") else 1.25 * bw
 
     def raw_band(self):
@@ -3148,7 +3152,7 @@ class Receiver:
                 audio, self.smeter = self.wfm.process(shifted)
                 sub_db = self.wfm.sub_db
             else:
-                channel_setup(self.chan, c, "AM" if drm else mode, bw, dsd)    # the keys of AUDIO (shared with RETRO)
+                channel_setup(self.chan, c, "AM" if drm else "USB" if mode == FREEDV_MODE else mode, bw, dsd)    # the keys of AUDIO (shared with RETRO)
                 audio, self.smeter = self.chan.process(base)
                 sub_db = self.chan.sub_db
             cal = getattr(self.sdr, "smeter_offset", 0.0)   # Lime: matched to RTL, RTL: 0
@@ -3159,7 +3163,7 @@ class Receiver:
                 self.on_meter(self.smeter)
             # tone squelch on the plain FM audio (before AFI, LPF and HPF would change the sub-audio band)
             self.tone_open = self._tone_squelch(audio, mode)
-            if c.get("afi") and mode not in ("WFM", DSD_MODE, DRM_MODE) and audio.ndim == 1:   # AFI: voice inversion (de)scrambler
+            if c.get("afi") and mode not in ("WFM", DSD_MODE, DRM_MODE, FREEDV_MODE) and audio.ndim == 1:   # AFI: voice inversion (de)scrambler
                 audio = self.afi.process(audio, self.fs / DECIM, float(c.get("afi_hz", AFI_DEFAULT_HZ)))
             if self.on_demod:                       # demodulated audio before the squelch (SSTV)
                 self.on_demod(audio if audio.ndim == 1 else audio.mean(axis=1), self.fs / DECIM)
@@ -3167,6 +3171,8 @@ class Receiver:
                 audio = self.on_dsd(audio, self.fs / DECIM, c["tune_hz"])
             if drm and self.on_drm:                 # DRM: the audio is Dream's, decoded from the baseband
                 audio = self.on_drm(base, len(audio), self.fs / DECIM, c["tune_hz"])
+            if mode == FREEDV_MODE and self.on_freedv:    # FREEDV: likewise
+                audio = self.on_freedv(base, len(audio), self.fs / DECIM, c["tune_hz"])
             voice = audio                           # on_voice (ATC speech to text): before LPF / HPF
             audio = self._audio_pass(audio)         # after the SSTV feed: LPF / HPF are for listening, not for decoders
             if self.tone_open is not None or self.tsq_hpf.key is not None:   # also the block after, for the crossfade
@@ -3256,6 +3262,7 @@ class Receiver:
         # LINEARITY (imd.py): the mean spectrum of this gain, without the blocks that may still carry the old one
         self.sagc.lin.feed(power, float(c["gain"]), self.sagc.t, blk_s, self.gain_glitch > 0 or self.sagc.skip > 0,
                            c["center_hz"], self.fs)
+        self.sagc.band(c["center_hz"], self.fs)
         new = self.sagc.step(None, self.gains, float(c["gain"]), blk_s, backlog, sagc_params(c),
                              getattr(sdr, "gain_db_per_unit", 1.0), self.agc_target(), measured=True)
         if new is not None:

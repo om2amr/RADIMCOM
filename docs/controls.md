@@ -105,7 +105,7 @@ first, then one of the same four (A–D, E–H).
   the edge; zooming or panning moves them smoothly) and is mixed into the stereo audio of the VFO; the first one is mixed mono then
   (no BIN). The marks: the first demodulator (1) amber, the added ones light green (even) / light blue (odd) with their
   number (2, 3 …, kept while others are added, moved or removed; a new one takes the lowest free number, a restart closes the gaps), the tag filled while the squelch is open, dimmed when muted. The MW key switches them all on / off (they are
-  kept); WFM, wide FM, DSD, DRM and the scanner stop them. SETTINGS › VFO › AUDIO › **MULTIWATCH**: the list with
+  kept); WFM, wide FM, DSD, DRM, FREEDV and the scanner stop them. SETTINGS › VFO › AUDIO › **MULTIWATCH**: the list with
   number, frequency, level, place in the stereo field, **M** (mute), **S** (solo, also for the first one) and ✕,
   **CLEAR ALL**, and *Now* with the measured time per block and CPU. **REC SQ** records each demodulator into its own
   file while its squelch is open, named by its frequency (`<MHz>MHz_<mode>_<start>_SQ.mp3`, a new file when it is

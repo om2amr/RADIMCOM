@@ -49,7 +49,7 @@ async function dvkStart() {
   try {
     dvk = await micApi(v.base, "/api/dvk", { cmd: "play" });
     // the monitor: the message as a receiver in the sending mode hears it, loaded now, played with the voice (dvkPoll)
-    const mon = dvk.mode && dvk.sel ? new Audio(`${v.base}/api/dvk/play?id=${dvk.sel}&what=${dvk.mode}&t=${Date.now()}`) : null;
+    const mon = dvk.mode && dvk.sel ? new Audio(`${v.base}/api/dvk/play?id=${dvk.sel}&what=${dvk.mode === "freedv" ? "mic" : dvk.mode}&t=${Date.now()}`) : null;
     if (mon) mon.preload = "auto";
     let r = null;
     for (let i = 0; i < 20; i++) {             // the radio goes to DIG / PKT first (~0.1–0.5 s), as TUNE

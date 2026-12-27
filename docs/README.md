@@ -36,6 +36,7 @@ Decoders:
 | [COMPOSITE map](composite.md) | positions from the decoders of all VFOs on one map, joined aircraft, history, feed format |
 | [DAB / DAB+](decoders/dab.md) | digital broadcast radio via welle-cli |
 | [DSD](decoders/dsd.md) | digital voice (DMR, P25, D-Star, YSF, NXDN, …) via DSD-FME |
+| [FREEDV](decoders/freedv.md) | digital voice of radio amateurs on HF (RADE V2 / V1): receiving, transmitting, FreeDV Reporter |
 | [ISM](decoders/ism.md) | 433 / 868 MHz devices via rtl_433 |
 | [CELLS](decoders/cells.md) | GSM, LTE and NB-IoT cells: the information the base stations broadcast, sweep of the mobile bands, own decoder |
 | [GPS](decoders/gps.md) | GPS L1 C/A: satellites, position fix, GPS time, SYNC PC, clock error of the dongle, via pocket_trk of PocketSDR |

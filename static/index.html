@@ -330,6 +330,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
     <button data-tab="dab" id="dabTab" hidden>DAB</button>
     <button data-tab="dsd" id="dsdTab" hidden>DSD <span id="dsdTabDot" class="dec-new" hidden>●</span></button>
     <button data-tab="drm" id="drmTab" hidden>DRM</button>
+    <button data-tab="freedv" id="freedvTab" hidden>FREEDV</button>
     <button data-tab="dec" id="decTab">DECODERS <span id="decCount" class="dec-count"></span><span id="decNew" class="dec-new" hidden>●</span></button>
     <button data-tab="sat" id="amsatTab">SATELLITES</button>
     <button data-tab="rot" id="rotTab" hidden>ROTOR CONTROL</button>
@@ -515,6 +516,56 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <tbody id="drmRows"></tbody>
         </table>
         <div id="drmEmpty" class="ft8-empty">No station yet. Tune to the centre of a DRM channel (the nominal frequency of the station); decoded stations and their text messages are listed here.</div>
+      </div>
+    </section>
+    </div>
+    <!-- FREEDV tab (FREEDV mode: freedv.py; its script is static/freedv.js): the receiver state in blocks, the overs heard -->
+    <div class="dec-pane mode-pane" id="freedvPane" hidden>
+    <section class="card ft8 dsd fdv" id="freedvCard">
+      <div class="ft8-head">
+        <b>FREEDV</b>
+        <span class="txt-info" id="fdvInfo"></span>
+        <div class="bands" id="fdvFreqs"></div>
+        <div class="bands" id="fdvVers">
+          <button data-ver="auto" title="RADE V2 and V1 at once, whichever is received">AUTO</button>
+          <button data-ver="v2" title="Only RADE V2: FreeDV 3.0 and newer">V2</button>
+          <button data-ver="v1" title="Only RADE V1: FreeDV 2.x">V1</button>
+        </div>
+        <label class="wf-opt log-opt" title="Write to the daily log data\logs\freedv\YYYY\MM\DD\freedv_YYYY-MM-DD.txt (UTC, shared by all VFOs): one line for each over"><input type="checkbox" data-log="freedv">LOG</label>
+        <button id="fdvSplit" class="key small" title="SPECTRUM + WATERFALL in the top third of the tab, as in HAMLOG">SPEC + WF</button>
+        <button id="fdvLogQso" class="key small" title="Puts the QSO of now into the form of HAMLOG: the last station whose callsign was received, the time of its first over, frequency, mode and 59. Check it there and press LOG QSO (Enter)">QSO ▸ HAMLOG</button>
+        <button id="fdvClear" class="key small" title="Clear the list">CLR</button>
+      </div>
+      <div class="dsd-error" id="fdvError" hidden></div>
+      <div class="fdv-grid" id="fdvGrid"></div>
+      <div class="fdv-lists">
+      <div class="ft8-table fdv-heard">
+        <table>
+          <colgroup><col class="c-utc"><col class="c-freq"><col class="c-fdv-call"><col class="c-fdv-n"><col class="c-fdv-n"><col class="c-fdv-n"><col class="c-fdv-n"><col></colgroup>
+          <thead><tr><th>UTC</th><th title="USB dial frequency in MHz (a click tunes there)">Freq</th><th title="Callsign sent with the voice">Call</th><th title="RADE version: V2 = FreeDV 3.0 and newer, V1 = FreeDV 2.x">Ver.</th><th title="Middle SNR of the over in 3 kHz">SNR</th><th title="Offset of the signal from the tuned frequency">Offset</th><th title="Length of the over">Length</th><th></th></tr></thead>
+          <tbody id="fdvRows"></tbody>
+        </table>
+        <div id="fdvEmpty" class="ft8-empty">Nothing heard yet. Pick a calling frequency above; each over received is listed here with the callsign of the station.</div>
+      </div>
+      <!-- the stations of qso.freedv.org (freedvrep.py, static/freedvrep.js) -->
+      <div class="fdv-rep">
+        <div class="fdv-rep-head">
+          <button id="fdvQrv" class="key small toggle">QRV</button>
+          <input id="fdvMsg" maxlength="100" autocomplete="off" placeholder="Message in the list" title="Free text beside your callsign in the list of qso.freedv.org (rig, antenna, calling CQ…); sent with QRV on, after Enter">
+          <span id="fdvRepInfo" class="fdv-rep-info"></span>
+          <span id="fdvRepN" class="fdv-rep-n" title="Stations shown / all stations of FreeDV Reporter"></span>
+          <button id="fdvRepBand" class="key small" title="Only the stations on the band of this VFO">BAND</button>
+        </div>
+        <button id="fdvQsy" class="fdv-qsy" hidden></button>
+        <div class="ft8-table">
+          <table>
+            <colgroup><col class="fr-call"><col class="fr-km"><col class="fr-f"><col class="fr-v"><col class="fr-st"><col class="fr-h"><col></colgroup>
+            <thead><tr><th>Call</th><th title="Distance from your station in km">km</th><th title="Frequency the station reports, MHz (a click tunes there)">Freq</th><th title="RADE version">Ver.</th><th title="TX = transmits now">State</th><th title="The last station it has decoded, with the SNR in dB">Hears</th><th title="The station's own message">Message</th></tr></thead>
+            <tbody id="fdvRepRows"></tbody>
+          </table>
+          <div id="fdvRepEmpty" class="ft8-empty"></div>
+        </div>
+      </div>
       </div>
     </section>
     </div>
@@ -1825,7 +1876,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             <label class="hl-f hl-freq">FREQ MHz<input id="hlFreq" inputmode="decimal" autocomplete="off" title="Frequency in MHz (the band is set from it)"></label>
             <label class="hl-f hl-band">BAND<input id="hlBand" autocomplete="off" title="The band (from the frequency, or type it: 20m, 2m, 70cm)"></label>
             <label class="hl-f hl-mode">MODE<select id="hlMode" title="Mode of the QSO; the reports get their usual form (59, 599, −10)">
-              <option>SSB</option><option>CW</option><option>FM</option><option>AM</option><option>FT8</option><option>FT4</option><option>RTTY</option><option>PSK31</option><option>JT65</option><option>Q65</option><option>MSK144</option><option>JS8</option><option>SSTV</option><option>PKT</option></select></label>
+              <option>SSB</option><option>CW</option><option>FM</option><option>AM</option><option>FREEDV</option><option>FT8</option><option>FT4</option><option>RTTY</option><option>PSK31</option><option>JT65</option><option>Q65</option><option>MSK144</option><option>JS8</option><option>SSTV</option><option>PKT</option></select></label>
             <label class="hl-f hl-rst">RST S<input id="hlRstS" autocomplete="off" maxlength="6" title="Report sent"></label>
             <label class="hl-f hl-rst">RST R<input id="hlRstR" autocomplete="off" maxlength="6" title="Report received"></label>
             <label class="hl-f hl-pwr">PWR W<input id="hlPwr" inputmode="decimal" autocomplete="off" maxlength="6" title="Transmit power in watts (remembered)"></label>
@@ -3606,6 +3657,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 <p class="note info"><b>NR</b> — spectral noise reduction of the microphone (USB / LSB / FM): the room's noise (fan, PC, hum) goes out also under the words; DEXP only lowers the pauses. DNR: for a steady noise, learns it in the pauses (~1.5 s). NR4: follows a changing noise, smoother. The noise learnt stays from one over to the next; +32 ms delay. The slider: level 1–10, shown as how far the noise goes down where there is no voice (6–30 dB); stronger makes the voice rough, 3 as the receiver's DNR.</p>
                 <p class="note info"><b>SSB</b> — level to the DATA input in USB / LSB (radio: DIG, menu 037 DIG GAIN): the ALC meter should stay low.</p>
                 <p class="note info"><b>FM</b> — level to the DATA input in FM (radio: PKT, menu 073 PKT RATE = 1200, 071 PKT 1200): set for ±2.5 kHz deviation.</p>
+                <p class="note info"><b>FREEDV</b> — level of FreeDV against SSB: at 0 dB its peak power is that of TONE, but it goes out without pauses like FT8, so the radio and the PA get much hotter than in SSB; −3 dB = half the power. The ALC must not move. The voice for FreeDV gets only this microphone's EQ, NR and Mic, no Comp, Clip or Treble; its loudness is then set automatically (−23 LUFS, as in FreeDV), which does not change the transmitted power.</p>
                 <p class="note info"><b>Listen</b> — TEST plays the processed voice here as a receiver in this mode hears it (LSB as on the air: turned over for the radio and back). Use headphones: from the speakers it goes back into the microphone and howls. OFF = only the meter, in the VFO's mode.</p>
                 <p class="note info"><b>FM pre-emphasis</b> — +6 dB/octave 300–3000 Hz, if the radio's PKT input does not add it (to be measured).</p>
                 <p class="note info"><b>Voice band</b> — drag the two lines: the high-pass (rumble, hum) and the low-pass (the SSB width, no splatter); the darkened sides are cut. During TEST the spectrum of the processed microphone: IN = the microphone itself (red at 0 dB: it clips in the browser, lower it in Windows), PK = the peak after the processing, GR = how much the compressor holds it down.</p>
@@ -3625,6 +3677,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   <span>NR</span><input id="micTxNrLevel" type="range" step="1"><output id="micTxNrLevelV"></output>
                   <span>SSB</span><input id="micTxSsb" type="range" step="0.5"><output id="micTxSsbV"></output>
                   <span>FM</span><input id="micTxFm" type="range" step="0.5"><output id="micTxFmV"></output>
+                  <span>FREEDV</span><input id="micTxFdv" type="range" step="0.5"><output id="micTxFdvV"></output>
                 </div>
                 <input id="micTxLow" type="hidden"><input id="micTxHigh" type="hidden">
                 <div class="rig-form">
@@ -4164,6 +4217,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/iqplay.js"></script><!-- IQ PLAYER (iqplay.py) -->
 <script src="/static/atc.js"></script><!-- AUDIO › ATC: airband speech to text, subtitle in the AD (atc.py) -->
 <script src="/static/drm.js"></script><!-- DRM mode: the DRM tab, the AD (drm.py, Dream) -->
+<script src="/static/freedv.js"></script><!-- FREEDV mode: the FREEDV tab (freedv.py) -->
+<script src="/static/freedvrep.js"></script><!-- FREEDV tab: the stations of qso.freedv.org, QRV (freedvrep.py) -->
 <script src="/static/spyshare.js"></script><!-- SETTINGS › SPYSERVER (spyshare.py) -->
 <script src="/static/rig.js"></script><!-- SETTINGS › FT-897 (rigfollow.py) -->
 <script src="/static/ft8tx.js"></script><!-- DECODERS › FT8 › TX, SETTINGS › FT-897 › FT8 TX (ft8qso.py) -->

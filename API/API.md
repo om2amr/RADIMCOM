@@ -243,6 +243,9 @@ is removed. 0 dB is a sine at 75 kHz deviation. Outside WFM, `db` is empty and `
 |---|---|---|
 | GET | `/api/dsd` | DSD mode: `enabled`, `installed`, `error`, `protocol`, `slot`, detected `proto` and `cc`, running calls in `active`, finished calls in `calls`, the allowed values in `protocols` and `slots` |
 | POST | `/api/dsd` | `{"protocol": "auto"}` and/or `{"slot": "both"}` (restarts the decoder), `{"action": "clear"}` |
+| GET | `/api/freedv` | FREEDV mode: `installed`, `running`, `error`, `version` (chosen), the signal now (`v`, `snr`, `off`, `call`), our own over in `tx`, overs heard in `history`, calling frequencies in `freqs` |
+| POST | `/api/freedv` | `{"version": "auto"}` (`auto`, `v2`, `v1`), `{"clear": true}` |
+| GET, POST | `/api/freedv/reporter` | FreeDV Reporter: the state and the stations (`?rev=N`: the list only when it has changed); POST `{"qrv": true}` puts this station into the public list, `{"message": "…"}` |
 | GET | `/api/ft8` | recent FT8 decodes |
 | GET, DELETE | `/api/ft8/stations` | FT8 stations heard in the last 24 h (call, locator + lat/lon, newest message, SNR, frequency, `ts`, `n`); DELETE clears them |
 | GET | `/api/cw` | CW skimmer: `span`, the followed station (`cur`, `follow`, `station`, `tone_hz`, `freq_hz`, `wpm`, `snr_db`), all `channels` (tone, frequency, WPM, SNR, call, key type, the last 300 characters `text` with `conf`, timing profile), `text` of the followed station and its confidence `conf` (one digit 0–9 per character). `?id=3`: the whole text of one station (`text`, `conf`; 404 when it is gone) |

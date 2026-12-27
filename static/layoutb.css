@@ -115,9 +115,9 @@ html[data-layout="b"] .lb-mcol > .kgroup { --kc: #ffd84a; margin-top: 0; }
 html[data-layout="b"] .lb-mcol #modes { grid-template-columns: repeat(8, 45px); grid-template-rows: 22px; }
 html[data-layout="b"] .lb-mcol > .kgroup[data-g="DIGI"] { align-self: flex-start; }   /* the bracket and the bed as wide as its 3 keys */
 /* DIGI level with BAND (both legends on one line): its top 141 px (the height of BAND) above the bottom of the column,
-   so 141 − 41 (its own height) = 100 px from the bottom */
+   so 141 − 66 (its own height, 2 rows of keys) = 75 px from the bottom */
 html[data-layout="b"] .lb-mcol { position: relative; }
-html[data-layout="b"] .lb-mcol > .kgroup[data-g="DIGI"] { position: absolute; left: 0; bottom: 100px; }
+html[data-layout="b"] .lb-mcol > .kgroup[data-g="DIGI"] { position: absolute; left: 0; bottom: 75px; }   /* 2 rows: FREEDV under DRM */
 /* AI (ATC, layoutb.js) right of DIGI, its legend on the same line, level with TUNE under it (175 px = RX FILTER 100 +
    11 + GAIN 53 + 11); the violet of DECODERS, where ATC comes from */
 html[data-layout="b"] .lb-mcol > .kgroup[data-g="AI"] { --kc: #e45cff; position: absolute; left: 175px; bottom: 100px; }
@@ -198,7 +198,7 @@ html[data-layout="b"] .lb-frow #lbBands { grid-template-columns: repeat(3, 45px)
 html[data-layout="b"] #bandGroups { display: none; }
 html[data-layout="b"] .lb-mcol #lbDigi { grid-template-columns: repeat(3, 45px); grid-template-rows: 22px; }
 html[data-layout="b"] .lb-mcol #modes > * { grid-column: auto; grid-row: auto; }
-html[data-layout="b"] .lb-mcol #modes > :is([data-v="DRM"], [data-v="DAB"], [data-v="DSD"]) { display: none; }
+html[data-layout="b"] .lb-mcol #modes > :is([data-v="DRM"], [data-v="DAB"], [data-v="DSD"], [data-v="FREEDV"]) { display: none; }
 html[data-layout="b"] .lb-mcol #modes > [data-v="CW"] { order: 1; }
 html[data-layout="b"] .lb-mcol #modes > [data-v="LSB"] { order: 2; }
 html[data-layout="b"] .lb-mcol #modes > [data-v="USB"] { order: 3; }

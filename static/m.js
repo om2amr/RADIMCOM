@@ -1,7 +1,7 @@
 // RADIMCOM mobile (/m): one VFO at a time through the launcher (/m/v/<VFO>/...), see mobile.py.
 "use strict";
 const $ = (id) => document.getElementById(id);
-const MODES = ["AM", "FM", "WFM", "LSB", "USB", "CW", "DSD", "DRM"];
+const MODES = ["AM", "FM", "WFM", "LSB", "USB", "CW", "DSD", "DRM", "FREEDV"];
 const STEPS_HF = [10, 100, 1000, 5000];                // below 30 MHz
 const STEPS_VHF = [1000, 6250, 12500, 25000];          // from 30 MHz
 const STEPS_WFM = [10000, 50000, 100000, 200000];
@@ -200,7 +200,7 @@ function render() {
 }
 
 function renderModes() {
-  const html = MODES.map((m) => `<button class="${m === st.mode ? "on" : ""}" data-m="${m}">${m}</button>`).join("");
+  const html = MODES.map((m) => `<button class="${m === st.mode ? "on" : ""}" data-m="${m}" title="${m}">${m === "FREEDV" ? "FDV" : m}</button>`).join("");   // FDV: one row of keys
   if ($("modes")._html !== html) { $("modes")._html = html; $("modes").innerHTML = html; }
 }
 $("modes").addEventListener("click", (e) => {

@@ -42,11 +42,12 @@ const BANDWIDTHS = {
   CW: [300, 500, 800, 1200],
   DSD: [12500],      // fixed channel width of the digital voice decoder
   DRM: [10000],      // fixed channel width of the DRM decoder (static/drm.js)
+  FREEDV: [2700],    // likewise (static/freedv.js)
 };
 // STEP keys: the same four steps in every mode; WFM remembers its own chosen step, the other modes share one
 const STEPS = [10, 100, 1000, 10000];
 // MODE keys: the demodulator modes and DAB (not a demodulator: DAB on with the DAB tab; lit while DAB runs)
-const MODE_KEYS = ["FM", "WFM", "LSB", "AM", "DAB", "DSD", "USB", "CW", "DRM"];   // 2 rows; AM beside SAM (5th column), LSB above USB; DRM one tall key (6th)
+const MODE_KEYS = ["FM", "WFM", "LSB", "AM", "DAB", "DSD", "USB", "CW", "DRM", "FREEDV"];   // 2 rows; AM beside SAM (5th column), LSB above USB; DRM above FREEDV (6th)
 const stepSet = (mode) => (mode === "WFM" ? "wfm" : "narrow");
 const STEP_SETS = { narrow: STEPS, wfm: STEPS };
 const STEP_KEYS = { narrow: "step", wfm: "stepWfm" };   // browser storage
@@ -195,7 +196,7 @@ function renderStatusPill() {
 
 function passband() {
   const f = st.tune_hz, bw = st.bandwidth[st.mode] || 3000;
-  if (st.mode === "USB") return [f + 300, f + bw];
+  if (st.mode === "USB" || st.mode === "FREEDV") return [f + 300, f + bw];
   if (st.mode === "LSB") return [f - bw, f - 300];
   return [f - bw / 2, f + bw / 2];
 }
@@ -2191,6 +2192,7 @@ function drawMemTags(ctx, w, modeLabel) {
   if (!mems.length || !specShowMems) return;
   if (window.mvShown) return;   // MULTI VFO: no memory tags (multivfo.js)
   if (typeof hlScopeSplit !== "undefined" && hlScopeSplit) return;   // HAMLOG › SPEC + WF: no memory tags (contest.js)
+  if (window.fdvScopeSplit) return;   // FREEDV › SPEC + WF likewise (freedv.js)
   const v = viewNow();
   const f0 = v.c - v.span / 2, f1 = v.c + v.span / 2;
   const list = mems.filter((m) => m.tag !== false && m.freq_hz >= f0 && m.freq_hz <= f1)
@@ -2325,7 +2327,7 @@ function passX(w) {
 }
 
 function bwEdgeAt(x, w) {
-  if (st.mode === "DSD" || st.mode === "DRM") return null;      // fixed width
+  if (st.mode === "DSD" || st.mode === "DRM" || st.mode === "FREEDV") return null;      // fixed width
   const [x0, x1] = passX(w);
   const d0 = st.mode === "USB" ? Infinity : Math.abs(x - x0);
   const d1 = st.mode === "LSB" ? Infinity : Math.abs(x - x1);
@@ -2866,7 +2868,7 @@ function renderRds() {
   $("dynExpInfo").textContent = !expOn ? "EXP off" : !ei ? "" : `${ei.auto ? "AUTO" : "manual"}${st.dyn_exp_fast ? " FAST" : ""} · sens ${ei.sens} · depth ${Math.round(ei.depth_db)} dB · hold ${ei.hold_ms} ms`
     + ` · SNR ${ei.snr_db == null ? "…" : Math.round(ei.snr_db) + " dB"}`;
   $("agcSmooth").checked = st.agc_smooth !== false;
-  const afiMode = st.mode !== "WFM" && st.mode !== "DSD" && st.mode !== "DRM";
+  const afiMode = !["WFM", "DSD", "DRM", "FREEDV"].includes(st.mode);
   const atuMode = ATU_MODES.includes(st.mode);
   $("atuKey").disabled = !atuMode;
   $("atuKey").classList.toggle("on", atuMode && !!st.autotune);
@@ -4149,6 +4151,7 @@ function vfoAutoTab() {
   if (st && st.dab) { setBodyTab("dab", false); return; }        // a mode with its own tab
   if (st && st.mode === "DSD") { setBodyTab("dsd", false); return; }
   if (st && st.mode === "DRM") { setBodyTab("drm", false); return; }
+  if (st && st.mode === "FREEDV") { setBodyTab("freedv", false); return; }
   const run = DEC_PAGES.find((p) => decRunning(p.key));
   if (run && !decPageSaved) setDecPage(run.key, false);
   setBodyTab(run ? "dec" : "scope");
@@ -4175,6 +4178,7 @@ function guessBodyTab() {
   if (st && st.dab) { setBodyTab("dab", false); return; }        // a mode with its own tab
   if (st && st.mode === "DSD") { setBodyTab("dsd", false); return; }
   if (st && st.mode === "DRM") { setBodyTab("drm", false); return; }
+  if (st && st.mode === "FREEDV") { setBodyTab("freedv", false); return; }
   const run = DEC_PAGES.find((p) => decRunning(p.key));
   if (run && !decPageSaved) setDecPage(run.key, false);
   setBodyTab(run ? "dec" : "scope");
@@ -4206,6 +4210,7 @@ function setBodyTab(tab, save = true) {
   $("dsdPane").hidden = tab !== "dsd";
   if (tab === "dsd") $("dsdTabDot").hidden = true;
   $("drmPane").hidden = tab !== "drm";
+  $("freedvPane").hidden = tab !== "freedv";
   $("amsatPane").hidden = tab !== "sat";
   $("settingsCard").hidden = tab !== "set";
   $("memPane").hidden = tab !== "mem";
@@ -4338,7 +4343,9 @@ function renderModeTabs() {
   $("dsdTab").hidden = !dsd;
   const drm = st.mode === "DRM" && !dab;
   $("drmTab").hidden = !drm;
-  if ((bodyTab === "dab" && !dab) || (bodyTab === "dsd" && !dsd) || (bodyTab === "drm" && !drm)) setBodyTab("scope");
+  const fdv = st.mode === "FREEDV" && !dab;
+  $("freedvTab").hidden = !fdv;
+  if ((bodyTab === "dab" && !dab) || (bodyTab === "dsd" && !dsd) || (bodyTab === "drm" && !drm) || (bodyTab === "freedv" && !fdv)) setBodyTab("scope");
 }
 // decoders that need the raw samples, sample rate and centre of their own RTL-SDR dongle
 const DEC_RTL_ONLY = { vdl2: "VDL2", ism: "ISM" };
@@ -13441,8 +13448,8 @@ async function loadMems() {
 // MEMORIES tab: the memory editor (CHANNELS, GROUPS, IMPORT, EXPORT; by Brano, brjanicek). A click on a row of CHANNELS
 // recalls the channel, so the table is also the list to tune from.
 // DAB: the channel of the memory is recalled (DAB on with it); DSD: the digital voice mode. Both have a fixed width.
-const MEM_MODES = ["AM", "FM", "WFM", "LSB", "USB", "CW", "DAB", "DSD", "DRM"];
-const MEM_FIXED_BW = { DAB: 1536000, DSD: 12500, DRM: 10000 };
+const MEM_MODES = ["AM", "FM", "WFM", "LSB", "USB", "CW", "DAB", "DSD", "DRM", "FREEDV"];
+const MEM_FIXED_BW = { DAB: 1536000, DSD: 12500, DRM: 10000, FREEDV: 2700 };
 let dabChannelList = [];     // [[channel, centre Hz]] from /api/state
 
 /** id -> names of the other memories on the same frequency (within 50 Hz) and mode, or the same DAB channel. */
@@ -14815,6 +14822,7 @@ function onStatus(s) {
   lrptStatus(s);     // DECODERS › METEOR-M (static/lrpt.js)
   atcStatus(s);      // AUDIO › ATC key (static/atc.js)
   drmStatus(s);      // DRM mode: the DRM tab and the AD (static/drm.js)
+  fdvStatus(s);      // FREEDV mode likewise (static/freedv.js)
   mtStatus(s);
   decBandsMark(s);
   $("wefaxOn").checked = s.wefax;
@@ -14987,6 +14995,7 @@ function connectEvents(v) {
   on("packetspec", drawPktSpec);
   on("dsdcall", (c) => { addDsdCall(c); if (bodyTab !== "dsd") $("dsdTabDot").hidden = false; });
   on("drm", drmAdd);   // DRM: a station / text message heard (static/drm.js)
+  on("freedv", fdvAdd);   // FREEDV: an over heard (static/freedv.js)
   on("acars", (m) => { acarsReceive(m); decActivity(st && st.vdl2 ? "vdl2" : "acars"); });
   on("cpdlc", (c) => { if (c.imi === "ATN") { addAtn(c, true); decActivity("vdl2"); } });   // others come inside "acars"
   on("ft8", () => decActivity("ft8"));
@@ -15114,7 +15123,7 @@ function renderVfoAnns(row, s) {
   agc.classList.toggle("clip", smart && adcClip(s).over);
   a("sp").classList.toggle("on", !!s.spur_on);
   a("alc").classList.toggle("on", ["AM", "LSB", "USB", "CW"].includes(s.mode) && s.audio_agc !== false);
-  a("afi").classList.toggle("on", s.mode !== "WFM" && s.mode !== "DSD" && s.mode !== "DRM" && !!s.afi);
+  a("afi").classList.toggle("on", !["WFM", "DSD", "DRM", "FREEDV"].includes(s.mode) && !!s.afi);
   a("asq").classList.toggle("on", ["AM", "FM", "WFM"].includes(s.mode) && !!s.auto_sql_on);
   a("nb").classList.toggle("on", !["WFM", "DAB"].includes(s.mode) && !!s.nb);
   a("nth").classList.toggle("on", ["AM", "LSB", "USB", "CW"].includes(s.mode) && !!s.dyn);
@@ -15627,6 +15636,7 @@ async function selectVfo(v, keepTab) {
   mskReset();
   q65Reset();
   drmReset();
+  fdvReset();
   bpskReset();
   navtexReset();
   cellscanReset();
@@ -15701,6 +15711,7 @@ async function loadDecoders() {
   await mskLoad(v);
   await q65Load(v);
   await drmLoad(v);
+  await fdvLoad(v);
   await bpskLoad(v);
   await navtexLoad(v);
   await cellscanLoad(v);
@@ -20529,6 +20540,8 @@ async function init() {
     const r = await fetch("/api/vfos");
     if (r.ok) list = await r.json();
   } catch (e) { /* no VFOs */ }
+  // The rest uses functions of the scripts after app.js (drmAdd, fdvAdd, …): on a slow load they may not be here yet.
+  if (document.readyState === "loading") await new Promise((r) => document.addEventListener("DOMContentLoaded", r, { once: true }));
   vfos = list && list.length
     ? list.map((x) => ({ ...x, base: vfoBase(x), st: null, rows: [], online: false,
         cue: recall("cue_" + x.name) === "1", mute: recall("mute_" + x.name) === "1", cueAudio: null }))
@@ -20922,6 +20935,7 @@ function sdgDemodPic(mode, sb) {
   } else if (mode === "DAB") p = base + '<path class="sb" d="M8 22V7H72V22"/>' + '<path class="th" d="' + Array.from({ length: 15 }, (_, i) => `M${12 + i * 4} 8V21`).join("") + '"/>';
   else if (mode === "DSD") p = '<path d="M2 18H10V6H18V14H26V22H34V10H42V6H50V18H58V14H66V22H72V10H78"/>';
   else if (mode === "DRM") p = base + '<path class="sb" d="M22 22V7H58V22"/>' + '<path class="th" d="' + Array.from({ length: 8 }, (_, i) => `M${26 + i * 4} 8V21`).join("") + '"/>';   // a narrow OFDM block
+  else if (mode === "FREEDV") p = base + '<path class="sb" d="M46 22V7H70V22"/>' + '<path class="th" d="M50 8V21M54 8V21M58 8V21M62 8V21M66 8V21"/>';   // a few carriers above the dial
   else return "";
   return `<svg class="sdg-dpic" viewBox="0 0 80 24" aria-hidden="true">${p}</svg>`;
 }
@@ -21033,8 +21047,9 @@ function sdgLane(v) {
   // the output – the decoder sits in the audio chain, not at its end
   const dsdOn = mode === "DSD";                        // (DAB first: under DAB dsd-fme is off)
   const drmOn = mode === "DRM";                        // DRM: the same place, Dream decodes the channel baseband
-  if (dsdOn || drmOn) aChain.splice(0, aChain.length, lpfC, hpfC);
-  const drmB = drmOn ? drmSdgBlock(s) : "";            // static/drm.js
+  const fdvOn = mode === "FREEDV";
+  if (dsdOn || drmOn || fdvOn) aChain.splice(0, aChain.length, lpfC, hpfC);
+  const drmB = drmOn ? drmSdgBlock(s) : fdvOn ? fdvSdgBlock(s) : "";    // static/drm.js, freedv.js
   // DSD as its own block between DEMOD and AUDIO (in the AUDIO column, which has the room)
   const dsdB = dsdOn ? sdgBlk("DSD", `<span class="v">${escHtml(s.dsd.proto || "auto")}</span>` +
     (s.dsd.error ? `<span class="err">${escHtml(s.dsd.error)}</span>` : "<span>voice</span>"), `${s.dsd.error ? "lit bad" : "lit"} k-dec sdg-dsd`,
@@ -21161,7 +21176,7 @@ function sdgLane(v) {
   const alcL = !agc || !alcIn ? "" : `<i class="sdg-alcl${linkOn ? " on" : ""}" title="AGC+ LINK ${linkOn ? "on: when AGC+ changes the RF gain, " +
       "the ALC moves by the same step at the sample it lands at, so the sound keeps its level" : s.alc_link === false ? "off (SETTINGS › VFO › AUDIO › ALC)" :
       "waits for AGC+"}"><i class="up"></i><em>AGC+ → ALC ${linkOn ? "LINK" : "OFF"}</em></i>`;
-  return head + [ant, sdr, meterOnly(iq, why && !keepIq), meterOnly(mixer, why && !keepIq), meterOnly(spB, why && !keepIq), meterOnly(filt, why), idle(demod, why), dsdOn || drmOn ? `<div class="sdg-pair">${dsdB || drmB}${idle(audio, why)}</div>` : idle(audio, why),
+  return head + [ant, sdr, meterOnly(iq, why && !keepIq), meterOnly(mixer, why && !keepIq), meterOnly(spB, why && !keepIq), meterOnly(filt, why), idle(demod, why), dsdOn || drmOn || fdvOn ? `<div class="sdg-pair">${dsdB || drmB}${idle(audio, why)}</div>` : idle(audio, why),
     dec, `<i class="sdg-busc"></i>`].join("") + out + bbl + wfB + agc + (why ? smB.replace('class="sdg-sml', 'class="sdg-sml nouse') : smB) + raw + recB + atcB + ctl + dop + asqL + alcL +
     // DAB: the sound comes from the DAB decoder on the raw IQ – a line from IQ DECODERS along the bottom up into OUTPUT
     (s.dab ? `<i class="sdg-dabl" title="DAB: the audio of the station comes from the DAB decoder (welle-cli) on the raw IQ samples">` +

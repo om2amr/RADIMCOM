@@ -39,6 +39,9 @@ All components and how the signals flow between them, from the hardware at the b
 | `sattrack.py` | SATELLITES tab: orbital elements from CelesTrak, station location and pass prediction (SGP4), transmitters from SatNOGS DB, Doppler correction |
 | `satplan.py` | SATELLITES tab, TRACK: rotor plan of a pass (normal, overlap, flipped, over the top) and the tracker that follows it |
 | `dsd.py` | DSD mode: runs `lib\dsd-fme\dsd-fme.exe`, feeds it the FM discriminator, plays its voice, follows the calls in its text output |
+| `freedv.py`, `static/freedv.js` | FREEDV mode: runs `lib\freedv\freedv_rx.exe` (`installer/freedv_rx.cpp`, `build_freedv.sh`), feeds it the channel baseband, plays its voice, lists the overs; the FREEDV tab |
+| `fdvtx.py`, `fdvlevel.py` | FREEDV transmitting: the same program with `--tx` between the microphone (`mictx.py`) and the card, the choice of the version; the automatic level of the voice |
+| `freedvrep.py`, `static/freedvrep.js` | FreeDV Reporter (qso.freedv.org): the list of the stations, our own one with QRV |
 | `install_dsd.bat`, `install_dsd.py` | downloads DSD-FME into `lib\dsd-fme` (not in the package, patent notice) |
 | `VDL2_Ground_Stations.txt` | VDL2 ground stations by address (airport, position and channel when known, city) for the Ground Station column. Source: [ACARS-VDL2 group](https://acars-vdl2.groups.io/), redistributed with approval. Thank you Sergi for amazing work. If you come across any new ground station that is not included in the list, please let us know. Thank you. |
 | `airports.py` | IATA to ICAO and city tables for the VDL2 Ground Station column (OurAirports, public domain) |

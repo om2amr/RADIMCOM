@@ -92,12 +92,22 @@ Change log
 
 Ver. 1.6beta3
 (test beta, GitHub branch 1.6beta3; continues 1.6beta2)
+- New mode FREEDV (key in MODE): the digital voice of radio amateurs on shortwave, RADE V2 (FreeDV 3.0+) and V1 (FreeDV 2.x),
+  with a tab of its own: calling frequencies, callsign, SNR, overs heard, waterfall. 4-5 % of one core while receiving.
+- FREEDV: transmitting through the FT-897 with MIC and PTT. First raise the slider FREEDV (MIC TX AUDIO) from -15 dB
+  until the ALC of the radio begins to move, then go back 1 to 2 dB. V1 is not tried on the air yet.
+- FREEDV: the stations of FreeDV Reporter (qso.freedv.org). The key QRV puts your station into this public list (callsign,
+  4-character locator, frequency, stations heard); off by default.
+- HAMLOG: mode FREEDV, in ADIF DIGITALVOICE / FREEDV. The key QSO > HAMLOG in the FREEDV tab fills in its form.
 - GRAVES: audio dropouts every 15 s with SAT-TLE on are fixed; the search also needs half the CPU.
 - GRAVES: the help (?) explains uncertain names, the marks DEAD, R/B and DEB, and SOURCES.
 - QRM works on VHF / UHF with a keychain dongle as the reference: the interference lines both antennas hear are turned down by
   DEEP (measured on 143 MHz: -25 dB, nothing changed between the lines). A station exactly on a line goes down with it.
 - QRM: AUTO sets DEEP and its width too, not only the gain of the reference. It is on by default (unless DEEP was off) and
   replaces a DEEP and width set by hand before. Moving a slider sets it by hand again.
+- AGC+: the gain no longer stays low for minutes after a jump from a band with a strong station to another one.
+- CONTEST: EDI BANDS in the contest setup, 145 / 435 MHz in the EDI file for the contest robots that want them.
+- Closing: a dongle or a serial port that hangs no longer holds the web ports, so the next start works.
 
 Ver. 1.6beta2
 (test beta, GitHub branch 1.6beta2; continues 1.6beta1)

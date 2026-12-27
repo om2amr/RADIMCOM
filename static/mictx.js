@@ -57,8 +57,8 @@ function micTxStatus(s) {
   k.setAttribute("aria-pressed", armed ? "true" : "false");
   k.title = !micTx ? "MIC: transmit the microphone through the FT-897 (select the VFO it follows, SETTINGS › FT-897)"
     : armed && !micMine && !micTx.tune_armed ? "MIC armed by another RADIMCOM page: its microphone is transmitted; click to disarm"
-    : armed ? `MIC armed: PTT / SPACE transmits this page's microphone (USB and LSB as DIG, FM as PKT)${micTx.sub ? ` — FM with ${micTx.sub} (TSQ-C / TSQ-D)` : ""}; click to disarm`
-    : "MIC: click to arm — the radio goes to DIG (USB, LSB) or PKT (FM) and PTT / SPACE transmits this page's microphone";
+    : armed ? `MIC armed: PTT / SPACE transmits this page's microphone (USB, LSB and FREEDV as DIG, FM as PKT)${micTx.sub ? ` — FM with ${micTx.sub} (TSQ-C / TSQ-D)` : ""}; click to disarm`
+    : "MIC: click to arm — the radio goes to DIG (USB, LSB, FREEDV) or PKT (FM) and PTT / SPACE transmits this page's microphone";
   micToneKeys();
   tuneRender();
   if (micSend && micSend.test) return;         // TEST holds the microphone (SETTINGS)
@@ -410,7 +410,7 @@ if (micKeyEl) micKeyEl.addEventListener("click", () => {
 });
 
 // ---------- SETTINGS › FT-897 › MIC TX AUDIO ----------
-const MIC_FIELDS = { micTxMic: "mic_db", micTxComp: "comp_db", micTxClip: "clip_db", micTxTreble: "treble_db", micTxFmComp: "fm_comp_db", micTxFmTreble: "fm_treble_db", micTxSsb: "ssb_db", micTxFm: "fm_db", micTxLow: "low_hz", micTxHigh: "high_hz", micTxDexp: "dexp_db", micTxDexpDepth: "dexp_depth_db", micTxNrLevel: "nr_level" };
+const MIC_FIELDS = { micTxMic: "mic_db", micTxComp: "comp_db", micTxClip: "clip_db", micTxTreble: "treble_db", micTxFmComp: "fm_comp_db", micTxFmTreble: "fm_treble_db", micTxSsb: "ssb_db", micTxFm: "fm_db", micTxFdv: "fdv_db", micTxLow: "low_hz", micTxHigh: "high_hz", micTxDexp: "dexp_db", micTxDexpDepth: "dexp_depth_db", micTxNrLevel: "nr_level" };
 
 async function micTxSetLoad() {
   try {
@@ -444,7 +444,7 @@ async function micTxSave() {
 $("micTxSave").addEventListener("click", micTxSave);
 /** The value beside each slider (dB, signed). */
 function micSlOut() {
-  for (const id of ["micTxMic", "micTxComp", "micTxClip", "micTxTreble", "micTxFmComp", "micTxFmTreble", "micTxSsb", "micTxFm", "micTxDexp"]) {
+  for (const id of ["micTxMic", "micTxComp", "micTxClip", "micTxTreble", "micTxFmComp", "micTxFmTreble", "micTxSsb", "micTxFm", "micTxFdv", "micTxDexp"]) {
     const v = Number($(id).value);
     $(id + "V").textContent = `${v > 0 ? "+" : ""}${v} dB`;
   }

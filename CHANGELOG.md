@@ -4,6 +4,23 @@
 
 Test beta (GitHub branch `1.6beta3`; continues 1.6beta2).
 
+- **New mode: FREEDV** (key in MODE, under DRM), the digital voice of radio amateurs on shortwave: RADE V2 (FreeDV 3.0 and newer) and
+  RADE V1 (FreeDV 2.x). The modem and the vocoder are those of the FreeDV team and come with the setup.
+  - **Receiving:** AUTO listens to both versions at once. The FREEDV tab shows the station, version, SNR and tuning, the calling
+    frequencies, the overs heard and the spectrum with the waterfall. Without a FreeDV signal the VFO is silent.
+  - **Transmitting** through the FT-897 with MIC and PTT / SPACE, also DVK. AUTO answers in the version last heard on the frequency,
+    the callsign goes out with the voice, and the level of the voice is set by itself.
+  - **Set the power first:** FreeDV goes out without pauses. The new slider FREEDV (MIC TX AUDIO) starts low, at −15 dB; raise it
+    until the ALC of the radio begins to move, then go back 1 to 2 dB. On our FT-897 −9 dB was right.
+  - **FreeDV Reporter** (qso.freedv.org) in the tab: who is on the air, where, and who hears whom; a click tunes there. The key
+    **QRV** puts your station into this public list (callsign, 4-character locator, frequency, transmitting, stations heard); it is
+    off by default.
+  - **HAMLOG** has the mode FREEDV, in ADIF `DIGITALVOICE` / `FREEDV`. The key **QSO ▸ HAMLOG** puts the station heard last, the
+    start of the QSO, the frequency and the mode into its form; you check it and press LOG QSO.
+  - Tested on the air in V2 on 80 m: one QSO, and the transmitted signal checked with a second receiver up to full power (about
+    0.9 kHz wide). Transmitting in V1 and DVK in FREEDV are not tried on the air yet.
+  - Cost, measured: receiving 4–5 % of one core and 12 MB; transmitting 0.75 % more than the microphone; the Reporter 0.05 % and
+    0.7 MB; nothing in the other modes. The setup is about 22 MB bigger. See [FREEDV](docs/decoders/freedv.md).
 - **GRAVES: audio dropouts every 15 s with SAT·TLE on are fixed.** The search calculated the orbits of all satellites (about 16 000)
   at once and stopped the sound of its VFO for 0.2 to 0.3 s. Now only those near the horizon are calculated along the whole
   window, with the same results. Reading the orbital elements (at the first satellite after a start) has pauses for the sound
@@ -17,6 +34,12 @@ Test beta (GitHub branch `1.6beta3`; continues 1.6beta2).
   far as their humps go, at least half of the band left alone. On by default, unless DEEP was off; it replaces a DEEP and
   width set by hand before. Moving a slider sets it by hand again.
   Cost, measured: QRM on VHF 16 to 21 % of one core, about as before on HF; AUTO adds nothing measurable. See [QRM](docs/qrm.md).
+- **AGC+: the gain no longer stays low after a jump to another band.** A strong station on 80 m could hold the gain down on VHF for up
+  to 15 minutes. The limit now ends as soon as the dongle is tuned out of its band. No extra CPU.
+- **CONTEST: EDI BANDS** in the contest setup: the band names in the EDI file as 145 / 435 MHz instead of 144 / 432 MHz, for contest
+  robots that want them (OK / OM).
+- **Closing RADIMCOM** goes step by step with a time limit for each step: a dongle or a serial port that hangs no longer holds the web
+  ports, so the next start works. The server log names the device.
 
 ## Ver. 1.6beta2
 

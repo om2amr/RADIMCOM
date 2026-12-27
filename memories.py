@@ -34,7 +34,7 @@ from paths import data
 
 PATH = data("memories.json")
 GROUPS_PATH = data("memory_groups.json")
-MODES = ("AM", "FM", "WFM", "LSB", "USB", "CW", "DAB", "DSD", "DRM")
+MODES = ("AM", "FM", "WFM", "LSB", "USB", "CW", "DAB", "DSD", "DRM", "FREEDV")
 DAB_MODE = "DAB"     # a DAB memory: its channel ("dab_channel") is recalled, the frequency is the centre of the channel
 DAB_BW, DSD_BW = 1536000, 12500    # fixed widths: a DAB ensemble, the channel of the digital voice decoder
 DAB_SNAP_HZ = 10000  # a DAB memory without a channel (import) takes the channel whose centre is this close
@@ -198,7 +198,7 @@ def make(name, group, freq_hz, mode, bw, fav=False, groups=None, decoder="", not
     if record not in RECORDS:
         raise ValueError(f"unknown record mode (one of {', '.join(RECORDS)})")
     lo, hi = {"WFM": (50000, 250000), "FM": (500, 50000), DAB_MODE: (DAB_BW, DAB_BW),
-              "DSD": (DSD_BW, DSD_BW), "DRM": (10000, 10000)}.get(mode, (100, 18000))
+              "DSD": (DSD_BW, DSD_BW), "DRM": (10000, 10000), "FREEDV": (2700, 2700)}.get(mode, (100, 18000))
     bw = int(min(max(float(bw), lo), hi))
     groups = _groups(groups) if groups is not None else [(" ".join(str(group).split()) or DEFAULT_GROUP)[:GROUP_MAX]]
     lat, lon = _coord(lat, 90, "latitude"), _coord(lon, 180, "longitude")

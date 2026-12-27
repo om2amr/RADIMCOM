@@ -63,7 +63,8 @@ BANDS = (("2190m", .1357, .1378), ("630m", .472, .479), ("160m", 1.8, 2.0), ("80
          ("13cm", 2300.0, 2450.0), ("9cm", 3300.0, 3500.0), ("6cm", 5650.0, 5925.0), ("3cm", 10000.0, 10500.0))
 # ADIF mode / submode of the modes typed in the tab (the rest is its own ADIF mode)
 ADIF_MODE = {"FT4": ("MFSK", "FT4"), "JS8": ("MFSK", "JS8"), "Q65": ("MFSK", "Q65"), "PSK31": ("PSK", "PSK31"),
-             "PSK63": ("PSK", "PSK63"), "USB": ("SSB", "USB"), "LSB": ("SSB", "LSB")}
+             "PSK63": ("PSK", "PSK63"), "USB": ("SSB", "USB"), "LSB": ("SSB", "LSB"),
+             "FREEDV": ("DIGITALVOICE", "FREEDV")}
 
 _lock = threading.RLock()
 _synced = [0.0]
@@ -190,6 +191,8 @@ def _clean(f, here=None, my_grid=""):
         r["prop_mode"] = "SAT"
     if r.get("mode") == "MFSK" and r.get("submode") in ("FT4", "JS8", "Q65"):
         r["mode"], r["submode"] = r["submode"], ""        # shown as FT4 / JS8 / Q65, written back as MFSK on export
+    if r.get("mode") == "DIGITALVOICE" and r.get("submode") == "FREEDV":
+        r["mode"], r["submode"] = "FREEDV", ""
     if r.get("mode") == "SSB" and r.get("submode") in ("USB", "LSB"):
         r["submode"] = ""
     if r.get("gridsquare") and (not r.get("distance") or not r.get("ant_az")) and here:

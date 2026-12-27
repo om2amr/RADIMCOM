@@ -12,8 +12,10 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from flask import Flask  # noqa: E402
+
 import rig897  # noqa: E402
-import rigfollow  # noqa: E402
+import rigfollow # noqa: E402
 from test_rig897 import Clock, FakeRadio, FakeSerial, allowed  # noqa: E402
 
 
@@ -560,11 +562,51 @@ class TestHighSwr(Base):
         self.assertIsNone(f.swr_fault)
 
 
+class TestTxWide(Base):
+    def test_off_by_default(self):
+        f = self.follower(ptt="cat")
+        self.assertEqual(f.allowed(14_074_000), "20 m")
+        for hz in (27_700_000, 150_000_000, 460_000_000):
+            self.assertIsNone(f.allowed(hz))
+        self.vfo.hz = 27_700_000.0
+        self.run_steps(f)
+        with self.assertRaises(ValueError):
+            f.ptt(True)
+        self.assertFalse(self.radio.ptt)
+
+    def test_ranges_and_edges(self):
+        f = self.follower(ptt="cat", tx_wide=True)
+        self.assertEqual(f.allowed(14_074_000), "20 m")
+        for hz in (1_805_000, 55_995_000, 137_005_000, 163_995_000, 420_005_000, 469_995_000):
+            self.assertEqual(f.allowed(hz), "wide TX")
+        for hz in (1_800_000, 56_000_000, 100_000_000, 121_500_000, 137_000_000, 164_000_000, 419_000_000, 470_000_000):
+            self.assertIsNone(f.allowed(hz))
+
+    def test_keys_the_radio(self):
+        self.vfo.hz = 27_700_000.0
+        f = self.follower(ptt="cat", tx_wide=True)
+        self.run_steps(f)
+        f.ptt(True)
+        self.assertTrue(self.radio.ptt)
+        f.ptt(False)
+        self.assertFalse(self.radio.ptt)
+
+    def test_page_neither_sets_nor_drops_it(self):
+        for before in (False, True):
+            f = self.follower(tx_wide=before)
+            app = Flask(__name__)
+            rigfollow.register(app, f, [], lambda r: True)
+            r = app.test_client().post("/api/rig", json={"vfo": "A", "port": "COM5", "baud": 38400, "tx_wide": not before})
+            self.assertEqual(r.status_code, 200)
+            self.assertIs(rigfollow.load(self.path)["tx_wide"], before)
+            self.assertIs(f.cfg["tx_wide"], before)
+
+
 class TestClean(unittest.TestCase):
     def test_clean(self):
         c = rigfollow.clean({"vfo": "A", "port": "COM5", "baud": 38400, "dig": "on"}, ["A", "B"])
         self.assertEqual(c, {"vfo": "A", "port": "COM5", "baud": 38400, "dig": "on", "ptt": "off", "ppm": 0.0,
-                             "rpt_2m": True, "rpt_2m_khz": -600, "rpt_70": True, "rpt_70_khz": -7600})
+                             "rpt_2m": True, "rpt_2m_khz": -600, "rpt_70": True, "rpt_70_khz": -7600, "tx_wide": False})
         self.assertEqual(rigfollow.clean({"vfo": "A", "port": "COM5", "ptt": "cat"}, ["A"])["ptt"], "cat")
         for bad in ({"vfo": "C", "port": "COM5"}, {"vfo": "A"}, {"vfo": "A", "port": "COM5", "baud": 1200},
                     {"vfo": "A", "port": "COM5", "dig": "x"}, {"vfo": "A", "port": "COM5", "ptt": "vox"}):

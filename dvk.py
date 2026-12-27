@@ -237,9 +237,11 @@ class Dvk:
                 if self.clock() - keyed_at < TX_DELAY_S:
                     self.sleep(0.02)
                     continue
-                st = mic.stream
-                buf = st.buffered_s() if st is not None else 0.0
+                buf = mic.queued_s()
                 if i >= len(pcm):
+                    if self.mode == "freedv":
+                        mic.release()   # the encoder sends the rest and the end of the over, then PTT goes off
+                        break
                     if buf <= 0.01:
                         self.sleep(TAIL_S)
                         break

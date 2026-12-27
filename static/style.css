@@ -5647,6 +5647,43 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .drm .c-drm-aud { width: 100px; }
 .drm td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* ---------- FREEDV mode (static/freedv.js): its key under DRM, its tab: STATION VERSION SIGNAL TUNING OVER in one row ---------- */
+.r-keys #modes [data-v="FREEDV"] { grid-column: 6; grid-row: 2; }
+.fdv-grid { display: grid; grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.fdv .dsd-sig.fdv-tx { color: var(--red); }
+.fdv-grid .sdg-b { overflow: hidden; }
+.fdv-grid .sdg-b > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fdv .c-fdv-call { width: 160px; }
+.fdv .c-fdv-n { width: 82px; }
+.fdv td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fdv { container-type: inline-size; overflow-y: auto; }
+/* the overs heard | the stations of FreeDV Reporter: side by side, one under the other in a narrow panel */
+.fdv-lists { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.fdv-lists .ft8-table { max-height: none; min-height: 0; }
+.fdv table { table-layout: fixed; }
+.fdv-rep { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
+.fdv-rep > .ft8-table { flex: 1 1 0; }
+.fdv-rep-head { display: flex; align-items: center; gap: 8px; }
+.fdv-rep-head > .key { flex: none; }
+.fdv-rep-head > input { flex: 1 1 0; min-width: 60px; padding: 3px 7px; font: 12px system-ui, sans-serif; }
+.fdv-rep-info { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); }
+.fdv-rep-info.lit { color: var(--green); }
+.fdv-rep-info.bad { color: var(--red); }
+.fdv-rep-n { flex: none; font: 11.5px ui-monospace, Consolas, monospace; color: var(--muted); }
+.fdv-qsy { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; padding: 4px 8px; font-size: 12px; color: var(--amber); }
+.fdv-rep .fr-call { width: 104px; } .fdv-rep .fr-km { width: 64px; } .fdv-rep .fr-f { width: 98px; } .fdv-rep .fr-v { width: 48px; }
+.fdv-rep .fr-st { width: 72px; } .fdv-rep .fr-h { width: 148px; }
+.fdv-rep tr.tx td:nth-child(5) { color: var(--red); font-weight: 700; }
+.fdv-rep tr.me td { color: var(--green); background: rgba(80, 220, 120, .08); }
+@container (max-width: 1100px) { .fdv-lists { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(130px, 2fr) minmax(190px, 3fr); min-height: 330px; } }
+@container (max-width: 620px) { .fdv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fdv-grid .sdg-b:first-child { grid-column: 1 / 3; }
+  .fdv .c-utc, .fdv .c-freq { width: 84px; } .fdv .c-fdv-call { width: 92px; } .fdv .c-fdv-n { width: 84px; } .fdv-heard col:nth-child(4) { width: 42px; }
+  .fdv-heard :is(col, th, td):nth-child(6) { display: none; } }   /* a narrow panel: without Offset, a narrower one also without Length */
+@container (max-width: 480px) { .fdv-heard :is(col, th, td):nth-child(7) { display: none; } .fdv :is(th, td) { padding-left: 4px; padding-right: 2px; font-size: 10.5px; }
+  .fdv .c-utc { width: 62px; } .fdv .c-freq { width: 54px; } .fdv .c-fdv-call { width: 74px; } .fdv-heard col:nth-child(4) { width: 32px; } .fdv .c-fdv-n { width: 62px; } }
+@container (max-width: 620px) { .fdv-rep :is(col, th, td):is(:nth-child(2), :nth-child(4), :nth-child(7)) { display: none; } .fdv-rep .fr-h { width: auto; } }   /* without km, version and message */
+@container (max-width: 480px) { .fdv-rep .fr-call { width: 84px; } .fdv-rep .fr-f { width: 66px; } .fdv-rep .fr-st { width: 52px; } .fdv-rep-info { max-width: 34%; } }
+
 /* ===== Country of a callsign (static/callcty.js): FT8 TO / FROM columns, WSPR Country column, the map popups ===== */
 .callcty { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font: 11px system-ui, sans-serif; color: var(--muted); vertical-align: middle; }
 .callcty img { width: 18px; height: 13px; object-fit: cover; border-radius: 2px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .15); }

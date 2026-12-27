@@ -82,6 +82,7 @@ import recorder as recorder_mod
 from recorder import Recorder
 from iqrec import IqRecorder
 from retro import RetroBuffer
+import closedown
 import rotor as rotor_module
 from wefax import WefaxDecoder
 from sstv import SstvDecoder
@@ -90,7 +91,8 @@ from vdl2 import VDL2_CENTER, VDL2_RATE, VDL2_REGIONS, Vdl2Decoder, region_freqs
 from vdl2 import RS_GAP_HZ as VDL2_RS_GAP_HZ, RS_PASS_HZ as VDL2_RS_PASS_HZ, pick_rate as vdl2_pick_rate
 from dsd import PROTOCOLS as DSD_PROTOCOLS, SLOTS as DSD_SLOTS, DsdDecoder
 import drm as drm_mod
-from sdr import DRM_MODE
+import freedv as freedv_mod
+from sdr import DRM_MODE, FREEDV_MODE
 from sdr import NOTCH_DB_MIN, NOTCH_DB_MAX, NOTCH_TAU_MIN_S, NOTCH_TAU_MAX_S   # NF card
 from dab import CHANNEL_HZ, DAB_CHANNELS, DAB_DEFAULT, DAB_MIN_RATE, DAB_RATE, DabDecoder
 from dab import pick_rate as dab_pick_rate
@@ -294,7 +296,7 @@ def save_config_later():
 
 # ---------- daily decoder logs (turned on with LOG in the decoder card) ----------
 
-LOG_KEYS = ("ft8", "wefax", "cw", "rtty", "sstv", "acars", "dsd", "ism", "packet", "pocsag", "hfdl", "ais", "adsb", "wspr", "msk144", "meteor", "q65", "bpsk", "navtex", "atc", "drm")
+LOG_KEYS = ("ft8", "wefax", "cw", "rtty", "sstv", "acars", "dsd", "ism", "packet", "pocsag", "hfdl", "ais", "adsb", "wspr", "msk144", "meteor", "q65", "bpsk", "navtex", "atc", "drm", "freedv")
 _tag = cfg.get("vfo") or ""
 logs = {"ft8": DayLog("ft8", _tag), "wefax": DayLog("wefax", _tag), "sstv": DayLog("sstv", _tag), "dsd": DayLog("dsd", _tag), "ism": DayLog("ism", _tag), "packet": DayLog("packet", _tag), "pocsag": DayLog("pocsag", _tag), "hfdl": DayLog("hfdl", _tag), "ais": DayLog("ais", _tag), "adsb": DayLog("adsb", _tag),
         "cw": TextLog("cw", _tag), "rtty": TextLog("rtty", _tag)}
@@ -305,6 +307,7 @@ logs["bpsk"] = DayLog("bpsk", _tag)
 logs["navtex"] = DayLog("navtex", _tag)
 logs["atc"] = DayLog("atc", _tag)
 logs["drm"] = DayLog("drm", _tag)
+logs["freedv"] = DayLog("freedv", _tag)
 logs["meteor"] = DayLog("meteor", _tag)
 _saved_logged = {"wefax": None, "sstv": None}
 
@@ -387,6 +390,8 @@ def decoder_event(kind, data):
             logs["navtex"].write(navtex_mod.log_line(data))
         elif kind == "drm" and log_on("drm"):
             logs["drm"].write(drm_mod.log_line(data))
+        elif kind == "freedv" and log_on("freedv"):
+            logs["freedv"].write(freedv_mod.log_line(data), data["t"])
         elif kind == "msk144" and log_on("msk144"):
             logs["msk144"].write(f"{_mhz(data['freq_hz'])} {data['snr']:+d} dB DF {data['df']} Hz frames {data['nav']} | {data['msg']}")
         elif kind == "meteor" and log_on("meteor"):
@@ -496,6 +501,7 @@ acars = AcarsDecoder(on_event=hub.event, tag=_tag)
 acars.log_on = log_on("acars")
 dsd = DsdDecoder(on_event=decoder_event)
 drm_dec = drm_mod.DrmDecoder(on_event=decoder_event)     # DRM mode: Dream (lib\drm\dream.exe)
+freedv_dec = freedv_mod.FreedvDecoder(on_event=decoder_event, version=cfg.get("freedv_version", "auto"))   # FREEDV mode
 if cfg.get("dsd_protocol") in DSD_PROTOCOLS:
     dsd.protocol = cfg["dsd_protocol"]
 if cfg.get("dsd_slot") in DSD_SLOTS:
@@ -565,7 +571,7 @@ def state():
     capable = tx_capable()
     return rig_tx_state(dict(receiver.state(), ft8=ft8.enabled, ft8_error=ft8.error, wspr=wspr_dec.enabled, wspr_error=wspr_dec.error, wspr_info=wspr_dec.info, wspr_prog=wspr_dec.progress(), msk144=msk_dec.enabled, msk144_error=msk_dec.error, msk144_info=msk_dec.info, meteor=meteors.enabled, meteor_error=meteors.error, meteor_info=meteors.info, wefax=wefax.enabled, cw=cw.enabled, rtty=rtty.enabled, packet=packet.enabled, pocsag=pocsag.enabled, sonde=sonde.enabled, sonde_multi=sonde.multi,
                 sstv=sstv.enabled, acars=acars.enabled, vdl2=vdl2.enabled, vdl2_error=vdl2.error, vdl2_na=VDL2_NA, vdl2_region=vdl2.region, cpdlc=acars.cpdlc_on,
-                dsd=dsd.info(), dab=dab.enabled, dab_error=dab.error, dab_na=DAB_NA, dab_channel=dab.channel, dab_sids=cfg.get("dab_sids") or {}, ism=ism.enabled, ism_error=ism.error, ism_raw=ism.raw, hfdl=hfdl.enabled, hfdl_error=hfdl.error, ais=ais.enabled, ais_error=ais.error, adsb=adsb.enabled, adsb_error=adsb.error, ism_hz=cfg.get("ism_hz", ISM_DEFAULT), audio_muted=audio_muted(), recording=recorder.state(), iq_rec=iq_recorder.state(), retro=retro.state(), **q65_dec.status(), **bpsk_dec.status(), **navtex_dec.status(), **cell_scan.status(), **gnss_rx.status(), **lrpt_rx.status(), **atc_stt.status(), **drm_dec.status(),logs={k: log_on(k) for k in LOG_KEYS},
+                dsd=dsd.info(), dab=dab.enabled, dab_error=dab.error, dab_na=DAB_NA, dab_channel=dab.channel, dab_sids=cfg.get("dab_sids") or {}, ism=ism.enabled, ism_error=ism.error, ism_raw=ism.raw, hfdl=hfdl.enabled, hfdl_error=hfdl.error, ais=ais.enabled, ais_error=ais.error, adsb=adsb.enabled, adsb_error=adsb.error, ism_hz=cfg.get("ism_hz", ISM_DEFAULT), audio_muted=audio_muted(), recording=recorder.state(), iq_rec=iq_recorder.state(), retro=retro.state(), **q65_dec.status(), **bpsk_dec.status(), **navtex_dec.status(), **freedv_dec.status(),**cell_scan.status(), **gnss_rx.status(), **lrpt_rx.status(), **atc_stt.status(), **drm_dec.status(),logs={k: log_on(k) for k in LOG_KEYS},
                 **doppler_trsp(), antenna=cfg.get("antenna", ""),
                 **(globals()["nc_session"].state() if "nc_session" in globals() else {}),   # NC (noisecancel.py)
                 spy=receiver.spy_server.brief() if receiver.spy_server else None,   # SpyServer clients: VFO display icon (spyshare.py)
@@ -734,6 +740,7 @@ receiver = Receiver(
 if CMTY_SRC:                                     # the VFO of a member: its owner sets the gain, AGC+ here would be blind
     receiver.owner_gain, cfg["smart_agc"] = True, False
 receiver.on_wide = lambda db: hub.event("wide", {"db": round(db, 2)})   # SUN NOISE › Meter WIDE: the noise of the whole band
+receiver.on_freedv = freedv_dec.process
 receiver.on_voice = lambda audio, env, fs: atc_stt.feed(audio, env, fs, cfg["tune_hz"], cfg["mode"])   # ATC: before LPF / HPF
 receiver.want_rows = lambda: hub.wants("wf")   # no spectrum / waterfall rows built while no browser takes them
 dsd.set_enabled(cfg["mode"] == DSD_MODE)
@@ -824,6 +831,7 @@ def sync_dsd(mode=None):
     welle-cli: dsd-fme would only decode noise there)."""
     dsd.set_enabled((mode or cfg["mode"]) == DSD_MODE and not dab.enabled)
     drm_dec.set_enabled((mode or cfg["mode"]) == DRM_MODE and not dab.enabled)    # Dream likewise (DRM mode)
+    freedv_dec.set_enabled((mode or cfg["mode"]) == FREEDV_MODE and not dab.enabled)
 
 
 sync_dsd()
@@ -1310,6 +1318,7 @@ gnss_mod.register(app, gnss_rx, receiver)    # /api/gnss: DECODERS › GPS (posi
 lrpt_mod.register(app, lrpt_rx, receiver)    # /api/lrpt: DECODERS › METEOR-M (pictures of the weather satellites)
 navtex_mod.register(app, navtex_dec)    # /api/navtex: DECODERS › NAVTEX (SITOR-B maritime safety information)
 drm_mod.register(app, drm_dec)      # /api/drm: the DRM tab (DRM mode: Dream's state, the stations heard)
+freedv_mod.register(app, freedv_dec, cfg, save_config_later)    # /api/freedv: the FREEDV tab (the overs heard, the version)
 atc_mod.register(app, atc_stt, lambda on: (cfg.__setitem__("atc", on), save_config_later()))   # /api/atc: ATC key
 if cfg.get("atc"):
     atc_stt.set_enabled(True)       # the model loads in the background
@@ -1403,6 +1412,17 @@ import mictx  # noqa: E402
 mic_tx = mictx.MicTx(   # MIC key: the page's microphone through the FT-897's DATA input (SSB as DIG, FM as PKT)
     data(mictx.SETTINGS_FILE), rig_follow, lambda: ft8_station.cfg["device"], lambda: hub.event("status", state()),
     vfo_cfg=lambda: receiver.cfg)   # TSQ-C / TSQ-D of this VFO: sent under the FM voice
+import fdvtx  # noqa: E402
+mic_tx.fdv = fdvtx.FdvTx(freedv_dec, station.callsign)   # FREEDV mode: MIC TX sends FreeDV
+rig_follow.why_no_freedv = mic_tx.fdv.why
+import freedvrep  # noqa: E402
+freedv_rep = freedvrep.Reporter(   # FREEDV tab: the stations of qso.freedv.org, key QRV = our own station there
+    freedv_dec, cfg, save_config_later, ident=lambda: (station.callsign(), station.location_part()["locator"]), dial=lambda: cfg["tune_hz"],
+    version=mic_tx.fdv.version, rx_only=lambda: not rig_follow.holds() or bool(mic_tx.fdv.why()), software=hamlog._user_agent().replace("/", " "),
+    foreign=lambda: "an IQ file is played" if receiver.player is not None else "the receiver of another station" if CMTY_SRC else "")
+freedv_dec.on_enabled, freedv_dec.on_heard = freedv_rep.wake, freedv_rep.on_heard
+freedvrep.register(app, freedv_rep, same_host)   # /api/freedv/reporter
+freedv_rep.wake()                   # started in the FREEDV mode with QRV on
 ft8_station.mic_off = lambda: mic_tx.armed and mic_tx.arm(False)   # FT8 TX on: MIC TX off, one source of TX audio
 mictx.register(app, mic_tx, same_host)   # /api/mictx
 import cwtx  # noqa: E402
@@ -4249,45 +4269,54 @@ def exit_with_parent():
     if save_timer and save_timer.is_alive():       # a change of the last 2 s (the frequency …) is not lost
         save_timer.cancel()
         save_timer.function()
+    closer.run()
+    os._exit(0)
+
+
+def close_ports():
+    """The TCP ports of this VFO: the next start gets them also when this process is left hanging."""
+    import tlsserve
+    tlsserve.close_all()
+    receiver.spy_server._stop()
+    if receiver.iq_server is not None:
+        receiver.iq_server.sock.close()
+
+
+def stop_tracking():
+    """The rotor motors stop at once, not only when its port is closed at the end."""
+    if doppler is not None:
+        doppler.on = False
+    if sat_tracker is not None:
+        sat_tracker.stop()
+    rotor_link.rotor.stop_control()
+
+
+def stop_recordings():
     recorder.stop_all()
     iq_recorder.stop()
     gnss_rx.shutdown()
     lrpt_rx.shutdown()
-    rotor_link.stop()
+
+
+def stop_dongle():
     if doppler is not None:
         doppler.stop()
-    if sat_tracker is not None:
-        sat_tracker.stop()
-    stop_devices()
-    os._exit(0)
+    receiver.stop()
+    if receiver.thread:                  # cancel (up to 3 s) + close of the dongle
+        receiver.thread.join(4)
 
 
-def stop_devices():
-    """Closes the FT-897 port and stops the dongle before the process ends. A USB / serial read still pending at os._exit
-    may never be cancelled by the driver (seen 2026-12-22 on VFO A: the process hung in the kernel for ever, kept the
-    dongle and its ports and, with Store Python, stopped every other Python from starting until a reboot). In a thread
-    with a time limit, so that the close itself cannot hold the end. Every step goes to the server log with its time: if
-    the process ever hangs again, the last line names the device."""
-    t0 = time.monotonic()
-
-    def step(what):
-        print(f"closing: {what} ({time.monotonic() - t0:.2f} s)", flush=True)
-
-    def go():
-        try:
-            step("FT-897 port")
-            rig_follow.stop()
-        finally:
-            step("dongle")
-            receiver.stop()
-            if receiver.thread:                  # cancel (up to 3 s) + close of the dongle
-                receiver.thread.join(4)
-            step("devices closed, the process ends")
-    t = threading.Thread(target=go, name="stop-devices", daemon=True)
-    t.start()
-    t.join(9)
-    if t.is_alive():
-        step("a device did not close in 9 s, the process ends anyway")
+# A USB / serial driver may never finish a close or a read still pending at os._exit: the process then hangs in the kernel
+# until a reboot and keeps what it has not closed yet. Seen 2026-12-22 (FT-897 port / dongle) and 2026-12-26 (VFO A, before
+# the FT-897 step, probably the rotor port: it kept also port 8441, so the new VFO A got no request). See closedown.py.
+closer = closedown.Closer([
+    ("web ports", 2.0, close_ports),
+    ("rotor STOP", 2.5, stop_tracking),
+    ("FT-897 port", 3.0, rig_follow.stop),
+    ("recordings", 4.0, stop_recordings),
+    ("dongle", 5.0, stop_dongle),
+    ("rotor port", 3.0, rotor_link.stop),
+])
 
 
 if __name__ == "__main__":
@@ -4309,11 +4338,6 @@ if __name__ == "__main__":
         print(f"RADIMCOM: http://localhost:{port}")
         import tlsserve     # HTTPS on port + 1000: the page from another PC gets the microphone (MIC key)
         tlsserve.start(app, port, cfg.get("host", "0.0.0.0"), make=not VFO)
-        app.run(host=cfg.get("host", "0.0.0.0"), port=port, threaded=True, use_reloader=False)
+        tlsserve.serve(app, port, cfg.get("host", "0.0.0.0"))
     finally:
-        recorder.stop_all()
-        iq_recorder.stop()
-        gnss_rx.shutdown()
-        lrpt_rx.shutdown()
-        rotor_link.stop()
-        stop_devices()
+        closer.run()

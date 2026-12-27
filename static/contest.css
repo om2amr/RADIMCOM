@@ -1,10 +1,10 @@
-/* ---------- HAMLOG: SPEC / WF keys: the scale, spectrum and waterfall in the top third, the tab in the rest ---------- */
-.scope.hl-split:has(> #hlPane:not([hidden])) { --hl-top: calc(33.333% - 39px); }
-.scope.hl-split:has(> #hlPane:not([hidden])) > #hlPane { top: 33.333%; border-top: 1px solid #44474d; }
-.scope.hl-split:has(> #hlPane:not([hidden])) > .spectrum-wrap { flex: 0 0 calc(var(--hl-top) * 2 / 5); min-height: 0; overflow: hidden; }
-.scope.hl-split:has(> #hlPane:not([hidden])) > .waterfall-wrap { flex: 0 0 calc(var(--hl-top) * 3 / 5); min-height: 0; overflow: hidden; }
-/* no settings of the spectrum and waterfall there (gears, dB / speed bars); the memory tags: app.js (hlScopeSplit) */
-.scope.hl-split:has(> #hlPane:not([hidden])) :is(#specCfg, #wfCfg, #specZoomBar, #wfZoomBar) { display: none; }
+/* ---------- HAMLOG: SPEC / WF keys: the scale, spectrum and waterfall in the top third, the tab in the rest (HAMLOG and FREEDV) ---------- */
+:is(.scope.hl-split:has(> #hlPane:not([hidden])), .scope.fdv-split:has(> #freedvPane:not([hidden]))) { --hl-top: calc(33.333% - 39px); }
+:is(.scope.hl-split:has(> #hlPane:not([hidden])), .scope.fdv-split:has(> #freedvPane:not([hidden]))) > :is(#hlPane, #freedvPane) { top: 33.333%; border-top: 1px solid #44474d; }
+:is(.scope.hl-split:has(> #hlPane:not([hidden])), .scope.fdv-split:has(> #freedvPane:not([hidden]))) > .spectrum-wrap { flex: 0 0 calc(var(--hl-top) * 2 / 5); min-height: 0; overflow: hidden; }
+:is(.scope.hl-split:has(> #hlPane:not([hidden])), .scope.fdv-split:has(> #freedvPane:not([hidden]))) > .waterfall-wrap { flex: 0 0 calc(var(--hl-top) * 3 / 5); min-height: 0; overflow: hidden; }
+/* no settings of the spectrum and waterfall there (gears, dB / speed bars); the memory tags: app.js (hlScopeSplit, fdvScopeSplit) */
+:is(.scope.hl-split:has(> #hlPane:not([hidden])), .scope.fdv-split:has(> #freedvPane:not([hidden]))) :is(#specCfg, #wfCfg, #specZoomBar, #wfZoomBar) { display: none; }
 #hlPane { overflow: hidden; }
 .hl-split-key { flex: none; margin-left: 8px; white-space: nowrap; }
 .hl-views .hl-split-key.key.small { padding: 3px 8px; }

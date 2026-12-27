@@ -90,6 +90,14 @@ class HamlogTest(unittest.TestCase):
         back = hamlog.parse_adif(text)[0]
         self.assertEqual((back["mode"], back["submode"]), ("MFSK", "FT4"))
 
+    def test_freedv(self):
+        hamlog.save_qso({"call": "IW1AWV", "qso_date": "20261226", "time_on": "2155", "mode": "FREEDV", "freq": "3.622"})
+        text, _ = hamlog.export()
+        self.assertIn("<mode:12>DIGITALVOICE", text)
+        self.assertIn("<submode:6>FREEDV", text)
+        self.assertEqual(hamlog.add_many(hamlog.parse_adif(text), "imp"), (0, 1))      # back again: the same QSO
+        self.assertEqual(hamlog.query()["rows"][0]["mode"], "FREEDV")
+
     def test_satellite_qso(self):
         q = hamlog.save_qso({"call": "ok1abc", "qso_date": "20261218", "time_on": "1200", "freq": "145.850", "mode": "FM",
                              "sat_name": "so-50", "freq_rx": "436.795", "sat_mode": "v/u"})

@@ -105,19 +105,20 @@ document.querySelector(".r-glass").after(lbGroup);
 // The MODE group itself moves here (app.js keeps drawing its keys in #modes and handles their clicks); DRM, DAB and
 // DSD are hidden there and shown in DIGI as copies: a click on a copy clicks the hidden original, the state (lit,
 // disabled, tooltip) is copied when #modes changes (app.js rewrites the keys, so they cannot be moved themselves).
-const LB_DIGI = ["DRM", "DAB", "DSD"];
+const LB_DIGI = ["DRM", "DAB", "DSD", "FREEDV"];
 const lbMode = document.querySelector('.r-keys > .kgroup[data-g="MODE"]');
 const lbModeCol = document.createElement("div");
 lbModeCol.className = "lb-vgroup lb-mcol";
 lbModeCol.innerHTML = `<div class="kgroup" data-g="DIGI"><span class="klabel">DIGI</span><div class="keys" id="lbDigi">` +
-  LB_DIGI.map((m) => `<button data-p="${m}">${m}</button>`).join("") + `</div></div>` +
+  LB_DIGI.map((m) => `<button data-p="${m}">${m}</button>`).join("") +
+  `<button disabled></button>`.repeat(2) + `</div></div>` +   // two spare keys without a function fill the second row
   `<div class="kgroup" data-g="AI"><span class="klabel">AI</span><div class="keys" id="lbAi"></div></div>`;   // AI right of DIGI: ATC (lbPlace)
 lbGroup.after(lbModeCol);
 function lbDigiSync() {
   // SAM only in AM; its sideband key only with SAM on (app.js)
   const sam = $("samKey");
   if (sam && st && !sam.disabled && (st.mode !== "AM" || st.dab)) sam.disabled = true;
-  for (const k of $("lbDigi").children) {
+  for (const k of $("lbDigi").querySelectorAll("[data-p]")) {
     const o = $("modes").querySelector(`[data-v="${k.dataset.p}"]`);
     const cls = o ? o.className : "";
     if (k.className !== cls) k.className = cls;

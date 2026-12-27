@@ -185,7 +185,7 @@ def signature(o):
 
 def passband(f, mode, bw):
     """(from, to) Hz of the channel, as the demodulator hears it."""
-    if mode == "USB":
+    if mode in ("USB", "FREEDV"):
         return f + 300.0, f + bw
     if mode == "LSB":
         return f - bw, f - 300.0

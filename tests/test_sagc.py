@@ -170,6 +170,46 @@ class Auto(unittest.TestCase):
         self.assertLess(low, before - 5)
         self.assertLessEqual(abs(after - before), 3.5)
 
+    def from_80m(self, hz):
+        """80 m with a strong station holds the gain low, then the VFO goes to hz, a quiet band: [(s after it, gain)]."""
+        p, agc, g, log = gainctl.sagc_params({}), gainctl.SmartAgc(), 20.7, []
+        agc.reset(0)
+        hf, there = Front(ant=-100.0, strong=-17.0, center=3.7e6, real=lambda g: g * 4.0 if g < 4 else g + 11.1), Front()
+        for i in range(int(160 / BS)):
+            t = i * BS - 100
+            front, center = (hf, 3.7e6) if t < 0 else (there, hz)
+            if i == int(100 / BS):
+                self.assertLess(g, 10)
+                # and the ceiling as intermodulation leaves it: up to 15 min, not lifted by a quieter band
+                agc.ceil, agc.ceil_until, agc.ceil_ref, agc.limit = g, agc.t + 900, (0.0, 99.0), "imd"
+                agc.reset(gainctl.SAGC_SETTLE)
+            agc.measure(front.raw(g), BS)
+            agc.meter.spec = gainctl.analyse(front.spectrum(g), *ctx(front))
+            agc.lin.feed(front.spectrum(g), g, agc.t, BS, agc.skip > 0, center, FS)
+            agc.band(center, FS)
+            tgt = gainctl.Target("narrow", center, True, 0)
+            new = agc.step(None, GAINS, g, BS, 0, p, 1.0, tgt, measured=True)
+            g = g if new is None else new
+            log.append((t, g))
+        return [(t, g) for t, g in log if t >= 0]
+
+    def test_the_ceiling_stays_on_its_band(self):
+        # 2026-12-26, VFO A: 80 m -> 137.9 MHz, the gain stayed at 3.7 dB under the ceiling of 80 m
+        log = self.from_80m(137.9e6)
+        up = next((t for t, g in log if g >= 40), None)
+        print(f"\n80 m -> 137.9 MHz: {log[0][1]} dB, over 40 dB after {up} s")
+        self.assertIsNotNone(up)
+        self.assertLess(up, 20)
+
+    def test_a_step_inside_the_band_keeps_the_ceiling(self):
+        agc = gainctl.SmartAgc()
+        agc.band(3.7e6, FS)
+        agc.ceil, agc.ceil_until = 3.7, 100.0
+        agc.band(3.7e6 + 0.5 * FS, FS)
+        self.assertEqual(agc.ceil, 3.7)
+        agc.band(3.7e6 + 1.1 * FS, FS)
+        self.assertIsNone(agc.ceil)
+
     def test_presets(self):
         pre = presets()
         for name in ("conservative", "careful", "moderate", "bold"):
