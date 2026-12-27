@@ -254,10 +254,13 @@ def next_start(now, parity, late_s=LATE_S, dt_max=0.0):
 
 def parse(text):
     """A decoded message -> {"to", "from", "x"} (x = grid, report, R+report, RRR, RR73, 73 or ""), or None. Calls come
-    bare: "<OM0ABC> EG1SANTA RR73" -> to OM0ABC, from EG1SANTA; an unresolved hash <...> is no call."""
+    bare: "<OM0ABC> EG1SANTA RR73" -> to OM0ABC, from EG1SANTA; an unresolved hash <...> is no call. LQ8's call with
+    grid and report "OM0ABC OK1ABC JN79 -05": x = the report, and "grid"."""
     t = normalize(text).split(" ")
-    if t[0] == "CQ" and len(t) in (3, 4) and not is_call(t[1]) and is_call(t[2]):
+    if t[0] == "CQ" and (len(t) == 4 or len(t) == 3 and not is_call(t[1])) and is_call(t[2]):
         t = ["CQ"] + t[2:]                    # "CQ DX OK1ABC JN79", "CQ EU OK1ABC": directed CQ
+    if len(t) == 4 and is_grid(t[2]) and REPORT_RE.match(t[3]) and is_call(t[0]) and is_call(t[1]):
+        return {"to": bare(t[0]), "from": bare(t[1]), "x": t[3], "grid": t[2]}
     if len(t) not in (2, 3) or not is_call(t[1]) or not (t[0] in SPECIAL or is_call(t[0])):
         return None
     return {"to": bare(t[0]), "from": bare(t[1]), "x": t[2] if len(t) == 3 else ""}
@@ -273,12 +276,17 @@ class Qso:
     before each of our slots.
 
     States: "cq" (calling CQ), "call" (Tx1, answering a CQ), "report" (Tx2, sent the report), "rreport" (Tx3),
-    "rr73" (Tx4), "73" (Tx5), "done". retries: how many times one message is sent without an answer before giving up."""
+    "rr73" (Tx4), "73" (Tx5), "done". retries: how many times one message is sent without an answer before giving up.
+    LQ8's sequence is a subclass (lq8qso.Qso)."""
+
+    MODE = {"mode": "FT8"}                      # ADIF
+    check = staticmethod(check_message)
+    report = staticmethod(report_text)
 
     def __init__(self, my_call, my_grid, retries=3):
         self.my = normalize(my_call)
         self.grid = normalize(my_grid)[:4]
-        check_message(f"CQ {self.my} {self.grid}")
+        self.check(f"CQ {self.my} {self.grid}")
         _learn_hash(self.my)
         self.retries = retries
         self.state = "idle"
@@ -297,7 +305,7 @@ class Qso:
         """mod: a directed CQ ("DX" -> "CQ DX OM0ABC JN88"), "" a plain one."""
         mod = normalize(mod or "")
         if mod:
-            check_message(f"CQ {mod} {self.my} {self.grid}")
+            self.check(f"CQ {mod} {self.my} {self.grid}")
         self.cq_mod = mod
         self._go("cq", parity)
 
@@ -311,7 +319,7 @@ class Qso:
             raise MessageError("not a message to answer")
         self.dx = m["from"]
         self.dx_grid = m["x"] if is_grid(m["x"]) else ""
-        self.rst_sent = report_text(snr_db)
+        self.rst_sent = self.report(snr_db)
         self.started = datetime.datetime.now(datetime.timezone.utc)
         if m["to"] == self.my and prev is not None and prev.dx == self.dx and prev.rst_sent:
             self.rst_sent, self.rst_rcvd = prev.rst_sent, prev.rst_rcvd
@@ -438,7 +446,7 @@ class Qso:
 
     def _finish(self):
         if self.log is None:
-            self.log = {"call": self.dx, "gridsquare": self.dx_grid, "mode": "FT8", "rst_sent": self.rst_sent,
+            self.log = {"call": self.dx, "gridsquare": self.dx_grid, **self.MODE, "rst_sent": self.rst_sent,
                         "rst_rcvd": self.rst_rcvd or "", "station_callsign": self.my, "my_gridsquare": self.grid,
                         "qso_date": (self.started or datetime.datetime.now(datetime.timezone.utc)).strftime("%Y%m%d"),
                         "time_on": (self.started or datetime.datetime.now(datetime.timezone.utc)).strftime("%H%M%S")}
@@ -471,6 +479,7 @@ class Sender:
         self.result = ""                  # "sent", "stopped", "error: ..."
         self.message = None
         self.start_at = None
+        self.symbols = symbols            # message -> 79 tones (LQ8: lq8qso.symbols, set by ft8qso)
         self._syms, self._skip_n = None, 0     # the symbols going out, samples cut from the start (late start)
 
     @property
@@ -482,7 +491,7 @@ class Sender:
         built here, so a message that cannot be sent fails at once."""
         if self.busy:
             raise RuntimeError("a transmission is running")
-        syms = symbols(message)
+        syms = self.symbols(message)
         audio = waveform(syms, self.audio_hz, fs=self.player.rate)
         start, skip = next_start(self.clock(), parity, late_s, dt_max)
         self._skip_n = int(skip * self.player.rate) if skip else 0
@@ -502,7 +511,7 @@ class Sender:
         player, syms = self.player, getattr(self, "_syms", None)
         if not self.busy or syms is None or not hasattr(player, "replace") or self._stop.is_set():
             return False
-        new = symbols(message)
+        new = self.symbols(message)
         nsps = int(round(player.rate * SYM_S))
         sent = self._skip_n + int(getattr(player, "pos", 0))   # samples of the whole message handed to the card
         # the first new symbol: its pulse (3 symbols) starts 1 symbol before it, still 2 symbols past what the card has

@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
+import urllib.parse
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -89,6 +90,30 @@ class HamlogTest(unittest.TestCase):
         self.assertIn("<submode:3>FT4", text)
         back = hamlog.parse_adif(text)[0]
         self.assertEqual((back["mode"], back["submode"]), ("MFSK", "FT4"))
+
+    def test_lq8(self):
+        """MFSK / LQ8 in the ADIF, back from LoTW / QRZ as DATA / LQ8 it is the same QSO; eQSL gets MFSK alone."""
+        q = hamlog.save_qso({"call": "OK1ABC", "qso_date": "20261227", "time_on": "1200", "mode": "LQ8", "freq": "14.0847"})
+        text, _ = hamlog.export()
+        self.assertIn("<mode:4>MFSK", text)
+        self.assertIn("<submode:3>LQ8", text)
+        for t in (text, text.replace("<mode:4>MFSK", "<mode:4>DATA")):
+            self.assertEqual(hamlog.add_many(hamlog.parse_adif(t), "imp"), (0, 1))
+        self.assertEqual(hamlog.query()["rows"][0]["mode"], "LQ8")
+        asked = []
+        with mock.patch.object(hamlog, "_http", lambda url, **k: asked.append(url) or "Result: 1 out of 1 records added"):
+            self.assertEqual(hamlog.eqsl_upload_one({"eqsl_user": "U", "eqsl_password": "P"}, q), "added")
+        sent = urllib.parse.unquote_plus(asked[0])
+        self.assertIn("<mode:4>MFSK", sent)
+        self.assertNotIn("<submode", sent)
+        self.assertIn("<qslmsg:34>LQ8 digital mode - https://lq8.org", sent)
+        self.assertEqual(q["mode"], "LQ8")                              # the log keeps LQ8
+        back = text.replace("<submode:3>LQ8 ", "")                      # from eQSL: MFSK alone, the same QSO
+        self.assertEqual(hamlog.add_many(hamlog.parse_adif(back), "imp"), (0, 1))
+        self.assertEqual(hamlog.apply_confirmations(hamlog.parse_adif(back), "eQSL"), {"n": 1, "matched": 1, "added": 0})
+        r = hamlog.query()["rows"][0]
+        self.assertEqual((r["mode"], r["eqsl_qsl_rcvd"]), ("LQ8", "Y"))
+        self.assertEqual(hamlog.add_many(hamlog.parse_adif(back.replace("<mode:4>MFSK", "<mode:3>FT8")), "imp"), (1, 0))
 
     def test_freedv(self):
         hamlog.save_qso({"call": "IW1AWV", "qso_date": "20261226", "time_on": "2155", "mode": "FREEDV", "freq": "3.622"})

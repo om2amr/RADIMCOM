@@ -4,6 +4,37 @@
 
 Test beta (GitHub branch `1.6beta4`; continues 1.6beta3).
 
+- **New mode: LQ8** (keys FT8 | LQ8 in DECODERS › FT8), by Luis Quesada HB9IPH ([lq8.org](https://lq8.org)): the signal and range of
+  FT8, a whole QSO with locators, reports and 73 in 4 transmissions (one minute).
+  - **Receiving** with the table, the map and NEEDED of FT8, on its own frequencies (14.084 MHz …), which the keys follow.
+  - **Transmitting** through the FT-897 with the keys of FT8: CQ, AUTO CQ, double click, AUTO ANS, HUNT.
+  - **LQ8.ORG**: your LQ8 transmissions on the live map of lq8.org (callsign, 4-character locator, frequency; public for 10
+    minutes). Off by default. The service is not documented and may refuse us; the counter beside the switch shows it.
+  - **HAMLOG** has the mode LQ8: ADIF `MFSK` / `LQ8`, for eQSL `MFSK` with LQ8 named on the card. LoTW and QRZ.com want `DATA` /
+    `LQ8` for now; the export does not write that yet.
+  - Tested only with simulated signals and the test vectors of lq_lib, not on the air yet. Cost, measured: about 4 % of one core,
+    as FT8, and 0.3 MB. See [LQ8](docs/decoders/lq8.md).
+- **The voice through the FT-897 is processed anew.** Checked on recordings, not on the radio yet: **check your levels before
+  you transmit** (TUNE, then DRIVE).
+  - **AUTO LEVEL** (MIC TX AUDIO, on by default) leads the voice to one loudness before the compressor, whatever the microphone, its
+    Windows level or the distance. What it learns is kept for each microphone.
+  - **DRIVE**: one level per band, because the radio needs a different one on each. It applies to SSB, FREEDV, TUNE / TONE, FT8 and
+    CW TX, not to FM.
+  - **FREEDV** has a level independent of SSB; a value set before is converted. A new installation starts at −25 dB.
+  - **TUNE** sends the two tones when 2-TONE is lit.
+  - A steep low cut takes away the hum and rumble under the voice; no clicks at the start, at the end and when a level is moved.
+  - The end of the last word is no longer cut off: the radio stays keyed until it is out (at most 0.4 s).
+  - **DVK**: a recording gets a level of its own and no longer depends on Mic; TONE left on is not sent instead of the message.
+  - **MIC CHECK** took a quiet room for a noisy one and chose Comp 0; fixed. Run it again.
+  - Cost, measured: about 3.6 % of one core while transmitting (before 2.5 to 2.8 %), MIC CHECK 9 s of one core (before 7 s). See
+    [FT-897](docs/ft897.md).
+- **METEOR-M watches both frequencies.** The satellites are switched between 137.9 and 137.1 MHz from the ground. Until good frames
+  come, the decoder measures both every 4 s and goes to the one with the signal; SIGNAL shows the level of both. ON tunes
+  the VFO to 137.5 MHz when one of them is outside its band.
+  - The other mode of these satellites (80 kBd) is recognised and reported as `80k signal: not decoded`.
+  - Cost, measured: about 25 % of one core while the receiver runs without good frames (before 13 %), as before with them. See
+    [METEOR-M](docs/decoders/meteor-m.md).
+
 ## Ver. 1.6beta3
 
 Test beta (GitHub branch `1.6beta3`; continues 1.6beta2).

@@ -46,6 +46,7 @@ Decoders:
 | [NAVTEX](decoders/navtex.md) | Maritime safety information on 518 / 490 / 4209.5 kHz and HF MSI, own SITOR-B decoder |
 | [Q65 / JT65](decoders/q65.md) | The slow weak-signal modes of WSJT-X via jt9 (HF, scatter, EME) |
 | [BPSK](decoders/bpsk.md) | BPSK satellite telemetry 1200–9600 Bd (FUNcube family, AX.25) |
+| [LQ8](decoders/lq8.md) | LQ8 (HB9IPH): the signal of FT8, a QSO in 4 transmissions; RX, TX, the live map of lq8.org, logging |
 | [WSPR](decoders/wspr.md) | WSPR beacons on HF and 6 m via wsprd (WSJT-X), map, PC clock sync |
 | FT8, WEFAX, CW, RTTY, SSTV, PACKET | described under [Function keys → DECODE](controls.md#function-keys) |
 

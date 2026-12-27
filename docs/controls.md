@@ -388,7 +388,8 @@ first, then one of the same four (A–D, E–H).
       (every VFO with WSPR on reports its spots to wsprnet.org after each 2-minute cycle). Without a callsign nothing is
       sent; the receiver locator is the station location, and nothing is sent while it is not set. The counts sent by
       this VFO are shown here and beside the **PSK REPORTER** / **WSPRNET** switches of the decoders; spots that could not
-      be sent go to the daily log `logs\spots`. Receive only: RADIMCOM never transmits.
+      be sent go to the daily log `logs\spots`. The third switch, **lq8.org live map**, announces our own LQ8 transmissions
+      (not what is heard), see [LQ8](decoders/lq8.md#the-live-map-of-lq8org).
     - <a id="backup"></a>**BACKUP** (`backup.py` in the launcher, for the whole station):
       - **Backup**: tick what goes into the ZIP – **VFO settings** (`config_A…D.json` and the template `config.json`: frequency,
         mode, filters, AGC+, audio, decoders), **VFO sources** (`vfos.json`: which dongle, rtl_tcp or SpyServer each VFO uses),

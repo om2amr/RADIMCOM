@@ -163,7 +163,7 @@ function hlSatSet(sat) {
 /** The log mode from the VFO / radio mode; a digital mode chosen in the form stays on USB / LSB / DIG. */
 function hlRigMode(mode) {
   const m = String(mode || "").toUpperCase();
-  const dig = ["FT8", "FT4", "RTTY", "PSK31", "JT65", "Q65", "MSK144", "JS8", "SSTV", "PKT"].includes($("hlMode").value);
+  const dig = ["FT8", "FT4", "LQ8", "RTTY", "PSK31", "JT65", "Q65", "MSK144", "JS8", "SSTV", "PKT"].includes($("hlMode").value);
   const map = { USB: "SSB", LSB: "SSB", CW: "CW", CWR: "CW", FM: "FM", NFM: "FM", AM: "AM", WFM: "FM", FREEDV: "FREEDV" };
   if (m === "DIG" || m === "PKT" || m === "DATA") { if (!dig) hlSetMode("FT8"); }
   else if (map[m] && !(dig && (m === "USB" || m === "LSB")) && $("hlMode").value !== map[m]) hlSetMode(map[m]);
@@ -944,7 +944,7 @@ async function hlNeedLoad() {
 function hlNeedOf(msg, band) {
   const [, from] = ft8Calls(msg);
   if (!from || /[<.]/.test(from) || !hlNeed || !band) return { k: "" };
-  const w = msg.trim().split(/\s+/), last = w[w.length - 1];
+  const w = msg.trim().split(/\s+/), last = /^[+-]\d{2}$/.test(w[3]) ? w[2] : w[w.length - 1];   // LQ8: "TO FROM GRID -05"
   const grid = /^[A-R]{2}\d{2}$/.test(last) && last !== "RR73" ? last : "";
   const ck = hlCtyKey(from), cb = ck && hlNeed.cty.get(ck), call = hlNeed.calls.get(from), gb = grid && hlNeed.grids.get(grid);
   if (ck && !cb) return { k: "dxcc", text: "NEW DXCC", tip: `${from}: ${ck} is not in the log yet` };

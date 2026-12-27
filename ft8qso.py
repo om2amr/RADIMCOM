@@ -23,6 +23,9 @@ TX and RX audio frequency: RX is where we listen (the station we answer: its dec
 we transmit. SYNC (default, like WSJT-X without "Hold Tx Freq"): one moves the other, answering a station moves both to
 its frequency. SPLIT: both are set apart, answering moves only RX.
 
+LQ8: when the decoder of the VFO is switched to LQ8 the same station transmits LQ8 (lq8.py, lq8qso.py): other messages,
+4 transmissions per QSO, everything else (slots, CQ, AUTO ANSWER, HUNT, log) as in FT8.
+
 Cost: nothing runs while TX is off. While on, one thread wakes 5x/s to look at the clock; per message the waveform
 (12.64 s at 48 kHz, 2.4 MB) is computed once in ~20 ms, playing it is well under 1 % of a core.
 """
@@ -37,6 +40,8 @@ from flask import jsonify, request
 
 import ft8tx
 import location
+import lq8
+import lq8qso
 import station
 
 SETTINGS_FILE = "ft8tx.json"
@@ -55,7 +60,11 @@ LEAD_S = 0.6          # the message of the next slot is chosen this long before 
 LATE_START_S = 5.5
 LATE_DT_S = 1.1       # ... the first 1.1 s of lateness sent whole (DT +1.3 s with the 0.2 s TX delay, well inside every
                       # decoder's search and ending before 14.5 s), only lateness beyond it cut from the message start
-DX_BUSY_S = 20.0     # our partner's message to another station counts this long (its last slot)
+# LQ8: the steps of a QSO are different message types, so their tones differ from the first data symbol on. A late decode
+# still changes the message that goes out while at most this many of the symbols already sent are wrong: up to ~2 s into
+# the slot. Measured 2026-12-27 (our decoder, 8 tries each at -10 / -16 dB): 5 wrong 8 / 5, 8 wrong 6 / 2, 11 wrong 0 / 0
+LQ8_SWAP_BAD = 5
+DX_BUSY_S = 20.0    # our partner's message to another station counts this long (its last slot)
 PENDING_S = 300.0     # stations that called us during a QSO (several at once on a CQ) are answered one after the other
                       # when it ends, each if it was last heard within this (5 min; older: it has moved on)
 TUNE_MAX_S = 30.0
@@ -247,6 +256,27 @@ class Ft8Station:
         self.auto_cq_mod = ""                # ... "DX": CQ DX
         self.auto_cq_note = ""               # why AUTO CQ went off
 
+    # ---------- FT8 | LQ8 ----------
+    def _lq8(self):
+        """The decoder of this VFO is switched to LQ8 (ft8.Ft8Decoder.set_proto): we transmit the same mode."""
+        return getattr(self.decoder, "proto", "FT8") == "LQ8"
+
+    def _mode(self):
+        """The module with the mode's check_message, pack77, symbols and Qso."""
+        return lq8qso if self._lq8() else ft8tx
+
+    def mode_changed(self):
+        """FT8 <-> LQ8: TX off, the QSO, its callers and the QSO window belong to the other mode."""
+        with self.lock:
+            if self.hunting():
+                self.hunter.stop("")
+            self._auto_cq_stop()
+            self._off("")
+            self.kind, self.qso, self.once_msg, self.dx_last = "idle", None, None, None
+            self.user_off = True
+            self.pending, self.history = [], []
+        self._changed()
+
     # ---------- HUNT (ft8hunt.py) ----------
     def hunting(self):
         return self.hunter is not None and self.hunter.on
@@ -289,7 +319,7 @@ class Ft8Station:
         if self.why_no_tx():
             return False
         call, grid = my_station()
-        q = ft8tx.Qso(call, grid, retries=self.cfg["retries"])
+        q = self._mode().Qso(call, grid, retries=self.cfg["retries"])
         q.call_cq(self.parity, self.auto_cq_mod)
         self.qso, self.kind, self.dx_last = q, "qso", None
         self._arm()
@@ -307,12 +337,17 @@ class Ft8Station:
                           "df": d.get("df"), "hunt": True})
 
     # ---------- the sound card ----------
+    @staticmethod
+    def drive_fn():
+        """DRIVE of the band (txdrive.py), set by app.py."""
+        return 0.0
+
     def _player(self, device, gain_db):
         import txaudio
         return txaudio.Player(device, gain_db=gain_db)
 
     def _sender(self):
-        key = (self.cfg["device"], self.cfg["gain_db"])
+        key = (self.cfg["device"], self.cfg["gain_db"] + self.drive_fn())
         if self.sender is None or self.player_key != key:
             if not self.cfg["device"]:
                 raise ValueError("choose the sound card of the radio's DATA input (SETTINGS › FT-897)")
@@ -320,6 +355,7 @@ class Ft8Station:
             self.sender = ft8tx.Sender(RigPtt(self.follow), player, audio_hz=float(self.cfg["audio_hz"]))
             self.player_key = key
         self.sender.audio_hz = float(self.cfg["audio_hz"])
+        self.sender.symbols = self._mode().symbols
         return self.sender
 
     # ---------- why not ----------
@@ -331,9 +367,9 @@ class Ft8Station:
         if not call:
             return "no callsign (SETTINGS › STATION)"
         try:
-            ft8tx.check_message(f"CQ {call} {grid}")
+            self._mode().check_message(f"CQ {call} {grid}")
         except ft8tx.MessageError:
-            return f"{call} / {grid} cannot be sent as a standard FT8 message"
+            return f"{call} / {grid} cannot be sent as a standard {'LQ8' if self._lq8() else 'FT8'} message"
         if not self.cfg["device"]:
             return "no sound card chosen (SETTINGS › FT-897 › FT8 TX)"
         if not self.decoder.enabled:
@@ -454,7 +490,7 @@ class Ft8Station:
             call, grid = my_station()
             if cmd == "cq":
                 self.parity = 1 if int(body.get("parity") or 0) else 0
-                q = ft8tx.Qso(call, grid, retries=self.cfg["retries"])
+                q = self._mode().Qso(call, grid, retries=self.cfg["retries"])
                 q.call_cq(self.parity, "DX" if body.get("dx") else "")   # {"dx": true}: CQ DX
                 self.auto_cq_mod = q.cq_mod          # AUTO CQ on: its next CQs as this one
                 self.qso, self.kind, self.dx_last, self.late_ok = q, "qso", None, True
@@ -464,9 +500,11 @@ class Ft8Station:
                 if p is None:
                     raise ValueError("the decode has no slot time")
                 text = str(body.get("msg") or "")
+                if self._lq8():
+                    text = lq8.directed(text, call)    # one answer to two stations: our part of it
                 if not body.get("auto") and not body.get("hunt") and self.hunter is not None:
                     self._dx_check(text, call)
-                q = ft8tx.Qso(call, grid, retries=self.cfg["retries"])
+                q = self._mode().Qso(call, grid, retries=self.cfg["retries"])
                 q.answer(text, float(body.get("snr") or 0), p, skip_grid=self.cfg["skip_grid"], prev=self.qso)
                 if q.dx == call:
                     raise ValueError("that is our own message")
@@ -492,8 +530,8 @@ class Ft8Station:
                 self._hist("note", f"{q.dx}: called again", None)
                 self._arm()
             elif cmd == "send":
-                msg = ft8tx.check_message(str(body.get("msg") or ""))
-                ft8tx.pack77(msg)
+                msg = self._mode().check_message(str(body.get("msg") or ""))
+                self._mode().pack77(msg)
                 self.parity = 1 if int(body.get("parity") or 0) else 0
                 self.once_msg, self.kind, self.late_ok = msg, "once", True
                 self._arm()
@@ -566,7 +604,11 @@ class Ft8Station:
     def on_decode(self, d):
         """Every FT8 decode of this VFO (decoder thread)."""
         t = (d.get("msg") or "").split()
-        if len(t) < 2:
+        if d.get("mode") == "LQ8" and not self._lq8():
+            return                               # decoded just before the change to FT8
+        if self._lq8():
+            t = lq8.directed(d.get("msg") or "", self._me()[0]).split()
+        if len(t) < 2 or d.get("free"):          # LQ8 free text: callsigns in it are only words
             return
         if self.hunter is not None:              # CQ DX list, TX frequency occupancy, HUNT's CQs
             self.hunter.on_decode(d, self._me()[0])
@@ -651,7 +693,7 @@ class Ft8Station:
         if (not self.armed or self.kind != "qso" or new is None or s is None or not s.busy or s.start_at is None
                 or s.message in (None, ft8tx.normalize(new))):
             return
-        if s.swap(new):
+        if s.swap(new, LQ8_SWAP_BAD) if self._lq8() else s.swap(new):
             q.next_message()                     # counted as sent (RR73: logged now, as when it goes out normally)
             self._log_if_done()
             self._hist("note", f"late decode: TX switched to {new}", None)
@@ -765,7 +807,8 @@ class Ft8Station:
             return False
         if self.clock() - d["t"] > DX_BUSY_S:
             return False
-        return d["to"] not in ("CQ", "QRZ", "DE", q.my) and bool(re.fullmatch(r"R?[+-]\d\d", d["x"]))
+        # LQ8: R-11 is the DX's last message to the other station, only its call (grid + report) starts a QSO
+        return d["to"] not in ("CQ", "QRZ", "DE", q.my) and bool(re.fullmatch(r"[+-]\d\d" if self._lq8() else r"R?[+-]\d\d", d["x"]))
 
     def _next_message(self):
         if self.kind == "once":
@@ -812,7 +855,12 @@ class Ft8Station:
                 self.why_off = "" if result in ("sent", "stopped") else result
         self._changed()
 
+    @staticmethod
+    def on_lq8_sent(dial_hz, offset_hz, start):
+        """An LQ8 transmission went out whole: the live map of lq8.org (spotting.lq8_sent), set by app.py."""
+
     def _sent(self, result):
+        sent = (self.follow.radio_hz(), self.sender.audio_hz, self.sender.start_at) if result == "sent" and self._lq8() else None
         if result not in ("sent", "stopped"):
             with self.lock:
                 self._off(result)
@@ -825,6 +873,8 @@ class Ft8Station:
                 self._qso_done()
         self._wake.set()
         self._changed()
+        if sent:
+            self.on_lq8_sent(*sent)
 
     def _qso_done(self):
         if self.armed:
@@ -990,7 +1040,7 @@ class Ft8Station:
         call, grid = self._me()
         if self.cfg["sync"] and not self.hunting():
             self.rx_hz = self.cfg["audio_hz"]
-        d = {"armed": self.armed, "kind": self.kind, "parity": self.parity, "audio_hz": self.cfg["audio_hz"],
+        d = {"mode": "LQ8" if self._lq8() else "FT8", "armed": self.armed, "kind": self.kind, "parity": self.parity, "audio_hz": self.cfg["audio_hz"],
              "rx_hz": self.rx_hz, "sync": self.cfg["sync"], "skip_grid": self.cfg["skip_grid"], "auto_answer": self.cfg["auto_answer"],
              "auto_hz": self.cfg["auto_hz"], "why": self.why_no_tx(), "why_off": self.why_off, "my_call": call, "my_grid": grid,
              "tx": busy and self.follow.transmitting(), "busy": busy,

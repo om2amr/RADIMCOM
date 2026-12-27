@@ -21,7 +21,7 @@ const DEC_CATS = [
 for (const c of DEC_CATS) c.keys = c.groups.flatMap(([, k]) => k);
 // the tile of a decoder: where it is heard, what it gives
 const DEC_INFO = {
-  ft8: ["HF – 6 m", "15 s weak signal, QSO, TX"], wspr: ["HF", "2 min beacons, propagation"],
+  ft8: ["HF – 6 m", "15 s weak signal, QSO, TX, also LQ8"], wspr: ["HF", "2 min beacons, propagation"],
   q65: ["VHF – µW", "EME, scatter; JT65 too"], msk144: ["6 m · 2 m", "Meteor scatter"],
   cw: ["HF – VHF", "Skimmer, every station in view"], rtty: ["HF", "Baudot: ham, DWD weather"],
   sstv: ["14.230 · ISS 145.800", "Slow-scan pictures"], packet: ["144.800 · satellites", "AX.25, APRS map"],

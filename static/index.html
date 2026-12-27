@@ -769,11 +769,13 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
     <section class="card ft8" id="ft8Card" data-dec="ft8" hidden>
       <div class="ft8-head">
         <label class="key small toggle" data-dec-on="ft8" title="FT8 decoder on/off"><input id="ft8On" type="checkbox">ON</label>
+        <div class="bands" id="ft8Proto"><button data-proto="FT8" title="FT8: receive and transmit FT8">FT8</button><button data-proto="LQ8" title="LQ8 (Luis Quesada HB9IPH, lq8.org): the signal and sensitivity of FT8, a QSO in 4 transmissions (60 s): the first answer carries the grid and the report. On its own frequencies; FT8 and LQ8 stations do not hear each other. Experimental, not reported to PSK Reporter">LQ8</button></div>
         <div class="bands" id="ft8Bands"></div>
         <span id="ft8Info" class="muted"></span>
         <span class="clk-chip" data-clk title="How far the PC clock is off (NTP); FT8 and WSPR need it within ±1 s">PC CLOCK …</span><button class="key small" data-clk-sync title="Set the PC clock by NTP (Windows asks for the administrator consent)">SYNC</button>
         <label class="wf-opt log-opt" title="Write to the daily log data\logs\ft8\YYYY\MM\DD\ft8_YYYY-MM-DD.txt (UTC, shared by all VFOs)"><input type="checkbox" data-log="ft8">LOG</label>
         <label class="wf-opt spot-opt" title="Report the FT8 decodes to pskreporter.info with the callsign of SETTINGS › STATION (all VFOs)"><input type="checkbox" data-spot="pskreporter">PSK REPORTER</label><span class="spot-cnt" data-spot-cnt="pskreporter" title="Spots sent by this VFO since its start (failed ones in red, listed in the daily log logs\spots)"></span>
+        <label class="wf-opt spot-opt" hidden title="Announce our own LQ8 transmissions on the live map lq8.org/live (all VFOs): callsign, 4-character grid, band and frequency, public for 10 min. The map shows who transmits, not who is heard; PSK Reporter does not know LQ8 yet"><input type="checkbox" data-spot="lq8org">LQ8.ORG</label><span class="spot-cnt" data-spot-cnt="lq8org" hidden></span>
         <label class="wf-opt" title="NEEDED: each sending station compared with HAMLOG – NEW DXCC (country never worked), NEW BAND (country not on this band), NEW GRID (locator not on this band), NEW CALL (never worked); worked on this band = struck out"><input type="checkbox" id="ft8Need">NEEDED</label>
         <label class="wf-opt" title="ALERT: a short beep when a station calls CQ that would be a NEW DXCC or a NEW BAND (each station at most once in 15 min)"><input type="checkbox" id="ft8NeedAlert">ALERT</label>        <button id="ft8Clear" class="key small">CLR</button>
       </div>
@@ -961,7 +963,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
     <!-- METEOR-M (lrpt.py + lib\lrpt\lrpt_rx.exe: pictures of the Meteor-M weather satellites); static/lrpt.js, lrpt.css -->
     <section class="card ft8 lrpt" id="lrptCard" data-dec="lrpt" hidden>
       <div class="ft8-head">
-        <label class="key small toggle" data-dec-on="lrpt" title="METEOR-M on/off: tunes the VFO to 137.5 MHz when neither 137.9 nor 137.1 MHz is in its band, waits for the passes and receives them by itself"><input id="lrptOn" type="checkbox">ON</label>
+        <label class="key small toggle" data-dec-on="lrpt" title="METEOR-M on/off: tunes the VFO to 137.5 MHz when 137.9 or 137.1 MHz is not in its band, waits for the passes and receives them by itself"><input id="lrptOn" type="checkbox">ON</label>
         <select id="lrptSel" title="The pass received now (LIVE) or a saved one"><option value="live">LIVE</option></select>
         <select id="lrptView" title="Channels of the picture: colours 221 / 321 by day, infrared (inverted: cold clouds are white) at night"><option value="auto">AUTO</option></select>
         <label class="key small toggle" title="Coastlines and state borders over the picture; the circle is your station"><input id="lrptBorders" type="checkbox">BORDERS</label>
@@ -1876,7 +1878,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             <label class="hl-f hl-freq">FREQ MHz<input id="hlFreq" inputmode="decimal" autocomplete="off" title="Frequency in MHz (the band is set from it)"></label>
             <label class="hl-f hl-band">BAND<input id="hlBand" autocomplete="off" title="The band (from the frequency, or type it: 20m, 2m, 70cm)"></label>
             <label class="hl-f hl-mode">MODE<select id="hlMode" title="Mode of the QSO; the reports get their usual form (59, 599, −10)">
-              <option>SSB</option><option>CW</option><option>FM</option><option>AM</option><option>FREEDV</option><option>FT8</option><option>FT4</option><option>RTTY</option><option>PSK31</option><option>JT65</option><option>Q65</option><option>MSK144</option><option>JS8</option><option>SSTV</option><option>PKT</option></select></label>
+              <option>SSB</option><option>CW</option><option>FM</option><option>AM</option><option>FREEDV</option><option>FT8</option><option>FT4</option><option>LQ8</option><option>RTTY</option><option>PSK31</option><option>JT65</option><option>Q65</option><option>MSK144</option><option>JS8</option><option>SSTV</option><option>PKT</option></select></label>
             <label class="hl-f hl-rst">RST S<input id="hlRstS" autocomplete="off" maxlength="6" title="Report sent"></label>
             <label class="hl-f hl-rst">RST R<input id="hlRstR" autocomplete="off" maxlength="6" title="Report received"></label>
             <label class="hl-f hl-pwr">PWR W<input id="hlPwr" inputmode="decimal" autocomplete="off" maxlength="6" title="Transmit power in watts (remembered)"></label>
@@ -2502,13 +2504,16 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 <button class="key small" id="spStnGo" title="SETTINGS › STATION: the callsign, the antenna and the locator sent with the spots">STATION</button></div>
               <label class="switch"><input id="spPsk" type="checkbox"><span></span> PSK Reporter: the FT8 decodes</label>
               <label class="switch"><input id="spWspr" type="checkbox"><span></span> WSPRnet: the WSPR decodes</label>
+              <label class="switch"><input id="spLq8" type="checkbox"><span></span> lq8.org live map: our own LQ8 transmissions</label>
               <div class="sats-row"><button class="key small accent" id="spSave">SAVE</button><span class="note" id="spMsg"></span></div>
               <div class="row"><span>Sent by this VFO</span><span class="value" id="spStat"></span></div>
               <p class="note">Optional: without a callsign (SETTINGS › STATION) nothing is sent anywhere. With it, every VFO with the <b>FT8</b> decoder on
                 reports the stations it hears to <b>PSK Reporter</b> (pskreporter.info, collected and sent once per five minutes,
                 each station once per hour and band), and every VFO with the <b>WSPR</b> decoder on reports its spots to <b>WSPRnet</b>
                 (wsprnet.org, after each 2-minute cycle). The receiver locator and the antenna are those of SETTINGS › STATION; nothing is
-                sent while it is not set. Receive only: RADIMCOM never transmits. The same settings on all VFOs.</p>
+                sent while it is not set. <b>lq8.org</b> is the other way round: its live map (lq8.org/live) shows who transmits in LQ8, so after our
+                own LQ8 transmissions the callsign, the 4-character locator and the frequency are announced there (about every 5 minutes,
+                public for 10 minutes). The same settings on all VFOs.</p>
             </div>
           </div>
           <!-- ===== ANTENNAS: list of the antennas of the station (data\antennas.json); each VFO picks one in RX CHAIN › ANTENNA ===== -->
@@ -3657,13 +3662,15 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 <p class="note info"><b>NR</b> — spectral noise reduction of the microphone (USB / LSB / FM): the room's noise (fan, PC, hum) goes out also under the words; DEXP only lowers the pauses. DNR: for a steady noise, learns it in the pauses (~1.5 s). NR4: follows a changing noise, smoother. The noise learnt stays from one over to the next; +32 ms delay. The slider: level 1–10, shown as how far the noise goes down where there is no voice (6–30 dB); stronger makes the voice rough, 3 as the receiver's DNR.</p>
                 <p class="note info"><b>SSB</b> — level to the DATA input in USB / LSB (radio: DIG, menu 037 DIG GAIN): the ALC meter should stay low.</p>
                 <p class="note info"><b>FM</b> — level to the DATA input in FM (radio: PKT, menu 073 PKT RATE = 1200, 071 PKT 1200): set for ±2.5 kHz deviation.</p>
-                <p class="note info"><b>FREEDV</b> — level of FreeDV against SSB: at 0 dB its peak power is that of TONE, but it goes out without pauses like FT8, so the radio and the PA get much hotter than in SSB; −3 dB = half the power. The ALC must not move. The voice for FreeDV gets only this microphone's EQ, NR and Mic, no Comp, Clip or Treble; its loudness is then set automatically (−23 LUFS, as in FreeDV), which does not change the transmitted power.</p>
+                <p class="note info"><b>FREEDV</b> — level of FreeDV to the DATA input, independent of SSB: at the same value as SSB its peak power is that of the voice, but it goes out without pauses like FT8, so the radio and the PA get much hotter than in SSB; −3 dB = half the power. The ALC must not move. The voice for FreeDV gets only this microphone's EQ, NR and Mic, no Comp, Clip or Treble; its loudness is then set automatically (−23 LUFS, as in FreeDV), which does not change the transmitted power.</p>
+                <p class="note info"><b>DRIVE</b> — how much audio the radio needs on this band for full power, kept for each band; added to SSB, FREEDV, TUNE / TONE, FT8 and CW TX (not FM). The radio's gain differs from band to band, so set it once on each: SSB as it is, press TUNE (radio's meter on PO, dummy load) and move DRIVE from the left until PO stops rising; it works at once while TUNE sends. With "–" the band is not set yet (0 dB).</p>
+                <p class="note info"><b>AUTO LEVEL</b> — leads the voice to one loudness before the compressor (USB / LSB / FM), so Comp and Clip work the same whatever Mic, the microphone's level in Windows or your distance is. It is learnt while you speak and kept. Off = the loudness depends on Mic.</p>
                 <p class="note info"><b>Listen</b> — TEST plays the processed voice here as a receiver in this mode hears it (LSB as on the air: turned over for the radio and back). Use headphones: from the speakers it goes back into the microphone and howls. OFF = only the meter, in the VFO's mode.</p>
                 <p class="note info"><b>FM pre-emphasis</b> — +6 dB/octave 300–3000 Hz, if the radio's PKT input does not add it (to be measured).</p>
                 <p class="note info"><b>Voice band</b> — drag the two lines: the high-pass (rumble, hum) and the low-pass (the SSB width, no splatter); the darkened sides are cut. During TEST the spectrum of the processed microphone: IN = the microphone itself (red at 0 dB: it clips in the browser, lower it in Windows), PK = the peak after the processing, GR = how much the compressor holds it down.</p>
                 <p class="note info"><b>TEST</b> — speak and watch the meter: the microphone goes through the same processing as on the air, but nothing is transmitted (no PTT, no sound card, the radio is not touched). Changes are saved at once while it runs.</p>
                 <p class="note info"><b>TONE</b> — while MIC is armed, PTT / SPACE sends a steady 1 kHz tone at the voice's peak instead of the microphone. SSB: raise the radio's 037 DIG GAIN (or SSB here) until full PO with only a little ALC, lower SSB here if the radio distorts first; FM: 071 PKT 1200 / FM here for ±2.5 kHz.</p>
-                <p class="note info"><b>2-TONE</b> — while MIC is armed, PTT / SPACE sends 700 + 1900 Hz at TONE's PEP (half the average power). The transmitter's linearity: on another VFO's spectrum the 3rd-order IMD products 1200 Hz outside each tone should stay over 30 dB under each tone; if they rise, lower SSB here or the radio's power. The ALC should barely move.</p>
+                <p class="note info"><b>2-TONE</b> — while MIC is armed, PTT / SPACE (or the TUNE key, MIC then need not be armed) sends 700 + 1900 Hz at TONE's PEP (half the average power). The transmitter's linearity: on another VFO's spectrum the 3rd-order IMD products 1200 Hz outside each tone should stay over 30 dB under each tone; if they rise, lower SSB here or the radio's power. The ALC should barely move.</p>
                 <div class="rig-form"><label>Input <select id="micTxDev"><option value="">Browser default</option></select></label></div>
                 <div class="mic-sl">
                   <span>Mic</span><input id="micTxMic" type="range" step="1"><output id="micTxMicV"></output>
@@ -3678,11 +3685,13 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   <span>SSB</span><input id="micTxSsb" type="range" step="0.5"><output id="micTxSsbV"></output>
                   <span>FM</span><input id="micTxFm" type="range" step="0.5"><output id="micTxFmV"></output>
                   <span>FREEDV</span><input id="micTxFdv" type="range" step="0.5"><output id="micTxFdvV"></output>
+                  <span id="micTxDriveL">DRIVE</span><input id="micTxDrive" type="range" step="0.5" min="-20" max="0" value="0" disabled><output id="micTxDriveV">–</output>
                 </div>
                 <input id="micTxLow" type="hidden"><input id="micTxHigh" type="hidden">
                 <div class="rig-form">
                   <label>Listen <select id="micTxListen"><option value="">OFF</option><option value="USB">USB</option><option value="LSB">LSB</option><option value="FM">FM</option></select></label>
                   <label>NR <select id="micTxNr"><option value="">OFF</option><option value="dnr">DNR</option><option value="nr4">NR4</option></select></label>
+                  <label><input id="micTxAuto" type="checkbox"> AUTO LEVEL</label>
                   <label><input id="micTxPre" type="checkbox"> FM pre-emphasis</label>
                 </div>
                 <canvas id="micTestCanvas" class="mic-test"></canvas>

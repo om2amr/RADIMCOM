@@ -38,7 +38,8 @@ The QSOs of FT8 TX (`data\logs\ft8_qso.adi`) are taken in by themselves. In DECO
 - **FOLLOW** (beside a found ADIF log): its new QSOs come into HAMLOG by themselves, like RADIMCOM's own FT8 log.
 - A QSO already in the log (the same call, band and mode within 3 min) is not added again, so an import can be repeated.
 - **ADIF export** of the log, with the filters of the list. The mode **FREEDV** is `MODE=DIGITALVOICE`, `SUBMODE=FREEDV` in ADIF,
-  in the export, the import and for eQSL.
+  in the export, the import and for eQSL. **LQ8** is `MFSK` / `LQ8`, for eQSL `MFSK` alone (LoTW and QRZ.com: see
+  [LQ8](decoders/lq8.md#logging)).
 
 ## QRZ.COM
 

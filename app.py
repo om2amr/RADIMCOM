@@ -56,6 +56,7 @@ try:
     import satplan
 except ImportError:
     sattrack = None
+import lq8
 from ft8 import FT8_FREQS, Ft8Decoder
 from wspr import WSPR_FREQS, WsprDecoder
 from msk144 import MSK144_FREQS, Msk144Decoder
@@ -569,7 +570,7 @@ CMTY_SRC = community_vfo.label(cfg.get("serial")) if cfg.get("driver") == "spyse
 
 def state():
     capable = tx_capable()
-    return rig_tx_state(dict(receiver.state(), ft8=ft8.enabled, ft8_error=ft8.error, wspr=wspr_dec.enabled, wspr_error=wspr_dec.error, wspr_info=wspr_dec.info, wspr_prog=wspr_dec.progress(), msk144=msk_dec.enabled, msk144_error=msk_dec.error, msk144_info=msk_dec.info, meteor=meteors.enabled, meteor_error=meteors.error, meteor_info=meteors.info, wefax=wefax.enabled, cw=cw.enabled, rtty=rtty.enabled, packet=packet.enabled, pocsag=pocsag.enabled, sonde=sonde.enabled, sonde_multi=sonde.multi,
+    return rig_tx_state(dict(receiver.state(), ft8=ft8.enabled, ft8_proto=ft8.proto, ft8_error=ft8.error, wspr=wspr_dec.enabled, wspr_error=wspr_dec.error, wspr_info=wspr_dec.info, wspr_prog=wspr_dec.progress(), msk144=msk_dec.enabled, msk144_error=msk_dec.error, msk144_info=msk_dec.info, meteor=meteors.enabled, meteor_error=meteors.error, meteor_info=meteors.info, wefax=wefax.enabled, cw=cw.enabled, rtty=rtty.enabled, packet=packet.enabled, pocsag=pocsag.enabled, sonde=sonde.enabled, sonde_multi=sonde.multi,
                 sstv=sstv.enabled, acars=acars.enabled, vdl2=vdl2.enabled, vdl2_error=vdl2.error, vdl2_na=VDL2_NA, vdl2_region=vdl2.region, cpdlc=acars.cpdlc_on,
                 dsd=dsd.info(), dab=dab.enabled, dab_error=dab.error, dab_na=DAB_NA, dab_channel=dab.channel, dab_sids=cfg.get("dab_sids") or {}, ism=ism.enabled, ism_error=ism.error, ism_raw=ism.raw, hfdl=hfdl.enabled, hfdl_error=hfdl.error, ais=ais.enabled, ais_error=ais.error, adsb=adsb.enabled, adsb_error=adsb.error, ism_hz=cfg.get("ism_hz", ISM_DEFAULT), audio_muted=audio_muted(), recording=recorder.state(), iq_rec=iq_recorder.state(), retro=retro.state(), **q65_dec.status(), **bpsk_dec.status(), **navtex_dec.status(), **freedv_dec.status(),**cell_scan.status(), **gnss_rx.status(), **lrpt_rx.status(), **atc_stt.status(), **drm_dec.status(),logs={k: log_on(k) for k in LOG_KEYS},
                 **doppler_trsp(), antenna=cfg.get("antenna", ""),
@@ -749,6 +750,7 @@ dsd.set_enabled(cfg["mode"] == DSD_MODE)
 _iq_on = [k for k in ("dab", "adsb", "vdl2", "acars", "ism", "hfdl", "ais", "sonde") if cfg.get(k)]
 for _k in _iq_on[1:]:
     cfg[_k] = False
+ft8.proto = "LQ8" if cfg.get("ft8_proto") == "LQ8" else "FT8"
 ft8.set_enabled(cfg.get("ft8", False))
 wspr_dec.set_enabled(cfg.get("wspr", False))
 msk_dec.set_enabled(cfg.get("msk144", False))
@@ -904,7 +906,7 @@ def api_whatsnew():
 
 @app.route("/api/state")
 def api_state():
-    return jsonify(dict(state(), sample_rates=SAMPLE_RATES, modes=MODES, ft8_freqs=FT8_FREQS, wspr_freqs=WSPR_FREQS, msk144_freqs=MSK144_FREQS, acars_freqs=ACARS_FREQS,
+    return jsonify(dict(state(), sample_rates=SAMPLE_RATES, modes=MODES, ft8_freqs=FT8_FREQS, lq8_freqs=lq8.FREQS, wspr_freqs=WSPR_FREQS, msk144_freqs=MSK144_FREQS, acars_freqs=ACARS_FREQS,
                         vdl2_freqs=region_freqs(vdl2.region), vdl2_region_freqs={r: region_freqs(r) for r in VDL2_REGIONS}, vdl2_center=VDL2_CENTER, vdl2_rate=VDL2_IN_RATE or VDL2_RATE, tx_bands=TX_BANDS,
                         dab_channels=DAB_CHANNELS, ism_freqs=ISM_FREQS, hfdl_bands=hfdl_mod.BANDS,
                         hfdl_stations=hfdl_mod.STATIONS, ais_center=ais_mod.CENTER_HZ, ais_channels=sorted(ais_mod.CHANNELS), adsb_freq=adsb_mod.FREQ_HZ))
@@ -1395,6 +1397,7 @@ rigfollow.register(app, rig_follow, ALL_VFOS, same_host)   # /api/rig
 import ft8qso  # noqa: E402
 ft8_station = ft8qso.Ft8Station(   # DECODERS › FT8 › TX: FT8 contacts through the FT-897 held by this VFO
     data(ft8qso.SETTINGS_FILE), data(ft8qso.ADIF_FILE), rig_follow, ft8, lambda: hub.event("status", state()))
+ft8_station.on_lq8_sent = spotting.lq8_sent   # the live map of lq8.org, if set in SETTINGS › GENERAL › SPOTS
 _ft8_on_decode = ft8.on_decode
 ft8.on_decode = lambda d: (_ft8_on_decode(d), ft8_station.on_decode(d))
 # the audio waterfall: HUNT's rows (6.25 Hz, 2 per second) only by the VFO holding the radio, the page's finer ones
@@ -1412,6 +1415,10 @@ import mictx  # noqa: E402
 mic_tx = mictx.MicTx(   # MIC key: the page's microphone through the FT-897's DATA input (SSB as DIG, FM as PKT)
     data(mictx.SETTINGS_FILE), rig_follow, lambda: ft8_station.cfg["device"], lambda: hub.event("status", state()),
     vfo_cfg=lambda: receiver.cfg)   # TSQ-C / TSQ-D of this VFO: sent under the FM voice
+import txdrive  # noqa: E402
+tx_drive = txdrive.Drive(data(txdrive.FILE), rig_follow, TX_BANDS)   # DRIVE: the audio level per band
+mic_tx.drive_fn = ft8_station.drive_fn = tx_drive.db
+txdrive.register(app, tx_drive, same_host)   # /api/txdrive
 import fdvtx  # noqa: E402
 mic_tx.fdv = fdvtx.FdvTx(freedv_dec, station.callsign)   # FREEDV mode: MIC TX sends FreeDV
 rig_follow.why_no_freedv = mic_tx.fdv.why
@@ -1427,7 +1434,7 @@ ft8_station.mic_off = lambda: mic_tx.armed and mic_tx.arm(False)   # FT8 TX on: 
 mictx.register(app, mic_tx, same_host)   # /api/mictx
 import cwtx  # noqa: E402
 cw_tx = cwtx.CwTx(   # DECODERS › CW › TX (experimental): text as Morse, a keyed tone through the DATA input (DIG)
-    data(cwtx.SETTINGS_FILE), rig_follow, lambda: ft8_station.cfg["device"], lambda: ft8_station.cfg["gain_db"],
+    data(cwtx.SETTINGS_FILE), rig_follow, lambda: ft8_station.cfg["device"], lambda: ft8_station.cfg["gain_db"] + tx_drive.db(),
     lambda: hub.event("status", state()),
     busy_fn=lambda: ("MIC TX is on" if mic_tx.armed else "FT8 TX is on (HALT it first)" if ft8_station.armed
                      or (ft8_station.sender is not None and ft8_station.sender.busy) else ""))
@@ -3731,6 +3738,17 @@ def api_set():
         cfg["antenna"] = aid
         save_config_later()
         hub.event("status", state())
+    if "ft8_proto" in body:                          # FT8 | LQ8: what the FT8 decoder receives and FT8 TX sends
+        try:
+            changed = ft8.set_proto(str(body["ft8_proto"]))
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        if changed:
+            cfg["ft8_proto"] = ft8.proto
+            ft8_station.mode_changed()
+            save_config_later()
+            hub.event("ft8clear", {})
+            hub.event("status", state())
     if "ft8" in body:
         cfg["ft8"] = bool(body["ft8"])
         ft8.set_enabled(cfg["ft8"])

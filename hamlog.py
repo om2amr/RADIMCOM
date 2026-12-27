@@ -62,7 +62,7 @@ BANDS = (("2190m", .1357, .1378), ("630m", .472, .479), ("160m", 1.8, 2.0), ("80
          ("1.25m", 222.0, 225.0), ("70cm", 420.0, 450.0), ("33cm", 902.0, 928.0), ("23cm", 1240.0, 1300.0),
          ("13cm", 2300.0, 2450.0), ("9cm", 3300.0, 3500.0), ("6cm", 5650.0, 5925.0), ("3cm", 10000.0, 10500.0))
 # ADIF mode / submode of the modes typed in the tab (the rest is its own ADIF mode)
-ADIF_MODE = {"FT4": ("MFSK", "FT4"), "JS8": ("MFSK", "JS8"), "Q65": ("MFSK", "Q65"), "PSK31": ("PSK", "PSK31"),
+ADIF_MODE = {"FT4": ("MFSK", "FT4"), "LQ8": ("MFSK", "LQ8"), "JS8": ("MFSK", "JS8"), "Q65": ("MFSK", "Q65"), "PSK31": ("PSK", "PSK31"),
              "PSK63": ("PSK", "PSK63"), "USB": ("SSB", "USB"), "LSB": ("SSB", "LSB"),
              "FREEDV": ("DIGITALVOICE", "FREEDV")}
 
@@ -189,8 +189,10 @@ def _clean(f, here=None, my_grid=""):
             r[b] = band_of(r[fq])
     if r.get("sat_name") and not r.get("prop_mode"):
         r["prop_mode"] = "SAT"
-    if r.get("mode") == "MFSK" and r.get("submode") in ("FT4", "JS8", "Q65"):
+    if r.get("mode") == "MFSK" and r.get("submode") in ("FT4", "JS8", "Q65", "LQ8"):
         r["mode"], r["submode"] = r["submode"], ""        # shown as FT4 / JS8 / Q65, written back as MFSK on export
+    if r.get("mode") == "DATA" and r.get("submode") == "LQ8":   # LQ8 as LoTW and QRZ.com take it (2026-12)
+        r["mode"], r["submode"] = "LQ8", ""
     if r.get("mode") == "DIGITALVOICE" and r.get("submode") == "FREEDV":
         r["mode"], r["submode"] = "FREEDV", ""
     if r.get("mode") == "SSB" and r.get("submode") in ("USB", "LSB"):
@@ -208,8 +210,11 @@ def _clean(f, here=None, my_grid=""):
 def _find_dup(c, r, ts):
     if not r.get("call") or ts is None:
         return None
-    row = c.execute("SELECT id FROM qso WHERE call=? AND IFNULL(band,'')=? AND IFNULL(mode,'')=? AND ABS(ts-?)<=? LIMIT 1",
-                    (r["call"], r.get("band", ""), r.get("mode", ""), ts, DUP_S)).fetchone()
+    mode = r.get("mode", "")
+    # an LQ8 QSO comes back from eQSL / POTA as MFSK without a submode
+    also = {"LQ8": "MFSK", "MFSK": "LQ8"}.get(mode, mode) if not r.get("submode") else mode
+    row = c.execute("SELECT id FROM qso WHERE call=? AND IFNULL(band,'')=? AND (IFNULL(mode,'')=? OR (mode=? AND IFNULL(submode,'')=''))"
+                    " AND ABS(ts-?)<=? LIMIT 1", (r["call"], r.get("band", ""), mode, also, ts, DUP_S)).fetchone()
     return row["id"] if row else None
 
 
@@ -560,7 +565,12 @@ def eqsl_upload_one(cfg, row):
     import urllib.parse
     if not cfg.get("eqsl_user") or not cfg.get("eqsl_password"):
         raise ValueError("enter the eQSL login and password")
-    adif = f"<adif_ver:5>3.1.4 <programid:8>RADIMCOM <eoh> {_adif_record(row, EQSL_FIELDS)}"
+    fields = EQSL_FIELDS
+    if row.get("mode") == "LQ8":                   # not in eQSL's list yet: MFSK without a submode (lq8.org, 2026-12)
+        # what it really was goes on the card as its message (COMMENT is not printed by eQSL)
+        row = dict(row, mode="MFSK", qslmsg="LQ8 digital mode - https://lq8.org")
+        fields = [k for k in EQSL_FIELDS if k != "submode"] + ["qslmsg"]
+    adif = f"<adif_ver:5>3.1.4 <programid:8>RADIMCOM <eoh> {_adif_record(row, fields)}"
     q = urllib.parse.urlencode({"ADIFData": adif, "EQSL_USER": cfg["eqsl_user"], "EQSL_PSWD": cfg["eqsl_password"]})
     try:
         page = _http(f"{EQSL_URL}?{q}", timeout=60)

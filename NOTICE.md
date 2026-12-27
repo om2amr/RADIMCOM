@@ -47,6 +47,7 @@ does not contain the binaries; the release packages do, except where noted.
 | libairspy | Airspy access | BSD 3-Clause | <https://github.com/airspy/airspyone_host> |
 | pthreads-win32 | used by airspy.dll | LGPL v2.1 or later | <https://sourceware.org/pthreads-win32/> |
 | FTDI D3XX driver | LimeSDR USB driver | FTDI driver licence | <https://ftdichip.com/drivers/d3xx-drivers/> |
+| LQ8 message format and test vectors from lq_lib by Luis Quesada HB9IPH | LQ8 in DECODERS › FT8: `lq8.py`, `tests/lq8_golden.txt` | MIT (notice in `lq8.py`) | <https://github.com/lquesada/lq_lib> |
 | PyFT8 | FT8 decoder; in the Python of the setup (`python\`), `install.bat` installs it from PyPI | GPL v3 or later | <https://github.com/G1OJS/PyFT8m> |
 | Flask, NumPy, SciPy, pyserial | Python packages; in the Python of the setup (`python\`), `install.bat` installs them from PyPI | BSD (NumPy/SciPy include OpenBLAS: BSD, GCC runtime: GPL with GCC Runtime Library Exception) | PyPI |
 | PyAudio (with PortAudio) | the sound card output to the radio's DATA jack (FT8 TX, MIC, TUNE); in the Python of the setup (`python\`) from PyPI | MIT | <https://people.csail.mit.edu/hubert/pyaudio/> |

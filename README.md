@@ -181,7 +181,7 @@ Transmitting functions:
 - **TX MON:** listen to exactly what goes into the radio, after all the processing.
 - **DVK – digital voice keyer:** recorded messages, also in a LOOP (CQ).
 - **FreeDV digital voice** (RADE V2 / V1) from the same microphone; V1 is not tried on the air yet.
-- **FT8 transmitting like WSJT-X:** auto-sequence, auto answer and **HUNT** for the stations new for the log.
+- **FT8 transmitting like WSJT-X:** auto-sequence, auto answer and **HUNT** for the stations new for the log; also **[LQ8](docs/decoders/lq8.md)**, a QSO in one minute.
 - **CW TX (experimental):** typed text sent as Morse, 5–45 WPM.
 - **CONTEST log** with F-key messages, Cabrillo / EDI export; every QSO also in HAMLOG.
 - **TUNE** for the antenna tuner, **ATUNE** to let a tuner with memories learn a whole band, and the **satellite uplink** at PTT.

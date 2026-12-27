@@ -3,6 +3,9 @@
 PyFT8 is built for a sound card and the PC clock (15 s cycles by UTC). We replace the sound card:
 the receiver's baseband is filtered, resampled to 12 kHz and fed into its time-frequency
 grid in real time. Its own thread then searches for and decodes signals in every cycle.
+
+LQ8 (set_proto): the same signal with another Costas array and other messages (lq8.py), so the same decoder runs with
+those two exchanged, one mode at a time.
 """
 import collections
 import sys
@@ -32,6 +35,7 @@ except Exception as e:  # without PyFT8 the receiver keeps running, only the FT8
 import re
 
 import location
+import lq8
 from location import locator_to_latlon
 
 
@@ -79,8 +83,9 @@ FT8_FREQS = (1840000, 3573000, 5357000, 7074000, 10136000, 14074000, 18100000, 2
 class _Grid(pft8.AudioIn):
     """PyFT8 AudioIn without a sound card: samples (12 kHz) are supplied through feed()."""
 
-    def __init__(self, max_freq):
-        hop = int(FT8_RATE / (pft8.SYM_RATE * pft8.HPS))
+    def __init__(self, max_freq, proto="FT8"):
+        self.costas = COSTAS[proto]
+        hop =int(FT8_RATE / (pft8.SYM_RATE * pft8.HPS))
         self.hop = hop
         self.samples_per_half_hop = hop // 2
         fft_len = int(pft8.BPT * FT8_RATE // pft8.SYM_RATE)
@@ -125,10 +130,39 @@ class _Grid(pft8.AudioIn):
 
 # The 77 message bits of each decode, for the SNR (PyFT8 computes them in crc_unpack91 but returns only the text).
 _bits77 = collections.OrderedDict()
+PROTOS = ("FT8", "LQ8")
+COSTAS = {"FT8": (3, 1, 4, 0, 6, 5, 2), "LQ8": lq8.COSTAS}
+_this = threading.local()       # of a decoder thread: .lq8 = it decodes LQ8, .step = "osd" / "raw" inside PyFT8's osd() / decode_raw91()
+
+
+def _crc14_ok(bits91):
+    """The CRC-14 of FT8 (and LQ8): the 77 message bits zero-extended to 82, polynomial 0x2757."""
+    crc = 0
+    for i in range(96):
+        crc = (crc << 1) | ((bits91 >> (90 - i)) & 1 if i < 77 else 0)
+        if crc & 0x4000:
+            crc ^= 0x6757
+    return crc == bits91 & 0x3FFF
+
+
+def _marked(step, orig):
+    def run(*args):
+        _this.step = step
+        try:
+            return orig(*args)
+        finally:
+            _this.step = ""
+    return run
 
 
 def _crc_unpack91_keep(bits91_int, _orig=getattr(pft8, "crc_unpack91", None)):
-    msg, bits77 = _orig(bits91_int)
+    if getattr(_this, "lq8", False):
+        bits77 = bits91_int >> 14
+        # "raw" (hard decisions, only the CRC checked) lets noise through like the OSD; what it refuses is tried by the LDPC
+        step = getattr(_this, "step", "")
+        msg = lq8.unpack(bits77, weak=bool(step), keep=step != "osd") if bits77 and _crc14_ok(bits91_int) else None
+    else:
+        msg, bits77 = _orig(bits91_int)
     if msg:
         _bits77[tuple(msg)] = bits77
         while len(_bits77) > 2000:
@@ -138,6 +172,8 @@ def _crc_unpack91_keep(bits91_int, _orig=getattr(pft8, "crc_unpack91", None)):
 
 if not IMPORT_ERROR:
     pft8.crc_unpack91 = _crc_unpack91_keep
+    pft8.osd = _marked("osd", pft8.osd)
+    pft8.decode_raw91 = _marked("raw", pft8.decode_raw91)
     from PyFT8 import transmitter as _pft8tx
 
 # SNR report: a port of WSJT-X 2.7.0 (lib/ft8/ft8b.f90 lines 438-460, the default branch, with ft8_decode.f90 xbase,
@@ -147,7 +183,6 @@ _NSPS = 1920            # samples per FT8 symbol at 12 kHz
 _NFFT1 = 2 * _NSPS      # get_spectrum_baseline: 3840-point spectra stepped by 1920 over the 15 s slot
 _NF = 92                # of them fit in the slot (j = 1..93, the 93rd exits)
 _NFA, _NFB = 200, 3000  # baseline fit band (WSJT-X: the decode band F Low..F High; our audio is cut at 3.1 kHz)
-_COSTAS = np.array([3, 1, 4, 0, 6, 5, 2])
 _SYNC_ROWS = np.r_[0:7, 36:43, 72:79]
 _n = np.arange(_NSPS)
 
@@ -221,7 +256,6 @@ def _sbase(dd, frames):
 
 _DF = np.arange(-2.5, 2.51, 0.5)                          # sync8d frequency peak-up: +-2.5 Hz in 0.5 Hz steps
 _TWEAK = np.exp(-2j * np.pi * _n[:, None] * _DF / FT8_RATE)   # 1920 x 11, multiplied in instead of new cos / sin
-_COSTAS3 = np.tile(_COSTAS, 3)
 
 
 def _tones_c(f0_hz):
@@ -252,6 +286,8 @@ def snr_2500(grid, c):
     if bits77 is None:
         return -24
     tones = np.array(_pft8tx.encode_bits77(bits77))
+    costas3 = np.tile(grid.costas, 3)
+    tones[_SYNC_ROWS] = costas3
     hop, hps = grid.hop, pft8.HPS
     # The tfgrid[0] cell of row r is the 3840-sample window ending with hop row_hop[r]: its centred symbol is hops -5..-2.
     # Anchor on symbol 0's row: PyFT8 decodes early (from symbol 31 on), when the rows of the last symbols still hold
@@ -275,7 +311,7 @@ def snr_2500(grid, c):
 
     def sync(start, et):
         p = _s8sq(x, start + _NSPS * _SYNC_ROWS, et)
-        return np.sum(p[np.arange(21), _COSTAS3])
+        return np.sum(p[np.arange(21), costas3])
 
     def peak(starts, et):
         ok = [s for s in starts if 0 <= s and s + 79 * _NSPS <= len(x)]
@@ -307,7 +343,9 @@ class _NoUdp:
 class _Decoder(pft8.Receiver):
     """PyFT8 Receiver without UDP and sound card; results are sent to on_message."""
 
-    def __init__(self, grid, on_message):
+    def __init__(self, grid, on_message, proto="FT8"):
+        self.lq8 = proto == "LQ8"
+        self.costas = COSTAS[proto]
         self.latest_decode = 2
         self.max_freq = MAX_FREQ
         self.output_type = "callback"
@@ -319,7 +357,7 @@ class _Decoder(pft8.Receiver):
         self.hop_idxs_Costas = np.arange(7) * pft8.HPS
         self.base_freq_idxs = np.array([pft8.BPT * t for t in range(8)])
         csync = np.full((7, 8 * pft8.BPT), -1 / (8 * pft8.BPT - 1), np.float32)
-        for sym_idx, tone in enumerate([3, 1, 4, 0, 6, 5, 2]):
+        for sym_idx, tone in enumerate(self.costas):
             csync[sym_idx, tone * pft8.BPT] = 1
         self.csync_flat = csync.ravel()
         self.waterfall_max = 0
@@ -335,7 +373,12 @@ class _Decoder(pft8.Receiver):
             self.on_message({"mtype": "error", "info": str(e)})
 
     def send_output(self, msg_dict, noprint=False):
-        self.on_message(msg_dict)
+        if self.running:                         # switched off / to the other mode in the middle of a slot: nothing more
+            self.on_message(msg_dict)
+
+    def search_and_decode(self):
+        _this.lq8 = self.lq8
+        super().search_and_decode()
 
     def search(self, t0_cyc, cycle_start_str):
         """The library's search() with the same result, but the sync score of all frequencies and start hops computed at
@@ -348,7 +391,7 @@ class _Decoder(pft8.Receiver):
         box, top = win.sum(axis=2), win.max(axis=2)
         off = 1 / (n - 1)                                # csync of __init__: 1 at the Costas tone, -off elsewhere
         score, peak = np.zeros((len(h0), len(f0)), np.float32), np.full((len(h0), len(f0)), -np.inf, np.float32)
-        for hop, tone in zip(self.hop_idxs_Costas + 36 * hps, (3, 1, 4, 0, 6, 5, 2)):
+        for hop, tone in zip(self.hop_idxs_Costas + 36 * hps, self.costas):
             rows = h0 + hop
             score += (1 + off) * grid[rows][:, f0 + tone * bpt] - off * box[rows]
             np.maximum(peak, top[rows], out=peak)
@@ -388,6 +431,7 @@ class Ft8Decoder:
         self.decodes = collections.deque(maxlen=400)
         self.stations = {}   # call -> newest data of the station heard (for the map), kept 24 h
         self.enabled = False
+        self.proto = "FT8"           # or "LQ8" (set_proto)
         self.error = None
         self.dial_hz = 0.0
         self._dec = None
@@ -408,13 +452,26 @@ class Ft8Decoder:
             on = False
         with self.lock:
             if on and not self._dec:
-                self._grid = _Grid(MAX_FREQ)
-                self._dec = _Decoder(self._grid, self._message)
+                self._grid = _Grid(MAX_FREQ, self.proto)
+                self._dec = _Decoder(self._grid, self._message, self.proto)
             elif not on and self._dec:
                 self._dec.running = False
                 self._dec = None
                 self._grid = None
             self.enabled = bool(on)
+
+    def set_proto(self, proto):
+        """"FT8" | "LQ8". True when it changed: the decodes of the other mode are cleared (they cannot be answered)."""
+        if proto not in PROTOS:
+            raise ValueError(f"mode {' | '.join(PROTOS)}")
+        if proto == self.proto:
+            return False
+        on = self.enabled
+        self.set_enabled(False)
+        self.proto = proto
+        self.decodes.clear()
+        self.set_enabled(on)
+        return True
 
     def _setup(self, fs):
         """Complex band-pass 0..3.2 kHz (USB) and resampling state."""
@@ -575,7 +632,13 @@ class Ft8Decoder:
                 "msg": " ".join(x for x in m["msg_tuple"] if x),
                 "ts": time.time(),
             }
-            call, grid = sender_of(d["msg"])
+            if self.proto == "LQ8":
+                d["mode"] = "LQ8"
+                if len(m["msg_tuple"]) == 1:
+                    d["free"] = True             # free text: callsigns in it are only words
+                call, grid = lq8.sender_of(m["msg_tuple"])
+            else:
+                call, grid = sender_of(d["msg"])
             if call:
                 d["call"] = call
                 if grid:

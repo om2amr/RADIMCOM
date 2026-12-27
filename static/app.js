@@ -3727,10 +3727,33 @@ const FT8_MAX_ROWS = 400;
 let ft8Count = 0;
 let ft8Cycle = null;
 
-function renderFt8Bands(freqs) {
-  $("ft8Bands").innerHTML = freqs.map((f) =>
-    `<button data-f="${f}" title="${FT8_BANDS[f] ? FT8_BANDS[f] + " m · " : ""}${fmtKHz(f, 0)} kHz USB">${fmtMHz(f, 3)}</button>`).join("");
+const LQ8_BANDS = { 7084000: "40", 10146000: "30", 14084000: "20", 18106000: "17", 21084000: "15", 24925000: "12", 28084000: "10" };
+let ft8Freqs = { FT8: [], LQ8: [] }, ft8ProtoShown = "";   // the frequency keys of the mode shown
+const ft8Proto = () => (st && st.ft8_proto) || "FT8";
+function renderFt8Bands(freqs, lq8) {
+  if (freqs) ft8Freqs = { FT8: freqs, LQ8: lq8 || [] };
+  const p = ft8Proto(), m = { ...FT8_BANDS, ...LQ8_BANDS };
+  ft8ProtoShown = p;
+  for (const b of document.querySelectorAll("#ft8Proto [data-proto]")) b.classList.toggle("active", b.dataset.proto === p);
+  // where it is reported: FT8 decodes to PSK Reporter, LQ8 transmissions to the map of lq8.org
+  for (const [net, on] of [["pskreporter", p === "FT8"], ["lq8org", p === "LQ8"]]) {
+    document.querySelector(`#ft8Card [data-spot="${net}"]`).closest("label").hidden = !on;
+    document.querySelector(`#ft8Card [data-spot-cnt="${net}"]`).hidden = !on;
+  }
+  $("ft8Bands").innerHTML = ft8Freqs[p].map((f) =>
+    `<button data-f="${f}" title="${m[f] ? m[f] + " m · " : ""}${fmtKHz(f, 0)} kHz USB">${fmtMHz(f, 3)}</button>`).join("");
 }
+$("ft8Proto").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-proto]");
+  if (!b || !st || b.dataset.proto === ft8Proto()) return;
+  const p = b.dataset.proto, band = { ...FT8_BANDS, ...LQ8_BANDS }[ft8Freqs[ft8Proto()].find((f) => Math.abs(f - st.tune_hz) < 500)];
+  st.ft8_proto = p;
+  renderFt8Bands();
+  send({ ft8_proto: p });
+  // on a frequency of the mode left: to the one of the new mode on the same band
+  const to = band && ft8Freqs[p].find((f) => (p === "LQ8" ? LQ8_BANDS : FT8_BANDS)[f] === band);
+  if (to) tune(to);
+});
 
 // The message split into coloured tokens: CQ (+ its modifier), callsigns, grid locators, reports, 73 / RR73.
 const ft8Esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
@@ -3742,7 +3765,7 @@ function ft8MsgHtml(msg) {
     else if (i === 1 && w[0] === "CQ" && /^([A-Z]{2,4}|\d{3})$/.test(t) && w.length > 3) c = "t-cqm";   // CQ DX / CQ POTA / CQ 290
     else if (/^(RR73|RRR|73)$/.test(t)) c = "t-73";
     else if (/^R?[+-]\d{2}$/.test(t)) c = "t-rep";
-    else if (/^[A-R]{2}\d{2}$/.test(t) && i === w.length - 1) c = "t-grid";
+    else if (/^[A-R]{2}\d{2}$/.test(t) && (i === w.length - 1 || i === 2)) c = "t-grid";   // LQ8: "TO FROM GRID -05"
     else if (/^<.*>$/.test(t)) c = "t-hash";
     else if (/\d/.test(t) && /[A-Z]/.test(t)) c = "t-call";
     return c ? `<span class="${c}">${ft8Esc(t)}</span>` : ft8Esc(t);
@@ -3770,6 +3793,8 @@ function addFt8(d, fresh) {
   }
   const sep = tb.firstChild;
   const tr = document.createElement("tr");
+  const text = d.msg;
+  if (d.free) d = { ...d, msg: "" };          // LQ8 free text: what looks like a callsign in it is only a word
   tr.className = "k-" + ft8Kind(d.msg);
   if (/^CQ\b/.test(d.msg)) tr.classList.add("cq");
   if (fresh) tr.classList.add("new");
@@ -3781,7 +3806,7 @@ function addFt8(d, fresh) {
     `<td class="snr ${snrCls}"><div class="cf"><span class="snr-v">${d.snr > 0 ? "+" : ""}${d.snr}</span><span class="snr-b"><i style="width:${(lvl * 100).toFixed(0)}%"></i></span></div></td>` +
     `<td class="num ${dtCls}">${d.dt >= 0 ? "+" : ""}${d.dt.toFixed(1)}</td>` +
     `<td class="num hz">${d.df}</td><td class="num km">${d.km != null ? d.km.toLocaleString("en") : ""}</td>` +
-    `<td class="num fq">${fmtKHz(d.freq_hz, 1)}</td><td class="msg" title="${escHtml(d.msg)}">${ft8MsgHtml(d.msg)}</td>${ft8CtyCells(d.msg)}`;
+    `<td class="num fq">${fmtKHz(d.freq_hz, 1)}</td><td class="msg" title="${escHtml(text)}">${d.free ? escHtml(text) : ft8MsgHtml(d.msg)}</td>${ft8CtyCells(d.msg)}`;
   if (typeof ft8TxRow === "function") ft8TxRow(tr, d);   // FT8 TX: double click answers, our QSO marked (static/ft8tx.js)
   if (typeof hlFt8Row === "function") hlFt8Row(tr, d, fresh);   // HAMLOG call roster: NEW DXCC / BAND / GRID / CALL (hamlog.js)
   // New messages go to the top, right under the separator of their cycle.
@@ -3794,6 +3819,7 @@ function addFt8(d, fresh) {
 
 function renderFt8Info(text) {
   if (!st) return;
+  if (ft8ProtoShown !== ft8Proto()) renderFt8Bands();
   $("ft8Card").hidden = !st.ft8;
   $("ft8Info").textContent = !st.ft8 ? "off" : st.ft8_error ? `error: ${st.ft8_error}` : text || $("ft8Info").textContent || "waiting for cycle…";
 }
@@ -3831,7 +3857,8 @@ var ft8PageShown = false;   // var: renderDecTab can run before this line
 let ft8Map = null, ft8MapLay = null, ft8MapFitted = !!mapViewSaved("ft8"), ft8Sel = null, ft8Qth = null, ft8MapTimer = null;
 
 const ft8Shown = () => MAP_ONLY === "ft8" || (bodyTab === "dec" && decPage === "ft8");
-const ft8BandOf = (hz) => FT8_BANDS[Object.keys(FT8_BANDS).find((f) => Math.abs(f - hz) < 5000)];
+const FT8_LQ8_BANDS = { ...FT8_BANDS, ...LQ8_BANDS };
+const ft8BandOf = (hz) => FT8_LQ8_BANDS[Object.keys(FT8_LQ8_BANDS).find((f) => Math.abs(f - hz) < 5000)];
 function ft8Ago(ts) {
   const s = Math.max(0, Date.now() / 1000 - ts);
   return s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(s < 36000 ? 1 : 0)} h`;
@@ -14970,6 +14997,7 @@ function connectEvents(v) {
     addFt8(d, true);
     renderFt8Info(`cycle ${ft8Cycle} · ${ft8Count} messages`);
   });
+  on("ft8clear", () => $("ft8Clear").click());       // FT8 <-> LQ8: the decodes of the other mode go
   on("wefaxnew", (d) => wefaxReset(d.id, d.width));
   on("wefaxrow", (d) => { if (d.id === wfx.id) wefaxAddRow(d.row); });
   on("wefaxtrim", (d) => { if (d.id === wfx.id) wefaxTrim(d.rows); });
@@ -20564,7 +20592,7 @@ async function init() {
   }
   vfoReadyDone();
   sampleRates = info.sample_rates;
-  renderFt8Bands(info.ft8_freqs);
+  renderFt8Bands(info.ft8_freqs, info.lq8_freqs);
   dabChannelList = info.dab_channels || [];
   $("dabChannel").innerHTML = (info.dab_channels || []).map(([n, f]) => `<option value="${n}">${n} · ${fmtMHz(f, 3)}</option>`).join("");
   renderDabChannelMems();
@@ -21067,7 +21095,7 @@ function sdgLane(v) {
   const cueTip = { on: "CUE → CUE bus: audible at the CUE level while another VFO is MAIN", muted: `CUE MUTED – ${muteWhy}`,
     idle: v === active ? "CUE: not used – this VFO is MAIN" : "CUE off (CUE key)" }[cueSt];
   // decoders: on the baseband / audio at the end of the row, on the raw IQ in a branch from the A/D (under the row)
-  const decChip = ([k, n]) => sdgChip(k === "sonde" && sdgIsRaw(k, s) ? "SONDE MULTI" : n, s[`${k}_error`] ? "bad" : "on", s[`${k}_error`] || "");
+  const decChip = ([k, n]) => sdgChip(k === "sonde" && sdgIsRaw(k, s) ? "SONDE MULTI" : k === "ft8" && s.ft8_proto === "LQ8" ? "LQ8" : n, s[`${k}_error`] ? "bad" : "on", s[`${k}_error`] || "");
   const rawDecs = SDG_DEC.filter(([k]) => s[k] && sdgIsRaw(k, s)).map(decChip);
   const decs = SDG_DEC.filter(([k]) => s[k] && !sdgIsRaw(k, s)).map(decChip);
   const d = sdg.dop[v.name];
@@ -23017,7 +23045,7 @@ async function propTestStart(name) {
   const busy = ["dab", "vdl2", "acars", "ism"].find((k) => s0[k]);
   if (busy) { adError(`FT8 test: VFO-${name} runs ${busy.toUpperCase()} now – choose another VFO or switch ${busy.toUpperCase()} off`); return; }
   // its frequency, mode and FT8 before the test: kept also in this browser, so a test cut by closing the page is undone on the next start
-  const saved = { mode: s0.mode, center_hz: s0.center_hz, tune_hz: s0.tune_hz, ft8: !!s0.ft8 };
+  const saved = { mode: s0.mode, center_hz: s0.center_hz, tune_hz: s0.tune_hz, ft8: !!s0.ft8, ft8_proto: s0.ft8_proto || "FT8" };
   const beat = () => store("propTestSaved", JSON.stringify({ vfo: name, saved, at: Date.now() }));   // "still running" for other windows
   beat();
   Object.assign(propTest, { run: true, stop: false, vfo: name, i: -1, res: {}, startAt: Date.now(), at: 0, saved });
@@ -23026,7 +23054,7 @@ async function propTestStart(name) {
     for (let i = 0; i < PROP_TEST_FREQS.length && !propTest.stop; i++) {
       const [band, hz] = PROP_TEST_FREQS[i];
       propTest.i = i;
-      try { await propTestPost(v, { mode: "USB", tune_hz: hz, ft8: true }); } catch (e) { propTest.res[band] = { err: e.message }; renderPropTest(); continue; }
+      try { await propTestPost(v, { mode: "USB", tune_hz: hz, ft8: true, ft8_proto: "FT8" }); } catch (e) { propTest.res[band] = { err: e.message }; renderPropTest(); continue; }
       const t0 = Date.now() / 1000, slot = Math.ceil(t0 / 15) * 15;      // a cycle is decoded only when heard from its start
       propTest.endAt = (slot + 15 * propTest.cycles + 2.5) * 1000;          // + the time of the decoding
       while (Date.now() < propTest.endAt && !propTest.stop) { renderPropTest(); beat(); await propSleep(500); }
@@ -26613,10 +26641,11 @@ function spFill(s, form) {
     $("spStn").classList.toggle("error", !s.callsign);
     $("spPsk").checked = s.pskreporter;
     $("spWspr").checked = s.wsprnet;
+    $("spLq8").checked = s.lq8org;
   }
-  const any = s.pskreporter || s.wsprnet;
-  $("spNow").textContent = !s.callsign ? "off (no callsign)" : !any ? `${s.callsign} · no network on` : `${s.callsign} · ${[s.pskreporter && "PSK Reporter", s.wsprnet && "WSPRnet"].filter(Boolean).join(" + ")}`;
-  $("spStat").textContent = s.remote ? "nothing, the receiver is not at your station" : `${spNet("PSK Reporter", s.psk, s.callsign && s.pskreporter)} · ${spNet("WSPRnet", s.wspr, s.callsign && s.wsprnet)}`;
+  const any = s.pskreporter || s.wsprnet || s.lq8org;
+  $("spNow").textContent = !s.callsign ? "off (no callsign)" : !any ? `${s.callsign} · no network on` : `${s.callsign} · ${[s.pskreporter && "PSK Reporter", s.wsprnet && "WSPRnet", s.lq8org && "lq8.org"].filter(Boolean).join(" + ")}`;
+  $("spStat").textContent = s.remote ? "nothing, the receiver is not at your station" : (s.lq8 ? `${spNet("lq8.org", s.lq8, s.lq8org)} · ` : "") + `${spNet("PSK Reporter", s.psk, s.callsign && s.pskreporter)} · ${spNet("WSPRnet", s.wspr, s.callsign && s.wsprnet)}`;
   $("spStat").title = s.remote ? `Not sent: ${spRemoteTip(s)}` : "";
   if (s.callsign && any && !s.ready) spMsg(s.why, true);
 }
@@ -26632,7 +26661,7 @@ async function spLoad(body) {
 }
 $("spSave").addEventListener("click", async () => {
   spMsg("");
-  const ok = await spLoad({ pskreporter: $("spPsk").checked, wsprnet: $("spWspr").checked });
+  const ok = await spLoad({ pskreporter: $("spPsk").checked, wsprnet: $("spWspr").checked, lq8org: $("spLq8").checked });
   if (ok && !$("spMsg").textContent) spMsg("Saved");
 });
 $("spStnGo").addEventListener("click", () => openSetPage("station"));
@@ -26647,13 +26676,13 @@ function spDecRender(s) {
     el.closest("label").classList.toggle("on", el.checked);
   }
   for (const el of document.querySelectorAll("[data-spot-cnt]")) {
-    const net = el.dataset.spotCnt, st = net === "pskreporter" ? s.psk : s.wspr;
+    const net = el.dataset.spotCnt, st = net === "pskreporter" ? s.psk : net === "lq8org" ? s.lq8 : s.wspr;
     if (!s.callsign || !s[net]) { el.innerHTML = ""; continue; }
-    if (s.remote) { el.textContent = "not sent"; el.title = `Not sent: ${spRemoteTip(s)}`; continue; }
+    if (s.remote && net !== "lq8org") { el.textContent = "not sent"; el.title = `Not sent: ${spRemoteTip(s)}`; continue; }
     const sent = st ? st.sent : 0, bad = st ? st.failed : 0, wait = st ? st.queued : 0;
     const next = st && wait && st.next_in_s != null ? ` (next in ${st.next_in_s < 90 ? `${st.next_in_s} s` : `${Math.ceil(st.next_in_s / 60)} min`})` : "";
     el.innerHTML = `${sent} sent` + (wait ? ` · ${wait} waiting${next}` : "") + (bad ? ` · <span class="spot-bad">${bad} failed</span>` : "");
-    el.title = `Spots sent by this VFO since its start${st && st.last_sent ? `, the last ${spAgo(st.last_sent)}` : ""}`
+    el.title = `${net === "lq8org" ? "Announcements of our LQ8 transmissions" : "Spots"} sent by this VFO since its start${st && st.last_sent ? `, the last ${spAgo(st.last_sent)}` : ""}`
       + (st && st.error ? `. Last error: ${st.error}` : "") + ". Failed ones are listed in the daily log logs\\spots.";
   }
 }

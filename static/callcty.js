@@ -118,7 +118,7 @@ function ft8Calls(msg) {
   w.forEach((t, i) => {
     if (i === 0 && t === "CQ") return;
     if (i === 1 && w[0] === "CQ" && /^([A-Z]{2,4}|\d{3})$/.test(t) && w.length > 3) return;
-    if (/^(RR73|RRR|73)$/.test(t) || /^R?[+-]\d{2}$/.test(t) || (/^[A-R]{2}\d{2}$/.test(t) && i === w.length - 1)) return;
+    if (/^(RR73|RRR|73)$/.test(t) || /^R?[+-]\d{2}$/.test(t) || (/^[A-R]{2}\d{2}$/.test(t) && (i === w.length - 1 || i === 2))) return;   // LQ8: "TO FROM GRID -05"
     if ((/\d/.test(t) && /[A-Z]/.test(t)) || /^<.*>$/.test(t)) calls.push(t);   // <...> = a hashed call, keeps its slot
   });
   return w[0] === "CQ" ? [null, calls[0] || null] : [calls[0] || null, calls[1] || null];

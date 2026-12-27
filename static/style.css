@@ -1047,6 +1047,7 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .ft8-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .ft8-head > b { font: 700 13px system-ui, sans-serif; letter-spacing: .06em; color: var(--yellow); }
 .ft8-head .bands { flex-wrap: wrap; flex: 1 1 auto; }
+.ft8-head #ft8Proto { flex: 0 0 auto; }
 .ft8-head .bands button { min-width: 0; padding: 3px 8px; font-size: 11px; }
 #ft8Info, #wefaxInfo { font-size: 12px; font-variant-numeric: tabular-nums; }
 .ft8-table { max-height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: #000; }

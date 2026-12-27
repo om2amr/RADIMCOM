@@ -90,7 +90,7 @@ function fgSetup() {
   const head = $("ft8Card").querySelector(".ft8-head"), spot = head.querySelector('[data-spot-cnt="pskreporter"]');
   fg.infoSync = () => {
     const i1 = info.firstChild, i2 = info.lastChild, src = fgTx() ? $("ft8HeardInfo") : $("ft8MapInfo");
-    i1.innerHTML = escHtml($("ft8Info").textContent) + (spot && spot.textContent.trim() ? ` · PSK ${spot.innerHTML}` : "");
+    i1.innerHTML = escHtml($("ft8Info").textContent) + (spot && !spot.hidden && spot.textContent.trim() ? ` · PSK ${spot.innerHTML}` : "");
     i1.title = `${$("ft8Info").title || $("ft8Info").textContent}${spot && spot.title ? `\nPSK: ${spot.title}` : ""}`;
     i2.textContent = src.textContent;
     i2.title = src.title || src.textContent;

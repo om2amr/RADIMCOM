@@ -92,6 +92,15 @@ Change log
 
 Ver. 1.6beta4
 (test beta, GitHub branch 1.6beta4; continues 1.6beta3)
+- New mode LQ8 (keys FT8 | LQ8 in DECODERS > FT8), by HB9IPH, lq8.org: the signal of FT8, a whole QSO in 4 transmissions (one
+  minute). Receiving and transmitting through the FT-897, HAMLOG and eQSL. Tested with simulated signals only, not on the air.
+- LQ8.ORG beside it puts your LQ8 transmissions on the live map of lq8.org (callsign, 4-character locator, frequency); off by default.
+- FT-897, voice processed anew. NOT CHECKED ON THE RADIO YET: check your levels before you transmit (TUNE, then DRIVE).
+- FT-897: AUTO LEVEL (on by default) leads the voice to one loudness. DRIVE is a level per band for SSB, FREEDV, TUNE, FT8 and CW TX.
+- FT-897: no clicks, less hum, the last word is not cut off. FREEDV has a level independent of SSB (old values are converted).
+- DVK: a recording gets its own level. MIC CHECK took a quiet room for a noisy one; fixed, run it again.
+- METEOR-M watches both frequencies (137.9 and 137.1 MHz) until good frames come and goes to the one with the signal. A
+  satellite in its other mode (80 kBd) is reported, not decoded.
 
 Ver. 1.6beta3
 (test beta, GitHub branch 1.6beta3; continues 1.6beta2)

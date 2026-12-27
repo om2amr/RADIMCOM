@@ -15,6 +15,8 @@ right after the cycle; a spot that could not be sent is tried again with the nex
 A VFO on a receiver somewhere else (a public SpyServer or rtl_tcp server, rtltcp.remote_source) reports nothing: the
 networks would show its reception at our position.
 
+lq8.org (lq8report.py): our own LQ8 transmissions announced for its live map, called by FT8 TX after each of them.
+
 Every VFO process reports what it decodes itself; the counters on the page are those of the VFO that serves it.
 Spots that could not be sent (offline, no locator, WSPRnet refusing) are written to the daily log logs\\spots
 (always, shared by all VFOs, each line with the VFO name).
@@ -30,12 +32,13 @@ import urllib.parse
 import urllib.request
 
 import location
+import lq8report
 import station
 from daylog import DayLog
 from paths import data
 
 CONFIG_PATH = data("spotting.json")
-DEFAULTS = {"pskreporter": False, "wsprnet": False}
+DEFAULTS = {"pskreporter": False, "wsprnet": False, "lq8org": False}
 STATION_KEYS = ("callsign", "antenna")     # of the station (station.py); load() adds them, save() passes them on
 
 PSK_HOST, PSK_PORT = "report.pskreporter.info", 4739
@@ -390,6 +393,7 @@ class WsprNet:
 
 _psk = None
 _wspr = None
+_lq8 = None
 _start_lock = threading.Lock()
 _remote = [lambda: ""]          # () -> the host of a receiver at another place ("" = ours); register() sets it
 
@@ -401,6 +405,8 @@ def decode(kind, d):
         return
     c = _cfg()
     if not c["callsign"] or not (c["pskreporter"] or c["wsprnet"]) or _remote[0]():
+        return
+    if d.get("mode") == "LQ8":          # PSK Reporter does not know LQ8 yet (lq8.org, 2026-12)
         return
     if kind == "ft8" and c["pskreporter"]:
         with _start_lock:
@@ -414,10 +420,26 @@ def decode(kind, d):
         _wspr.add(d)
 
 
+def lq8_sent(dial_hz, offset_hz, start):
+    """An LQ8 transmission of ours went out (ft8qso.py): announced to the live map of lq8.org when it is switched on."""
+    global _lq8
+    if not _cfg()["lq8org"]:
+        return None
+    rx, _ = _receiver()
+    if rx is None or not dial_hz:
+        return None
+    import ft8tx
+    with _start_lock:
+        if _lq8 is None:
+            _lq8 = lq8report.Announcer(software(), log)
+    return _lq8.transmitted(rx[0], rx[1], ft8tx.band_of(dial_hz), dial_hz, offset_hz, start)
+
+
 def info():
     rx, why = _receiver()
     return dict(load(), ready=rx is not None, why=why, software=software(), remote=_remote[0](),
-                psk=_psk.status() if _psk else None, wspr=_wspr.status() if _wspr else None)
+                psk=_psk.status() if _psk else None, wspr=_wspr.status() if _wspr else None,
+                lq8=_lq8.status() if _lq8 else None)
 
 
 def register(app, same_host, tag="", remote=None):
@@ -430,7 +452,7 @@ def register(app, same_host, tag="", remote=None):
     @app.route("/api/spotting", methods=["GET", "POST"])
     def api_spotting():
         """SETTINGS › GENERAL › SPOTS: the networks (the callsign and the antenna of SETTINGS › STATION) (shared by all VFOs), and what this VFO has sent.
-        POST {"callsign", "antenna", "pskreporter", "wsprnet"} (any of them)."""
+        POST {"callsign", "antenna", "pskreporter", "wsprnet", "lq8org"} (any of them)."""
         if request.method == "POST":
             if not same_host(request):
                 return jsonify({"error": "the spot settings can be changed only from this RADIMCOM page"}), 403

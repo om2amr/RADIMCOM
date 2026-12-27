@@ -51,6 +51,7 @@ function ft8TxStatus(s) {
 
 const FT8TX_STEP = { cq: "CQ", call: "Tx1 · GRID", report: "Tx2 · REPORT", rreport: "Tx3 · R+REPORT", rr73: "Tx4 · RR73",
   "73": "Tx5 · 73", done: "DONE", idle: "GAVE UP" };
+const LQ8TX_STEP = { ...FT8TX_STEP, call: "GRID + REPORT", rr73: "R+REPORT", "73": "73" };   // LQ8: 4 transmissions
 
 function ft8TxText(id, text, err) {
   const el = $(id);
@@ -100,6 +101,7 @@ function ft8TxRender(t) {
   const sk = $("ft8TxSkip");
   sk.textContent = t.skip_grid ? "TX1 REPORT" : "TX1 GRID";
   sk.classList.toggle("on", !!t.skip_grid);
+  sk.hidden = t.mode === "LQ8";                 // its first answer always has both
   $("ft8TxAuto").classList.toggle("on", !!t.auto_answer);
   $("ft8TxAutoHz").classList.toggle("on", t.auto_hz !== false);
   const ab = $("ft8TxAutoCq");
@@ -114,7 +116,7 @@ function ft8TxRender(t) {
   const km = t.dx_km != null ? `${t.dx_km.toLocaleString("en")} km` : "";
   ft8TxText("ft8QsoDx", t.dx ? `${t.dx}${t.dx_grid ? ` · ${t.dx_grid}` : ""}${km ? ` · ${km}` : ""} · ${t.rst_sent || "—"} / ${t.rst_rcvd || "—"}` : "");
   $("ft8QsoDx").title = t.dx ? `${t.dx} ${t.dx_grid || ""}${km ? ` ${km}` : ""} · report sent ${t.rst_sent || "—"} / received ${t.rst_rcvd || "—"}` : "";
-  ft8TxText("ft8QsoSt", t.state ? `${FT8TX_STEP[t.state] || t.state}${t.tries && !["cq", "done", "idle"].includes(t.state) ? ` · ${t.tries}/${t.retries}` : ""}` : "");
+  ft8TxText("ft8QsoSt", t.state ? `${(t.mode === "LQ8" ? LQ8TX_STEP : FT8TX_STEP)[t.state] || t.state}${t.tries && !["cq", "done", "idle"].includes(t.state) ? ` · ${t.tries}/${t.retries}` : ""}` : "");
   // rewritten only when it changed: a rewrite between the two clicks of a double click (the state comes several times
   // a second while transmitting) would lose the double click on a station calling us
   // newest on top by the slot time (a decode of a slot comes after our TX of the next slot was put in)
