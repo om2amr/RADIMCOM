@@ -194,6 +194,34 @@ class Asking(unittest.TestCase):
         self.assertEqual(cv.label("192.168.1.5:5555"), "")
 
 
+class Listed(unittest.TestCase):
+    """SDR SOURCES: every VFO of another member that may be listened to, a dongle of a Pi included (a Pi that is down is not)."""
+
+    @staticmethod
+    def vfo(letter, model="", ant=None, **spy):
+        return {"vfo": letter, "on": True, "dev": {"model": model, "type": "rtl_tcp"}, "ant": ant,
+                "spy": dict({"open": True, "relay": False, "n": 0, "max": 4}, **spy)}
+
+    def listed(self, devs):
+        users = SimpleNamespace(list=lambda _r: ([{"uid": "Me-0000"}, {"uid": DANO}], 1), one=lambda uid: {"devs": devs})
+        com = SimpleNamespace(client=object(), conn={"status": "connected"}, cfg={"receive": True, "userid": "Me-0000"}, users=users)
+        v = cv.CommunityVfo.__new__(cv.CommunityVfo)
+        v.com = com
+        return v._listed()
+
+    def test_pi_dongles_are_listed(self):
+        res = self.listed([{"host": "Pi-SDRPI3", "pi": True, "up": True, "vfos": [self.vfo("A", ant={"name": "vertical"}), self.vfo("B")]},
+                           {"host": "shack", "pi": False, "up": True, "vfos": [self.vfo("C", "RTL-SDR")]}])
+        self.assertEqual([r["serial"] for r in res], [f"cmty:{DANO}/Pi-SDRPI3/A", f"cmty:{DANO}/Pi-SDRPI3/B", f"cmty:{DANO}/shack/C"])
+        self.assertEqual([r["name"] for r in res], ["Pi-SDRPI3 A · vertical", "Pi-SDRPI3 B", "RTL-SDR"])
+        self.assertTrue(all(cv.SRC_RE.fullmatch(r["serial"]) for r in res))
+
+    def test_a_device_that_is_down_or_a_closed_port_is_not(self):
+        res = self.listed([{"host": "Pi-SDRPI1", "pi": True, "up": False, "vfos": [self.vfo("A")]},
+                           {"host": "Pi-SDRPI3", "pi": True, "up": True, "vfos": [self.vfo("A", open=False), self.vfo("B", open=False, relay=True)]}])
+        self.assertEqual([r["serial"] for r in res], [f"cmty:{DANO}/Pi-SDRPI3/B"])
+
+
 class Return(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()

@@ -267,6 +267,7 @@ function renderCmtyDet() {
     if (v.via) f.lastChild.textContent = "";                // the VFO of another member: nothing of it is here
     c.append(t, f, k);
     if (!me && v.freq_hz && !d.pi) { const r = cmtyCopyRow(u, d, v); c.append(r); if (r.dataset.src) c.classList.add("warn"); }
+    else if (!me && d.pi && v.spy) c.append(cmtyListenKey(u, d, v));         // a dongle of a Pi: no frequency to copy, only LISTEN
     return c;
   };
   box.replaceChildren(who, ...u.devs.flatMap((d) => {

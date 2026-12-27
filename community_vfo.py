@@ -438,14 +438,15 @@ class CommunityVfo:
                 continue
             u = com.users.one(row["uid"]) or {}
             for dv in u.get("devs", []):
-                if dv["pi"] or not dv["up"]:
+                if not dv["up"]:
                     continue
                 for v in dv["vfos"] or []:
                     spy = v.get("spy")
                     if not (spy and (spy.get("open") or spy.get("relay")) and v.get("on")):
                         continue
                     src = f"{PREFIX}{row['uid']}/{dv['host']}/{v['vfo']}"
-                    name = " · ".join(x for x in (v["dev"]["model"], (v.get("ant") or {}).get("name")) if x) or "VFO of a member of the community"
+                    dev = f"{dv['host']} {v['vfo']}" if dv["pi"] else v["dev"]["model"]      # a Pi has dongles: "Pi-SDRPI3 A"
+                    name = " · ".join(x for x in (dev, (v.get("ant") or {}).get("name")) if x) or "VFO of a member of the community"
                     res.append({"driver": "spyserver", "serial": src, "name": name, "owner": label(src), "member": True})
         return res
 
