@@ -254,7 +254,9 @@ function renderCmtyDet() {
   if (u.msg) who.append(cmtyEl("span", "cmty-msg", u.msg));
   who.append(kv);
   const card = (d, v) => {
-    const c = cmtyEl("div", `sdg-b cmty-vfo${v.on && (!d.pi || cmtyDevUp(d)) ? "" : " off"}`), t = cmtyEl("b"), dev = d.pi ? v.server : v.dev.model || v.dev.type;
+    const c = cmtyEl("div", `sdg-b cmty-vfo${v.on && (!d.pi || cmtyDevUp(d)) ? "" : " off"}`), t = cmtyEl("b"), dev0 = d.pi ? v.server : v.dev.model || v.dev.type;
+    const here = me && d.host === cmtyD.device;                // a VFO of this very computer: it cannot listen to itself; another device of mine can
+    const dev = me && !here ? `${dev0 || ""} · MY DEVICE` : dev0;
     const name = d.pi ? v.vfo : `VFO ${v.vfo}`;             // a Pi has dongles, not VFOs
     t.append(cmtyEl("span", "", name, name), cmtyEl("span", "cmty-dev", dev, dev));
     const f = cmtyEl("div", "cmty-f");
@@ -266,8 +268,8 @@ function renderCmtyDet() {
     cmtyKv(k, v.via ? [["Listens to", v.via]] : g);
     if (v.via) f.lastChild.textContent = "";                // the VFO of another member: nothing of it is here
     c.append(t, f, k);
-    if (!me && v.freq_hz && !d.pi) { const r = cmtyCopyRow(u, d, v); c.append(r); if (r.dataset.src) c.classList.add("warn"); }
-    else if (!me && d.pi && v.spy) c.append(cmtyListenKey(u, d, v));         // a dongle of a Pi: no frequency to copy, only LISTEN
+    if (!here && v.freq_hz && !d.pi) { const r = cmtyCopyRow(u, d, v); c.append(r); if (r.dataset.src) c.classList.add("warn"); }
+    else if (!here && d.pi && v.spy) c.append(cmtyListenKey(u, d, v));         // a dongle of a Pi: no frequency to copy, only LISTEN
     return c;
   };
   box.replaceChildren(who, ...u.devs.flatMap((d) => {

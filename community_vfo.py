@@ -209,7 +209,7 @@ class CommunityVfo:
             if w and w[0] == f"{PREFIX}{owner}/{host}/{vfo}":
                 w[2] = clean_answer(m)
                 w[1].set()
-        elif kind == "req" and owner == uid and host == device and who != uid and cu.UID_RE.fullmatch(who) and self._take(who, m):
+        elif kind == "req" and owner == uid and host == device and cu.UID_RE.fullmatch(who) and self._take(who, m):    # who == uid: another device of mine
             self.pool.submit(self._answer, cl, topic.rsplit("/req/", 1)[0], vfo, who, m["id"])
 
     def _take(self, who, m):
@@ -383,12 +383,26 @@ class CommunityVfo:
             self._check([])
         return self.ip
 
+    def is_this_device(self, uid, host):
+        """The VFO of this very computer (same member and same device name): it never listens to itself. Another device of the same
+        member (a Pi, a notebook with its own name) is a source like any other."""
+        return uid == self.com.cfg["userid"] and host == self.com.cfg["device"]
+
+    def owner(self, serial):
+        """"Dano · VFO A" of a source; "MY DEVICE · Pi-SDRPI3 A" for a device of the same member."""
+        m = SRC_RE.fullmatch(str(serial or ""))
+        if m and m[1] == self.com.cfg["userid"]:
+            return f"MY DEVICE · {m[2]} {m[3]}"
+        return label(serial)
+
     def listen(self, uid, host, vfo):
         """LISTEN of the COMMUNITY tab: asks the owner, tries the connection and offers the VFO in SDR SOURCES -> its device."""
         import spyserver
         src = f"{PREFIX}{uid}/{host}/{vfo}"
-        if not SRC_RE.fullmatch(src) or uid == self.com.cfg["userid"]:
-            raise RuntimeError("not a VFO of another member")
+        if not SRC_RE.fullmatch(src):
+            raise RuntimeError("not a VFO of a member")
+        if self.is_this_device(uid, host):
+            raise RuntimeError("this is a VFO of this computer, not another device")
         mine = next((x["name"] for x in self.com.vfos_fn() if x.get("serial") == src), None)
         if mine:                                # one connection per member: a try would end the running one
             raise RuntimeError(f"your VFO {mine} listens to it already")
@@ -411,7 +425,7 @@ class CommunityVfo:
         if v["mode"]:
             init["mode"] = v["mode"]
         name = " · ".join(x for x in (v["dev"]["model"] or p["name"], (v["ant"] or {}).get("name")) if x)
-        self.offers[src] = {"driver": "spyserver", "serial": src, "name": name, "owner": label(src), "member": True, "init": init}
+        self.offers[src] = {"driver": "spyserver", "serial": src, "name": name, "owner": self.owner(src), "member": True, "init": init}
         return dict(self.offers[src], relay=addr.startswith(community_tunnel.PREFIX))
 
     def devices(self, vfos):
@@ -420,7 +434,7 @@ class CommunityVfo:
         for v in vfos:
             if not v.get("chain") and is_member_src(v.get("serial")):
                 d = out.setdefault(v["serial"], {"driver": "spyserver", "serial": v["serial"], "name": "VFO of a member of the community",
-                                                 "owner": label(v["serial"]), "member": True, "init": v.get("init") or {}})
+                                                 "owner": self.owner(v["serial"]), "member": True, "init": v.get("init") or {}})
                 d["busy"] = v["name"]
         for d in self._listed():
             out.setdefault(d["serial"], d)
@@ -432,13 +446,10 @@ class CommunityVfo:
         com, res = self.com, []
         if com.client is None or com.conn["status"] != "connected" or not com.cfg["receive"]:
             return res
-        me = com.cfg["userid"]
         for row in com.users.list((0, 0))[0]:
-            if row["uid"] == me:
-                continue
             u = com.users.one(row["uid"]) or {}
             for dv in u.get("devs", []):
-                if not dv["up"]:
+                if not dv["up"] or self.is_this_device(row["uid"], dv["host"]):         # another device of mine is a source, this one is not
                     continue
                 for v in dv["vfos"] or []:
                     spy = v.get("spy")
@@ -447,7 +458,7 @@ class CommunityVfo:
                     src = f"{PREFIX}{row['uid']}/{dv['host']}/{v['vfo']}"
                     dev = f"{dv['host']} {v['vfo']}" if dv["pi"] else v["dev"]["model"]      # a Pi has dongles: "Pi-SDRPI3 A"
                     name = " · ".join(x for x in (dev, (v.get("ant") or {}).get("name")) if x) or "VFO of a member of the community"
-                    res.append({"driver": "spyserver", "serial": src, "name": name, "owner": label(src), "member": True})
+                    res.append({"driver": "spyserver", "serial": src, "name": name, "owner": self.owner(src), "member": True})
         return res
 
     def member_init(self, serial):

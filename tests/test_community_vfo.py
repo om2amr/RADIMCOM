@@ -202,12 +202,37 @@ class Listed(unittest.TestCase):
         return {"vfo": letter, "on": True, "dev": {"model": model, "type": "rtl_tcp"}, "ant": ant,
                 "spy": dict({"open": True, "relay": False, "n": 0, "max": 4}, **spy)}
 
-    def listed(self, devs):
-        users = SimpleNamespace(list=lambda _r: ([{"uid": "Me-0000"}, {"uid": DANO}], 1), one=lambda uid: {"devs": devs})
-        com = SimpleNamespace(client=object(), conn={"status": "connected"}, cfg={"receive": True, "userid": "Me-0000"}, users=users)
+    def vfo_of(self, devs, mine=()):
+        """A CommunityVfo of "Me-0000" (device "radimcom"); the other member DANO has devs, "Me-0000" has mine."""
+        users = SimpleNamespace(list=lambda _r: ([{"uid": "Me-0000"}, {"uid": DANO}], 1),
+                                one=lambda uid: {"devs": list(mine) if uid == "Me-0000" else devs})
         v = cv.CommunityVfo.__new__(cv.CommunityVfo)
-        v.com = com
-        return v._listed()
+        v.com = SimpleNamespace(client=object(), conn={"status": "connected"}, users=users, vfos_fn=lambda: [],
+                                cfg={"receive": True, "userid": "Me-0000", "device": "radimcom"})
+        v.offers, v.kept = {}, {}
+        return v
+
+    def listed(self, devs, mine=()):
+        return self.vfo_of(devs, mine)._listed()
+
+    def test_my_other_devices_are_sources_this_one_is_not(self):
+        mine = [{"host": "radimcom", "pi": False, "up": True, "vfos": [self.vfo("A", "RTL-SDR")]},
+                {"host": "Pi-SDRPI3", "pi": True, "up": True, "vfos": [self.vfo("A")]},
+                {"host": "notebook", "pi": False, "up": True, "vfos": [self.vfo("B", "Airspy")]}]
+        res = self.listed([], mine)
+        self.assertEqual([r["serial"] for r in res], ["cmty:Me-0000/Pi-SDRPI3/A", "cmty:Me-0000/notebook/B"])
+        self.assertEqual([r["owner"] for r in res], ["MY DEVICE · Pi-SDRPI3 A", "MY DEVICE · notebook B"])
+        self.assertEqual(self.vfo_of([]).owner(f"cmty:{DANO}/shack/C"), "Dano · VFO C")
+
+    def test_listen_refuses_only_this_device(self):
+        v = self.vfo_of([])
+        with self.assertRaises(RuntimeError) as e:
+            v.listen("Me-0000", "radimcom", "A")
+        self.assertIn("this computer", str(e.exception))
+        for uid, host in (("Me-0000", "Pi-SDRPI3"), ("Me-0000", "notebook"), (DANO, "radimcom")):     # not refused for being mine
+            with self.assertRaises(RuntimeError) as e:
+                v.listen(uid, host, "A")
+            self.assertIn("not in the list", str(e.exception))
 
     def test_pi_dongles_are_listed(self):
         res = self.listed([{"host": "Pi-SDRPI3", "pi": True, "up": True, "vfos": [self.vfo("A", ant={"name": "vertical"}), self.vfo("B")]},
