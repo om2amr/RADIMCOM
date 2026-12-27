@@ -8,8 +8,9 @@ camera (1568 pixels = 2800 km across, ~1 km a pixel, 6.5 lines a second).
 
 The lrpt_rx of several VFOs with their own dongles and antennas add up their signals before they decode.
 
-The satellite is the Meteor-M over the horizon, the frequency the one of the two on which the signal is (both are tried
-when both are inside the band of the VFO). While no Meteor-M is up nothing is calculated and no program runs.
+The satellite is the Meteor-M over the horizon, the frequency the one of the two on which the signal is: until frames come,
+both are measured every 4 s (when both are inside the band of the VFO), also while lrpt_rx already tries one of them. A
+signal of 80 kBd, the other mode of these satellites, is only reported. While no Meteor-M is up nothing is calculated and no program runs.
 
 Picture: one pass. A row of it is a scan of 8 lines, put in its place by the time the satellite wrote in it, so lost data
 leave a gap where it belongs; short gaps are filled from their neighbours for viewing. The place of a pixel follows from
@@ -54,7 +55,12 @@ ACQ_S = 2.0                  # samples for one carrier search
 ACQ_EVERY_S = 4.0
 ACQ_DB = 3.5                 # the lines of the signal over the median; noise gives up to 2.5 dB
 ACQ_RANGE_HZ = 9000.0
+SURE_DB = 7.0                # the empty channel gave up to 6 dB: from here one measurement is enough to change the channel,
+BETTER_DB = 3.0              # and it must be this much stronger than the channel received now
+SAME_HZ = 200.0              # below it two in a row, this close to each other
 BAUD = 72e3
+BAUD_80K = 80e3              # the other mode of the Meteor-M: seen, not decoded
+FRAMES_S = 10.0              # good frames this recently: the channel is right, the other one is not measured
 NO_SIGNAL_S = 30.0           # lrpt_rx sees no lines for this long: the carrier is searched again
 NOTCH_N = 4096               # FFT of the notch filter
 NOTCH_SEG = 32               # bins of one piece of its noise floor (~2 kHz)
@@ -564,17 +570,17 @@ def to_float(raw):
     return np.asarray(raw, np.complex64).view(np.float32)
 
 
-def carrier(z, fs):
+def carrier(z, fs, baud=BAUD):
     """(dB over the median, Hz) of the OQPSK within +- ACQ_RANGE_HZ. Its square has two lines, at 2f + and - the symbol rate;
     only a place with both counts, so the carrier of a spur is not taken for it. They show at 5 dB less than decoding needs."""
     n = 1 << 15
     if len(z) < n:
         return 0.0, 0.0
-    a = np.clip((np.abs(np.fft.fftfreq(n, 1 / fs)) / BAUD - 0.2) / 0.6, 0, 1)
+    a = np.clip((np.abs(np.fft.fftfreq(n, 1 / fs)) / baud - 0.2) / 0.6, 0, 1)
     h = np.cos(np.pi / 2 * a).astype(np.float32)                   # the matched filter, RRC 0.6
     w = np.hanning(n).astype(np.float32)
     k = np.arange(-int(2 * ACQ_RANGE_HZ * n / fs), int(2 * ACQ_RANGE_HZ * n / fs) + 1)
-    s = round(BAUD * n / fs)
+    s = round(baud * n / fs)
     up = dn = 0
     for i in range(0, len(z) - n + 1, n // 2):
         y = np.fft.ifft(np.fft.fft(z[i:i + n]) * h)
@@ -752,20 +758,22 @@ class Lrpt:
         n = len(raw) // 2 if raw.dtype == np.uint8 else len(raw)
         t0 = t - n / fs
         if self.proc is None:
-            self._acq.append((raw, t0))
-            self._acq_n += n
-            if self._acq_n < ACQ_S * fs:
-                return
-            blocks, self._acq, self._acq_n = self._acq, [], 0
-            if time.monotonic() - self._acq_at < ACQ_EVERY_S:
-                return
-            self._acq_at = time.monotonic()
-            self._search(blocks, fs, center)
+            blocks = self._collect(raw, n, t0, fs)
+            if blocks:
+                self._search(blocks, fs, center)
             return
         d0, d1 = self._doppler(t0), self._doppler(t)
         z = self._ddc.mix(self._notch.process(self._ddc.process(to_float(raw))), d0 * self.hz + self.resid, d1 * self.hz + self.resid)
         if not len(z):
             return
+        if self.stat and self.stat["locked"] and time.monotonic() - self._frames_at < FRAMES_S:
+            self._acq, self._acq_z, self._acq_n, self.watch = [], [], 0, {}
+        else:                                      # perhaps the wrong channel: both are measured
+            self._acq_z.append(z)
+            zs = self._acq_z
+            blocks = self._collect(raw, n, t0, fs)
+            if blocks and self._search(blocks, fs, center, np.concatenate(zs)):
+                return                             # the new lrpt_rx starts after this block
         rms = float(np.sqrt(np.mean(np.abs(z) ** 2))) or 1e-6
         self._rms = rms if self._rms is None else self._rms + 0.1 * (rms - self._rms)
         out = np.clip(np.rint(z.view(np.float32) * (RMS / self._rms)), -32000, 32000).astype(np.int16)
@@ -778,23 +786,63 @@ class Lrpt:
         if time.monotonic() - self._good_at > NO_SIGNAL_S:        # the carrier was wrong or the signal is gone
             self._stop()
 
-    def _search(self, blocks, fs, center):
-        """The carrier on the channels of the band; found: starts lrpt_rx on it."""
-        best = (0.0, 0.0, None)
+    def _collect(self, raw, n, t0, fs):
+        """Keeps the blocks for a measurement; the blocks of ACQ_S when they are together and the next one is due."""
+        self._acq.append((raw, t0))
+        self._acq_n += n
+        if self._acq_n < ACQ_S * fs:
+            return None
+        blocks, self._acq, self._acq_z, self._acq_n = self._acq, [], [], 0
+        if time.monotonic() - self._acq_at < ACQ_EVERY_S:
+            return None
+        self._acq_at = time.monotonic()
+        return blocks
+
+    def _measure(self, raw, mid, fs, center, z_now):
+        """self.watch: channel Hz -> (dB, offset Hz, is it 80 kBd). z_now: the channel received now, already filtered."""
+        out = {}
+        for hz in self._channels():
+            if z_now is not None and hz == self.hz:
+                z, fz, f0 = z_now, self._ddc.fs_out, self.resid
+            else:
+                ddc = Ddc(fs, hz - center)
+                dop = self._doppler(mid) * hz
+                z, fz, f0 = ddc.mix(Notch(ddc.fs_out).process(ddc.process(raw)), dop, dop)[NOTCH_N:], ddc.fs_out, 0.0
+            db, f = carrier(z, fz)
+            fast = False
+            if db >= ACQ_DB:                       # one line of an 80 kBd signal shows here too, with half of the dB
+                db80, f80 = carrier(z, fz, BAUD_80K)
+                if db80 >= SURE_DB and db80 > 1.5 * db:
+                    db, f, fast = db80, f80, True
+            out[hz] = (db, f0 + f, fast)
+        return out
+
+    def _search(self, blocks, fs, center, z_now=None):
+        """The carrier on the channels of the band; found: starts lrpt_rx on it. While lrpt_rx runs without frames (z_now) only
+        a better signal on the other channel does. True: lrpt_rx was started or stopped."""
         raw = np.concatenate([to_float(b) for b, _ in blocks])
         mid = blocks[0][1] + len(raw) / 4 / fs
-        for hz in self._channels():
-            ddc = Ddc(fs, hz - center)
-            dop = self._doppler(mid) * hz
-            db, f = carrier(ddc.mix(Notch(ddc.fs_out).process(ddc.process(raw)), dop, dop)[NOTCH_N:], ddc.fs_out)
-            if db > best[0]:
-                best = (db, f, hz)
+        last, watch = self.watch, self._measure(raw, mid, fs, center, z_now)
+        best = max(((db, f, hz) for hz, (db, f, fast) in watch.items() if not fast), default=(0.0, 0.0, None))
+        if any(fast for _, _, fast in watch.values()) and best[0] < ACQ_DB:
+            self._stop()
+            self.phase, self.watch = "80k", watch
+            return True
+        if z_now is not None:
+            was = last.get(best[2])
+            now = watch[self.hz][0] if self.hz in watch else 0.0
+            if best[2] == self.hz or best[0] < max(ACQ_DB, now + BETTER_DB) or best[0] < SURE_DB and not (
+                    was and was[0] >= ACQ_DB and not was[2] and abs(was[1] - best[1]) < SAME_HZ):
+                self.watch = watch
+                return False
+            self._stop()
+        self.watch = watch
         self.line_db = round(best[0], 1)
         if best[0] < ACQ_DB:                                       # the offset of this satellite and this dongle hardly moves
             known = self._known.get(self.up["norad"])
             if not known or known[0] not in self._channels():
                 self.phase = "searching"
-                return
+                return False
             best = (best[0], known[1], known[0])
         if not os.path.isfile(EXE):
             raise RuntimeError("lib\\lrpt\\lrpt_rx2.exe is missing (installer/build_lrpt.sh)")
@@ -808,13 +856,14 @@ class Lrpt:
             for name in self.partners:
                 args += ["-p", name]
         self.proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=flags)
-        self._rms, self._good_at = None, time.monotonic()
+        self._rms, self._good_at, self._frames_at = None, time.monotonic(), 0.0
         self.phase = "receiving"
         threading.Thread(target=self._reader, args=(self.proc, dict(self.up)), name="lrpt-rx", daemon=True).start()
+        return True
 
     def _stop(self):
         proc, self.proc = self.proc, None
-        self._acq, self._acq_n, self._acq_at = [], 0, 0.0
+        self._acq, self._acq_z, self._acq_n, self._acq_at, self.watch = [], [], 0, 0.0, {}
         self.stat, self.hz, self.line_db = None, None, None
         if self.phase == "receiving":
             self.phase = "searching"
@@ -827,7 +876,8 @@ class Lrpt:
 
     proc = None
     phase = "off"
-    _acq, _acq_n, _acq_at = [], 0, 0.0
+    _acq, _acq_z, _acq_n, _acq_at, _frames_at = [], [], 0, 0.0, 0.0
+    watch = {}                 # the last measurement of the channels (_measure)
     line_db = None
 
     # ---------- the output of lrpt_rx ----------
@@ -847,6 +897,7 @@ class Lrpt:
                 if ok > good or locked:
                     self._good_at = time.monotonic()
                 if ok > good:
+                    self._frames_at = time.monotonic()
                     self._known[up["norad"]] = (self.hz, self.resid + hz)
                 good = ok
                 self.stat = {"hz": round(hz), "locked": bool(locked), "rs": rs, "good": ok, "bad": bad,
@@ -924,10 +975,12 @@ class Lrpt:
         return True
 
     def info(self):
-        up, st = self.up, self.stat
+        up, st, watch, band = self.up, self.stat, self.watch, self._channels()
         return {"enabled": self.enabled, "phase": self.phase, "error": self.error, "dropped": self.dropped,
                 "sat": {k: up[k] for k in ("norad", "name", "el", "az")} if up else None,
                 "hz": self.hz, "resid": round(self.resid) if self.hz else None, "line_db": self.line_db,
+                "watch": [{"hz": hz, "band": hz in band, "db": round(watch[hz][0], 1) if hz in watch else None,
+                           "fast": hz in watch and watch[hz][2]} for hz in CHANNELS_HZ],
                 "stat": st, "next": self.next, "now": self.clock(), "pic": pic_info(self.pic) if self.pic else None}
 
     def _emit(self, force=False):
@@ -959,7 +1012,7 @@ def tle_lines(norad):
 
 def register(app, lrpt, receiver):
     """/api/lrpt: the state; /rows: lines of a view; /borders: the lines over it; /png; /saved: the finished passes.
-    Switching METEOR-M on tunes the VFO to 137.5 MHz (both channels in the band) when no channel is inside its band."""
+    Switching METEOR-M on tunes the VFO to 137.5 MHz when a channel is not inside its band and both would be there."""
     from flask import Response, jsonify, request
 
     def clock():
@@ -976,7 +1029,8 @@ def register(app, lrpt, receiver):
     def tune():
         cfg = receiver.cfg
         fs, center = receiver.fs or 2.048e6, cfg.get("center_hz", 0)
-        if receiver.player is not None or any(abs(f - center) + HALF_BW_HZ < 0.48 * fs for f in CHANNELS_HZ):
+        n, n_mid = (sum(abs(f - c) + HALF_BW_HZ < 0.48 * fs for f in CHANNELS_HZ) for c in (center, TUNE_CENTER_HZ))
+        if receiver.player is not None or n and n >= n_mid:
             return
 
         def go():

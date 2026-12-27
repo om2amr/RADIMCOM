@@ -11,7 +11,8 @@ const lrptPic = { pic: "live", id: "", view: "", key: "", rows: 0, lines: [], li
 const lrptOpt = { view: recall("lrptView") || "auto", borders: recall("lrptBorders") !== "0", stretch: recall("lrptStretch") !== "0" };
 
 const LRPT_PHASE = { off: "off", waiting: "no Meteor-M over the horizon", "not tuned": "VFO not on 137 MHz: switch ON again to tune it",
-  searching: "searching for the signal", receiving: "receiving", error: "error" };
+  searching: "searching for the signal", receiving: "receiving", "80k": "80k signal: not decoded", error: "error" };
+const LRPT_PHASE_TIP = { "80k": "The satellite sends in its other mode, 80 kBd; the decoder can only do 72 kBd" };
 
 function lrptStatus(s) {
   if (s) $("lrptOn").checked = !!s.lrpt;
@@ -38,12 +39,18 @@ function lrptRender() {
   blk("lrptSatB", !on ? "off" : i.phase === "error" || i.phase === "not tuned" ? "bad" : sat ? "lit" : "");
   set("lrptSat", sat ? sat.name : "–");
   set("lrptPos", sat ? `el ${sat.el.toFixed(0)}° · az ${sat.az.toFixed(0)}°` : "–");
-  set("lrptPhase", i.error || LRPT_PHASE[i.phase] || i.phase);
-  $("lrptPhase").className = i.error || i.phase === "not tuned" ? "err" : "";
+  set("lrptPhase", i.error || LRPT_PHASE[i.phase] || i.phase, i.error || LRPT_PHASE_TIP[i.phase]);
+  $("lrptPhase").className = i.error || i.phase === "not tuned" || i.phase === "80k" ? "err" : "";
   // SIGNAL
   blk("lrptSigB", !on || !sat ? "off" : good ? "lit" : s ? "warn" : "");
   set("lrptHz", i.hz ? `${(i.hz / 1e6).toFixed(1)} MHz` : "–");
-  set("lrptSnr", s && s.snr != null ? `SNR ${s.snr.toFixed(1)} dB${s.vfos > 1 ? ` · ${s.vfos} VFOs` : ""}` : i.line_db != null ? `carrier ${i.line_db.toFixed(1)} dB` : "–",
+  // no frames yet: both channels with their level instead of the SNR
+  const w = on && sat && !good && i.watch && i.watch.some((c) => (s ? c.db != null : c.band)) ? i.watch : null, mhz = (c) => (c.hz / 1e6).toFixed(1);
+  if (w && !i.hz) set("lrptHz", w.filter((c) => c.band).map(mhz).join(" / "));
+  if (w) set("lrptSnr", w.map((c) => `${mhz(c).slice(-2)}: ${!c.band ? "off" : c.db == null ? "–" : c.db.toFixed(1)}`).join(" · ") + (w[w.length - 1].db == null ? "" : " dB"),
+    w.map((c) => `${mhz(c)} MHz: ${!c.band ? "not in the band of the VFO, not watched" : c.db == null ? "not measured yet" : `${c.db.toFixed(1)} dB${c.fast ? ", 80 kBd (not decoded)" : ""}`}`).join("\n") +
+    "\nThe lines of the signal over the noise, measured every 4 s until frames come; 3.5 dB and more is taken for a signal");
+  else set("lrptSnr", s && s.snr != null ? `SNR ${s.snr.toFixed(1)} dB${s.vfos > 1 ? ` · ${s.vfos} VFOs` : ""}` : i.line_db != null ? `carrier ${i.line_db.toFixed(1)} dB` : "–",
     s ? "Signal to noise ratio of the symbols (Es/N0); about 1 dB is needed for a picture. VFOs: the signals of this many are added up"
       : "The lines of the signal over the noise: 3.5 dB and more is taken for a signal");
   const all = s ? s.good + s.bad : 0;

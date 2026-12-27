@@ -19,7 +19,11 @@ picture is 1568 pixels wide, about 2800 km on the ground, 1 km a pixel under the
 ## Use
 
 - DECODERS tab → WEATHER → **METEOR-M** → **ON** and leave it on: it waits for the passes and receives each of them by itself.
-  When neither 137.9 nor 137.1 MHz is in the band of the VFO, ON tunes it to 137.5 MHz, where both are.
+  When 137.9 or 137.1 MHz is not in the band of the VFO, ON tunes it to 137.5 MHz, where both are.
+- **Both frequencies are watched.** The satellites are switched between 137.9 and 137.1 MHz from the ground now and then. Until good
+  frames come, both are measured every 4 s and the decoder goes to the one with the signal. It stays watched only while
+  both are in the band: a VFO tuned elsewhere shows `off` at the missing one.
+- **80k signal: not decoded** means that the satellite sends in its other mode (80 kBd). The decoder can only do 72 kBd.
 - Doppler correction and mode of the VFO do not matter, the decoder takes the raw samples and corrects them itself. It
   excludes the other decoders on the IQ (DAB, ACARS, VDL2, ISM, AIS, ADS-B, HFDL, SONDE, CELLS, GPS).
 - A finished pass (at least 4 rows of 8 lines) is saved in `data\lrpt`: `.png` (the picture with borders, north up) and
@@ -42,7 +46,7 @@ picture is 1568 pixels wide, about 2800 km on the ground, 1 km a pixel under the
 | Block | Shows |
 |---|---|
 | **SATELLITE** | the Meteor-M over the horizon, its elevation and azimuth, what the decoder does |
-| **SIGNAL** | frequency, SNR (Es/N0; a picture needs about 1 dB) and the number of VFOs added up, good frames and share of bad ones, what is left of the carrier offset after the Doppler correction (the clock error of the dongle), the symbols (four separate clouds = a good signal) |
+| **SIGNAL** | frequency, SNR (Es/N0; a picture needs about 1 dB) and the number of VFOs added up, good frames and share of bad ones, what is left of the carrier offset after the Doppler correction (the clock error of the dongle), the symbols (four separate clouds = a good signal). Until good frames come: the level of both channels (`.9: 2.1 · .1: 8.4 dB` = 137.9 and 137.1 MHz), 3.5 dB and more is taken for a signal |
 | **PICTURE** | time of the first and last line (UTC), lines, share of lost blocks, channels, saved or not |
 | **NEXT PASSES** | AOS, satellite and highest elevation of the next four |
 
@@ -72,7 +76,9 @@ is no fault of the receiver.
 
 1. `lrpt.py` cuts the channel (about 250 kS/s) out of the raw samples, takes away steady carriers (interference) and the
    Doppler shift from the orbital elements, and looks for the two lines that the squared OQPSK signal has, every 4 s. After
-   good frames the offset found is used again even without the lines.
+   good frames the offset found is used again even without the lines. While the receiver runs without good frames, the
+   search goes on: a signal on the other channel that is at least 3 dB stronger takes it over, at once from 7 dB, below that
+   after two measurements at the same place (the empty channel gave up to 6 dB on our recordings).
 2. `lib\lrpt\lrpt_rx2.exe` is our own receiver for weak signals (OQPSK, 72 kBd, convolutional code 1/2, K = 7,
    Reed–Solomon 255/223 four times interleaved):
    - No loops that could slip. The clock and the carrier are calculated from the two lines of the squared signal around each
@@ -108,6 +114,7 @@ Measured 2026-12-24 and 25 on the development PC (i7-10700K), RTL-SDR at 2.048 M
 | Off, or on and no Meteor-M over the horizon | 0 (no program runs) |
 | Over the horizon, searching for the signal | about 21 % |
 | Receiving | about 12 % `lrpt.py` + 10 % `lrpt_rx`, 15 % when it adds up two VFOs |
+| Receiver running without good frames, both channels measured (2026-12-27, replay) | about 25 % `lrpt.py`; about 13 % before it measured both |
 | 3D, server | 8 ms once for a whole pass (212 KB) |
 | 3D, browser | 0.1 ms for each redraw, only when something changes |
 

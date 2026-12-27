@@ -16,11 +16,11 @@ TLE = ["1 59051U 24039A   24180.50000000  .00000100  00000+0  60000-4 0  9990",
 T0 = 1719576000.0      # 2024-06-28 12:00 UTC, the epoch
 
 
-def oqpsk(n, fs, hz, rng):
-    """A rectangular OQPSK carrier at hz, 72 kBd."""
+def oqpsk(n, fs, hz, rng, baud=72000):
+    """A rectangular OQPSK carrier at hz."""
     t = np.arange(n) / fs
-    b = rng.choice([-1.0, 1.0], (2, int(n / fs * 72000) + 3))
-    i, q = b[0][(t * 72000).astype(int)], b[1][(t * 72000 + 0.5).astype(int)]
+    b = rng.choice([-1.0, 1.0], (2, int(n / fs * baud) + 3))
+    i, q = b[0][(t * baud).astype(int)], b[1][(t * baud + 0.5).astype(int)]
     return (i + 1j * q) * np.exp(2j * np.pi * hz * t)
 
 
@@ -67,6 +67,7 @@ class TestSignal(unittest.TestCase):
     def test_known_carrier_is_used_again(self):
         """After good frames a fade does not need the line: the receiver starts on the offset of this satellite at once."""
         d = lrpt.Lrpt(vfo="B", partners=["A", "C"])
+        d._tick = lambda: None                     # the thread of the switched off decoder would forget the satellite
         d.key, d.up = (2048000, 137.5e6), {"norad": 59051}
         d._doppler = lambda t: 0.0
         d._known[59051] = (137.9e6, -3430.0)
@@ -81,6 +82,61 @@ class TestSignal(unittest.TestCase):
             lrpt.subprocess.Popen, lrpt.EXE = real, real_exe
         self.assertEqual((d.hz, d.resid), (137.9e6, -3430.0))
         self.assertEqual(started[0][1:], ["256000.0", "-n", "B", "-t", f"{T0 + 1:.3f}", "-p", "A", "-p", "C"])      # after 1 s searched
+
+    def search(self, d, sig, z_now=None, baud=72000, off=0.0):
+        """_search() of 2 s with a signal of the strength sig on 137.1 MHz; the argument lists of the programs started."""
+        rng = np.random.default_rng(5)
+        fs, n = 1024000, 2048000
+        z = sig * oqpsk(n, fs, -400e3 + 800 + off, rng, baud) + 0.1 * (rng.normal(size=n) + 1j * rng.normal(size=n))
+        started = []
+
+        def popen(a, **k):
+            started.append(a)
+            return types.SimpleNamespace(stdin=io.BytesIO(), stdout=io.BytesIO(), wait=lambda t: 0, kill=lambda: None)
+        real, lrpt.subprocess.Popen, real_exe, lrpt.EXE = lrpt.subprocess.Popen, popen, lrpt.EXE, __file__
+        try:
+            d.changed = d._search([(z.astype(np.complex64), T0)], fs, 137.5e6, z_now)
+        finally:
+            lrpt.subprocess.Popen, lrpt.EXE = real, real_exe
+        return started
+
+    def on_1379(self):
+        """The receiver runs on 137.9 MHz without frames; the samples of that channel are noise."""
+        d = lrpt.Lrpt()
+        d._tick = lambda: None                     # the thread of the switched off decoder would stop it
+        d.key, d.up, d._doppler = (1024000, 137.5e6), {"norad": 59051, "name": "Meteor-M N2-4", "el": 20.0, "az": 90.0}, lambda t: 0.0
+        d.hz, d.resid, d._ddc, d.phase = 137.9e6, 0.0, lrpt.Ddc(1024000, 400e3), "receiving"
+        d.proc = types.SimpleNamespace(stdin=io.BytesIO(), wait=lambda t: 0, kill=lambda: None)
+        rng = np.random.default_rng(6)
+        return d, (rng.normal(size=512000) + 1j * rng.normal(size=512000)).astype(np.complex64)
+
+    def test_strong_signal_on_the_other_channel_changes_it_at_once(self):
+        d, noise = self.on_1379()
+        self.assertEqual(len(self.search(d, 0.1, noise)), 1)
+        self.assertTrue(d.changed)
+        self.assertEqual((d.hz, d.phase), (137.1e6, "receiving"))
+        self.assertAlmostEqual(d.resid, 800, delta=5)
+
+    def test_weak_signal_on_the_other_channel_needs_two_measurements(self):
+        d, noise = self.on_1379()
+        d._measure = lambda *a: {137.9e6: (1.0, 0.0, False), 137.1e6: (5.0, f, False)}
+        for f, n, hz in ((800, 0, 137.9e6), (-3000, 0, 137.9e6), (-2950, 1, 137.1e6)):      # another place: a false one
+            self.assertEqual(len(self.search(d, 0, noise)), n)
+            self.assertEqual(d.hz, hz)
+
+    def test_nothing_on_the_other_channel_keeps_the_receiver(self):
+        d, noise = self.on_1379()
+        proc = d.proc
+        self.assertEqual(self.search(d, 0.0, noise), [])
+        self.assertIs(d.proc, proc)
+        self.assertEqual([c["hz"] for c in d.info()["watch"] if c["db"] is not None], [137.9e6, 137.1e6])
+
+    def test_80k_is_reported_and_not_decoded(self):
+        d, noise = self.on_1379()
+        d._known[59051] = (137.9e6, 0.0)
+        self.assertEqual(self.search(d, 0.1, noise, baud=80000), [])
+        self.assertEqual((d.phase, d.proc), ("80k", None))
+        self.assertEqual([c["fast"] for c in d.info()["watch"]], [False, True])
 
     def test_status_of_the_receiver(self):
         """The 'S' record of lrpt_rx: the VFOs added up are shown, the offset is kept after good frames."""
