@@ -35,6 +35,7 @@ class MicChain:
         self.ratio = ratio
         self.makeup = 10 ** (makeup_db / 20)
         self.ceiling = ceiling
+        self.final = None           # what keeps the last peaks under the ceiling (mictx.PeakLimiter); None = a hard clip
         self.att = np.exp(-1.0 / (attack_ms * 1e-3 * fs))
         self.rel = np.exp(-1.0 / (release_ms * 1e-3 * fs))
         self.hp = butter(4, low_hz, "highpass", fs=fs, output="sos")
@@ -106,4 +107,4 @@ class MicChain:
             s = np.sign(y[over])
             y[over] = s * (knee + (top - knee) * np.tanh((np.abs(y[over]) - knee) / (top - knee)))
         y, self.zi_lp2 = sosfilt(self.lp, y, zi=self.zi_lp2)
-        return np.clip(y, -self.ceiling, self.ceiling).astype(np.float32)
+        return (np.clip(y, -self.ceiling, self.ceiling) if self.final is None else self.final(y)).astype(np.float32)

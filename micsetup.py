@@ -63,15 +63,40 @@ def excerpt(x, fs, speech):
     return a * FRAME, (a + w) * FRAME
 
 
-def render(x, fs, cfg, eq, mode, ref=False):
-    """x through MIC TX's chain for cfg; SSB: the analytic signal (USB), FM: the audio. ref: without the clipper /
-    limiter (the reference of the SDR)."""
+FRONT = ("cut", "meq", "nr", "eq")       # mictx.voice's steps before AUTO LEVEL: no Comp / Clip in them
+
+
+def front(x, fs, cfg, eq, mode):
+    """x after those steps, in the page's blocks."""
     import mictx
-    s = mictx.build(cfg, fs, mode, eq)
+    s, n = mictx.build(cfg, fs, mode, eq), int(fs * BLOCK_S)
+    out = []
+    for i in range(0, len(x), n):
+        y = x[i:i + n]
+        for k in FRONT:
+            y = np.asarray(s[k].process(y), np.float64) if s[k] is not None else y
+        out.append(y)
+    return np.concatenate(out) if out else np.zeros(0)
+
+
+def render(x, fs, cfg, eq, mode, ref=False, level_db=None, front=None):
+    """x through MIC TX's chain for cfg; SSB: the analytic signal (USB), FM: the audio. ref: without the clipper /
+    limiter (the reference of the SDR). level_db: AUTO LEVEL's gain when known (the same for every Comp / Clip);
+    front: front() of x, when known (the same too)."""
+    import mictx
+    lev = None
+    if cfg.get("auto_level"):
+        lev = mictx.voice_level(fs)
+        lev.preset(mictx.settle(x, fs, cfg, eq, mode).gain if level_db is None else level_db)
+    s = mictx.build(cfg, fs, mode, eq, level=lev)
     if ref and s["ssb"] is not None:
         s["ssb"].drive = 10 ** (-40 / 20)
     if ref and s["ssb"] is None:
-        s["chain"].ceiling = 1e4
+        s["chain"].ceiling, s["chain"].final = 1e4, None
+    if front is not None:
+        x = front
+        for k in FRONT:
+            s[k] = None
     n = int(fs * BLOCK_S)
     out = []
     for i in range(0, len(x), n):
@@ -81,16 +106,19 @@ def render(x, fs, cfg, eq, mode, ref=False):
 
 
 def measure(y, r, speech, pause, ceiling, ssb):
-    """talk power, SDR and noise gap (dB) of y (r: its reference), on the masks per FRAME."""
+    """talk power, SDR and noise gap (dB) of y (r: its reference), on the masks per FRAME. The gap: the speech over the
+    10th percentile of y's own frames, as the room's noise is found in the recording. Until 1.6beta4 it was taken at the
+    recording's pause frames: with NR's delay and DEXP closing in 150 ms the tails of the words lay there, a quiet room
+    looked noisy (19 dB instead of 40) and the check chose Comp 0."""
     n = min(len(y), len(r), len(speech) * FRAME)
     y, r = y[:n], r[:n]
     sp = np.repeat(speech, FRAME)[:n]
-    pa = np.repeat(pause, FRAME)[:n]
     p = np.abs(y) ** 2
     ps = float(p[sp].mean())
     top = float(np.abs(y).max()) if ssb else ceiling
     talk = 10 * np.log10(ps / max(top ** 2, 1e-20))
-    gap = 10 * np.log10(ps / max(float(p[pa].mean()), 1e-20)) if pa.any() else 99.0
+    fr = p[:n // FRAME * FRAME].reshape(-1, FRAME).mean(axis=1)
+    gap = 10 * np.log10(ps / max(float(np.percentile(fr, 10)), 1e-20)) if pause.any() else 99.0
     m = n // SEG * SEG
     ys, rs, ss = y[:m].reshape(-1, SEG), r[:m].reshape(-1, SEG), sp[:m].reshape(-1, SEG).all(axis=1)
     ys, rs = ys[ss], rs[ss]
@@ -139,14 +167,21 @@ def setup(x, fs, cfg, eq, mic_db, progress=None, voice=None):
     total = len(SSB_COMP) * (len(SSB_CLIP) + 1) + len(FM_COMP) * 2 + 1
     done = [0]
 
-    def run(c, mode, ref=False):
-        y = render(x, fs, c, eq, mode, ref)
+    if cfg.get("nr"):                       # NR's delay is one FRAME
+        speech, pause = np.append(False, speech[:-1]), np.append(False, pause[:-1])
+
+    import mictx
+    levels = {m: mictx.settle(x, fs, base, eq, m).gain for m in ("USB", "FM")} if cfg.get("auto_level") else {}
+
+    fronts = {m: front(x, fs, base, eq, m) for m in ("USB", "FM")}
+
+    def run(c, mode, ref=False, whole=False):
+        y = render(x, fs, c, eq, mode, ref, levels.get(mode), None if whole else fronts[mode])
         done[0] += 1
         if progress:
             progress(done[0], total)
         return y
 
-    import mictx
     ssb_rows, fm_rows = [], []
     for comp in SSB_COMP:
         r = run(dict(base, comp_db=comp, clip_db=SSB_CLIP[0]), "USB", ref=True)
@@ -156,7 +191,7 @@ def setup(x, fs, cfg, eq, mic_db, progress=None, voice=None):
             ssb_rows.append({"comp_db": comp, "clip_db": clip, "talk_db": talk, "sdr_db": sdr, "gap_db": gap})
     # no processing at all (Comp 0, Clip 0: MicChain + the limiter) for the gain shown
     from scipy.signal import hilbert
-    plain = run(dict(base, comp_db=0, clip_db=0, treble_db=0), "USB")
+    plain = run(dict(base, comp_db=0, clip_db=0, treble_db=0), "USB", whole=True)
     plain_talk = measure(hilbert(plain), hilbert(plain), speech, pause, 1.0, True)[0]
     ceiling = None
     for comp in FM_COMP:

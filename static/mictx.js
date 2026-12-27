@@ -57,7 +57,7 @@ function micTxStatus(s) {
   k.setAttribute("aria-pressed", armed ? "true" : "false");
   k.title = !micTx ? "MIC: transmit the microphone through the FT-897 (select the VFO it follows, SETTINGS › FT-897)"
     : armed && !micMine && !micTx.tune_armed ? "MIC armed by another RADIMCOM page: its microphone is transmitted; click to disarm"
-    : armed ? `MIC armed: PTT / SPACE transmits this page's microphone (USB, LSB and FREEDV as DIG, FM as PKT)${micTx.sub ? ` — FM with ${micTx.sub} (TSQ-C / TSQ-D)` : ""}; click to disarm`
+    : armed ? `MIC armed: PTT / SPACE transmits this page's microphone (USB, LSB and FREEDV as DIG, FM as PKT)${micTx.sub ? ` — FM with ${micTx.sub} (TSQ-C / TSQ-D)` : ""}; click to disarm${micTx.tone ? `\n!!! ${micTx.two ? "2-TONE" : "TONE"} is lit in SETTINGS › FT-897 › AUDIO: PTT sends the tone, not the voice` : ""}`
     : "MIC: click to arm — the radio goes to DIG (USB, LSB, FREEDV) or PKT (FM) and PTT / SPACE transmits this page's microphone";
   micToneKeys();
   tuneRender();
@@ -356,7 +356,7 @@ function tuneRender() {
   if (typeof atuneRender === "function" && atuneRender(k)) return;   // ATUNE (static/atune.js)
   k.title = !micTx ? "TUNE: key the FT-897 for an antenna tuner (select the VFO it follows, SETTINGS › FT-897)"
     : on ? "TUNE: transmitting — click (or SPACE) to stop"
-    : `TUNE: click to key the FT-897 for an antenna tuner, at most ${TUNE_MAX_S} s — USB / LSB a steady 1 kHz tone ` +
+    : `TUNE: click to key the FT-897 for an antenna tuner, at most ${TUNE_MAX_S} s — USB / LSB ${micTx.tone && micTx.two ? "700 + 1900 Hz (2-TONE is lit)" : "a steady 1 kHz tone"} ` +
       `(the TONE level of SETTINGS › FT-897 › AUDIO › MIC TX AUDIO), FM the bare carrier` + (mode ? ` (the VFO is ${mode})` : "") + "\nRight click: ATUNE (the whole ham band, for a tuner with memories)";
 }
 
@@ -410,7 +410,7 @@ if (micKeyEl) micKeyEl.addEventListener("click", () => {
 });
 
 // ---------- SETTINGS › FT-897 › MIC TX AUDIO ----------
-const MIC_FIELDS = { micTxMic: "mic_db", micTxComp: "comp_db", micTxClip: "clip_db", micTxTreble: "treble_db", micTxFmComp: "fm_comp_db", micTxFmTreble: "fm_treble_db", micTxSsb: "ssb_db", micTxFm: "fm_db", micTxFdv: "fdv_db", micTxLow: "low_hz", micTxHigh: "high_hz", micTxDexp: "dexp_db", micTxDexpDepth: "dexp_depth_db", micTxNrLevel: "nr_level" };
+const MIC_FIELDS = { micTxMic: "mic_db", micTxComp: "comp_db", micTxClip: "clip_db", micTxTreble: "treble_db", micTxFmComp: "fm_comp_db", micTxFmTreble: "fm_treble_db", micTxSsb: "ssb_db", micTxFm: "fm_db", micTxFdv: "fdv_level_db", micTxLow: "low_hz", micTxHigh: "high_hz", micTxDexp: "dexp_db", micTxDexpDepth: "dexp_depth_db", micTxNrLevel: "nr_level" };
 
 async function micTxSetLoad() {
   try {
@@ -424,6 +424,8 @@ async function micTxSetLoad() {
     $("micTxNr").value = d.cfg.nr || "";
     micSlOut();
     $("micTxPre").checked = !!d.cfg.preemph;
+    $("micTxAuto").checked = !!d.cfg.auto_level;
+    micDriveLoad();
     micDevList();
     $("micTxSetMsg").textContent = "";
     requestAnimationFrame(micBandRepaint);
@@ -432,7 +434,7 @@ async function micTxSetLoad() {
 
 async function micTxSave() {
   const msg = $("micTxSetMsg");
-  const body = { preemph: $("micTxPre").checked, nr: $("micTxNr").value };
+  const body = { preemph: $("micTxPre").checked, auto_level: $("micTxAuto").checked, nr: $("micTxNr").value };
   for (const [id, k] of Object.entries(MIC_FIELDS)) body[k] = Number($(id).value);
   try {
     await micApi(vbase, "/api/mictx/settings", body);
@@ -457,7 +459,33 @@ function micSlOut() {
 }
 $("micTxSetB").addEventListener("input", (e) => { if (e.target.type === "range" || e.target.id === "micTxNr") micSlOut(); });
 // while TEST runs, every change is saved at once, so it is heard (seen) in the meter right away
-$("micTxSetB").addEventListener("change", (e) => { if (micSend && micSend.test && e.target.matches("input, #micTxNr")) micTxSave(); });
+$("micTxSetB").addEventListener("change", (e) => { if (micSend && micSend.test && e.target.matches("input:not(#micTxDrive), #micTxNr")) micTxSave(); });
+
+// ---------- DRIVE of the band (txdrive.py): saved at once, not with SAVE; while TUNE sends it works at once ----------
+let micDrive = null;
+function micDriveShow(d) {
+  micDrive = d;
+  const el = $("micTxDrive"), busy = document.activeElement === el && el.matches(":active");
+  $("micTxDriveL").textContent = d && d.band ? `DRIVE ${d.band}` : "DRIVE";
+  el.disabled = !(d && d.band);
+  if (busy) return;                           // being dragged
+  el.value = d ? d.db : 0;
+  $("micTxDriveV").textContent = d && d.set ? `${d.db} dB` : "–";
+}
+async function micDriveLoad() {
+  try { micDriveShow(await micApi(vbase, "/api/txdrive")); } catch { micDriveShow(null); }
+}
+let micDriveT = 0;
+$("micTxDrive").addEventListener("input", () => {
+  const el = $("micTxDrive"), band = micDrive && micDrive.band;
+  $("micTxDriveV").textContent = `${Number(el.value)} dB`;
+  clearTimeout(micDriveT);
+  micDriveT = setTimeout(async () => {
+    try { micDriveShow(await micApi(vbase, "/api/txdrive", { band, db: Number(el.value) })); }
+    catch (e) { $("micTxSetMsg").textContent = e.message; }
+  }, 120);
+});
+setInterval(() => { if (typeof rigPanelOpen === "function" && rigPanelOpen() && micTx) micDriveLoad(); }, 2000);   // the band changes
 
 // ---------- Input: which microphone of this PC (kept by this browser, not by the station) ----------
 const MIC_DEV_KEY = "mic_tx_dev";

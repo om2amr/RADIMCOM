@@ -225,6 +225,7 @@ class Stream:
     callback stream plays them after a jitter buffer of prefill_s. When the buffer runs dry it plays silence and waits
     for prefill_s again; more than max_s waiting drops the oldest (the delay never grows past it). gain_db scales it."""
     FRAMES = 480                # 10 ms at 48 kHz per callback
+    FADE_S = 0.005              # the sound begins, ends, is cut and changes its level with this ramp: no click, no splatter
 
     def __init__(self, device_name, gain_db=0.0, prefill_s=0.12, max_s=0.5):
         self.device = find(device_name, "output")
@@ -234,6 +235,10 @@ class Stream:
         self.prefill, self.max = int(prefill_s * self.rate), int(max_s * self.rate)
         self.buf = np.zeros(0, np.float32)
         self.priming = True
+        self.fade = max(1, int(self.FADE_S * self.rate))
+        self.up = 0.5 - 0.5 * np.cos(np.pi * np.arange(self.fade, dtype=np.float32) / self.fade)
+        self.g_was = self.gain      # the gain of the last sample written
+        self.join = False           # splice(): the next sound begins with the ramp
         self.underruns = 0
         self.lock = threading.Lock()
         self.pa = self.stream = None
@@ -253,28 +258,58 @@ class Stream:
         return self
 
     def write(self, x):
-        x = np.clip(np.asarray(x, np.float32) * self.gain, -1.0, 1.0)
+        x, g = np.asarray(x, np.float32), self.gain
+        if g != self.g_was and len(self.buf) and len(x) >= self.fade:      # the level was moved while it plays
+            k = np.full(len(x), g, np.float32)
+            k[:self.fade] = self.g_was + (g - self.g_was) * self.up
+        else:
+            k = g
+        self.g_was = g
+        if self.join and len(x) >= self.fade:
+            self.join, x = False, x.copy()
+            x[:self.fade] *= self.up
+        x = np.clip(x * k, -1.0, 1.0)
         with self.lock:
             self.buf = np.concatenate((self.buf, x))
             if len(self.buf) > self.max:
-                self.buf = self.buf[-self.prefill:]
+                old, self.buf = self.buf, self.buf[-self.prefill:].copy()
+                if len(self.buf) >= self.fade:
+                    self.buf[:self.fade] = old[:self.fade] * (1 - self.up) + self.buf[:self.fade] * self.up
 
     def buffered_s(self):
         return len(self.buf) / self.rate
 
+    def splice(self):
+        """What is written next does not continue the last sound (a new processing chain): 5 ms down, 5 ms up."""
+        with self.lock:
+            if len(self.buf) >= self.fade:
+                self.buf = self.buf.copy()
+                self.buf[-self.fade:] *= self.up[::-1]
+                self.join = True
+
     def take(self, n):
-        """The next n samples for the card (silence while priming or dry)."""
+        """The next n samples for the card (silence while priming or dry). A buffer that runs out within FADE_S after
+        them ends here: the fade is made of the sound itself, so nothing is left for a click."""
         with self.lock:
             if self.priming and len(self.buf) < self.prefill:
                 return np.zeros(n, np.float32)
+            if self.priming and len(self.buf) >= self.fade:
+                self.buf = self.buf.copy()
+                self.buf[:self.fade] *= self.up
             self.priming = False
             out = self.buf[:n]
-            self.buf = self.buf[n:]
-            if len(out) < n:
-                self.priming = True
-                self.underruns += 1
-                out = np.concatenate((out, np.zeros(n - len(out), np.float32)))
-            return out
+            if len(self.buf) >= n + self.fade:
+                self.buf = self.buf[n:]
+                return out
+            self.priming = True
+            self.underruns += 1
+            self.buf = self.buf[:0]
+            y = np.zeros(n, np.float32)
+            y[:len(out)] = out
+            m = min(self.fade, len(out))
+            if m:
+                y[len(out) - m:len(out)] *= self.up[::-1][-m:]
+            return y
 
     def _cb(self, in_data, frame_count, time_info, status):
         x = self.take(frame_count)

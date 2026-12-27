@@ -36,11 +36,17 @@ def k_weighting(fs):
 class Leveler:
     """One per microphone, kept from one over to the next: only the first over begins without the right gain."""
 
-    def __init__(self, fs):
+    def __init__(self, fs, target=TARGET_LUFS, lo=GAIN_MIN_DB, hi=GAIN_MAX_DB, pause=PAUSE_LUFS):
         self.fs, self.sos = fs, k_weighting(fs)
+        self.target, self.lo, self.hi, self.pause = target, lo, hi, pause
         self.gain = self.integral = self.average = 0.0     # dB, dB·s, dB
         self.applied = 0.0
         self.begin()
+
+    def preset(self, gain_db):
+        """Starts at this gain (known from before) instead of 0 dB."""
+        self.gain = self.applied = float(np.clip(gain_db, self.lo, self.hi))
+        self.integral, self.average = self.gain * INTEGRAL_S, 0.0
 
     def begin(self):
         """A new over: the loudness window is empty again, the gain stays."""
@@ -65,11 +71,11 @@ class Leveler:
         if have < WINDOW_S * self.fs:
             return
         lufs = -0.691 + 10 * np.log10(sum(b[1] for b in self.blocks) / have + 1e-12)
-        if lufs - self.gain <= PAUSE_LUFS:
+        if lufs - self.gain <= self.pause:
             return
-        dt, err = n / self.fs, TARGET_LUFS - lufs
+        dt, err = n / self.fs, self.target - lufs
         self.average += (err - self.average) * min(1.0, dt / FAST_AVERAGE_S)
         fast = abs(self.average) > FAST_ERROR_DB
-        self.integral = float(np.clip(self.integral + err * dt * (FAST_BOOST if fast else 1.0), GAIN_MIN_DB * INTEGRAL_S, GAIN_MAX_DB * INTEGRAL_S))
-        want = float(np.clip(KP * err + self.integral / INTEGRAL_S, GAIN_MIN_DB, GAIN_MAX_DB))
+        self.integral = float(np.clip(self.integral + err * dt * (FAST_BOOST if fast else 1.0), self.lo * INTEGRAL_S, self.hi * INTEGRAL_S))
+        want = float(np.clip(KP * err + self.integral / INTEGRAL_S, self.lo, self.hi))
         self.gain += (want - self.gain) * min(1.0, dt / (FAST_SMOOTH_S if fast else SMOOTH_S))

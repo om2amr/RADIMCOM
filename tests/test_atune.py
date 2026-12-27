@@ -85,7 +85,7 @@ class Mic:
     def __init__(self, follow):
         self.follow, self.tuning, self.session = follow, False, None
 
-    def tune(self, on):
+    def tune(self, on, steady=False):
         self.tuning = self.follow.voice = self.follow.tune_hold = on
 
 

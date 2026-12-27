@@ -50,6 +50,9 @@ class Card:
     def buffered_s(self):
         return max(0.0, self.end - time.monotonic())
 
+    def splice(self):
+        pass
+
     def close(self):
         self.closed = True
 
@@ -113,7 +116,11 @@ class Flow(Base):
         t0 = time.monotonic()
         while f.transmitting() and time.monotonic() - t0 < limit:
             time.sleep(0.01)
-        return time.monotonic() - t0
+        took = time.monotonic() - t0
+        for t in threading.enumerate():         # it still writes mictx_last.wav
+            if t.name == "mictx-tail":
+                t.join(3)
+        return took
 
     def test_radio_in_dig_on_the_same_frequency(self):
         f, mic = self.make()
@@ -134,11 +141,12 @@ class Flow(Base):
 
     def test_ptt_held_until_the_end_mark_is_out(self):
         f, mic = self.keyed()
+        mic.cfg.update(ssb_db=-4.0, fdv_level_db=-9.0)
         for _ in range(10):
             m = mic.audio(self.pcm, 16000)
             self.assertTrue(m["on_air"])
         self.assertEqual(self.dec.info()["tx"]["call"], "OM2AMR")
-        self.assertAlmostEqual(20 * np.log10(self.cards[0].gain), mic.cfg["ssb_db"] + mic.cfg["fdv_db"], places=3)
+        self.assertAlmostEqual(20 * np.log10(self.cards[0].gain), -9.0, places=3)     # its own level, not SSB's
         f.ptt(False)
         self.assertTrue(f.transmitting())                    # released by the page, the end still goes out
         self.assertTrue(self.encs[0].finished)
@@ -227,13 +235,31 @@ class Flow(Base):
         mic.audio(self.pcm, 16000)
         self.assertEqual(self.encs, [])
         f.ptt(False)
-        self.assertFalse(f.transmitting())
+        self.wait_off(f, 1.0)
 
-    def test_ssb_is_released_at_once(self):
+    def test_ssb_last_word_goes_out(self):
+        """PTT released: the radio stays keyed until the voice already given to the card is out, never long."""
         f, mic = self.keyed(mode="USB", hz=14_200_000.0)
-        mic.audio(self.pcm, 16000)
+        for _ in range(3):
+            mic.audio(self.pcm, 16000)
+        t0 = time.monotonic()
+        f.ptt(False)
+        self.assertTrue(f.transmitting())
+        self.assertFalse(mic.audio(self.pcm, 16000)["on_air"])     # a late block of the page starts nothing new
+        self.assertIsNone(mic.session)
+        self.wait_off(f, 1.0)
+        self.assertLess(time.monotonic() - t0, mictx.VOICE_TAIL_MAX_S + 0.3)
+        self.assertGreater(time.monotonic() - t0, 0.1)
+        self.assertFalse(mic.tail)
         f.ptt(False)
         self.assertFalse(f.transmitting())
+
+    def test_ssb_hung_card_does_not_hold_the_radio(self):
+        f, mic = self.keyed(mode="USB", hz=14_200_000.0)
+        mic.audio(self.pcm, 16000)
+        mic.stream.buffered_s = lambda: 9.0
+        f.ptt(False)
+        self.wait_off(f, mictx.VOICE_TAIL_MAX_S + 0.5)
 
     def test_inverting_transponder_refused(self):
         f, mic = self.make(hz=145_900_000.0)

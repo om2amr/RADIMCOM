@@ -70,14 +70,17 @@ louder voice does not give more power.
 ### Setting the power
 
 FreeDV goes out without pauses, so the radio gets much hotter than in SSB. Its level is the **FREEDV** slider of MIC TX
-AUDIO (SETTINGS › TRANSCEIVER › FT-897 › AUDIO), added to the SSB level: 0 dB is the maximum, −3 dB is half the power.
+AUDIO (SETTINGS › TRANSCEIVER › FT-897 › AUDIO), independent of the SSB level: 0 dB is the maximum, 3 dB less is half the power.
 
 1. Set the full power on the radio and its meter to **ALC**. Use a dummy load or a free frequency.
-2. Start at −15 dB (the default): press PTT and check that the ALC stays at zero.
+2. Start at −25 dB (the default): press PTT and check that the ALC stays at zero.
 3. Add 1 to 2 dB at a time. A change works only after **SAVE** and a new PTT. When the ALC starts to move, go back 1 to 2 dB.
 4. Keep the average power at about half of the radio's PEP or less.
 
-On the station's FT-897 **−9 dB** was right at full power; −3 dB drove its ALC almost to the maximum. The ALC cannot be read over CAT, only on the radio. The peaks of V1 are about 2.5 dB higher than those of V2: check the
+The right level differs per band. Set FREEDV on the band that needs the most, and the other bands with **DRIVE** (one value
+per band, for SSB, FT8 and CW TX too).
+
+On the station's FT-897 **−9 dB** was right at full power on 80 m, −2.5 dB on 10 m; −3 dB drove its ALC almost to the maximum. The ALC cannot be read over CAT, only on the radio. The peaks of V1 are about 2.5 dB higher than those of V2: check the
 ALC again when you change the version.
 
 **Is the signal clean?** V2 is about 0.9 kHz wide, V1 about 1.6 kHz. In the AF spectrum while transmitting, the scale is
