@@ -90,6 +90,9 @@ Change log
 ----------
 (also in CHANGELOG.md)
 
+Ver. 1.6beta5
+(test beta, GitHub branch 1.6beta5; continues 1.6beta4)
+
 Ver. 1.6beta4
 (test beta, GitHub branch 1.6beta4; continues 1.6beta3)
 - New mode LQ8 (keys FT8 | LQ8 in DECODERS > FT8), by HB9IPH, lq8.org: the signal of FT8, a whole QSO in 4 transmissions (one
