@@ -68,9 +68,11 @@ VHF_BAND = {"6m": ("50", "50 MHz"), "4m": ("70", "70 MHz"), "2m": ("144", "144 M
             "70cm": ("432", "432 MHz"), "33cm": ("902", "902 MHz"), "23cm": ("1.2G", "1,3 GHz"),
             "13cm": ("2.3G", "2,3 GHz"), "9cm": ("3.4G", "3,4 GHz"), "6cm": ("5.7G", "5,7 GHz"), "3cm": ("10G", "10 GHz")}
 LOW_BANDS = ("160m", "80m", "40m")
+# Newer names of the bands, wanted by some contest robots (contest setup, EDI BANDS = 145)
+EDI_BAND_145 = {"2m": "145 MHz", "70cm": "435 MHz"}
 RUN_FIELDS = ("name", "mycall", "myloc", "exch_s", "operator", "cat_operator", "cat_band", "cat_mode", "cat_power",
               "cat_assisted", "cat_station", "cat_transmitter", "power_w", "operators", "name_op", "address", "email",
-              "club", "soapbox", "edi_sect", "edi_tx", "edi_rx", "edi_ant", "edi_anth")
+              "club", "soapbox", "edi_sect", "edi_band", "edi_tx", "edi_rx", "edi_ant", "edi_anth")
 FKEYS_DEFAULT = [
     {"label": "CQ", "cw": "CQ TEST {MYCALL} {MYCALL} TEST", "dvk": ""},
     {"label": "EXCH", "cw": "{CALL} 5NN {EXCH}", "dvk": ""},
@@ -761,6 +763,13 @@ def cabrillo(rid):
     return "\r\n".join(h) + "\r\n"
 
 
+def _edi_band(run, band):
+    """EDI PBand: 144 / 432 MHz (REG1TEST), or 145 / 435 MHz when the contest is set so."""
+    if str(run.get("edi_band") or "").strip().startswith(("145", "435")) and band in EDI_BAND_145:
+        return EDI_BAND_145[band]
+    return VHF_BAND.get(band, (band, band))[1]
+
+
 def edi(rid, band):
     """REG1TEST of one band (IARU R1 VHF / UHF)."""
     s = score(rid)
@@ -778,7 +787,7 @@ def edi(rid, band):
     me = run.get("mycall", "")
     h = ["[REG1TEST;1]", f"TName={run.get('name', '')}", f"TDate={d0:%Y%m%d};{d1:%Y%m%d}", f"PCall={me}",
          f"PWWLo={run.get('myloc', '')[:6]}", "PExch=", f"PAdr1={run.get('address', '')[:60]}", "PAdr2=",
-         f"PSect={run.get('edi_sect', 'SINGLE')}", f"PBand={VHF_BAND.get(band, (band, band))[1]}",
+         f"PSect={run.get('edi_sect', 'SINGLE')}", f"PBand={_edi_band(run, band)}",
          f"PClub={run.get('club', '')}", f"RName={run.get('name_op', '')}", f"RCall={run.get('operator') or me}",
          "RAdr1=", "RAdr2=", "RPoCo=", "RCity=", "RCoun=", "RPhon=", f"RHBBS={run.get('email', '')}",
          f"MOpe1={run.get('operators', '')}", "MOpe2=", f"STXEq={run.get('edi_tx', '')}", f"SPowe={run.get('power_w', '')}",
