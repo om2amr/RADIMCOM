@@ -565,7 +565,7 @@ class Community:
         except (ValueError, RecursionError):
             return None
         if not isinstance(m, dict) or not isinstance(m.get("id"), str) or len(m["id"]) > 40 \
-                or who == self.cfg["userid"] or not UID_RE.fullmatch(who) or not self._take(who, m):
+                or not UID_RE.fullmatch(who) or not self._take(who, m):     # who == my own uid: another device of mine (a Pi never asks itself)
             return None
         t = threading.Thread(target=self.answer, args=(letter, who, m["id"]), name="community-listen", daemon=True)
         t.start()

@@ -267,6 +267,20 @@ class CommunityTest(unittest.TestCase):
         ac = json.loads(com.q[0][1])["data"]["ac"]
         assert ac[0]["icao"] == "4CA2D1" and ac[0]["call"] == "RYR12AB" and ac[0]["lat"] == 48.9 and ac[0]["seen_pos"] == 2
 
+    def test_a_request_of_my_own_uid_from_another_device_is_answered(self):
+        """LISTEN of the member's notebook to the member's own Pi (same login): the request of the own uid is answered like any other."""
+        com = self.com
+        com.cfg["userid"] = "Dano-1459"
+        seen = []
+        com.answer = lambda letter, who, rid: seen.append((letter, who, rid))
+        ts = cp._iso()
+        for who in ("Dano-1459", "Eva-0001"):
+            t = com.request(f"{com.device()}/vfo/A/req/{who}", json.dumps({"v": 1, "id": "r-" + who, "ts": ts}).encode())
+            t.join(5)
+        self.assertEqual(seen, [("A", "Dano-1459", "r-Dano-1459"), ("A", "Eva-0001", "r-Eva-0001")])
+        self.assertIsNone(com.request(f"{com.device()}/vfo/A/req/not a uid", json.dumps({"v": 1, "id": "x", "ts": ts}).encode()))    # the rest is still checked
+        self.assertIsNone(com.request(f"{com.device()}/vfo/A/req/Eva-0001", json.dumps({"v": 1, "id": "y", "ts": "2001-01-01T00:00:00"}).encode()))
+
 
 class TestLocalTopics(unittest.TestCase):
     """rtltcp_manager 1.5.3: the local branch and what happens to the topics of older versions."""
