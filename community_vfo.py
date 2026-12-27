@@ -424,7 +424,8 @@ class CommunityVfo:
         init = {"sample_rate": p["rates"][0], "center_hz": float(dev), "tune_hz": float(tune), "spy_full_iq": False, "antenna": ""}
         if v["mode"]:
             init["mode"] = v["mode"]
-        name = " · ".join(x for x in (v["dev"]["model"] or p["name"], (v["ant"] or {}).get("name")) if x)
+        dev = f"{host} {vfo}" if host.startswith("Pi-") else v["dev"]["model"] or p["name"]       # a dongle of a Pi: "Pi-SDRPI3 A"
+        name = " · ".join(x for x in (dev, (v["ant"] or {}).get("name")) if x)
         self.offers[src] = {"driver": "spyserver", "serial": src, "name": name, "owner": self.owner(src), "member": True, "init": init}
         return dict(self.offers[src], relay=addr.startswith(community_tunnel.PREFIX))
 
