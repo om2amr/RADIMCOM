@@ -53,7 +53,7 @@ SET_KEYS = frozenset(DECODERS) | frozenset((
     "dyn_exp_db", "dyn_exp_sens", "dyn_exp_hold_ms", "alc_fast", "alc_link", "alc_plus", "alc_hang_ms", "alc_fast_hang_ms",
     "alc_decay_ms", "alc_fast_decay_ms", "agc_smooth", "dnr", "dnr_algo", "dnr_level", "nb", "nb_wf", "nb_level", "nb_width_us",
     "sam", "sam_sb", "hum", "hum_base", "hum_width", "tnf", "tnf_clear", "tnf_click", "tnf_width", "apf", "apf_width", "bin",
-    "afi", "afi_hz", "autotune", "autotune_go", "autotune_from", "auto_sql", "auto_sql_db", "ctcss", "ctcss_hz", "dcs", "dcs_code",
+    "afi", "afi_hz", "autotune", "autotune_go", "autotune_from", "auto_sql", "auto_sql_db", "ctcss", "ctcss_hz", "dcs", "dcs_code", "tsq_tx",
     "lpf", "lpf_hz", "hpf", "hpf_hz", "dc_remove", "dc_hz", "dc_db", "spur_on", "spur_learn", "spur_clear", "spur_db", "spur_edge",
     "spur_hz", "spur_shift", "wf_comp", "ais_center", "sonde_types"))
 # what passes to the VFO process: path -> methods

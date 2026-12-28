@@ -92,6 +92,11 @@ Change log
 
 Ver. 1.6beta6
 (test beta, GitHub branch 1.6beta6; continues 1.6beta5)
+- Memories keep the CTCSS tone or DCS code: recalling an FM memory sets TSQ-C / TSQ-D, one without a tone switches them off.
+  A tone written in the note or name (CTCSS 88.5) is taken over by itself.
+- TX only for the tone: it is sent through the FT-897 but does not mute the receiver (right click on TSQ-C / TSQ-D, the keys
+  then read TX-C / TX-D). Tones taken from a note or name are TX only.
+- MEMORIES > IMPORT and EXPORT show long lists in pages of 100 rows and open much faster.
 
 Ver. 1.6beta5
 (test beta, GitHub branch 1.6beta5; continues 1.6beta4)

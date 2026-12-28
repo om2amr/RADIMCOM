@@ -58,7 +58,7 @@ first, then one of the same four (A–D, E–H).
   (hover for details). A chained VFO shows CHAIN, one out of the range of its dongle owner OOR.
 - **Frequency** in the middle.
 - **Tone squelch row** under it: the set **CTCSS** tone and **DCS** code (keys TSQ-C / TSQ-D): dark like the unlit annunciators = off or not FM,
-  orange = on, lit orange box = the tone / code is received now.
+  orange = on, lit orange box = the tone / code is received now. **TX-C** / **TX-D** instead of CTCSS / DCS = the tone is only sent (TX only).
 - **Info row** under that (each item has a fixed place): RX / TX (red while transmitting), the filter width, the audio
   **HPF** and **LPF** with their cutoffs (lit when on), **ST** (WFM: lit while stereo is decoded, grey without the 19 kHz pilot or with S/M set to mono),
   **SQL** (green while the squelch is open, dark like the other inactive tags otherwise; the tooltip says set / off) and **CONV / BYPASS**, the required position of the manual
@@ -236,6 +236,9 @@ first, then one of the same four (A–D, E–H).
     a time. Opens ~0.3 s after the tone starts, closes ~0.5 s after it stops; the tone is filtered out of what you hear
     (300 Hz high-pass). Tone / code: mouse wheel over the key, or SETTINGS › VFO › AUDIO (the DCS polarity only there).
     As in every radio, a DCS code is the same as its cyclic shifts, so e.g. 023N also opens on 047I.
+    **Right click = TX only** (again = RX + TX; also SETTINGS › VFO › AUDIO › **Tone used for**; common to both keys): the tone is sent
+    through the FT-897 but the receiver is not muted without it, for a repeater that needs the tone and does not send it. The keys then
+    read **TX-C** / **TX-D**, and the VFO window still shows whether the tone is received.
   - ALC: automatic audio level in AM/LSB/USB/CW; off = fixed gain. Its gain rises smoothly (a ramp, no clicks); the switch
     *Smooth ALC gain* by AGC+ in SETTINGS › VFO › RX CHAIN › ADVANCED turns that off.
     **SETTINGS › AUDIO › ALC** (per VFO): on a louder signal the gain falls at once, then it *holds* and comes back up with
@@ -490,7 +493,7 @@ first, then one of the same four (A–D, E–H).
       - **DEFAULT** keys (also on BASIC, AUDIO, GENERAL › TUNING, in the waterfall settings and the scan options): set the values of their card back to the defaults;
         on AGC+ it sets the defaults, on SP the learned lines stay.
       - **S-meter: S9 =**: calibration of the S-meter of this VFO (the level in dBFS shown as S9; was on UI › S-METER).
-    - **AUDIO**: AFI inversion frequency, the ASQ (auto squelch) margin above the noise (2–30 dB), the CTCSS tone (TSQ-C) and DCS code with polarity (TSQ-D), HPF and LPF frequency. The squelch level itself is set by the SQL bar of the VFO window.
+    - **AUDIO**: AFI inversion frequency, the ASQ (auto squelch) margin above the noise (2–30 dB), the CTCSS tone (TSQ-C) and DCS code with polarity (TSQ-D), RX + TX or TX only for the tone, HPF and LPF frequency. The squelch level itself is set by the SQL bar of the VFO window.
     - **TX** (LimeSDR only): Enable TX, see [Transmitting (LimeSDR)](configuration.md#transmitting-limesdr).
 
     ![SETTINGS › VFO › RX CHAIN: keys VFO-A … D, the block diagram of the signal path from the antenna to the screen with numbered blocks, and the cards with correction, bandwidth, tuner gain, bias-tee, DC peak removal and RESET SDR DONGLE](images/settings_vfo.png)
@@ -637,7 +640,7 @@ The memory editor was written by **Brano ([brjanicek](https://github.com/brjanic
 
 ![MEMORIES › CHANNELS: search, group filter, favourites and duplicates, SAVE CURRENT and NEW, the bulk keys for ticked channels, and the table of the AIR group with its group note](images/memory_editor.png)
 
-- **CHANNELS**: every memory in a table: star, name, frequency, mode, bandwidth, decoder, record, groups, tag and note. Show one group
+- **CHANNELS**: every memory in a table: star, name, frequency, mode, bandwidth, tone, decoder, record, groups, tag and note. Show one group
   or `(no group)`, search name, note, group or kHz, and click a **column header** to sort by it (again = the other way round;
   by **Groups** the table has a section per group, a channel in two groups is listed under both, with the note of the
   group). The columns have fixed widths; a text that does not fit is cut and shown whole as the tooltip. **⧉ duplicates** shows only the channels on the same
@@ -655,6 +658,9 @@ The memory editor was written by **Brano ([brjanicek](https://github.com/brjanic
   and WFM; **OFF** = none, the default; a recording or ASQ that recalling a channel started stops when the VFO leaves
   the channel (another frequency, mode or channel); one switched on by hand, or a key pressed by hand meanwhile, stays), DAB channel (mode **DAB**: the frequency is
   the centre of the channel; **DAB** and **DSD** have a fixed width), the **groups** (a list, one per line, scrolls when long: tick any number, or type a new one and press Enter),
+  the **tone** (only FM: a CTCSS tone or DCS code, set with the TSQ-C / TSQ-D keys when the channel is recalled; none = both keys off;
+  **TX** = only sent, **RX+TX** = the receiver also opens only with it; a memory saved without this field takes the tone from its note or name,
+  e.g. `CTCSS 88.5` or `(T88.5)`, as TX),
   a **note**, the **tag in the spectrum** (shown or hidden, default shown) with its **colour** (↺ = the default green) and
   the star, and the **location** of the station on the channel: **LAT** / **LON** in decimal degrees (north and east
   positive, both or neither, empty = none; **CHOOSE ON MAP** opens an OpenStreetMap map in place of the table: a click
@@ -677,12 +683,12 @@ The memory editor was written by **Brano ([brjanicek](https://github.com/brjanic
   nothing is saved yet: edit any field there, see which are new, which are already in the memories (⧉ with the name) and which
   have an error (red, not selected). All valid channels are selected; **NEW ONLY** selects those not in the memories,
   **SET GROUP** puts the selected ones into one group. **IMPORT SELECTED** saves them; the others stay in the list, so you can
-  edit and import them later. Groups of a JSON file are shown with their notes, which are imported with the channels.
+  edit and import them later. A list over 100 rows has pages (◀ ▶), as in EXPORT; the keys work with all of them. Groups of a JSON file are shown with their notes, which are imported with the channels.
 - **EXPORT**: put channels on the list: a whole group (**＋ GROUP**), the starred ones, all, or ticked channels and groups from the
   other pages. Changes in the list only go into the file. Untick a channel to leave it out, and choose per channel (or for
   all in the header) whether its tag **colour**, its **tag** shown / hidden, its **note** and its location (**LAT/LON**) are exported. The groups of the
   list are shown above it with their notes, each with a tick whether its note is exported. **JSON** keeps everything,
-  **CSV** (`;`, UTF-8, opens in Excel) has the columns `name;frequency_hz;mode;bandwidth_hz;groups;decoder;record;dab_channel;favourite;note;color;show_tag`
+  **CSV** (`;`, UTF-8, opens in Excel) has the columns `name;frequency_hz;mode;bandwidth_hz;groups;decoder;record;dab_channel;favourite;note;color;show_tag;lat;lon;tone`
   (groups separated by `|`) and is read back by IMPORT; group notes go only into JSON.
 
 The memories are in `data\memories.json`, the groups with their notes and empty groups in `data\memory_groups.json`.

@@ -3643,7 +3643,7 @@ def api_set():
             changes["auto_sql"] = bool(body["auto_sql"])
         if "auto_sql_db" in body:
             changes["auto_sql_db"] = min(max(float(body["auto_sql_db"]), ASQ_MIN_DB), ASQ_MAX_DB)
-        for key in ("ctcss", "dcs"):              # TSQ-C / TSQ-D keys (the receiver keeps only one of them on)
+        for key in ("ctcss", "dcs", "tsq_tx"):    # TSQ-C / TSQ-D keys (the receiver keeps only one of them on), TX only
             if key in body:
                 changes[key] = bool(body[key])
         if "ctcss_hz" in body:

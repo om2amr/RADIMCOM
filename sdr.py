@@ -2589,7 +2589,7 @@ class Receiver:
             c["auto_sql"] = changes["auto_sql"]
         if "auto_sql_db" in changes:
             c["auto_sql_db"] = changes["auto_sql_db"]
-        for k in ("ctcss_hz", "dcs_code"):
+        for k in ("ctcss_hz", "dcs_code", "tsq_tx"):
             if k in changes:
                 c[k] = changes[k]
         # TSQ-C and TSQ-D: one of them at a time (as in a radio)
@@ -3183,12 +3183,12 @@ class Receiver:
             if self.scan.on:
                 self.scan.audio(audio, self.fs / DECIM)   # scan: recording of each activity (before the squelch)
             self._noise_floor(mode, bw, sub_db, cal)
-            audio = self._squelch(audio, mode, sub_db, self.tone_open)
+            audio = self._squelch(audio, mode, sub_db, self.tone_gate)
             if self.on_voice:                       # the voice without LPF / HPF, gated by the same squelch
                 self.on_voice(voice, self.sq_env, self.fs / DECIM)
             if audio.ndim == 1 and c.get("bin") and mode in audiofx.BIN_MODES:
                 audio = self.binaural.process(audio)    # BIN key: pseudo-stereo
-            audio = self.mw.process(iq, audio, mode, bw, cal, self.sq_open and self.tone_open is not False)   # MULTIWATCH
+            audio = self.mw.process(iq, audio, mode, bw, cal, self.sq_open and self.tone_gate is not False)   # MULTIWATCH
             if audio.ndim == 1:                     # the browser always gets stereo (L, R interleaved)
                 audio = np.repeat(audio[:, None], 2, axis=1)
             self.on_audio((audio * 32767).astype("<i2").tobytes())
@@ -3329,6 +3329,11 @@ class Receiver:
         """A tone squelch (TSQ-C CTCSS or TSQ-D DCS) works now: only in FM."""
         c = self.cfg
         return (mode or c["mode"]) == "FM" and bool(c.get("ctcss") or c.get("dcs"))
+
+    @property
+    def tone_gate(self):
+        """tone_open as far as it mutes the sound: None with "TX only" (tsq_tx), the tone is then only sent."""
+        return None if self.cfg.get("tsq_tx") else self.tone_open
 
     def _tone_squelch(self, audio, mode):
         """TSQ-C / TSQ-D: True / False = the set tone / code is / is not received, None = no tone squelch."""
@@ -3578,14 +3583,15 @@ class Receiver:
             "auto_sql_on": self.auto_sql_on(c["mode"]),            # auto squelch runs (ASQ key, or AGC+ with squelch set)
             "auto_sql_db": float(c.get("auto_sql_db", ASQ_DEFAULT_DB)),
             "auto_sql_level": self.auto_sql_level() if self.auto_sql_on(c["mode"]) else None,
-            "squelch_open": self.sq_open and self.tone_open is not False,   # carrier and tone squelch together
+            "squelch_open": self.sq_open and self.tone_gate is not False,   # carrier and tone squelch together
             "scan": self.scan.info(),                              # SCAN tab (scanner.py)
             "mw": self.mw.info(),                                  # MULTIWATCH (multiwatch.py)
             "ctcss": bool(c.get("ctcss", False)),                  # TSQ-C key
             "ctcss_hz": float(c.get("ctcss_hz", CTCSS_DEFAULT_HZ)),
             "dcs": bool(c.get("dcs", False)),                      # TSQ-D key
             "dcs_code": c.get("dcs_code", DCS_DEFAULT),
-            "tsq_on": self.tsq_on(),                               # a tone squelch works (FM)
+            "tsq_tx": bool(c.get("tsq_tx", False)),                # the tone is only sent, it does not mute the sound
+            "tsq_on": self.tsq_on() and not c.get("tsq_tx"),       # a tone squelch works (FM)
             "tone_match": bool(self.tone_open),                    # the set tone / code is received now
             "tone_metric": self.tsq.metric if self.tone_open is not None else None,   # CTCSS dB / DCS correlation
             "status": self.status,

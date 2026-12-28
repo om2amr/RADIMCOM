@@ -36,7 +36,7 @@
     See [Function keys → AUDIO](controls.md#function-keys).
   - **Tone squelch TSQ-C (CTCSS) and TSQ-D (DCS)** in FM, in addition to the squelch level or ASQ: the audio passes only while the set
     sub-audio tone (50 standard tones 67.0–254.1 Hz) or DCS code (104 standard codes, N / I) is received; the tone is filtered out of what you hear.
-    Shown in the VFO window under the frequency. See [Function keys → AUDIO](controls.md#function-keys).
+    **TX only**: the tone is sent through the FT-897 but does not mute the receiver. Shown in the VFO window under the frequency. See [Function keys → AUDIO](controls.md#function-keys).
 - **AGC+ (smart gain, inspired by the auto gain of OnAir):** sets the tuner gain from the A/D converter and the spectrum of the band: AUTO with
   **smart clipping** (1.1beta2, tuned for hours on real short-wave signals, better also on FM broadcast, DAB and airband AM) drives the A/D
   to its top, judged by the mean clipping of the last second (0.1 %), probes the next tuner step and returns at once when it clips too much,
@@ -185,7 +185,7 @@ look of the map). See [COMPOSITE map](composite.md).
 - **Band plan on the frequency axis** (Europe / ITU Region 1: ham, broadcast, aviation, marine, satellites, mobile networks, ISM…); hover it for the descriptions of all bands at that frequency.
 - **Frequency memories** (MEMORIES tab) with groups, favourites, import from SDR# (`frequencies.xml`), JSON and CSV, export to JSON and CSV; memories in view show as tags in the spectrum,
   ↑ ↓ arrow keys recall the next one. A memory can also be a DAB channel (mode DAB) or a DSD (digital voice) channel.
-- **Memory editor** (pages of the MEMORIES tab; by Brano, [brjanicek](https://github.com/brjanicek)): channels in several groups, with a decoder and a recording (REC, REC SQ or REC SQ with ASQ) started at recall, a note and their own tag colour
+- **Memory editor** (pages of the MEMORIES tab; by Brano, [brjanicek](https://github.com/brjanicek)): channels in several groups, with a CTCSS / DCS tone, a decoder and a recording (REC, REC SQ or REC SQ with ASQ) set at recall, a note and their own tag colour
   (or no tag); groups with notes (add, rename, copy, merge, delete); duplicates shown; import from SDR#, JSON or CSV and export to
   JSON or CSV, both through a list to edit and choose from first. See [Memory editor](controls.md#memory-editor).
 - **☕ DONATE** under the version below the logo (and in the "What's new" window): a few words about the project and a key to our [Ko-fi page](https://ko-fi.com/radimcom); RADIMCOM stays free.

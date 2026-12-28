@@ -2306,6 +2306,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             <button class="key small danger" data-bulk="delete" title="Deletes the selected channels">DELETE</button>
           </div>
           <datalist id="medGroupNames"></datalist>
+          <datalist id="medTones"></datalist>
           <div class="med-split">
             <div class="med-table-wrap"><table class="med-table" id="medTable"></table></div>
             <!-- CHOOSE ON MAP of the channel form: in place of the table, the full height of the page -->
@@ -2332,8 +2333,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                     <label>Decoder<select name="decoder" title="Switched on when the channel is recalled"></select></label>
                   </div>
                   <div class="med-row2">
+                    <label>Tone<span class="dcs-pick med-tone"><select name="tone" title="Tone set when the channel is recalled (only FM): CTCSS = TSQ-C, DCS = TSQ-D, none = both off"></select><select name="tonetx" title="TX = the tone is only sent, the receiver is not muted without it; RX+TX = it is sent and the receiver opens only when it is received"><option value=" TX">TX</option><option value="">RX+TX</option></select></span></label>
                     <label>Record<select name="record" title="Recording to MP3 started when the channel is recalled: ON = REC (everything), SQ = REC SQ (while the squelch is open), ASQ = REC SQ with the auto squelch (AM, FM, WFM)"></select></label>
-                    <label class="med-color">colour <input name="color" type="color" value="#7ee0a8"><button type="button" class="key small" data-act="nocolor" title="Default colour (green)">↺</button></label>
                   </div>
                   <div class="med-row2">
                     <label class="switch small"><input name="fav" type="checkbox"><span></span> ★ favourite</label>
@@ -2343,7 +2344,10 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                     <label>LAT (48.123456)<input name="lat" spellcheck="false" title="Latitude of the station on the channel, decimal degrees (north +, south −); empty = no location"></label>
                     <label>LON (17.123456)<input name="lon" spellcheck="false" title="Longitude of the station on the channel, decimal degrees (east +, west −); empty = no location"></label>
                   </div>
-                  <button type="button" class="key small" data-act="map" title="Choose the place of the station on an OpenStreetMap map beside the form (needs internet)">CHOOSE ON MAP</button>
+                  <div class="med-row2">
+                    <button type="button" class="key small" data-act="map" title="Choose the place of the station on an OpenStreetMap map beside the form (needs internet)">CHOOSE ON MAP</button>
+                    <label class="med-color">colour <input name="color" type="color" value="#7ee0a8"><button type="button" class="key small" data-act="nocolor" title="Default colour (green)">↺</button></label>
+                  </div>
                   <label>Note<textarea name="note" maxlength="200" rows="2"></textarea></label>
                 </div>
                 <p class="note warn" id="medFormDup" hidden></p>
@@ -2396,6 +2400,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             <button class="key small" data-imp="group" title="Puts the selected channels into this group only">SET GROUP</button>
             <button class="key small" data-imp="clear" title="Empties the list">CLEAR LIST</button>
             <button class="key small accent" id="medImpGo">IMPORT SELECTED</button>
+            <span class="med-pager" id="medImpPager" hidden><button class="key small" data-page="-1" title="Previous page">◀</button><span class="med-pageinfo mono"></span><button class="key small" data-page="1" title="Next page">▶</button></span>
           </div>
           <div class="med-table-wrap"><table class="med-table med-edit-table" id="medImpTable"></table></div>
         </section>
@@ -2408,6 +2413,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
             <button id="medExpAddFav" class="key small">＋ ★ STARRED</button>
             <button id="medExpAddAll" class="key small">＋ ALL</button>
             <button id="medExpClear" class="key small">CLEAR LIST</button>
+            <span class="med-pager" id="medExpPager" hidden><button class="key small" data-page="-1" title="Previous page">◀</button><span class="med-pageinfo mono"></span><button class="key small" data-page="1" title="Next page">▶</button></span>
           </div>
           <p class="note">Changes here only go into the file, the memories stay as they are. Untick a channel to leave it out,
             and colour, tag or note per channel (or for all in the header).</p>
@@ -3168,6 +3174,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 <div class="set-cols">
                   <label class="set-field"><span>TSQ-C – CTCSS tone (Hz)</span><select id="ctcssHz"></select></label>
                   <label class="set-field"><span>TSQ-D – DCS code</span><span class="dcs-pick"><select id="dcsCode"></select><select id="dcsPol" title="N = normal, I = inverted polarity"><option value="N">N</option><option value="I">I</option></select></span></label>
+                  <label class="set-field"><span>Tone used for</span><select id="tsqTx"><option value="0">RX + TX</option><option value="1">TX only</option></select></label>
                 </div>
                 <p class="note">Tone squelch in FM, keys TSQ-C (CTCSS, sub-audio tone 67.0–254.1 Hz) and TSQ-D (DCS, digital code
                   at 134.4 bit/s). They add to the squelch of the SQL bar or ASQ: the audio passes only while that squelch is open
@@ -3175,6 +3182,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   The tone is filtered out of what you hear (300 Hz high-pass). It opens about 0.3 s after the tone starts.
                   Faster: turn the mouse wheel over the key. The VFO window shows the set tone and code under the frequency:
                   grey = off, orange = on, lit orange box = received now. For this VFO.</p>
+                <p class="note"><b>TX only</b> (also a right click on the key): the tone is sent by the FT-897 but does not mute the
+                  receiver, for a repeater that needs the tone and does not send it. The key then reads TX-C / TX-D.</p>
               </div>
               </div>
             </div>

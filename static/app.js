@@ -3453,14 +3453,18 @@ function renderTsqKeys() {
   for (const [id, on, what] of [["tsqcKey", st.ctcss, `CTCSS ${ctcssText(hz)} Hz`], ["tsqdKey", st.dcs, `DCS ${code}`]]) {
     $(id).disabled = !fm;
     $(id).classList.toggle("on", fm && !!on);
+    const label = (st.tsq_tx ? "TX-" : "TSQ-") + (id === "tsqcKey" ? "C" : "D");
+    if ($(id).textContent !== label) $(id).textContent = label;
     $(id).title = `${id === "tsqcKey" ? "TSQ-C" : "TSQ-D"}: ${what} tone squelch in FM, in addition to the SQL bar or ASQ` +
       `${fm && on ? (st.tone_match ? " – received now" : " – not received") : ""}. Click = on/off, mouse wheel = ` +
-      `${id === "tsqcKey" ? "tone" : "code"} (also in SETTINGS › VFO › AUDIO)` +
+      `${id === "tsqcKey" ? "tone" : "code"} (also in SETTINGS › VFO › AUDIO), right click = ${st.tsq_tx ? "RX + TX" : "TX only"}` +
+      (st.tsq_tx ? ". Now TX only: the tone is sent, the receiver is not muted without it" : "") +
       (st.mictx ? `. FT-897 MIC TX: the ${id === "tsqcKey" ? "tone" : "code"} is also sent under the FM voice while it is on` : "");
   }
   if (document.activeElement !== $("ctcssHz")) $("ctcssHz").value = String(hz);
   if (document.activeElement !== $("dcsCode")) $("dcsCode").value = code.slice(0, 3);
   if (document.activeElement !== $("dcsPol")) $("dcsPol").value = code.slice(3);
+  if (document.activeElement !== $("tsqTx")) $("tsqTx").value = st.tsq_tx ? "1" : "0";
 }
 
 /** Local change of the tone squelch (TSQ-C and TSQ-D are never on together), sent to the receiver. */
@@ -3476,6 +3480,10 @@ function setTsq(changes) {
 }
 $("tsqcKey").addEventListener("click", () => st && setTsq({ ctcss: !st.ctcss }));
 $("tsqdKey").addEventListener("click", () => st && setTsq({ dcs: !st.dcs }));
+for (const id of ["tsqcKey", "tsqdKey"]) {   // right click: the tone only sent (TX only) or also needed to hear (RX + TX)
+  $(id).addEventListener("contextmenu", (e) => { e.preventDefault(); if (st && st.mode === "FM") setTsq({ tsq_tx: !st.tsq_tx }); });
+}
+$("tsqTx").addEventListener("change", () => setTsq({ tsq_tx: $("tsqTx").value === "1" }));
 $("tsqcKey").addEventListener("wheel", (e) => {
   e.preventDefault();
   const dir = wheelStep(e);
@@ -13476,6 +13484,32 @@ async function loadMems() {
 // recalls the channel, so the table is also the list to tune from.
 // DAB: the channel of the memory is recalled (DAB on with it); DSD: the digital voice mode. Both have a fixed width.
 const MEM_MODES = ["AM", "FM", "WFM", "LSB", "USB", "CW", "DAB", "DSD", "DRM", "FREEDV"];
+// Tone of an FM memory (memories.py "tone"): "88.5" = CTCSS (TSQ-C), "023N" / "023I" = DCS (TSQ-D), "" = none;
+// " TX" after it = the tone is only sent (tsq_tx)
+const memToneBase = (t) => (t || "").replace(" TX", "");
+const memToneName = (t) => (!t ? "" : (/[NI]$/.test(memToneBase(t)) ? `DCS ${memToneBase(t)}` : `CTCSS ${memToneBase(t)} Hz`) +
+  (t.endsWith(" TX") ? ", only sent (TX)" : ", sent and needed to hear (RX + TX)"));
+const memToneNow = () => { const t = !st || st.dab || st.mode !== "FM" ? "" : st.ctcss ? ctcssText(ctcssHz(st)) : st.dcs ? dcsCode(st) : ""; return t && st.tsq_tx ? t + " TX" : t; };
+/** A tone as typed in the lists of IMPORT / EXPORT -> as it is stored; null = not a tone. */
+function memToneTyped(text) {
+  const m = String(text || "").trim().toUpperCase().replace(",", ".").match(/^(.*?)\s*(TX)?$/);
+  if (!m[1]) return m[2] ? null : "";
+  const t = /^\d+(\.\d+)?$/.test(m[1]) ? CTCSS_TONES.map(ctcssText).find((x) => Number(x) === Number(m[1]))
+    : /^\d{3}[NI]$/.test(m[1]) && DCS_CODES.includes(m[1].slice(0, 3)) ? m[1] : null;
+  return t ? t + (m[2] ? " TX" : "") : null;
+}
+const memToneOpts = (cur) => `<option value="">none</option><optgroup label="CTCSS, Hz">` +
+  CTCSS_TONES.map(ctcssText).map((t) => `<option${t === cur ? " selected" : ""}>${t}</option>`).join("") + `</optgroup><optgroup label="DCS">` +
+  DCS_CODES.flatMap((c) => [c + "N", c + "I"]).map((t) => `<option${t === cur ? " selected" : ""}>${t}</option>`).join("") + "</optgroup>";
+$("medTones").innerHTML = [...CTCSS_TONES.map(ctcssText), ...DCS_CODES.map((c) => c + "N")].flatMap((t) => [t, t + " TX"]).map((t) => `<option value="${t}">`).join("");
+/** The tone squelch keys as the recalled FM memory has them (no tone = both off). */
+function memSetTone(m) {
+  if (m.mode !== "FM" || m.tone === undefined) return;   // undefined: a server from before the field
+  const t = memToneBase(m.tone), tsq_tx = m.tone.endsWith(" TX");
+  if (!t) { if (st.ctcss || st.dcs || st.tsq_tx) setTsq({ ctcss: false, dcs: false, tsq_tx }); }
+  else if (/[NI]$/.test(t)) setTsq({ dcs: true, dcs_code: t, tsq_tx });
+  else setTsq({ ctcss: true, ctcss_hz: Number(t), tsq_tx });
+}
 const MEM_FIXED_BW = { DAB: 1536000, DSD: 12500, DRM: 10000, FREEDV: 2700 };
 let dabChannelList = [];     // [[channel, centre Hz]] from /api/state
 
@@ -13566,6 +13600,7 @@ async function recallMem(m) {
   renderControls();
   tune(m.freq_hz);
   send({ mode: m.mode, bandwidth: m.bw });
+  memSetTone(m);
   if (m.decoder) memStartDecoder(m.decoder);
   memStartRecord(m);
   markActiveMem();
@@ -13677,7 +13712,7 @@ $("medSaveCur").addEventListener("click", () => {   // the tuned frequency, mode
   const dabName = st.dab ? ["DAB", st.dab_channel, dabLastInfo.ensemble].filter(Boolean).join(" ") : "";
   const group = $("medGroup").value && $("medGroup").value !== NO_GROUP ? $("medGroup").value : "";
   memOpenEditor({ name: dabName || `${fmtKHz(st.tune_hz, 2)} kHz ${st.mode}`, groups: group ? [group] : [],
-    freq_hz: st.tune_hz, ...memCurMode(), ...(st.dab ? { dab_channel: st.dab_channel } : {}) });
+    freq_hz: st.tune_hz, ...memCurMode(), tone: memToneNow(), ...(st.dab ? { dab_channel: st.dab_channel } : {}) });
 });
 
 // ---------- memory editor (MEM → ✎ EDITOR): channels, groups with notes, import and export with a list ----------
@@ -13849,6 +13884,7 @@ const MED_COLS = [   // [key, header, class of the column (its fixed width), com
   ["freq", "Frequency", "c-freq num", (a, b) => a.freq_hz - b.freq_hz],
   ["mode", "Mode", "c-mode", (a, b) => (a.dab_channel ? "DAB" : a.mode).localeCompare(b.dab_channel ? "DAB" : b.mode)],
   ["bw", "BW", "c-bw num", (a, b) => a.bw - b.bw],
+  ["tone", "Tone", "c-tone num", (a, b) => (a.tone || "~").localeCompare(b.tone || "~", "en", { numeric: true })],
   ["decoder", "Decoder", "c-dec", (a, b) => (a.decoder || "~").localeCompare(b.decoder || "~")],
   ["record", "Rec", "c-rec", (a, b) => RECORD_ORDER.indexOf(a.record || "off") - RECORD_ORDER.indexOf(b.record || "off")],
   ["groups", "Groups", "c-groups", null],
@@ -13943,6 +13979,7 @@ function renderMedChannels() {
         `<td class="num mono">${fmtMemFreq(m.freq_hz)}</td>` +
         `<td class="mode">${m.dab_channel ? `DAB ${escHtml(m.dab_channel)}` : m.mode}</td>` +
         `<td class="num mono">${fmtBw(m.bw)}</td>` +
+        `<td class="num mono" title="${escHtml(memToneName(m.tone))}">${escHtml(m.tone || "")}</td>` +
         `<td title="${escHtml(dec)}">${escHtml(dec)}</td>` +
         `<td class="med-rec${m.record && m.record !== "off" ? " on" : ""}">${escHtml(rec)}</td>` +
         `<td class="groups" title="${escHtml(groups.join(", "))}">${groups.map((g) => `<span class="chip">${escHtml(g)}</span>`).join("")}</td>` +
@@ -14177,7 +14214,7 @@ function medOpenForm(m, template) {
   medFormDirty = false;
   const f = $("medForm");
   const src = m || template || { name: "", groups: $("medGroup").value && $("medGroup").value !== NO_GROUP ? [$("medGroup").value] : [],
-    freq_hz: st ? st.tune_hz : 0, ...memCurMode(), ...(st && st.dab ? { dab_channel: st.dab_channel } : {}), decoder: "", record: "off", note: "", color: "", tag: true, fav: false };
+    freq_hz: st ? st.tune_hz : 0, ...memCurMode(), ...(st && st.dab ? { dab_channel: st.dab_channel } : {}), tone: memToneNow(), decoder: "", record: "off", note: "", color: "", tag: true, fav: false };
   f.elements.mode.innerHTML = MEM_MODES.map((x) => `<option>${x}</option>`).join("");
   f.elements.decoder.innerHTML = Object.entries(DECODER_NAMES).map(([k, v]) => `<option value="${k}">${k ? v : "none"}</option>`).join("");
   f.elements.dab.innerHTML = `<option value="">—</option>` + dabChannelList.map(([n, hz]) => `<option value="${escHtml(n)}">${escHtml(n)} · ${fmtMHz(hz, 3)} MHz</option>`).join("");
@@ -14185,6 +14222,8 @@ function medOpenForm(m, template) {
   f.elements.freq.value = src.freq_hz == null ? "" : fmtMHz(src.freq_hz, 6);
   f.elements.mode.value = src.dab_channel ? "DAB" : src.mode;
   f.elements.bw.value = kHzText(src.bw);
+  f.elements.tone.innerHTML = memToneOpts(memToneBase(src.tone));
+  f.elements.tonetx.value = !src.tone || src.tone.endsWith(" TX") ? " TX" : "";
   f.elements.decoder.value = src.decoder || "";
   f.elements.record.innerHTML = Object.entries(RECORD_NAMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
   f.elements.record.value = src.record || "off";
@@ -14239,6 +14278,9 @@ function medFormModeFields() {
     const hz = (dabChannelList.find(([n]) => n === f.elements.dab.value) || [])[1];
     if (hz) f.elements.freq.value = fmtMHz(hz, 6);
   }
+  f.elements.tone.disabled = mode !== "FM";
+  if (mode !== "FM") f.elements.tone.value = "";
+  f.elements.tonetx.disabled = !f.elements.tone.value;
   f.elements.bw.disabled = !!MEM_FIXED_BW[mode];
   if (MEM_FIXED_BW[mode]) f.elements.bw.value = kHzText(MEM_FIXED_BW[mode]);
 }
@@ -14270,7 +14312,7 @@ $("medForm").addEventListener("input", (e) => {
   medFormDirty = true;
   if ((e.target === f.elements.lat || e.target === f.elements.lon) && medMap) medMapShow(false);
   if (e.target === f.elements.color) medFormColor = e.target.value;
-  if (e.target === f.elements.dab || e.target === f.elements.mode) medFormModeFields();
+  if ([f.elements.dab, f.elements.mode, f.elements.tone].includes(e.target)) medFormModeFields();
   if ([f.elements.freq, f.elements.mode, f.elements.dab].includes(e.target)) medFormDupNote();
 });
 $("medForm").addEventListener("change", (e) => {
@@ -14312,7 +14354,7 @@ $("medForm").addEventListener("submit", async (e) => {
   if (!dab && !freq) return err("Enter a frequency, e.g. 145.5 or 7100k.");
   if (!(bw > 0)) return err("Enter the bandwidth in kHz.");
   const isNew = medEditId === "new";
-  const body = { name: f.elements.name.value.trim(), groups: medFormGroups, mode: f.elements.mode.value, bw: Math.round(bw),
+  const body = { name: f.elements.name.value.trim(), groups: medFormGroups, mode: f.elements.mode.value, bw: Math.round(bw), tone: f.elements.tone.value && f.elements.tone.value + f.elements.tonetx.value,
     decoder: f.elements.decoder.value, record: f.elements.record.value, note: f.elements.note.value.trim(), color: medFormColor, tag: f.elements.tag.checked,
     fav: f.elements.fav.checked, lat: f.elements.lat.value.trim() || null, lon: f.elements.lon.value.trim() || null,
     ...(dab ? { dab_channel: dab } : { freq_hz: Math.round(freq), ...(isNew ? {} : { dab_channel: null }) }) };
@@ -14446,7 +14488,7 @@ function medRow(m) {
   const bw = num(m.bw);
   const r = { name: String(m.name ?? ""), freq: Number.isFinite(hz) ? fmtMHz(hz, 6) : String(m.freq_hz ?? ""),
     mode: m.dab_channel ? "DAB" : String(m.mode || "").toUpperCase(), bw: Number.isFinite(bw) ? kHzText(bw) : String(m.bw ?? ""),
-    decoder: m.decoder || "", record: String(m.record || "off").toLowerCase(), groups: (Array.isArray(m.groups) ? m.groups : m.group ? [m.group] : []).filter(Boolean).join(" | "),
+    tone: m.tone || "", decoder: m.decoder || "", record: String(m.record || "off").toLowerCase(), groups: (Array.isArray(m.groups) ? m.groups : m.group ? [m.group] : []).filter(Boolean).join(" | "),
     note: m.note || "", color: m.color || "", tag: m.tag !== false && m.tag !== "0", fav: !!m.fav, dab: m.dab_channel || "",
     lat: m.lat ?? "", lon: m.lon ?? "", sel: true, err: m.error || "" };
   if (r.mode === "DAB") medRowModeChanged(r, false);   // a DAB entry without a channel: the channel at its frequency
@@ -14470,7 +14512,9 @@ function medRowEntry(r) {
   if (!dab && !hz) throw new Error("bad frequency");
   if (!MEM_MODES.includes(r.mode)) throw new Error("unknown mode");
   if (!(bw > 0)) throw new Error("bad bandwidth");
-  return { name: r.name.trim(), groups: r.groups.split("|").map((g) => g.trim()).filter(Boolean), mode: r.mode, bw: Math.round(bw),
+  const tone = r.mode === "FM" ? memToneTyped(r.tone) : "";
+  if (tone === null) throw new Error("unknown tone");
+  return { name: r.name.trim(), groups: r.groups.split("|").map((g) => g.trim()).filter(Boolean), mode: r.mode, bw: Math.round(bw), tone,
     decoder: r.decoder, record: r.record, note: r.note.trim(), color: r.color, tag: r.tag, fav: r.fav,
     lat: medCoord(r.lat), lon: medCoord(r.lon),
     ...(dab ? { dab_channel: dab } : {}), ...(hz ? { freq_hz: Math.round(hz) } : {}) };   // DAB: the frequency is the centre of the channel
@@ -14520,6 +14564,7 @@ function medEditCells(r, i, extra = "") {
     `<td><select data-f="mode">${MEM_MODES.map((x) => `<option${x === r.mode ? " selected" : ""}>${x}</option>`).join("")}` +
     `${MEM_MODES.includes(r.mode) ? "" : `<option selected value="${escHtml(r.mode)}">${escHtml(r.mode) || "?"}</option>`}</select></td>` +
     `<td><input data-f="bw" class="mono short" value="${escHtml(r.bw)}"></td>` +
+    `<td><input data-f="tone" class="mono short" list="medTones" value="${escHtml(r.tone)}"${r.mode === "FM" ? "" : " disabled"}></td>` +
     `<td><select data-f="decoder">${Object.entries(DECODER_NAMES).map(([k, v]) => `<option value="${k}"${k === r.decoder ? " selected" : ""}>${v}</option>`).join("")}</select></td>` +
     `<td><select data-f="record">${Object.entries(RECORD_NAMES).map(([k, v]) => `<option value="${k}"${k === r.record ? " selected" : ""}>${v}</option>`).join("")}${r.record in RECORD_NAMES ? "" : `<option selected value="${escHtml(r.record)}">${escHtml(r.record) || "?"}</option>`}</select></td>` +
     `<td><input data-f="groups" value="${escHtml(r.groups)}" title="Several groups: A | B"></td>` +
@@ -14527,7 +14572,7 @@ function medEditCells(r, i, extra = "") {
 }
 
 const MED_EDIT_HEAD = `<th class="c-name">Name</th><th class="c-freq">Frequency, MHz</th><th class="c-mode">Mode</th><th class="c-bw">BW, kHz</th>` +
-  `<th class="c-dec">Decoder</th><th class="c-rec">Rec</th><th class="c-groups">Groups (A | B)</th><th class="c-note">Note</th>`;
+  `<th class="c-tone" title="CTCSS 88.5 or DCS 023N; TX after it = only sent, the receiver is not muted without it">Tone</th><th class="c-dec">Decoder</th><th class="c-rec">Rec</th><th class="c-groups">Groups (A | B)</th><th class="c-note">Note</th>`;
 
 // Columns of the tables have fixed widths: a text that does not fit is cut, its whole value is the tooltip.
 document.addEventListener("mouseover", (e) => {
@@ -14553,11 +14598,44 @@ function medBindEditList(table, list, after) {
       medRowModeChanged(r);
       tr.querySelector("[data-freqcell]").innerHTML = medFreqCell(r);
       tr.querySelector("[data-f=bw]").value = r.bw;
+      if (r.mode !== "FM") r.tone = tr.querySelector("[data-f=tone]").value = "";
+      tr.querySelector("[data-f=tone]").disabled = r.mode !== "FM";
     }
     after(r, tr, f);
   };
   table.addEventListener("input", onEdit);
   table.addEventListener("change", onEdit);
+}
+
+// Pages of the lists of IMPORT and EXPORT: a row has about 10 fields, so fewer rows than in CHANNELS are drawn at once.
+// The keys, the ticks in the header, IMPORT and DOWNLOAD work with the whole list, not only with the shown page.
+const MED_EDIT_PAGE = 100;
+/** The shown page of a list as [[row, its index in the list]], its ◀ ▶ keys updated; list = medImp or medExp. */
+function medEditPage(list, pager) {
+  const total = list.rows.length, pages = Math.max(1, Math.ceil(total / MED_EDIT_PAGE));
+  list.page = Math.min(Math.max(0, list.page || 0), pages - 1);
+  const a = list.page * MED_EDIT_PAGE, b = Math.min(total, a + MED_EDIT_PAGE);
+  pager.hidden = pages <= 1;
+  const info = pager.querySelector(".med-pageinfo");
+  info.textContent = `${a + 1}–${b} / ${total}`;
+  info.title = `Rows ${a + 1}–${b} of ${total}, page ${list.page + 1} of ${pages}. The keys and IMPORT / DOWNLOAD work with all pages`;
+  pager.querySelector("[data-page='-1']").disabled = list.page <= 0;
+  pager.querySelector("[data-page='1']").disabled = list.page >= pages - 1;
+  return list.rows.slice(a, b).map((r, i) => [r, a + i]);
+}
+/** The page with the first ticked row that has an error, so that it is seen. */
+function medEditPageOfError(list) {
+  const i = list.rows.findIndex((r) => r.sel && r.err);
+  if (i >= 0) list.page = Math.floor(i / MED_EDIT_PAGE);
+}
+for (const [id, list, table, draw] of [["medImpPager", medImp, "medImpTable", () => renderMedImport()], ["medExpPager", medExp, "medExpTable", () => renderMedExport()]]) {
+  $(id).addEventListener("click", (e) => {
+    const b = e.target.closest("[data-page]");
+    if (!b || b.disabled) return;
+    list.page += Number(b.dataset.page);
+    draw();
+    $(table).closest(".med-table-wrap").scrollTop = 0;
+  });
 }
 
 // ----- IMPORT -----
@@ -14570,11 +14648,11 @@ function renderMedImport() {
     `<label class="chip-check" data-gi="${i}"><input type="checkbox" data-gf="sel" ${g.sel ? "checked" : ""}> ${escHtml(g.name)}` +
     `<input data-gf="note" value="${escHtml(g.note)}" placeholder="note" maxlength="200"></label>`).join("");
   let html = `<thead><tr><th class="c-chk"><input type="checkbox" data-selall ${rows.length && rows.every((r) => r.sel) ? "checked" : ""}></th>${MED_EDIT_HEAD}<th class="c-status">Status</th></tr></thead><tbody>`;
-  rows.forEach((r, i) => {
+  medEditPage(medImp, $("medImpPager")).forEach(([r, i]) => {
     const dup = medRowDup(r);
     html += medEditCells(r, i, `<td class="status" data-status>${medImpStatus(r, dup)}</td>`);
   });
-  if (!rows.length) html += `<tr><td colspan="10" class="mem-empty">Load an SDR# folder or a file (JSON, CSV, frequencies.xml).</td></tr>`;
+  if (!rows.length) html += `<tr><td colspan="11" class="mem-empty">Load an SDR# folder or a file (JSON, CSV, frequencies.xml).</td></tr>`;
   $("medImpTable").innerHTML = html + "</tbody>";
   medImpCount(dupCount);
 }
@@ -14656,7 +14734,7 @@ $("medImpGo").addEventListener("click", async () => {
   for (const r of chosen) {
     try { entries.push(medRowEntry(r)); } catch (e) { r.err = e.message; bad++; }
   }
-  if (bad) { renderMedImport(); medMsg(`${bad} selected channel${bad === 1 ? " has" : "s have"} an error: correct ${bad === 1 ? "it" : "them"} or untick ${bad === 1 ? "it" : "them"}.`, true); return; }
+  if (bad) { medEditPageOfError(medImp); renderMedImport(); medMsg(`${bad} selected channel${bad === 1 ? " has" : "s have"} an error: correct ${bad === 1 ? "it" : "them"} or untick ${bad === 1 ? "it" : "them"}.`, true); return; }
   const r = await memApi("/api/memories/import_entries", { entries, groups: medImp.groups.filter((g) => g.sel).map(({ name, note }) => ({ name, note })) });
   if (!r.ok) { medMsg(r.error, true); return; }
   medImp.rows = medImp.rows.filter((x) => !x.sel);
@@ -14704,7 +14782,7 @@ function renderMedExport() {
     `<th class="inc c-inc"><label title="Export the note of every channel"><input type="checkbox" data-all="inNote" ${all("inNote") ? "checked" : ""}> note</label></th>` +
     `<th class="inc c-incloc"><label title="Export the location (LAT / LON) of every channel"><input type="checkbox" data-all="inLoc" ${all("inLoc") ? "checked" : ""}> LAT/LON</label></th>` +
     `<th class="c-del"></th></tr></thead><tbody>`;
-  rows.forEach((r, i) => {
+  medEditPage(medExp, $("medExpPager")).forEach(([r, i]) => {
     html += medEditCells(r, i,
       `<td class="inc"><label><input type="checkbox" data-f="inColor" ${r.inColor ? "checked" : ""}><span class="swatch" style="--c:${r.color || MEM_COLOR}"></span></label></td>` +
       `<td class="inc"><label><input type="checkbox" data-f="inTag" ${r.inTag ? "checked" : ""}> ${r.tag ? "on" : "off"}</label></td>` +
@@ -14712,7 +14790,7 @@ function renderMedExport() {
       `<td class="inc" title="${escHtml(String(r.lat ?? "") && `${r.lat}, ${r.lon}`)}"><label><input type="checkbox" data-f="inLoc" ${r.inLoc ? "checked" : ""}> ${String(r.lat ?? "") !== "" ? "✓" : "—"}</label></td>` +
       `<td><button class="key small" data-del title="Remove from the list">×</button></td>`);
   });
-  if (!rows.length) html += `<tr><td colspan="14" class="mem-empty">Add groups, the starred channels or all of them above, or tick channels in CHANNELS and press ⇩ TO EXPORT.</td></tr>`;
+  if (!rows.length) html += `<tr><td colspan="15" class="mem-empty">Add groups, the starred channels or all of them above, or tick channels in CHANNELS and press ⇩ TO EXPORT.</td></tr>`;
   $("medExpTable").innerHTML = html + "</tbody>";
   medExpCountNote();
 }
@@ -14778,14 +14856,14 @@ $("medExpGo").addEventListener("click", () => {
       out.push(e);
     } catch (err) { r.err = err.message; bad++; }
   }
-  if (bad) { renderMedExport(); medMsg(`${bad} channel${bad === 1 ? " has" : "s have"} an error (marked red): correct or untick.`, true); return; }
+  if (bad) { medEditPageOfError(medExp); renderMedExport(); medMsg(`${bad} channel${bad === 1 ? " has" : "s have"} an error (marked red): correct or untick.`, true); return; }
   const fmt = $("medExpFormat").value;
   const name = ($("medExpName").value.trim() || "radimcom-memories").replace(/[^\w.-]+/g, "_");
   let blob;
   if (fmt === "csv") {
-    const cols = ["name", "frequency_hz", "mode", "bandwidth_hz", "groups", "decoder", "record", "dab_channel", "favourite", "note", "color", "show_tag", "lat", "lon"];
+    const cols = ["name", "frequency_hz", "mode", "bandwidth_hz", "groups", "decoder", "record", "dab_channel", "favourite", "note", "color", "show_tag", "lat", "lon", "tone"];
     const lines = [cols.join(";")].concat(out.map((e) => [e.name, e.freq_hz ?? "", e.mode, e.bw, e.groups.join("|"), e.decoder, e.record,
-      e.dab_channel || "", e.fav ? 1 : 0, e.note ?? "", e.color ?? "", e.tag === undefined ? "" : e.tag ? 1 : 0, e.lat ?? "", e.lon ?? ""].map(csvCell).join(";")));
+      e.dab_channel || "", e.fav ? 1 : 0, e.note ?? "", e.color ?? "", e.tag === undefined ? "" : e.tag ? 1 : 0, e.lat ?? "", e.lon ?? "", e.tone ?? ""].map(csvCell).join(";")));
     blob = new Blob(["﻿" + lines.join("\r\n") + "\r\n"], { type: "text/csv" });   // BOM: Excel reads it as UTF-8
   } else {
     const groups = [...new Set(out.flatMap((e) => e.groups))].sort().map((g) =>
@@ -15182,7 +15260,9 @@ function renderVfoTone(row, s) {
     el.classList.toggle("rx", act && !!s.tone_match);
     const b = el.querySelector("b");
     if (b.textContent !== val) b.textContent = val;
-    el.title = `${name} ${val}${c === "ctcss" ? " Hz" : ""}: ` + (!on ? "off" : !fm ? "on, works only in FM"
+    const label = act && s.tsq_tx ? (c === "ctcss" ? "TX-C" : "TX-D") : c.toUpperCase();   // TX only: the tone is sent, it does not mute
+    if (el.firstChild.data !== label) el.firstChild.data = label;
+    el.title = `${name}${s.tsq_tx ? " (TX only, no muting)" : ""} ${val}${c === "ctcss" ? " Hz" : ""}: ` + (!on ? "off" : !fm ? "on, works only in FM"
       : s.tone_match ? "received now" : "not received");
   }
 }

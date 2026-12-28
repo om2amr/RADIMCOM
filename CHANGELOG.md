@@ -4,6 +4,17 @@
 
 Test beta (GitHub branch `1.6beta6`; continues 1.6beta5).
 
+- **Memories keep the CTCSS tone or DCS code.** Recalling an FM memory sets the TSQ-C / TSQ-D keys; one without a tone switches them off.
+  - A tone written in the note or the name (`CTCSS 88.5`, `(T88.5)`, `DCS 023`) is taken over by itself, also on import. A tone
+    removed from the memory stays removed.
+  - New column **Tone** in MEMORIES › CHANNELS, IMPORT and EXPORT (also in the CSV), and a field in the form under ADVANCED.
+    ＋ SAVE CURRENT stores the tone that is on.
+- **TX only for the tone:** the tone is sent through the FT-897 but does not mute the receiver, for a repeater that needs it and does not
+  send it back. Right click on TSQ-C / TSQ-D, or SETTINGS › VFO › AUDIO › **Tone used for**; the keys then read **TX-C / TX-D**.
+  Tones taken from a note or name are TX only, because the note does not say whether the repeater sends its tone too.
+  - Tested with a synthetic signal only, not on a repeater yet. Cost: as the tone squelch until now; loading 2100 memories takes 17 ms.
+- **MEMORIES › IMPORT and EXPORT in pages of 100 rows:** a list of 2100 channels opens in about 0.2 s, before it took many seconds.
+
 ## Ver. 1.6beta5
 
 Test beta (GitHub branch `1.6beta5`; continues 1.6beta4).
