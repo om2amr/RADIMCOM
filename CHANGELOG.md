@@ -4,6 +4,9 @@
 
 Test beta (GitHub branch `1.6beta5`; continues 1.6beta4).
 
+- **SPYSERVER**: the port chips and the ROUTER line of the INTERNET block show a changed port / On / Community at once, not after
+  the next refresh *(by Brano, [brjanicek](https://github.com/brjanicek), PR #40)*.
+
 ## Ver. 1.6beta4
 
 Test beta (GitHub branch `1.6beta4`; continues 1.6beta3).
