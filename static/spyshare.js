@@ -89,7 +89,7 @@ async function spySave(v, over) {
     follow: $(`spyFollow_${k}`).checked, gain: $(`spyGain_${k}`).checked, max_clients: +$(`spyMax_${k}`).value, max_bw: Math.round((+$(`spyBw_${k}`).value || 0) * 1000),
     fmin_mhz: +$(`spyFmin_${k}`).value || 0, fmax_mhz: +$(`spyFmax_${k}`).value || 0, list: $(`spyList_${k}`).checked, antenna: $(`spyAnt_${k}`).value,
     description: $(`spyDesc_${k}`).value, community: $(`spyCm_${k}`).checked, cm_limit: +$(`spyCmLim_${k}`).value || 0, ...over };
-  try { spyRender(v, await spyApi(v, body)); spyNetRender(); } catch (e) { spyErr(v, e.message); }
+  try { const d = await spyApi(v, body); spy.st.set(v.name, d); spyRender(v, d); spyNetRender(); } catch (e) { spyErr(v, e.message); }   // the chips follow the new settings at once
 }
 
 /** ALL ON / ALL OFF: every VFO that owns a dongle, with the rest of its settings as they are. */
