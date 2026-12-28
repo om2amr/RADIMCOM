@@ -48,6 +48,7 @@ import micnr
 import rigfollow
 import ssbproc
 import tonesq
+import txauto
 import txdsp
 
 SETTINGS_FILE = "mictx.json"
@@ -439,6 +440,10 @@ class MicTx:
         self.dvk_nr = micnr.Keeper()    # ... and its own noise estimate: the room of the recording, not this one
         self.drive_fn = lambda: 0.0     # DRIVE of the band (txdrive.py, set by app.py)
         self.auto = None                # txauto.AlcTune: TUNE finds DRIVE of the band (set by app.py)
+        self.guard = txauto.AlcGuard()  # less level while the radio's ALC is over the limit of the mode
+        self.band_fn = lambda: ""       # the band on the air (txdrive.py, set by app.py)
+        if hasattr(follow, "alc_users"):
+            follow.alc_users.append(self.alc_reading)
         self.ft8_db = lambda: 0.0       # the level of FT8 without DRIVE (set by app.py): TUNE sends the same peak
         self.vlevels = {}               # AUTO LEVEL per microphone name, for SSB and FM
         self.level_path = os.path.join(os.path.dirname(path), LEVEL_FILE)
@@ -571,10 +576,31 @@ class MicTx:
         db = self.cfg[{"FM": "fm_db", "FREEDV": "fdv_level_db"}.get(mode, "ssb_db")]
         return db if mode == "FM" else db + self.drive_fn()
 
+    def _over_db(self, s):
+        """The level of the over s, less the cut because of the ALC."""
+        db = self._level_db(s["mode"])
+        return self.guard.level(db) if s.get("guard") else db
+
+    def alc_reading(self, alc):
+        """From the CAT loop (rigfollow.step), without the lock here: it holds the radio's. None: is an over on the air
+        that watches the ALC? Else its ALC: over the limit the level goes down (txauto.AlcGuard)."""
+        s = self.session
+        if s is None or not s.get("guard"):
+            return False
+        if alc is not None and self.guard.reading(alc):
+            s["stream"].gain = np.float32(10 ** (self._over_db(s) / 20))
+            self.follow.cat.note(f"{s['mode']}: ALC {alc}, the level goes down, {self.guard.cut():g} dB under the set one")
+        return True
+
     def _start(self, mode):
         s = self._build(mode)
+        s["guard"] = mode != "FM" and not self.tone      # FM: the level is the deviation; TONE: set by hand with it
+        if s["guard"]:
+            fdv = mode == "FREEDV" and self.fdv is not None
+            self.guard.begin((self.fdv.version(self.follow.get_vfo()[0]) if fdv else "SSB", self.band_fn()),
+                             txauto.FDV_LIMIT if fdv else self.follow.cfg["alc_max"])
         self._open_stream()             # armed before a restart of the card (e.g. closed after an error) or a new card
-        self.stream.gain = np.float32(10 ** (self._level_db(mode) / 20))
+        self.stream.gain = np.float32(10 ** (self._over_db(s) / 20))
         self.stream.splice()            # new settings while the voice goes out: its filters start again
         s["stream"], s["u0"] = self.stream, getattr(self.stream, "underruns", 0)
         s["sub"] = sub_tone(self.rate_in, self.vfo_cfg()) if mode == "FM" else None
@@ -931,7 +957,7 @@ class MicTx:
             os.replace(tmp, self.path)
             changed, self.cfg = {k for k in c if c[k] != self.cfg.get(k)}, c
             if self.session is not None and changed <= {"ssb_db", "fm_db", "fdv_level_db"}:
-                self.stream.gain = np.float32(10 ** (self._level_db(self.session["mode"]) / 20))
+                self.stream.gain = np.float32(10 ** (self._over_db(self.session) / 20))
                 return                  # a level alone, while the voice goes out: no new chain, no gap
             self.stop()                 # the next block builds the chain with the new settings
             self.test = None
@@ -940,7 +966,7 @@ class MicTx:
         sub = sub_tone(1000, self.vfo_cfg()) if self.follow.get_vfo()[1] == "FM" else None
         return {"armed": self.armed, "in_rate": self.rate_in, "on_air": self.session is not None, "error": self.error,
                 "tone": self.tone, "two": self.tone and self.two_tone, "sub": sub.label if sub else "",
-                "tune": self.tuning,
+                "tune": self.tuning, "alc_cut": self.guard.cut() if self.alc_reading(None) else 0,
                 "tune_armed": self._tune_armed or getattr(self, "dvk_armed", False)}   # armed by TUNE / DVK: no microphone
 
 

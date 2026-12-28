@@ -43,7 +43,7 @@ import rig897
 RIG_FILE = "rig.json"
 DEFAULTS = {"vfo": "", "port": "", "baud": 0, "dig": "auto", "ptt": "off", "ppm": 0.0,
             "rpt_2m": True, "rpt_2m_khz": -600, "rpt_70": True, "rpt_70_khz": -7600,
-            "tx_wide": False, "meter": "pwr"}
+            "tx_wide": False, "meter": "pwr", "alc_max": 3}
 # "tx_wide": true, written by hand into this station's rig.json (the page neither shows nor sets it), lets the FT-897 be
 # keyed in the whole TX range of a radio with the wide TX jumpers, not only in the TX bands of app.py. OFF by default.
 # !!! Whoever switches it on is solely responsible for any transmission outside the bands they are licensed for.
@@ -69,6 +69,7 @@ METER_CHOICES = ("pwr", "alc")   # what the VFO window shows while transmitting 
 TX_TAIL_S = 0.15
 STEP_S = 0.1          # holder: how often the VFO is compared with what was sent
 RELOAD_S = 1.0        # every VFO: how often the settings file is looked at
+ALC_TOP = 15          # "alc_max": SSB, FT8 / LQ8 lower their level with the ALC over it (txauto.AlcGuard); 15 = never
 POLL_S = 1.0          # holder: the radio's frequency, mode and S-meter
 SWR_POLL_S = 0.2      # holder, while transmitting: the TX status (HIGH SWR ends TX ~SWR_GRACE_S after it; ~3 ms CAT each)
 SWR_CONFIRM = 3       # HIGH SWR ends TX only when seen in this many sane reads in a row (garbled bytes in keyed CW)
@@ -150,6 +151,9 @@ def clean(body, vfo_names):
     c["meter"] = str(body.get("meter") or "pwr")
     if c["meter"] not in METER_CHOICES:
         raise ValueError(f"the TX meter is one of {METER_CHOICES}")
+    c["alc_max"] = int(body.get("alc_max", DEFAULTS["alc_max"]))
+    if not 0 <= c["alc_max"] <= ALC_TOP:
+        raise ValueError(f"Max ALC is 0 to {ALC_TOP}")
     for b, _lo, _hi in RPT_BANDS:
         c[f"rpt_{b}"] = bool(body.get(f"rpt_{b}", DEFAULTS[f"rpt_{b}"]))
         k = int(round(float(body.get(f"rpt_{b}_khz", DEFAULTS[f"rpt_{b}_khz"]))))
@@ -205,6 +209,7 @@ class RigFollow:
         self.on_release = None            # () -> True: PTT stays on until the end of the over is out (mictx.finish)
         self.why_no_freedv = None         # () -> why a FREEDV over cannot be sent ("" = it can), fdvtx.py
         self.want_alc = False             # TUNE looks for the level (txauto.py): the ALC is read whatever the meter shows
+        self.alc_users = []               # senders that watch the ALC (mictx, ft8qso): f(None) -> on the air now? f(alc)
         self.alc_n = 0                    # ALC readings so far: a new one is a new number
         self.tune_hold = False            # a TUNE carrier runs (an antenna tuner needs the high SWR for a while)
         self.lock = threading.RLock()
@@ -229,9 +234,9 @@ class RigFollow:
             self.mtime = mt
             new = load(self.path)
             if new != self.cfg:
-                only_meter = dict(new, meter="") == dict(self.cfg, meter="")
+                only_meter = dict(new, meter="", alc_max=0) == dict(self.cfg, meter="", alc_max=0)
                 self.cfg = new
-                if not only_meter:            # the meter is only shown: the port (and a transmission) stays
+                if not only_meter:            # only shown / read by the senders: the port (and a transmission) stays
                     self.close("settings changed")
 
     def holds(self):
@@ -298,8 +303,13 @@ class RigFollow:
                 if self.rig.tx_on and now >= self.next_swr:
                     self.next_swr = now + SWR_POLL_S
                     self._swr_check()
-                    self.radio["alc"] = self.rig.tx_alc() if self.want_alc or self.cfg["meter"] == "alc" else None
-                    self.alc_n += self.radio["alc"] is not None
+                    users = [f for f in self.alc_users if f(None)]
+                    alc = self.rig.tx_alc() if self.want_alc or users or self.cfg["meter"] == "alc" else None
+                    self.radio["alc"] = alc
+                    self.alc_n += alc is not None
+                    if alc is not None:
+                        for f in users:
+                            f(alc)
                 elif not self.rig.tx_on:
                     self.radio.pop("alc", None)
                     self.swr_since = None     # every transmission (page PTT, FT8, CW, DVK) gets its own SWR_GRACE_S

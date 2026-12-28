@@ -644,10 +644,14 @@ class TestClean(unittest.TestCase):
         c = rigfollow.clean({"vfo": "A", "port": "COM5", "baud": 38400, "dig": "on"}, ["A", "B"])
         self.assertEqual(c, {"vfo": "A", "port": "COM5", "baud": 38400, "dig": "on", "ptt": "off", "ppm": 0.0,
                              "rpt_2m": True, "rpt_2m_khz": -600, "rpt_70": True, "rpt_70_khz": -7600, "tx_wide": False,
-                             "meter": "pwr"})
+                             "meter": "pwr", "alc_max": 3})
         self.assertEqual(rigfollow.clean({"vfo": "A", "port": "COM5", "meter": "alc"}, ["A"])["meter"], "alc")
         with self.assertRaises(ValueError):
             rigfollow.clean({"meter": "swr"}, ["A"])
+        self.assertEqual(rigfollow.clean({"alc_max": 0}, ["A"])["alc_max"], 0)
+        for bad in (-1, 16):
+            with self.assertRaises(ValueError):
+                rigfollow.clean({"alc_max": bad}, ["A"])
         self.assertEqual(rigfollow.clean({"vfo": "A", "port": "COM5", "ptt": "cat"}, ["A"])["ptt"], "cat")
         for bad in ({"vfo": "C", "port": "COM5"}, {"vfo": "A"}, {"vfo": "A", "port": "COM5", "baud": 1200},
                     {"vfo": "A", "port": "COM5", "dig": "x"}, {"vfo": "A", "port": "COM5", "ptt": "vox"}):

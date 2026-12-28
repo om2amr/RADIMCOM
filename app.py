@@ -1428,6 +1428,8 @@ import txauto  # noqa: E402
 tx_auto = mic_tx.auto = ft8_station.auto = txauto.AlcTune(   # TUNE finds the most power with the ALC at almost 0 -> DRIVE
     rig_follow, tx_drive, lambda: hub.event("status", state()))
 mic_tx.ft8_db = lambda: ft8_station.cfg["gain_db"]
+mic_tx.band_fn = ft8_station.band_fn = tx_drive.band      # the cut because of the ALC is kept per band (txauto.AlcGuard)
+tx_auto.guards = [mic_tx.guard, ft8_station.guard]
 import fdvtx  # noqa: E402
 mic_tx.fdv = fdvtx.FdvTx(freedv_dec, station.callsign)   # FREEDV mode: MIC TX sends FreeDV
 rig_follow.why_no_freedv = mic_tx.fdv.why

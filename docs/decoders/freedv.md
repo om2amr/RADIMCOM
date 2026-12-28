@@ -83,6 +83,8 @@ per band, for SSB, FT8 and CW TX too).
 On the station's FT-897 **−9 dB** was right at full power on 80 m, −2.5 dB on 10 m; −3 dB drove its ALC almost to the maximum. The VFO window shows the ALC with SETTINGS › FT-897 › CAT › TX meter = ALC. The peaks of V1 are about 2.5 dB higher than those of V2: check the
 ALC again when you change the version.
 
+**The ALC over 0 lowers the level by itself**, separately for V1 and V2, see [FT-897](../ft897.md#too-much-alc-lowers-the-level).
+
 **Is the signal clean?** V2 is about 0.9 kHz wide, V1 about 1.6 kHz. In the AF spectrum while transmitting, the scale is
 90 dB high, so the low shoulders about 30 dB under a V2 signal are normal.
 

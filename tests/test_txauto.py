@@ -76,8 +76,8 @@ class TestAlcTune(unittest.TestCase):
                 r = Radio(knee)
                 s = self.go(r, start)
                 self.assertEqual(s["state"], "done", (knee, start, s))
-                self.assertLess(self.d.db(), knee + 0.84)                   # the ALC at 1 at most
-                self.assertGreaterEqual(self.d.db(), knee + 0.3)            # and no power given away
+                self.assertLess(self.d.db(), knee + 1.67)                   # the ALC at 2 at most
+                self.assertGreaterEqual(self.d.db(), min(0.0, knee + 1.1))            # and no power given away
                 self.assertIn("PWR 10 / 15", s["msg"])
                 self.assertLess(r.t, 15.0)
                 self.assertEqual(self.applied[-1], self.d.db())
@@ -122,6 +122,51 @@ class TestAlcTune(unittest.TestCase):
         r.hook = lambda r: r.t > 4.0 and self.a.stop()
         self.go(r, -5.0)
         self.assertEqual((self.d.db(), self.a.busy(), self.a.state["state"]), (-5.0, False, ""))
+
+
+class TestAlcGuard(unittest.TestCase):
+    def setUp(self):
+        self.t = 0.0
+        self.a = txauto.AlcGuard(clock=lambda: self.t)
+        self.a.begin((2, "40 m"), txauto.FDV_LIMIT)
+        self.assertEqual(self.a.level(-9.0), -9.0)
+
+    def over(self, knee, s=10.0):
+        """s seconds on the air: the ALC moves over knee dB."""
+        for _ in range(int(s / 0.2)):
+            self.t += 0.2
+            db = self.a.level(-9.0)
+            self.a.reading(int(db - knee) + 1 if db > knee else 0)
+
+    def test_down_to_zero_and_kept(self):
+        self.over(-13.2)
+        got = self.a.level(-9.0)
+        self.assertTrue(-15.2 <= got <= -13.2, got)
+        self.a.begin((2, "80 m"), txauto.FDV_LIMIT)
+        self.assertEqual(self.a.level(-9.0), -9.0)          # another band: its own
+        self.a.begin((2, "40 m"), txauto.FDV_LIMIT)
+        self.assertEqual(self.a.level(-9.0), got)           # the next over starts right
+        self.assertEqual(self.a.level(-8.0), -8.0)          # the slider moved: as set
+
+    def test_ssb_and_ft8_from_4(self):
+        self.a.begin(("SSB", "40 m"), 3)
+        self.a.level(-9.0)
+        for alc in (3, 3, 3, 3):
+            self.t += 0.6
+            self.assertFalse(self.a.reading(alc))
+        self.assertFalse(self.a.reading(4))
+        self.t += 0.2
+        self.assertTrue(self.a.reading(4))
+        self.assertEqual(self.a.level(-9.0), -9.5)
+        self.a.begin(("SSB", "40 m"), 6)                    # Max ALC changed: no cut
+        self.assertEqual(self.a.level(-9.0), -9.0)
+
+    def test_single_reading_and_limit(self):
+        for alc in (0, 9, 0, None, 9, 0):
+            self.t += 0.2
+            self.assertFalse(self.a.reading(alc))
+        self.over(-60.0, 30.0)
+        self.assertEqual(self.a.cut(), 10.0)
 
 
 if __name__ == "__main__":

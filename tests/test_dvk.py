@@ -17,6 +17,7 @@ import mictx  # noqa: E402
 
 
 class Follow:
+    cfg = {"alc_max": 3}
     def __init__(self):
         self.voice = False
         self.tx_req = False

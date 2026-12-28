@@ -61,6 +61,7 @@ All components and how the signals flow between them, from the hardware at the b
 | `installer/` | building the setup and the zips (`make_installer.py`, `radimcom.iss`, `shell/RADIMCOM.cs` = RADIMCOM.exe, `make_icon.py`) and the files they contain; created in `dist\` |
 | `docs/block_diagram.py` | draws `docs/images/block_diagram.png` (needs Chrome or Edge) |
 | `docs/cw_diagram.py` | draws `docs/images/cw_decoder.png`, the CW decoder block diagram (needs Chrome or Edge) |
+| `docs/tx_audio_diagram.py` | draws `docs/images/tx_audio.png`, the way of the transmitted audio to the FT-897 (needs Chrome or Edge) |
 | `docs/annotate.py` | draws the annotated screenshots `docs/images/*_annotated.png` (callouts in the script, needs Chrome or Edge) |
 
 ## Data folder (`data\`)

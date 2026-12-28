@@ -43,6 +43,7 @@ import location
 import lq8
 import lq8qso
 import station
+import txauto
 
 SETTINGS_FILE = "ft8tx.json"
 ADIF_FILE = os.path.join("logs", "ft8_qso.adi")
@@ -229,6 +230,9 @@ class Ft8Station:
         self.lock = threading.RLock()
         self.sender = None             # ft8tx.Sender, made with the first transmission (opens the sound card)
         self.player_key = None
+        self.guard, self._cut0 = txauto.AlcGuard(), 0.0     # less level while the ALC is over the limit
+        if hasattr(follow, "alc_users"):
+            follow.alc_users.append(self.alc_reading)
         self.armed = False             # TX on (the auto-sequence / CQ / one message / TUNE may transmit)
         self.kind = "idle"             # "qso" (CQ or an answer), "once" (SEND), "tune"
         self.qso = None
@@ -344,14 +348,31 @@ class Ft8Station:
         """DRIVE of the band (txdrive.py), set by app.py."""
         return 0.0
 
+    band_fn = staticmethod(lambda: "")      # the band on the air (txdrive.py, set by app.py)
     auto = None                 # txauto.AlcTune: TUNE finds DRIVE of the band (set by app.py)
 
     def _player(self, device, gain_db):
         import txaudio
         return txaudio.Player(device, gain_db=gain_db)
 
-    def _sender(self):
-        key = (self.cfg["device"], self.cfg["gain_db"] + self.drive_fn())
+    def alc_reading(self, alc):
+        """From the CAT loop (rigfollow.step), no lock here: it holds the radio's. None: is a message on the air? Else its
+        ALC: over the limit the level goes down at once and for the next ones (txauto.AlcGuard)."""
+        s = self.sender
+        if s is None or not s.busy or s.message == "TUNE":
+            return False
+        if alc is not None and self.guard.reading(alc):
+            s.player.trim_db = self._cut0 - self.guard.cut()
+            self.follow.cat.note(f"FT8 / LQ8: ALC {alc}, the level goes down, {self.guard.cut():g} dB under the set one")
+        return True
+
+    def _sender(self, guard=True):
+        db = self.cfg["gain_db"] + self.drive_fn()
+        if guard:
+            self.guard.begin(("FT8", self.band_fn()), self.follow.cfg["alc_max"])
+            db = self.guard.level(db)
+            self._cut0 = self.guard.cut()       # in the player's level already
+        key = (self.cfg["device"], db)
         if self.sender is None or self.player_key != key:
             if not self.cfg["device"]:
                 raise ValueError("choose the sound card of the radio's DATA input (SETTINGS › FT-897)")
@@ -838,7 +859,7 @@ class Ft8Station:
         return msg
 
     def _tune(self):
-        s = self._sender()
+        s = self._sender(guard=False)
         rate = s.player.rate
         n = int(TUNE_MAX_S * rate)
         hz = TUNE_AUTO_HZ if self.auto else self.cfg["audio_hz"]
@@ -1050,7 +1071,7 @@ class Ft8Station:
         call, grid = self._me()
         if self.cfg["sync"] and not self.hunting():
             self.rx_hz = self.cfg["audio_hz"]
-        d = {"mode": "LQ8" if self._lq8() else "FT8", "armed": self.armed, "kind": self.kind, "parity": self.parity, "audio_hz": self.cfg["audio_hz"],
+        d = {"mode": "LQ8" if self._lq8() else "FT8", "alc_cut": self.guard.cut() if self.alc_reading(None) else 0, "armed": self.armed, "kind": self.kind, "parity": self.parity, "audio_hz": self.cfg["audio_hz"],
              "rx_hz": self.rx_hz, "sync": self.cfg["sync"], "skip_grid": self.cfg["skip_grid"], "auto_answer": self.cfg["auto_answer"],
              "auto_hz": self.cfg["auto_hz"], "why": self.why_no_tx(), "why_off": self.why_off, "my_call": call, "my_grid": grid,
              "tx": busy and self.follow.transmitting(), "busy": busy,

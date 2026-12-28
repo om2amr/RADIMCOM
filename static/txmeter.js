@@ -47,7 +47,7 @@ function txmRow(row, s, txHere) {
     gain.classList.remove("hot", "clip", "quiet");
     if (au.state === "search") gain.classList.add("hot");
     gain.textContent = `DRV ${minusSign(au.db.toFixed(1))}`;
-    if (!hovered(foot)) foot.title = gain.title = au.state === "search" ? `TUNE looks for the most power with the ALC at 0 or 1: DRIVE ${minusSign(au.db)} dB now`
+    if (!hovered(foot)) foot.title = gain.title = au.state === "search" ? `TUNE looks for the most power with the ALC at 2 at most: DRIVE ${minusSign(au.db)} dB now`
       : `TUNE saved ${minusSign(au.msg)}`;
     return;
   }
@@ -56,8 +56,9 @@ function txmRow(row, s, txHere) {
   const after = lvl == null || !v ? ""
     : v.mute ? "\nWindows: the output is MUTED, the radio gets nothing"
     : `\nafter the Windows volume ${minusSign(v.db.toFixed(1))} dB: ~${minusSign((lvl + v.db).toFixed(1))} dBFS to the radio`;
+  const cut = (s.mictx && s.mictx.alc_cut) || (s.ft8tx && s.ft8tx.alc_cut);      // less level because of the ALC (txauto.py)
   const tip = lvl == null ? "TX MOD: no audio is being sent to the radio (CAT / PTT only)"
-    : `TX modulation: peak of the audio to the radio ${minusSign(lvl.toFixed(1))} dBFS${after}\n` +
+    : `TX modulation: peak of the audio to the radio ${minusSign(lvl.toFixed(1))} dBFS${after}\n` + (cut ? `${cut} dB under the set level, because the ALC was too high\n` : "") +
       `blue under ${TXM_QUIET} dBFS too quiet, amber over ${TXM_HOT} dBFS, red at full scale (the sound card clips)`;
   if (!hovered(foot)) foot.title = gain.title = tip;
 }
@@ -106,7 +107,7 @@ function txpRow(row, s, txHere) {
     const tip = (alc == null ? "ALC: no value from the radio (it comes about a second after PTT)"
       : `FT-897 ALC meter: ${alc}${alc ? "" : " (the ALC does nothing)"}`) +
       `, PWR ${po == null ? "---" : pwrText(pwrWatts(po))}, ${high ? "HIGH SWR (check the antenna / tuner)" : "SWR OK"}\n` +
-      "FT8, LQ8 and FREEDV: keep the ALC at 0 or 1 (lower DRIVE or the level), else the signal gets wider. A voice may move it a little.";
+      "FT8, LQ8 and FREEDV: keep the ALC at 2 at most (lower DRIVE or the level), else the signal gets wider. A voice may move it a little.";
     if (!hovered(foot)) foot.title = tip;
     return;
   }

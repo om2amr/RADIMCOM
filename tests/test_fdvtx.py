@@ -122,6 +122,44 @@ class Flow(Base):
                 t.join(3)
         return took
 
+    def test_alc_lowers_the_level(self):
+        f, mic = self.keyed()
+        mic.guard.clock = self.clock
+        mic.band_fn = lambda: "40 m"
+        self.radio.alc = 2
+        mic.audio(self.pcm, 16000)
+        base = mic.cfg["fdv_level_db"]
+        gain = lambda: 20 * np.log10(float(self.cards[0].gain))  # noqa: E731
+        self.assertAlmostEqual(gain(), base, 3)
+        for _ in range(5):
+            f.ptt(True)
+            self.run_steps(f, 5, dt=0.1)
+        self.assertLess(gain(), base - 0.9)                 # without TX meter = ALC
+        self.assertEqual(mic.status()["alc_cut"], mic.guard.cut())
+        self.assertEqual(mic.cfg["fdv_level_db"], base)     # the setting stays
+        self.radio.alc = 0
+        now = gain()
+        for _ in range(3):
+            f.ptt(True)
+            self.run_steps(f, 5, dt=0.1)
+        self.assertEqual(gain(), now)
+        f.ptt(False, now=True)
+
+    def test_alc_limit_in_ssb(self):
+        for alc, less in ((3, False), (5, True)):
+            f, mic = self.keyed(mode="USB")
+            mic.guard.clock = self.clock
+            self.radio.alc = alc
+            mic.audio(self.pcm, 16000)
+            for _ in range(4):
+                f.ptt(True)
+                self.run_steps(f, 5, dt=0.1)
+            self.assertEqual(mic.guard.cut() > 0, less)
+            self.assertAlmostEqual(20 * np.log10(float(self.cards[0].gain)), mic.cfg["ssb_db"] - mic.guard.cut(), 3)
+            f.ptt(False, now=True)
+            mic.arm(False)
+            f.close()
+
     def test_radio_in_dig_on_the_same_frequency(self):
         f, mic = self.make()
         self.run_steps(f)

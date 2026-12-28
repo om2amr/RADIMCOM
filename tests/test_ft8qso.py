@@ -28,6 +28,8 @@ class FakeRig:
 
 
 class FakeFollow:
+    cfg = {"alc_max": 3}
+
     def __init__(self):
         self.rig = FakeRig()
         self.radio = {"hz": 14_074_000, "mode": "DIG"}
@@ -583,6 +585,25 @@ class TestStation(unittest.TestCase):
         self.wait_sent(2)
         self.assertEqual(self.sent[-1], "OK1ABC OM2AMR RR73")
         self.assertEqual(self.st.logged[0]["rcvd"], "-11")
+
+    def test_too_much_alc(self):
+        """ALC over 3 in a message: less level at once, and the next message starts with it."""
+        s = self.st._sender()
+        self.st.guard.clock = iter(range(100)).__next__
+        self.assertFalse(self.st.alc_reading(9))            # nothing on the air
+        busy = type("S", (), {"busy": True, "message": "CQ OM2AMR JN88", "player": s.player})()
+        self.st.sender = busy
+        self.st.follow.cat = type("C", (), {"note": lambda *a: None})()
+        for alc in (3, 3, 5, 5):
+            self.assertTrue(self.st.alc_reading(alc))
+        self.assertEqual((self.st.guard.cut(), s.player.trim_db), (1.0, -1.0))
+        busy.message = "TUNE"
+        self.assertFalse(self.st.alc_reading(9))
+        self.st.sender = s
+        self.st._sender()
+        self.assertEqual(self.st.player_key[1], self.st.cfg["gain_db"] - 1.0)
+        self.st._sender(guard=False)                        # TUNE: the set level
+        self.assertEqual(self.st.player_key[1], self.st.cfg["gain_db"])
 
     def test_tune_finds_drive_in_mid_band(self):
         """TX at the edge of the radio's passband: TUNE looks for DRIVE at 1 kHz all the same (seen 2026-12-28 at 2700 Hz)."""

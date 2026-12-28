@@ -270,8 +270,8 @@ DAB and DSD are modes (MODE), not decoders.
 
 ### Diagrams and screenshots
 
-`docs/block_diagram.py` draws the receiver scheme, `docs/cw_diagram.py` the CW diagram, and `docs/annotate.py` labels
-screenshots.
+`docs/block_diagram.py` draws the receiver scheme, `docs/cw_diagram.py` the CW diagram, `docs/tx_audio_diagram.py`
+the transmit audio of the FT-897, and `docs/annotate.py` labels screenshots.
 
 ## 8. Tests
 

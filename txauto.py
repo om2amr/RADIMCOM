@@ -21,7 +21,7 @@ READS = 2               # ALC readings per level, the higher one counts
 READ_MAX_S = 2.0        # no ALC reading for this long: the radio does not give it
 TOTAL_S = 26.0          # the whole search; TUNE itself ends at 30 s
 DOWN_DB, UP_DB, FINE_DB = 3.0, 3.0, 0.5
-ALC_OK = 1              # one step of the meter (0-15) is allowed: the last 1-2 dB of power are there
+ALC_OK = 2              # so much of the meter (0-15) is allowed: the last 1-2 dB of power are there
 STEP_S = 0.05
 
 
@@ -41,6 +41,7 @@ class AlcTune:
         self.wait = wait or (lambda ev, s: ev.wait(s))
         self.lock = threading.Lock()
         self.ev = None                  # the stop event of the running search
+        self.guards = []                # AlcGuard of the senders: their cuts end with a level found
         self.at = None                  # the level tried now
         self.state = {"state": "", "db": None, "msg": "", "t": 0.0}
 
@@ -108,6 +109,8 @@ class AlcTune:
                 except (OSError, ValueError) as e:
                     best, msg = None, f"DRIVE not saved: {e}"
         if best is not None:
+            for g in self.guards:
+                g.cuts.clear()
             self._say("done", best, f"DRIVE {band} {best:g} dB (PWR {po} / 15, ALC {alc})")
         elif msg:
             self._say("fail", None, f"TUNE: DRIVE {band} left as it was. {msg}")
@@ -203,3 +206,47 @@ class AlcTune:
             if best == self.at or ok(best):     # the last level tried, or gone back to and still fine
                 return best, *good[best]
         raise Quit("The ALC does not stay low")
+
+
+FDV_LIMIT = 0               # the ALC allowed on the air in FREEDV (it spreads this signal); SSB, FT8 / LQ8: rig.json "alc_max"
+
+
+class AlcGuard:
+    """On the air with the ALC over the limit of the mode: the level goes down by itself until it is not.
+
+    The cut is kept per mode and band until RADIMCOM ends, so the next over starts right; the saved settings are not
+    touched. A moved level or DRIVE, and every finished TUNE, start again without a cut. It never raises the level. No
+    thread and no lock: reading() comes from the CAT loop (rigfollow.step), the rest from the sender."""
+    MAX_DB = 10.0               # it takes away at most this much
+    CONFIRM = 2                 # so many readings over the limit in a row: one alone may be garbled
+
+    def __init__(self, clock=time.monotonic):
+        self.clock, self.key, self.limit, self.cuts = clock, None, 0, {}    # key: (level it belongs to, cut dB)
+        self.seen, self.quiet_to = 0, 0.0
+
+    def begin(self, key, limit):
+        """An over starts: key = (mode, band ...). A changed limit starts without a cut."""
+        self.key, self.limit, self.seen, self.quiet_to = (key, limit), limit, 0, 0.0
+
+    def cut(self):
+        return self.cuts.get(self.key, (None, 0.0))[1]
+
+    def level(self, base):
+        """The level to send for the set one."""
+        if self.cuts.get(self.key, (None, 0.0))[0] != base:
+            self.cuts[self.key] = (base, 0.0)
+        return base - self.cut()
+
+    def reading(self, alc):
+        """An ALC reading of the over; True = the level goes down."""
+        now = self.clock()
+        if alc is None or now < self.quiet_to:                  # the last cut is not on the meter yet
+            return False
+        over = alc - self.limit
+        self.seen = self.seen + 1 if over > 0 else 0
+        base, cut = self.cuts.get(self.key, (None, 0.0))
+        if self.seen < self.CONFIRM or base is None or cut >= self.MAX_DB:
+            return False
+        self.cuts[self.key] = (base, min(self.MAX_DB, cut + (2.0 if over >= 4 else 1.0 if over >= 2 else 0.5)))
+        self.seen, self.quiet_to = 0, now + LEVEL_S
+        return True

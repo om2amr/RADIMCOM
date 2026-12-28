@@ -8,16 +8,21 @@ Test beta (GitHub branch `1.6beta5`; continues 1.6beta4).
   the next refresh *(by Brano, [brjanicek](https://github.com/brjanicek), PR #40)*.
 - **DECODERS**: the FT8 page is now called **FT8/LQ8** (tree, overview, tab of a running decoder).
 - **TUNE sets the level for the FT-897 by itself.** Every TUNE, the key and the one of FT8, finds the most power at which the radio's
-  ALC is still 0 or 1 of 15 and saves it as **DRIVE** of the band, for FT8, LQ8, SSB, FREEDV and CW TX.
+  ALC is at most 2 of 15 and saves it as **DRIVE** of the band, for FT8, LQ8, SSB, FREEDV and CW TX.
   - It starts when the antenna tuner is done and takes about 5 to 10 s; the TX MOD row shows the DRIVE tried and found.
   - **It replaces a DRIVE set by hand.** A search that is not finished, HIGH SWR or no ALC from the radio leaves the old value.
   - Set the power on the radio first and press TUNE again after changing it: with less power the ALC moves at a lower level.
   - Both TUNE keys send 1 kHz at the strength of FT8, also when the TX frequency of FT8 is elsewhere. Not in FM and with ATUNE.
   - Checked on our FT-897 on 40 m. Cost: under 1 % of one core, only during TUNE.
+- **Too much ALC lowers the level by itself** while transmitting through the FT-897: over 0 in FREEDV, over
+  **Max ALC** (SETTINGS › FT-897 › CAT, 3 of 15 by default) in SSB and FT8 / LQ8.
+  Kept per mode and band until RADIMCOM ends or TUNE finds a new level; the sliders stay as they are set, and the level is never
+  raised. Tested with a simulated radio only. Cost: one CAT read of 3 ms every 0.2 s while transmitting. See [FT-897](docs/ft897.md).
 - **ALC of the FT-897 in the VFO window:** SETTINGS › FT-897 › CAT › **TX meter** chooses PWR or ALC for the row under TX MOD; HIGH SWR
   shows with both, the S-meter stays on PWR. The ALC is read with an undocumented CAT command, 5 times a second while transmitting
   (measured 3 ms each on the CAT line). An FT-817 is said to send the meters in another order, there the ALC would be wrong. See
   [FT-897](docs/ft897.md).
+- **Docs:** a block diagram of the [transmit audio](docs/images/tx_audio.png), from the microphone, DVK, TONE and TUNE to the radio.
 
 ## Ver. 1.6beta4
 
