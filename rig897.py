@@ -43,6 +43,9 @@ CMD_PTT_ON, CMD_PTT_OFF = 0x08, 0x88
 CMD_VFO_TOGGLE = 0x81
 CMD_READ_RX = 0xE7
 CMD_READ_TX = 0xF7
+CMD_READ_METERS = 0xBD    # undocumented; the FT-817 has it with another order of the meters; read only (0xBC writes the EEPROM, 0xBE resets the radio)
+ALC_FROM_S = 0.8          # the first BD reply after PTT ON is one byte (seen 2026-12-28): not asked before this
+ALC_TRIES = 3             # so many BD without a full reply in a row: not asked again in this transmission
 
 
 def freq_to_bcd(hz):
@@ -86,6 +89,12 @@ def parse_tx_status(byte):
     return {"ptt": not byte & 0x80, "po": byte & 0x0F, "high_swr": bool(byte & 0x40), "split": bool(byte & 0x20)}
 
 
+def parse_tx_meters(b):
+    """CMD BD reply while transmitting: PWR (as the PO of F7) and ALC, 0-15 each. Checked against the radio's display on
+    2026-12-28 (ALC within one bar); the second byte (probably SWR and MOD) is not used."""
+    return {"po": b[0] >> 4, "alc": b[0] & 0x0F}
+
+
 def open_serial(device, baud):
     """The port with RTS and DTR low from the first moment (8N2, as the FT-897 CAT wants)."""
     import serial
@@ -120,6 +129,7 @@ class Ft897:
         self.port = None
         self.tx_on = False
         self.tx_since = self.tx_seen = 0.0
+        self.alc_fails = 0                # BD without a full reply in a row, in this transmission
         self.tx_reason = ""               # why the last PTT ended
         self.freq_hz = None               # last frequency read or set
         self.mode = None
@@ -255,6 +265,20 @@ class Ft897:
                         raise
             return getattr(self, "_last_tx", None) or parse_tx_status(0x80)
 
+    def tx_alc(self):
+        """The ALC meter 0-15 while keyed, None = not known (too early, no reply, a radio without BD). A missing reply
+        never ends the transmission and costs at most ALC_TRIES timeouts of it."""
+        with self.lock:
+            if not self.tx_on or self.alc_fails >= ALC_TRIES or self.clock() - self.tx_since < ALC_FROM_S:
+                return None
+            try:
+                alc = parse_tx_meters(self._cmd(CMD_READ_METERS, reply=2))["alc"]
+            except TimeoutError:
+                self.alc_fails += 1
+                return None
+            self.alc_fails = 0
+            return alc
+
     def split(self, on):
         self._cmd(CMD_SPLIT_ON if on else CMD_SPLIT_OFF)
 
@@ -284,6 +308,7 @@ class Ft897:
             if not self.tx_on:
                 self._ptt_line(True, "")
                 self.tx_since = now
+                self.alc_fails = 0
             return band
 
     def keepalive(self):

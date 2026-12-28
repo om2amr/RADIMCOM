@@ -43,7 +43,7 @@ import rig897
 RIG_FILE = "rig.json"
 DEFAULTS = {"vfo": "", "port": "", "baud": 0, "dig": "auto", "ptt": "off", "ppm": 0.0,
             "rpt_2m": True, "rpt_2m_khz": -600, "rpt_70": True, "rpt_70_khz": -7600,
-            "tx_wide": False}
+            "tx_wide": False, "meter": "pwr"}
 # "tx_wide": true, written by hand into this station's rig.json (the page neither shows nor sets it), lets the FT-897 be
 # keyed in the whole TX range of a radio with the wide TX jumpers, not only in the TX bands of app.py. OFF by default.
 # !!! Whoever switches it on is solely responsible for any transmission outside the bands they are licensed for.
@@ -62,6 +62,7 @@ TUNE_GAP_S = 0.06
 PPM_MAX = 50.0        # the radio's frequency calibration, ± ppm
 DIG_CHOICES = ("auto", "on", "off")
 PTT_CHOICES = ("off", "cat", "rts", "dtr")
+METER_CHOICES = ("pwr", "alc")   # what the VFO window shows while transmitting (txmeter.js)
 # the holder VFO stays silent this much after PTT OFF. Measured 2026-12-06 (IQ of the RX tap, 5 TX ends on 20 m): the
 # radio is back in ~4 ms (3 ms relay gap, no overshoot), but the samples reach the VFO ~72 ms after the CAT command
 # (the dongle's and the processing's buffers); 0.15 s = that and a spare for a busier CPU.
@@ -146,6 +147,9 @@ def clean(body, vfo_names):
     c["ptt"] = str(body.get("ptt") or "off")
     if c["ptt"] not in PTT_CHOICES:
         raise ValueError(f"PTT is one of {PTT_CHOICES}")
+    c["meter"] = str(body.get("meter") or "pwr")
+    if c["meter"] not in METER_CHOICES:
+        raise ValueError(f"the TX meter is one of {METER_CHOICES}")
     for b, _lo, _hi in RPT_BANDS:
         c[f"rpt_{b}"] = bool(body.get(f"rpt_{b}", DEFAULTS[f"rpt_{b}"]))
         k = int(round(float(body.get(f"rpt_{b}_khz", DEFAULTS[f"rpt_{b}_khz"]))))
@@ -200,6 +204,8 @@ class RigFollow:
         self.swr_since = None             # clock() of the first confirmed HIGH SWR of the flag now set (SWR_GRACE_S)
         self.on_release = None            # () -> True: PTT stays on until the end of the over is out (mictx.finish)
         self.why_no_freedv = None         # () -> why a FREEDV over cannot be sent ("" = it can), fdvtx.py
+        self.want_alc = False             # TUNE looks for the level (txauto.py): the ALC is read whatever the meter shows
+        self.alc_n = 0                    # ALC readings so far: a new one is a new number
         self.tune_hold = False            # a TUNE carrier runs (an antenna tuner needs the high SWR for a while)
         self.lock = threading.RLock()
         self._stop = threading.Event()
@@ -223,8 +229,10 @@ class RigFollow:
             self.mtime = mt
             new = load(self.path)
             if new != self.cfg:
+                only_meter = dict(new, meter="") == dict(self.cfg, meter="")
                 self.cfg = new
-                self.close("settings changed")
+                if not only_meter:            # the meter is only shown: the port (and a transmission) stays
+                    self.close("settings changed")
 
     def holds(self):
         return bool(self.cfg["vfo"]) and self.cfg["vfo"] == self.name and bool(self.cfg["port"]) and not self.foreign
@@ -290,7 +298,10 @@ class RigFollow:
                 if self.rig.tx_on and now >= self.next_swr:
                     self.next_swr = now + SWR_POLL_S
                     self._swr_check()
+                    self.radio["alc"] = self.rig.tx_alc() if self.want_alc or self.cfg["meter"] == "alc" else None
+                    self.alc_n += self.radio["alc"] is not None
                 elif not self.rig.tx_on:
+                    self.radio.pop("alc", None)
                     self.swr_since = None     # every transmission (page PTT, FT8, CW, DVK) gets its own SWR_GRACE_S
                 if now >= self.next_poll:
                     self.next_poll = now + POLL_S
@@ -309,7 +320,8 @@ class RigFollow:
                             self.back_hz = None
                     if self.rig.tx_on:            # the E7 S-meter means nothing while transmitting: PO and SWR
                         tx = self.rig.tx_status()
-                        self.radio = {"hz": hz, "mode": mode, "tx": True, "po": tx["po"], "high_swr": tx["high_swr"]}
+                        self.radio = {"hz": hz, "mode": mode, "tx": True, "po": tx["po"], "high_swr": tx["high_swr"],
+                                      "alc": self.radio.get("alc")}
                     else:
                         rx = self.rig.rx_status()
                         self.radio = {"hz": hz, "mode": mode, "s_meter": rx["s_meter"], "squelch_open": rx["squelch_open"]}

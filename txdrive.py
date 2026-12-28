@@ -21,6 +21,7 @@ class Drive:
     def __init__(self, path, follow, bands):
         self.path, self.follow, self.bands = path, follow, bands
         self._at, self._cfg = None, {}
+        self.trial = None               # the level TUNE tries now (txauto.py), in place of the saved one
 
     def load(self):
         """{band: dB}, read again when another VFO's server has written it."""
@@ -46,7 +47,8 @@ class Drive:
         return next((name for lo, hi, name in self.bands if lo <= hz <= hi), "")
 
     def db(self):
-        return self.load().get(self.band(), 0.0)
+        trial = self.trial
+        return self.load().get(self.band(), 0.0) if trial is None else trial
 
     def set(self, band, db):
         if band not in {b[2] for b in self.bands}:
@@ -60,6 +62,7 @@ class Drive:
             json.dump(c, fh, indent=1)
         os.replace(tmp, self.path)
         self._at = None
+        self.trial = None               # set by hand while TUNE searches: this value counts
 
     def info(self):
         c, band = self.load(), self.band()

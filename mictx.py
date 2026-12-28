@@ -85,6 +85,7 @@ TONE_HZ = 1000.0        # TONE: this steady tone goes out instead of the voice
 TONE_PEAK = 0.8         # its peak = the voice's peak after the limiter (~ -2 dBFS)
 # 2-TONE: two equal tones (the ARRL test pair) whose envelope peaks at TONE_PEAK, so the PEP is TONE's; the average
 # power is half of it. On the air the transmitter's IMD shows as products at f1 - (f2 - f1) and f2 + (f2 - f1)
+FT8_PEAK = 0.5          # the peak of the FT8 audio (ft8tx.waveform)
 TWO_TONE_HZ = (700.0, 1900.0)
 SUB_LEVEL = 0.12        # CTCSS / DCS under the FM voice: ~15 % of the voice's peak
 # The sound card + the FT-897's DATA input (PKT) turn the deviation over: a DCS 023N sent as tonesq decodes it came
@@ -437,6 +438,8 @@ class MicTx:
         self.dvk_level = None           # ... and AUTO LEVEL of that recording
         self.dvk_nr = micnr.Keeper()    # ... and its own noise estimate: the room of the recording, not this one
         self.drive_fn = lambda: 0.0     # DRIVE of the band (txdrive.py, set by app.py)
+        self.auto = None                # txauto.AlcTune: TUNE finds DRIVE of the band (set by app.py)
+        self.ft8_db = lambda: 0.0       # the level of FT8 without DRIVE (set by app.py): TUNE sends the same peak
         self.vlevels = {}               # AUTO LEVEL per microphone name, for SSB and FM
         self.level_path = os.path.join(os.path.dirname(path), LEVEL_FILE)
         self.level_saved = self._level_load()
@@ -862,8 +865,12 @@ class MicTx:
                 self.follow.tune_hold = src is None   # HIGH SWR does not end a TUNE (rigfollow: the tuner needs it)
                 self._tune_thread = threading.Thread(target=self._tune_run, name="mictx-tune", daemon=True)
                 self._tune_thread.start()
+                if self._tune_auto():
+                    self.auto.start()
             elif not on and self.tuning:
                 self.tuning = False
+                if self._tune_auto():
+                    self.auto.stop()
                 self.follow.tune_hold = False
                 if self._tune_armed:
                     self._tune_armed = False
@@ -871,13 +878,23 @@ class MicTx:
         if self.on_change:
             self.on_change()
 
+    def _tune_auto(self):
+        """TUNE for the user: with the search of the level (not ATUNE, BW TEST)."""
+        return self.auto is not None and self._tune_src is None and not self._tune_steady
+
+    def _tune_db(self, mode):
+        """The level of TUNE. With the search the tone has the peak of FT8, for which DRIVE is found."""
+        if mode == "FM" or not self._tune_auto():
+            return self._level_db("FM" if mode == "FM" else "USB")
+        return self.ft8_db() + 20 * np.log10(FT8_PEAK / TONE_PEAK) + self.drive_fn()
+
     def _tune_block(self, t, n):
         """n samples of TUNE for the state t (at the capture rate, before the ×UP); None in FM (the carrier only)."""
         if self._tune_src is not None:
             return self._tune_src(n)
         if t["mode"] == "FM":
             return None
-        two = self.tone and self.two_tone and not self._tune_steady
+        two = self.tone and self.two_tone and not self._tune_steady and not (self.auto and self.auto.busy())
         k = 2 * np.pi / self.rate_in * np.arange(t["n"], t["n"] + n)      # whole Hz: the phase repeats every second
         t["n"] = (t["n"] + n) % self.rate_in
         y = sum(TONE_PEAK / 2 * np.sin(hz * k) for hz in TWO_TONE_HZ) if two else TONE_PEAK * np.sin(TONE_HZ * k)
@@ -894,7 +911,7 @@ class MicTx:
                         t = {"mode": mode, "n": 0, "up": Up(self.rate_in * UP, 3000.0),
                              "inv": Inverter(self.rate_in, low_hz=self.cfg["low_hz"])
                              if mode == "LSB" and self._tune_src is None else None}
-                    self.stream.gain = np.float32(10 ** (self._level_db("FM" if mode == "FM" else "USB") / 20))
+                    self.stream.gain = np.float32(10 ** (self._tune_db(mode) / 20))
                     n = int((ahead_s - self.stream.buffered_s()) * self.rate_in)
                     if n > 0:
                         y = self._tune_block(t, n)

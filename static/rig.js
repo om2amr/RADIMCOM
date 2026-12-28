@@ -70,6 +70,7 @@ function rigRender(d) {
     $("rigBaud").value = String(c.baud || 0);
     $("rigDig").value = c.dig || "auto";
     $("rigPtt").value = c.ptt || "off";
+    $("rigMeter").value = c.meter || "pwr";
     $("rigPpm").value = c.ppm || 0;
     $("rigRpt2").checked = c.rpt_2m !== false;
     $("rigRpt2Khz").value = c.rpt_2m_khz ?? -600;
@@ -107,7 +108,7 @@ $("rigSave").addEventListener("click", async () => {
   if (ptt !== "off" && !txAck) { $("rigPtt").value = "off"; msg.textContent = "PTT left OFF"; setTimeout(() => { msg.textContent = ""; }, 3000); return; }
   try {
     await rigApi("/api/rig", { vfo: $("rigVfo").value, port: $("rigPort").value, baud: Number($("rigBaud").value), dig: $("rigDig").value,
-      ptt, tx_ack: txAck, ppm: Number($("rigPpm").value) || 0,
+      ptt, tx_ack: txAck, meter: $("rigMeter").value, ppm: Number($("rigPpm").value) || 0,
       rpt_2m: $("rigRpt2").checked, rpt_2m_khz: Number($("rigRpt2Khz").value), rpt_70: $("rigRpt70").checked,
       rpt_70_khz: Number($("rigRpt70Khz").value) });
     msg.textContent = "Saved";

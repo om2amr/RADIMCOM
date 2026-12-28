@@ -94,6 +94,10 @@ Ver. 1.6beta5
 (test beta, GitHub branch 1.6beta5; continues 1.6beta4)
 - SPYSERVER: the port chips and the ROUTER line show a changed port / On / Community at once (by Brano, brjanicek, PR #40).
 - DECODERS: the FT8 page is now called FT8/LQ8.
+- TUNE sets the level for the FT-897 by itself: every TUNE (the key and the one of FT8) finds the most power at which the
+  radio's ALC is still 0 or 1 of 15 and saves it as DRIVE of the band. It replaces a DRIVE set by hand. Set the power on
+  the radio first and press TUNE again after changing it.
+- ALC of the FT-897 in the VFO window: SETTINGS > FT-897 > CAT > TX meter chooses PWR or ALC.
 
 Ver. 1.6beta4
 (test beta, GitHub branch 1.6beta4; continues 1.6beta3)

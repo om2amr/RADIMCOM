@@ -143,6 +143,7 @@ class Player:
         self.last_error = ""
         self.last_end = ""          # "done", "stopped" or "error: ..."
         self.pos = 0                # samples of the current audio written to the card so far
+        self.trim_db = 0.0          # moves the level while it plays (TUNE, txauto.py), 0 again with the next play()
         self._swap = None           # (audio, frames) to go on with from pos (replace)
 
     @property
@@ -157,7 +158,7 @@ class Player:
             raise RuntimeError("already playing")
         audio = self._scaled(audio)
         self._stop.clear()
-        self.pos, self._swap = 0, None
+        self.pos, self._swap, self.trim_db = 0, None, 0.0
         self._thread = threading.Thread(target=self._run, args=(audio, start_at, on_done), name="txaudio", daemon=True)
         self._thread.start()
 
@@ -195,14 +196,20 @@ class Player:
                         break
                     self._stop.wait(min(left, 0.05))
             frames = self._frames(audio)
+            g_was = 1.0
             for i in range(0, len(frames), BLOCK):
                 if self._stop.is_set():
                     reason = "stopped"
                     break
                 if self._swap is not None:      # a late decode changed the message (replace)
                     (audio, frames), self._swap = self._swap, None
-                _measure(audio[i:i + BLOCK], self.rate, self)
-                stream.write(np.ascontiguousarray(frames[i:i + BLOCK]).tobytes())
+                x, y = audio[i:i + BLOCK], frames[i:i + BLOCK]
+                g = 10 ** (self.trim_db / 20)
+                if g != 1.0 or g_was != 1.0:
+                    k = np.linspace(g_was, g, len(x), dtype=np.float32)       # over one block: no click
+                    x, y, g_was = np.clip(x * k, -1.0, 1.0), np.clip(y * k[:, None], -1.0, 1.0), g
+                _measure(x, self.rate, self)
+                stream.write(np.ascontiguousarray(y).tobytes())
                 self.pos = i + BLOCK
         except Exception as e:  # noqa: BLE001
             reason = f"error: {e}"

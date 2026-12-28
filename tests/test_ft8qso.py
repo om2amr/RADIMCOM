@@ -9,6 +9,8 @@ import tempfile
 import threading
 import time
 import unittest
+
+import numpy as np
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -581,6 +583,30 @@ class TestStation(unittest.TestCase):
         self.wait_sent(2)
         self.assertEqual(self.sent[-1], "OK1ABC OM2AMR RR73")
         self.assertEqual(self.st.logged[0]["rcvd"], "-11")
+
+    def test_tune_finds_drive_in_mid_band(self):
+        """TX at the edge of the radio's passband: TUNE looks for DRIVE at 1 kHz all the same (seen 2026-12-28 at 2700 Hz)."""
+        class Auto:
+            apply, stopped = None, False
+
+            def start(self, apply):
+                self.apply = apply
+
+            def stop(self):
+                self.stopped = True
+
+        auto, sent = Auto(), []
+        self.st.auto = auto
+        self.st.cfg["audio_hz"] = 2600
+        s = self.st._sender()
+        s.play = lambda audio, *a, **k: sent.append(audio)
+        self.st._tune()
+        x = sent[0][:s.player.rate]                         # 1 s: 1 bin = 1 Hz
+        self.assertEqual(int(np.argmax(np.abs(np.fft.rfft(x)))), 1000)
+        auto.apply(-6.0)                                    # the level is moved in the tone that plays
+        self.assertEqual(s.player.trim_db, -6.0)
+        self.st._tune_done("stopped")
+        self.assertTrue(auto.stopped)
 
     def test_tune(self):
         self.st.command({"cmd": "tune", "on": True})

@@ -613,6 +613,11 @@ def rig_tx_state(d):
         r = rf.radio or {}
         if r.get("tx"):                   # the PO row of the VFO window (txmeter.js): PO meter 0-15, HIGH SWR flag
             d["rig_po"], d["rig_high_swr"] = r.get("po"), bool(r.get("high_swr"))
+            if rf.cfg["meter"] == "alc":  # SETTINGS › FT-897 › TX meter: ALC 0-15 in the PO row, None = not known
+                d["rig_alc"] = r.get("alc")
+        ta = globals().get("tx_auto")
+        if ta is not None and ta.state["state"]:
+            d["tx_auto"] = ta.state       # TUNE looks for the level (txauto.py): shown in the TX MOD row
     return d
 
 
@@ -1419,6 +1424,10 @@ import txdrive  # noqa: E402
 tx_drive = txdrive.Drive(data(txdrive.FILE), rig_follow, TX_BANDS)   # DRIVE: the audio level per band
 mic_tx.drive_fn = ft8_station.drive_fn = tx_drive.db
 txdrive.register(app, tx_drive, same_host)   # /api/txdrive
+import txauto  # noqa: E402
+tx_auto = mic_tx.auto = ft8_station.auto = txauto.AlcTune(   # TUNE finds the most power with the ALC at almost 0 -> DRIVE
+    rig_follow, tx_drive, lambda: hub.event("status", state()))
+mic_tx.ft8_db = lambda: ft8_station.cfg["gain_db"]
 import fdvtx  # noqa: E402
 mic_tx.fdv = fdvtx.FdvTx(freedv_dec, station.callsign)   # FREEDV mode: MIC TX sends FreeDV
 rig_follow.why_no_freedv = mic_tx.fdv.why

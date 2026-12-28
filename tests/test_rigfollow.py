@@ -538,6 +538,43 @@ class TestHighSwr(Base):
         self.assertFalse(self.radio.ptt)
         self.assertIn("HIGH SWR", f.swr_fault["msg"])
 
+    def bd_count(self):
+        return sum(fr[4] == rig897.CMD_READ_METERS for fr in self.radio.frames)
+
+    def set_meter(self, f, m):
+        rigfollow.save(self.path, dict(f.cfg, meter=m))
+        f.reload(force=True)
+
+    def test_alc(self):
+        f = self.keyed()
+        self.held(f, 1.5)
+        self.assertEqual(self.bd_count(), 0)                 # TX meter = PWR: the ALC is not asked for
+        f.ptt(False)
+        self.set_meter(f, "alc")
+        f.ptt(True)
+        self.run_steps(f, 5, dt=0.1)
+        self.assertEqual(self.bd_count(), 0)                 # not in the first ALC_FROM_S
+        self.held(f, 1.5)
+        self.assertEqual(f.radio["alc"], 6)                  # also after the once a second read of everything
+        self.set_meter(f, "pwr")
+        self.assertTrue(self.radio.ptt)                      # changing the meter does not end the transmission
+        self.set_meter(f, "alc")
+        f.ptt(False)
+        self.run_steps(f, 2, dt=0.1)
+        self.assertNotIn("alc", f.radio)
+        n = self.bd_count()
+        self.run_steps(f, 20, dt=0.1)
+        self.assertEqual(self.bd_count(), n)                 # never in receive
+
+    def test_radio_without_alc(self):
+        self.radio.alc = None
+        f = self.keyed()
+        self.set_meter(f, "alc")
+        self.held(f, 3)
+        self.assertTrue(self.radio.ptt)                      # no reply does not end the transmission
+        self.assertIsNone(f.radio["alc"])
+        self.assertEqual(self.bd_count(), rig897.ALC_TRIES)
+
     def test_single_garbled_flag_ignored(self):
         """Keyed CW: HIGH SWR in one read only, or in a byte with split on / not keyed (seen 2026-12-11) is no fault."""
         f = self.keyed()
@@ -606,7 +643,11 @@ class TestClean(unittest.TestCase):
     def test_clean(self):
         c = rigfollow.clean({"vfo": "A", "port": "COM5", "baud": 38400, "dig": "on"}, ["A", "B"])
         self.assertEqual(c, {"vfo": "A", "port": "COM5", "baud": 38400, "dig": "on", "ptt": "off", "ppm": 0.0,
-                             "rpt_2m": True, "rpt_2m_khz": -600, "rpt_70": True, "rpt_70_khz": -7600, "tx_wide": False})
+                             "rpt_2m": True, "rpt_2m_khz": -600, "rpt_70": True, "rpt_70_khz": -7600, "tx_wide": False,
+                             "meter": "pwr"})
+        self.assertEqual(rigfollow.clean({"vfo": "A", "port": "COM5", "meter": "alc"}, ["A"])["meter"], "alc")
+        with self.assertRaises(ValueError):
+            rigfollow.clean({"meter": "swr"}, ["A"])
         self.assertEqual(rigfollow.clean({"vfo": "A", "port": "COM5", "ptt": "cat"}, ["A"])["ptt"], "cat")
         for bad in ({"vfo": "C", "port": "COM5"}, {"vfo": "A"}, {"vfo": "A", "port": "COM5", "baud": 1200},
                     {"vfo": "A", "port": "COM5", "dig": "x"}, {"vfo": "A", "port": "COM5", "ptt": "vox"}):
