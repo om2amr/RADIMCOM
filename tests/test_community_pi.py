@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -280,6 +281,22 @@ class CommunityTest(unittest.TestCase):
         self.assertEqual(seen, [("A", "Dano-1459", "r-Dano-1459"), ("A", "Eva-0001", "r-Eva-0001")])
         self.assertIsNone(com.request(f"{com.device()}/vfo/A/req/not a uid", json.dumps({"v": 1, "id": "x", "ts": ts}).encode()))    # the rest is still checked
         self.assertIsNone(com.request(f"{com.device()}/vfo/A/req/Eva-0001", json.dumps({"v": 1, "id": "y", "ts": "2001-01-01T00:00:00"}).encode()))
+
+    def test_my_own_uid_gets_the_lan_address_never_the_relay(self):
+        """The relay of the server refuses the owner himself: his notebook behind a closed port of the Pi gets the direct answer."""
+        com = self.com
+        com.cfg["userid"] = "Dano-1459"
+        com.ports, com.ports_at, com.ip, com.relay = {8000: False}, time.monotonic(), "85.1.2.3", True
+        com._dongles = lambda: [("S3", 11031, True, {"member": {"port": 8000}}, "k")]
+        com.letter = lambda serial: "A"
+        com._ctl = lambda st, key, msg: {"ok": True, "port": 8000, "ticket": "t" * 32}
+        asked = []
+        com.api = lambda *a, **k: asked.append(a) or {"id": "s" * 32}
+        with mock.patch.object(cp, "lan_ip", lambda: "192.168.1.9"):
+            mine, other = com._answer("A", "Dano-1459"), com._answer("A", "Eva-0001")
+        self.assertEqual(mine, {"ok": True, "host": "85.1.2.3", "lan": "192.168.1.9", "port": 8000, "ticket": "t" * 32})
+        self.assertEqual(other, {"ok": True, "relay": "s" * 32, "ticket": "t" * 32})        # a member over the relay
+        self.assertEqual(len(asked), 1)
 
 
 class TestLocalTopics(unittest.TestCase):

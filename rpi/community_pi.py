@@ -598,7 +598,7 @@ class Community:
             self._check([port])                             # the public address may have changed
         msg = {"op": "ticket", "uid": who, "nick": who.rsplit("-", 1)[0]}
         sid = ""
-        if self.relay and self.ports.get(port) is not True:
+        if self.relay and self.ports.get(port) is not True and who != self.cfg["userid"]:      # the relay refuses the owner himself
             try:
                 sid = str(self.api("me/relay", {"vfo": f"Pi-{self.host()[:61]}/{letter}", "listener": who})["id"])
             except (OSError, ValueError, KeyError) as e:

@@ -124,7 +124,7 @@ async function cmtyPoll() {
     renderCmtyBar();
     renderCmtyRows();                                       // also without news: the ages
     if (news) { renderCmtyMap(); if (cmtySel) cmtyLoadOne(); }
-    else { const k = cmtyMine().map((x) => cmtyVst(x).cmty_src || "").join("|"); if (k !== cmtyDet._src) { cmtyDet._src = k; if (cmtyOne) renderCmtyDet(); } }
+    else { const k = cmtyMine().map((x) => cmtyVst(x).cmty_serial || "").join("|"); if (k !== cmtyDet._src) { cmtyDet._src = k; if (cmtyOne) renderCmtyDet(); } }
   } catch (e) {
     $("cmtyConn").textContent = e.message;
     $("cmtyConn").className = "cmty-conn err";
@@ -269,7 +269,10 @@ function renderCmtyDet() {
     if (v.via) f.lastChild.textContent = "";                // the VFO of another member: nothing of it is here
     c.append(t, f, k);
     if (!here && v.freq_hz && !d.pi) { const r = cmtyCopyRow(u, d, v); c.append(r); if (r.dataset.src) c.classList.add("warn"); }
-    else if (!here && d.pi && v.spy) c.append(cmtyListenKey(u, d, v));         // a dongle of a Pi: no frequency to copy, only LISTEN
+    else if (!here && d.pi && v.spy) {                          // a dongle of a Pi: no frequency to copy, only LISTEN (or its STOP while it is a source)
+      const src = cmtySrcOf(u, d, v);
+      if (src.length) { const r = cmtyEl("div", "cmty-copy"); cmtySrcRows(r, src); c.append(r); c.classList.add("warn"); } else c.append(cmtyListenKey(u, d, v));
+    }
     return c;
   };
   box.replaceChildren(who, ...u.devs.flatMap((d) => {
@@ -319,10 +322,22 @@ async function cmtyApply(x, v, withDec) {
   }
 }
 /** My VFOs that use this shared VFO as their source (SETTINGS › SDR SOURCES; the label is the one of the source there). */
-const cmtySrcOf = (u, v) => cmtyMine().filter((x) => (cmtyVst(x).cmty_src || "") === `${u.nick} · VFO ${v.vfo}`);
+const cmtySrcOf = (u, d, v) => cmtyMine().filter((x) => (cmtyVst(x).cmty_serial || "") === `cmty:${u.uid}/${d.host}/${v.vfo}`);     // the whole source: two devices of a member may have the same letter
+/** "■ SOURCE OF VFO x" + STOP of every VFO of mine that listens to this shared VFO (a card of a VFO and of a dongle of a Pi). */
+function cmtySrcRows(box, src) {
+  box.dataset.src = "1";
+  for (const x of src) {
+    const r = cmtyEl("div", "cmty-srcrow"), stop = cmtyEl("button", "key small", "✕ STOP", `VFO ${x.name}: stop listening and go back to its own source and settings`);
+    stop.addEventListener("click", () => cmtyReturn(x.name));
+    const bps = cmtyVst(x).net_bps, est = !bps && cmtyVst(x).sample_rate ? cmtyVst(x).sample_rate * 16 : 0;     // received bytes/s; else 8 bit I/Q
+    const rate = bps ? `${(bps * 8 / 1e6).toFixed(1)} Mb/s` : est ? `~${(est / 1e6).toFixed(1)} Mb/s` : "";
+    r.append(cmtyEl("span", "", `■ SOURCE OF VFO ${x.name}`), cmtyEl("span", "cmty-rate", rate, bps ? "Received from the SpyServer now" : "Estimated: sample rate × 8 bit I/Q (nothing measured yet)"), stop);
+    box.append(r);
+  }
+}
 /** The block of a card under its values: MY VFO [A][B]..., [TUNE f mode] [FOLLOW], [USE AS SDR SOURCE] or, while it is the source, SOURCE OF VFO x + STOP. */
 function cmtyCopyRow(u, d, v) {
-  const key = cmtyKey(u, d, v), mine = cmtyMine(), box = cmtyEl("div", "cmty-copy"), src = cmtySrcOf(u, v);
+  const key = cmtyKey(u, d, v), mine = cmtyMine(), box = cmtyEl("div", "cmty-copy"), src = cmtySrcOf(u, d, v);
   if (!mine.length) return box;
   const fol = cmtyFol[key], want = cmtyCopyTo.get(key) || (fol && fol.to) || (src[0] && src[0].name);
   let to = mine.find((x) => x.name === want) || cmtyBest(mine, v.freq_hz);
@@ -370,17 +385,8 @@ function cmtyCopyRow(u, d, v) {
     paint();
   });
   box.append(seg, acts);
-  if (src.length) {
-    box.dataset.src = "1";
-    for (const x of src) {
-      const r = cmtyEl("div", "cmty-srcrow"), stop = cmtyEl("button", "key small", "✕ STOP", `VFO ${x.name}: stop listening and go back to its own source and settings`);
-      stop.addEventListener("click", () => cmtyReturn(x.name));
-      const bps = cmtyVst(x).net_bps, est = !bps && cmtyVst(x).sample_rate ? cmtyVst(x).sample_rate * 16 : 0;     // received bytes/s; else 8 bit I/Q
-      const rate = bps ? `${(bps * 8 / 1e6).toFixed(1)} Mb/s` : est ? `~${(est / 1e6).toFixed(1)} Mb/s` : "";
-      r.append(cmtyEl("span", "", `■ SOURCE OF VFO ${x.name}`), cmtyEl("span", "cmty-rate", rate, bps ? "Received from the SpyServer now" : "Estimated: sample rate × 8 bit I/Q (nothing measured yet)"), stop);
-      box.append(r);
-    }
-  } else if (v.spy) box.append(cmtyListenKey(u, d, v));
+  if (src.length) cmtySrcRows(box, src);
+  else if (v.spy) box.append(cmtyListenKey(u, d, v));
   else box.append(cmtyEl("div", "cmty-use"));
   paint();
   return box;

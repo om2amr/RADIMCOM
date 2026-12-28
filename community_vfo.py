@@ -251,8 +251,8 @@ class CommunityVfo:
             if d.get("ok"):
                 if self.ports_at is None or d["port"] not in self.ports or time.monotonic() - self.ports_at > PORTS_ASK_S:
                     self._check([d["port"]])            # the public address may have changed
-                if self.relay and self.ports.get(d["port"]) is not True:
-                    d = self._relayed(vfo, who)
+                if self.relay and self.ports.get(d["port"]) is not True and who != self.com.cfg["userid"]:
+                    d = self._relayed(vfo, who)         # (the relay refuses the owner himself: another device of mine gets the direct answer)
                 elif self.ip:
                     import spyshare
                     d = {"ok": True, "host": self.ip, "lan": spyshare.lan_ip(), "port": d["port"], "ticket": d["ticket"]}
@@ -415,7 +415,8 @@ class CommunityVfo:
             p = spyserver.probe(addr, ticket=ticket)
         except RuntimeError as e:
             self.kept.pop(src, None)
-            raise RuntimeError(f"the VFO is shared, but its computer cannot be reached ({e})") from None
+            mine = " (a device of yours is reached on the same network, or when its port is open from the internet)" if uid == self.com.cfg["userid"] else ""
+            raise RuntimeError(f"the VFO is shared, but its computer cannot be reached ({e}){mine}") from None
         if not p["rates"]:
             raise RuntimeError("the band it offers is too narrow")
         s = p["sync"]
@@ -454,8 +455,8 @@ class CommunityVfo:
                     continue
                 for v in dv["vfos"] or []:
                     spy = v.get("spy")
-                    if not (spy and (spy.get("open") or spy.get("relay")) and v.get("on")):
-                        continue
+                    if not (spy and (spy.get("open") or spy.get("relay") and row["uid"] != com.cfg["userid"]) and v.get("on")):
+                        continue                    # the relay never serves my own devices: only an open port is a sure source of mine
                     src = f"{PREFIX}{row['uid']}/{dv['host']}/{v['vfo']}"
                     dev = f"{dv['host']} {v['vfo']}" if dv["pi"] else v["dev"]["model"]      # a Pi has dongles: "Pi-SDRPI3 A"
                     name = " · ".join(x for x in (dev, (v.get("ant") or {}).get("name")) if x) or "VFO of a member of the community"

@@ -578,6 +578,7 @@ def state():
                 spy=receiver.spy_server.brief() if receiver.spy_server else None,   # SpyServer clients: VFO display icon (spyshare.py)
                 spy_cm=receiver.spy_server.member_state() if receiver.spy_server else None,    # shared with the community (community_vfo.py)
                 cmty_src=CMTY_SRC,                       # "Dano · VFO A": the VFO of a member this one listens to
+                cmty_serial=cfg.get("serial") if CMTY_SRC else "",     # cmty:<uid>/<host>/<vfo>: the same, whole (the cards tell the devices apart)
                 tx_capable=capable, tx_enabled=bool(cfg.get("tx_enabled", False)),
                 can_tx=capable and bool(cfg.get("tx_enabled", False)) and hasattr(receiver.sdr, "tx_start")))
 
