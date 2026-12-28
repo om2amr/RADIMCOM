@@ -63,14 +63,14 @@ It needs a VFO that the [FT-897](../ft897.md) follows, PTT switched on, and your
 Your callsign goes out with the voice. V1 carries at most 8 characters of it. FREEDV cannot be sent through an inverting
 satellite transponder.
 
-**The voice.** Only EQ, NR and Mic of MIC TX AUDIO are used; Comp, Clip, Treble and Band are not, because the encoder wants
+**The voice.** Only EQ, NR and Mic of SETTINGS › FT-897 › MIC are used; Comp, Clip, Treble and Band are not, because the encoder wants
 natural speech. The loudness is then set by itself (−23 LUFS as in FreeDV, by −12 to +18 dB) and kept for the next over. A
 louder voice does not give more power.
 
 ### Setting the power
 
-FreeDV goes out without pauses, so the radio gets much hotter than in SSB. Its level is the **FREEDV** slider of MIC TX
-AUDIO (SETTINGS › TRANSCEIVER › FT-897 › AUDIO), independent of the SSB level: 0 dB is the maximum, 3 dB less is half the power.
+FreeDV goes out without pauses, so the radio gets much hotter than in SSB. Its level is the **FREEDV** slider in
+SETTINGS › TRANSCEIVER › FT-897 › TX LEVEL, independent of the SSB level: 0 dB is the maximum, 3 dB less is half the power.
 
 1. Set the full power on the radio and its meter to **ALC**. Use a dummy load or a free frequency.
 2. Start at −25 dB (the default): press PTT and check that the ALC stays at zero.
@@ -80,7 +80,7 @@ AUDIO (SETTINGS › TRANSCEIVER › FT-897 › AUDIO), independent of the SSB le
 The right level differs per band. Set FREEDV on the band that needs the most, and the other bands with **DRIVE** (one value
 per band, for SSB, FT8 and CW TX too).
 
-On the station's FT-897 **−9 dB** was right at full power on 80 m, −2.5 dB on 10 m; −3 dB drove its ALC almost to the maximum. The VFO window shows the ALC with SETTINGS › FT-897 › CAT › TX meter = ALC. The peaks of V1 are about 2.5 dB higher than those of V2: check the
+On the station's FT-897 **−9 dB** was right at full power on 80 m, −2.5 dB on 10 m; −3 dB drove its ALC almost to the maximum. The VFO window shows the ALC with SETTINGS › FT-897 › RADIO › TX meter = ALC. The peaks of V1 are about 2.5 dB higher than those of V2: check the
 ALC again when you change the version.
 
 **The ALC over 0 lowers the level by itself**, separately for V1 and V2, see [FT-897](../ft897.md#too-much-alc-lowers-the-level).

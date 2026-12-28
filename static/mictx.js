@@ -57,7 +57,7 @@ function micTxStatus(s) {
   k.setAttribute("aria-pressed", armed ? "true" : "false");
   k.title = !micTx ? "MIC: transmit the microphone through the FT-897 (select the VFO it follows, SETTINGS › FT-897)"
     : armed && !micMine && !micTx.tune_armed ? "MIC armed by another RADIMCOM page: its microphone is transmitted; click to disarm"
-    : armed ? `MIC armed: PTT / SPACE transmits this page's microphone (USB, LSB and FREEDV as DIG, FM as PKT)${micTx.sub ? ` — FM with ${micTx.sub} (TSQ-C / TSQ-D)` : ""}; click to disarm${micTx.tone ? `\n!!! ${micTx.two ? "2-TONE" : "TONE"} is lit in SETTINGS › FT-897 › AUDIO: PTT sends the tone, not the voice` : ""}`
+    : armed ? `MIC armed: PTT / SPACE transmits this page's microphone (USB, LSB and FREEDV as DIG, FM as PKT)${micTx.sub ? ` — FM with ${micTx.sub} (TSQ-C / TSQ-D)` : ""}; click to disarm${micTx.tone ? `\n!!! ${micTx.two ? "2-TONE" : "TONE"} is lit in SETTINGS › FT-897 › TX LEVEL: PTT sends the tone, not the voice` : ""}`
     : "MIC: click to arm — the radio goes to DIG (USB, LSB, FREEDV) or PKT (FM) and PTT / SPACE transmits this page's microphone";
   micToneKeys();
   tuneRender();
@@ -301,7 +301,7 @@ function micPaint(cv, s) {
   }
 }
 
-// ---------- SETTINGS › FT-897 › MIC TX AUDIO › the voice band dragged in the spectrum ----------
+// ---------- SETTINGS › FT-897 › MIC › the voice band dragged in the spectrum ----------
 let micBandLim = { low_hz: [100, 500], high_hz: [2000, 3000] }, micBandDrag = null;
 function micBandAt(cv, ev) {
   const r = cv.getBoundingClientRect(), f = (ev.clientX - r.left) / r.width * 3000;
@@ -333,7 +333,7 @@ function micBandRepaint() {
   const end = () => {
     if (!micBandDrag) return;
     micBandDrag = null;
-    if (micSend && micSend.test) micTxSave();
+    if (micSend && micSend.test) micTxSave("mic");
   };
   cv.addEventListener("pointerup", end);
   cv.addEventListener("pointercancel", end);
@@ -357,7 +357,7 @@ function tuneRender() {
   k.title = !micTx ? "TUNE: key the FT-897 for an antenna tuner (select the VFO it follows, SETTINGS › FT-897)"
     : on ? "TUNE: transmitting — click (or SPACE) to stop"
     : `TUNE: click to key the FT-897 for an antenna tuner, at most ${TUNE_MAX_S} s — USB / LSB ${micTx.tone && micTx.two ? "700 + 1900 Hz (2-TONE is lit)" : "a steady 1 kHz tone"} ` +
-      `(the TONE level of SETTINGS › FT-897 › AUDIO › MIC TX AUDIO), FM the bare carrier` + (mode ? ` (the VFO is ${mode})` : "") + "\nRight click: ATUNE (the whole ham band, for a tuner with memories)";
+      `(the TONE level of SETTINGS › FT-897 › TX LEVEL), FM the bare carrier` + (mode ? ` (the VFO is ${mode})` : "") + "\nRight click: ATUNE (the whole ham band, for a tuner with memories)";
 }
 
 async function tuneStart() {
@@ -409,7 +409,7 @@ if (micKeyEl) micKeyEl.addEventListener("click", () => {
   micArm(!micTx.armed);
 });
 
-// ---------- SETTINGS › FT-897 › MIC TX AUDIO ----------
+// ---------- SETTINGS › FT-897 › MIC, FM (and the levels of TX LEVEL, static/txlevel.js) ----------
 const MIC_FIELDS = { micTxMic: "mic_db", micTxComp: "comp_db", micTxClip: "clip_db", micTxTreble: "treble_db", micTxFmComp: "fm_comp_db", micTxFmTreble: "fm_treble_db", micTxSsb: "ssb_db", micTxFm: "fm_db", micTxFdv: "fdv_level_db", micTxLow: "low_hz", micTxHigh: "high_hz", micTxDexp: "dexp_db", micTxDexpDepth: "dexp_depth_db", micTxNrLevel: "nr_level" };
 
 async function micTxSetLoad() {
@@ -432,10 +432,12 @@ async function micTxSetLoad() {
   } catch (e) { $("micTxSetMsg").textContent = e.message; }
 }
 
-async function micTxSave() {
-  const msg = $("micTxSetMsg");
-  const body = { preemph: $("micTxPre").checked, auto_level: $("micTxAuto").checked, nr: $("micTxNr").value };
-  for (const [id, k] of Object.entries(MIC_FIELDS)) body[k] = Number($(id).value);
+/** SAVE of MIC (what = "mic") or of FM ("fm"): only the settings of that page; the levels are saved at once (txlevel.js). */
+const MIC_FM_IDS = ["micTxFmComp", "micTxFmTreble"], MIC_LEVEL_IDS = ["micTxSsb", "micTxFm", "micTxFdv"];
+async function micTxSave(what) {
+  const fm = what === "fm", msg = $(fm ? "micFmMsg" : "micTxSetMsg");
+  const body = fm ? { preemph: $("micTxPre").checked } : { nr: $("micTxNr").value };
+  for (const [id, k] of Object.entries(MIC_FIELDS)) if (!MIC_LEVEL_IDS.includes(id) && MIC_FM_IDS.includes(id) === fm) body[k] = Number($(id).value);
   try {
     await micApi(vbase, "/api/mictx/settings", body);
     msg.textContent = "Saved";
@@ -443,7 +445,8 @@ async function micTxSave() {
   msg.title = msg.textContent;
   setTimeout(() => { msg.textContent = ""; }, 3000);
 }
-$("micTxSave").addEventListener("click", micTxSave);
+$("micTxSave").addEventListener("click", () => micTxSave("mic"));
+$("micFmSave").addEventListener("click", () => micTxSave("fm"));
 /** The value beside each slider (dB, signed). */
 function micSlOut() {
   for (const id of ["micTxMic", "micTxComp", "micTxClip", "micTxTreble", "micTxFmComp", "micTxFmTreble", "micTxSsb", "micTxFm", "micTxFdv", "micTxDexp"]) {
@@ -457,9 +460,10 @@ function micSlOut() {
   $("micTxNrLevelV").textContent = nr ? `${Math.round(3 + 2.7 * lv)} dB` : "OFF";
   $("micTxNrLevel").disabled = !nr;
 }
-$("micTxSetB").addEventListener("input", (e) => { if (e.target.type === "range" || e.target.id === "micTxNr") micSlOut(); });
+for (const id of ["micTxSetB", "micFmB", "txLevB"]) $(id).addEventListener("input", (e) => { if (e.target.type === "range" || e.target.id === "micTxNr") micSlOut(); });
 // while TEST runs, every change is saved at once, so it is heard (seen) in the meter right away
-$("micTxSetB").addEventListener("change", (e) => { if (micSend && micSend.test && e.target.matches("input:not(#micTxDrive), #micTxNr")) micTxSave(); });
+$("micTxSetB").addEventListener("change", (e) => { if (micSend && micSend.test && e.target.matches("input, #micTxNr")) micTxSave("mic"); });
+$("micFmB").addEventListener("change", () => { if (micSend && micSend.test) micTxSave("fm"); });
 
 // ---------- DRIVE of the band (txdrive.py): saved at once, not with SAVE; while TUNE sends it works at once ----------
 let micDrive = null;
@@ -482,7 +486,7 @@ $("micTxDrive").addEventListener("input", () => {
   clearTimeout(micDriveT);
   micDriveT = setTimeout(async () => {
     try { micDriveShow(await micApi(vbase, "/api/txdrive", { band, db: Number(el.value) })); }
-    catch (e) { $("micTxSetMsg").textContent = e.message; }
+    catch (e) { txLevMsg(e.message); }
   }, 120);
 });
 setInterval(() => { if (typeof rigPanelOpen === "function" && rigPanelOpen() && micTx) micDriveLoad(); }, 2000);   // the band changes
@@ -541,13 +545,13 @@ function micTestStop(keepMic) {
 
 /** TONE / 2-TONE keys: one of them or none (two = 2-TONE). */
 async function micToneSet(two) {
-  if (!micTx) { $("micTxSetMsg").textContent = `${two ? "2-TONE" : "TONE"}: select the VFO the FT-897 follows`; return; }
+  if (!micTx) { txLevMsg(`${two ? "2-TONE" : "TONE"}: select the VFO the FT-897 follows`); return; }
   const on = !(micTx.tone && !!micTx.two === two);           // the lit key again: off; the other key: switch to it
   try {
     const d = await micApi(vbase, "/api/mictx", { tone: on, two });
     micTx = Object.assign({}, micTx, d);
     micToneKeys();
-  } catch (e) { $("micTxSetMsg").textContent = e.message; }
+  } catch (e) { txLevMsg(e.message); }
 }
 function micToneKeys() {
   $("micTone").classList.toggle("on", !!(micTx && micTx.tone && !micTx.two));

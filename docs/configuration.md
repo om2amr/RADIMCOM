@@ -223,7 +223,7 @@ CB 26.960–27.410 MHz and PMR446 446.0–446.2 MHz. Your national band plan may
 
 The same disclaimer applies. SETTINGS › FT-897 (`data\rig.json`, the whole station) chooses the VFO the radio follows
 over CAT, the port and rate, PTT (OFF / CAT / RTS / DTR, off by default), the frequency calibration (Cal ppm) and the
-repeater shifts; FT8 TX AUDIO and MIC TX AUDIO set the sound card output to the DATA jack and the levels. See
+repeater shifts (page RADIO); the page TX LEVEL sets the sound card output to the DATA jack and all the levels. See
 [Yaesu FT-897](ft897.md).
 
 ## Dongle serial numbers: `eeprom_tool.py`

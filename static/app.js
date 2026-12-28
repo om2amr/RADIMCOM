@@ -12561,7 +12561,7 @@ function setSubOpened(name) {
   if (name === "" && !document.querySelector('[data-set-panel="cmty"]').hidden) setTimeout(cmtySetStart);   // COMMUNITY (community.js)
   if (name === "" && !document.querySelector('[data-set-panel="wx"]').hidden) setTimeout(wxSetStart);   // WEATHER (wxset.js)
   if (name === "" && !document.querySelector('[data-set-panel="spy"]').hidden) setTimeout(spyStart);   // SPYSERVER (spyshare.js)
-  if (name.startsWith("rig:")) setTimeout(() => { if (!rigTimer) rigSetStart(); });   // FT-897 › CAT / FT8 / AUDIO (rig.js): loaded when opened, not on each sub-page
+  if (name.startsWith("rig:")) setTimeout(() => { if (!rigTimer) rigSetStart(); });   // FT-897 (rig.js): loaded when opened, not on each sub-page
   if (name.startsWith("cal:")) setTimeout(() => { if (typeof hcOpened === "function") hcOpened(name); });   // CALENDAR › METEORS / CONTESTS (hamcal.js)
   if (name === "" && !document.querySelector('[data-set-panel="src"]').hidden) setTimeout(srcsStart);  // SDR SOURCES
 }
@@ -12681,7 +12681,7 @@ for (const b of document.querySelectorAll("[data-set-sub]")) {
   if (logsSub && document.querySelector(`[data-set-sub="${logsSub}"]`)) showSetSub(logsSub);
   const dbgSub = recall("setSub_dbg");
   if (dbgSub && document.querySelector(`[data-set-sub="${dbgSub}"]`)) showSetSub(dbgSub);
-  const rigSub = recall("setSub_rig");   // SETTINGS › FT-897 › CAT / FT8 / AUDIO
+  const rigSub = recall("setSub_rig") === "rig:audio" ? "rig:mic" : recall("setSub_rig");   // SETTINGS › FT-897 (AUDIO until 1.6beta5: MIC)
   if (rigSub && document.querySelector(`[data-set-sub="${rigSub}"]`)) showSetSub(rigSub);
   const calSub = recall("setSub_cal");   // SETTINGS › CALENDAR › METEORS / CONTESTS
   if (calSub && document.querySelector(`[data-set-sub="${calSub}"]`)) showSetSub(calSub);
@@ -20865,7 +20865,7 @@ function sdgRig() {
   const ptt = String(c.ptt || "off").toUpperCase();
   const swr = r.high_swr || fault;
   const chips = sdgChip(tx ? "TX" : "RX", tx ? "bad" : on ? "on" : "", tx ? "transmitting" : "receiving") +
-    sdgChip(ptt === "OFF" ? "PTT OFF" : `PTT ${ptt}`, ptt === "OFF" ? "" : "on", ptt === "OFF" ? "no transmitting (SETTINGS › FT-897 › CAT › PTT)" : "PTT key, SPACE, FT8 TX, MIC, TUNE") +
+    sdgChip(ptt === "OFF" ? "PTT OFF" : `PTT ${ptt}`, ptt === "OFF" ? "" : "on", ptt === "OFF" ? "no transmitting (SETTINGS › FT-897 › RADIO › PTT)" : "PTT key, SPACE, FT8 TX, MIC, TUNE") +
     (swr ? sdgChip("HIGH SWR", "bad", fault ? `${fault.msg}; TX blocked until OK under the clock` : "the radio reports a high SWR") : "");
   const stTxt = { connecting: "connecting…", error: "error" }[d.status] || d.status || "–";
   return sdgBlk("FT-897", `<span class="v">${on ? `${escHtml(mhz(r.hz))} ${escHtml(r.mode || "")}` : escHtml(stTxt)}</span>` +
@@ -20891,7 +20891,7 @@ function sdgFt8Tx() {
   return sdgBlk("FT8 TX", `<span class="v">${escHtml(what)}</span>` +
     (next ? `<span title="${escHtml(next)}">${escHtml(next)}</span>` : "") + `<span class="chips">${chips}</span>`,
   (t.tx ? "lit bad" : t.armed || hunt.on ? "lit warn" : "lit") + " k-ftx",
-  `DECODERS › FT8 › TX on VFO-${h.name}: the decoder's QSO automation keys the FT-897 (CAT PTT) and sends the FT8 audio to its DATA jack (FT8 TX AUDIO)`);
+  `DECODERS › FT8 › TX on VFO-${h.name}: the decoder's QSO automation keys the FT-897 (CAT PTT) and sends the FT8 audio to its DATA jack (SETTINGS › FT-897 › TX LEVEL)`);
 }
 
 /** TRANSMIT row of STATION: what sends (FT8 TX, MIC voice) → the sound card to the DATA jack → the FT-897. Empty while
@@ -20904,11 +20904,11 @@ function sdgTx() {
   const micOn = !!(m.armed || m.on_air || m.tune);
   const mic = sdgBlk("MIC", `<span class="v">${m.tune ? "TUNE" : m.on_air ? "on the air" : m.armed ? "armed" : "off"}</span>` +
     `<span>${m.error ? `<span class="err">${escHtml(m.error)}</span>` : "voice of the page · USB / LSB / FM"}</span>`,
-  `${m.error ? "lit bad" : m.on_air ? "lit bad" : micOn ? "lit warn" : "off"} k-mon sdg-txsrc`, "MIC key (TX group): the browser's microphone, processed in RADIMCOM (MIC TX AUDIO)");
+  `${m.error ? "lit bad" : m.on_air ? "lit bad" : micOn ? "lit warn" : "off"} k-mon sdg-txsrc`, "MIC key (TX group): the browser's microphone, processed in RADIMCOM (SETTINGS › FT-897 › MIC)");
   const lv = s.tx_mod, vol = s.tx_vol;
   const card = sdgBlk("TX AUDIO", `<span class="v" title="${escHtml(t.device || "")}">${escHtml(t.device || "no card chosen")}</span>` +
     `<span>${lv != null ? `peak ${minusSign(lv)} dBFS${vol && vol.db != null ? ` · Windows ${minusSign(vol.db)} dB` : ""}` : "→ DATA jack"}</span>`,
-  `${!t.device ? "lit warn" : lv != null ? "lit bad" : "lit"} k-out`, "SETTINGS › FT-897 › FT8 › FT8 TX AUDIO: the sound card to the radio's DATA jack (FT8, MIC, TUNE)");
+  `${!t.device ? "lit warn" : lv != null ? "lit bad" : "lit"} k-out`, "SETTINGS › FT-897 › TX LEVEL › RADIO SOUND CARD: the sound card to the radio's DATA jack (FT8, MIC, TUNE)");
   return `<div class="sdg-txsrc-col">${sdgFt8Tx()}${mic}</div>${card}${sdgRig()}`;
 }
 
@@ -24895,18 +24895,20 @@ var snRun = null;            // the running measurement {abort, cycles: [{on, of
 var snResult = null;         // the last result {y, spread, gt_sun, gt_moon, body, f, n}
 var snLog = [];
 var snTimer = null;
-var SN_DEFAULTS = { body: "sun", offset: 40, dwell: 10, cycles: 3, sfu: "", gain: "", scan_span: 15, fast_trips: 2 };
+var SN_DEFAULTS = { body: "sun", offset: 40, dwell: 10, cycles: 3, sfu: "", gain: "", scan_span: 50, beam: "" };
 
 function snCfg() {
   let c = {};
   try { c = JSON.parse(recall("sunNoise") || "{}"); } catch { c = {}; }
-  return { ...SN_DEFAULTS, ...c, body: "sun", scan_el: recall("sunNoiseScanEl") === "1" };     // the Moon is too weak for a station without an EME array
+  c = { ...SN_DEFAULTS, ...c, body: "sun" };
+  c.scan_span = Math.max(SN_SCAN_MIN, c.scan_span);      // older versions had 15°
+  return c;     // the Moon is too weak for a station without an EME array
 }
 function snSaveCfg() {
   const c = { body: "sun", offset: Number($("snOffset").value) || 20, dwell: Number($("snDwell").value) || 10,
     cycles: Number($("snCycles").value) || 3, sfu: $("snSfu").value, gain: $("snGain").value,
-    scan_span: Math.min(SN_SCAN_MAX, Math.max(5, Number($("snSpan").value) || 15)),
-    fast_trips: Math.min(5, Math.max(1, Math.round(Number($("snFastN").value) || 2))) };
+    scan_span: Math.min(SN_SCAN_MAX, Math.max(SN_SCAN_MIN, Number($("snSpan").value) || 50)),
+    beam: $("snBeam").value };
   store("sunNoise", JSON.stringify(c));
   return c;
 }
@@ -24962,6 +24964,8 @@ function renderSunNoise() {
         <li><b>Rotor:</b> RCTRL › SETTINGS, the path SAT TRACKER → ROTOR LINKED, no satellite tracked (the ROTOR block is lit).</li>
         <li><b>Sun:</b> at least 15–20° above the horizon (lower, the ground noise gets in); in winter around noon.</li>
         <li><b>Offset:</b> cold sky at least two beam widths beside the Sun: 40–50° for a 70 cm Yagi, 70–80° for a 2 m one.</li>
+        <li><b>SUN SCAN</b> (rotor calibration) is best on 2 m: the key <b>144.7</b> tunes there. It counts with the galaxy and the
+          ground, so a low Sun in winter is fine; it refuses a scan spoiled by local noise.</li>
         <li><b>Average</b> 10 s or more, <b>Cycles</b> 3–5. <b>POINT</b> first and peak the antenna on the Sun by ear and
           the S-meter if the rotor is off a little, then <b>START</b>.</li>
         <li><b>Flux:</b> empty = worked out from today's SFI (PROPAGATION). A measured value for a nearby frequency
@@ -24980,8 +24984,8 @@ function renderSunNoise() {
           <label class="set-field" title="Cold sky: the antenna is turned this many degrees in azimuth away from the body (several beam widths)"><span>Offset °</span><input id="snOffset" type="number" min="3" max="90" step="1"></label>
           <label class="set-field" title="Seconds the noise is averaged at each point (START)"><span>Average s</span><input id="snDwell" type="number" min="2" max="120" step="1"></label>
           <label class="set-field"><span>Cycles</span><input id="snCycles" type="number" min="1" max="20" step="1"></label>
-          <label class="set-field" title="SUN SCAN: how far the antenna sweeps to each side of the Sun. About 1.5 beam widths"><span>Scan ±°</span><input id="snSpan" type="number" min="5" max="60" step="2.5"></label>
-          <label class="set-field" title="SUN SCAN: how many times the antenna sweeps there and back across the Sun"><span>Sweeps ×</span><input id="snFastN" type="number" min="1" max="5" step="1"></label>
+          <label class="set-field" title="SUN SCAN: how far the antenna sweeps in azimuth to each side of the Sun. About 1.5 beam widths: 50 for a 2 m Yagi"><span>Scan ±°</span><input id="snSpan" type="number" min="30" max="60" step="5"></label>
+          <label class="set-field" title="SUN SCAN: the beam width of the antenna (−3 dB, degrees) from its data sheet, for a crossed Yagi the mean of the two planes. Empty: found by the scan"><span>Beam °</span><input id="snBeam" type="number" min="17" max="67" step="1" placeholder="auto"></label>
           <label class="set-field" title="Flux of the Sun at the measuring frequency in SFU (1 SFU = 1e-22 W/m²/Hz). Empty: worked out from today's SFI of PROPAGATION (F10.7 = the flux at 2800 MHz). Type a value only if you have a measured one for a nearby frequency (Learmonth, San Vito, Penticton)"><span>Own flux SFU</span><input id="snSfu" type="number" min="1" max="100000" step="0.1" placeholder="est."></label>
           <label class="set-field" title="Gain of the antenna in dBi (optional): with it the result also gives the system noise temperature Tsys"><span>Ant. gain dBi</span><input id="snGain" type="number" min="0" max="60" step="0.1" placeholder="–"></label>
         </div></div>
@@ -24991,9 +24995,9 @@ function renderSunNoise() {
           <button class="key small" id="snStop" disabled>STOP</button></div>
         <span class="v" id="snRunV">idle</span><small id="snRunSub"></small></div>
       <div class="sdg-b k-scan" id="snScanRunB"><b>SUN SCAN</b>${ico("scan")}
-        <div class="sn-keys"><button class="key small" id="snScan" title="SUN SCAN: the antenna sweeps across the Sun without stopping, ± Scan ° there and back (Sweeps × of SETTINGS), the noise of the whole band read all the way; the beam is fitted in each direction (their mean cancels the lag): the pointing error of the rotor calibration. About a minute">SCAN</button>
+        <div class="sn-keys"><button class="key small" id="snScan" title="SUN SCAN: the antenna sweeps across the Sun without stopping, in azimuth at three elevations and in elevation, there and back; the Sun, the galaxy, the ground and the local noise are fitted together: the errors of the rotor calibration in AZ and EL. About 4 minutes">SCAN</button>
           <button class="key small" id="snScanStop" disabled>STOP</button>
-          <label class="sn-chk" title="Also scan in elevation (APPLY then corrects the EL offset of the rotor)"><input type="checkbox" id="snScanEl">EL</label></div>
+          <button class="key small" id="snCal144" title="Tune this VFO to 144.7 MHz FM, a clean part of 2 m, for SCAN">144.7</button></div>
         <span class="v" id="snScanV">idle</span><small id="snScanSub">pointing error of the rotor calibration</small></div>
       <div class="sdg-b k-log" id="snLogB"><b>LOG</b>${ico("log")}<div id="snLog" class="sn-log"></div></div>
     <span class="sdg-sec sn-sec-res">RESULT</span>
@@ -25006,8 +25010,8 @@ function renderSunNoise() {
   rotDialWire("sn", snDialOpts());
   $("snOffset").value = c.offset; $("snDwell").value = c.dwell; $("snCycles").value = c.cycles; $("snSfu").value = c.sfu; $("snGain").value = c.gain;
   $("snSpan").value = c.scan_span;
-  $("snFastN").value = c.fast_trips;
-  for (const id of ["snOffset", "snDwell", "snCycles", "snSfu", "snGain", "snSpan", "snFastN"]) {
+  $("snBeam").value = c.beam;
+  for (const id of ["snOffset", "snDwell", "snCycles", "snSfu", "snGain", "snSpan", "snBeam"]) {
     $(id).addEventListener("change", () => { snSaveCfg(); snLoad(); snRenderResult(); snRenderLive(); });
     $(id).addEventListener("wheel", (e) => { if (document.activeElement === e.target) e.target.blur(); }, { passive: true });   // no change by the wheel
   }
@@ -25016,14 +25020,13 @@ function renderSunNoise() {
   $("snStop").addEventListener("click", () => snRun && snRun.abort("stopped"));
   $("snScanStop").addEventListener("click", () => snRun && snRun.abort("stopped"));
   $("snScan").addEventListener("click", () => snFastStart());       // static/snfast.js
-  $("snScanEl").checked = !!snCfg().scan_el;
-  $("snScanEl").addEventListener("change", () => store("sunNoiseScanEl", $("snScanEl").checked ? "1" : ""));
+  $("snCal144").addEventListener("click", () => snTuneCal());
   $("snRotSet").addEventListener("click", () => openSetPage("rotor"));
   $("snInfoBtn").addEventListener("click", () => { $("snInfo").hidden = !$("snInfo").hidden; $("snInfoBtn").classList.toggle("open", !$("snInfo").hidden); });
   snRenderLog();
   snRenderButtons();
   snRenderResult();
-  snRenderScan();
+  if (typeof snRenderScan === "function") snRenderScan();       // static/snfast.js, loaded after this file
   snRenderLive();
   snRenderRotor();
   snLoad();
@@ -25155,7 +25158,7 @@ function snComment(r, gt) {
 
 /** fetch that gives up after `ms` (a receiver that does not answer must not hang the measurement). */
 function snFetch(url, opt = {}, ms = 8000) {
-  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(new Error(`no answer from the receiver in ${Math.round(ms / 1000)} s`)), ms);
   return fetch(url, { ...opt, signal: ac.signal }).finally(() => clearTimeout(t));
 }
 async function snRotor() {
@@ -25312,146 +25315,10 @@ async function snStart() {
 }
 renderAudioBlocks();
 
-// ---------- SUN NOISE › SCAN: the beam across the Sun -> the pointing error, applied to the rotor calibration on request ----------
-var snScan = null;           // the last scan {az: {pts, fit}, el: {pts, fit}, f, t, cal}
-var SN_SCAN_MAX = 60;
+// ---------- SUN NOISE › SUN SCAN: static/snfast.js ----------
+var snScan = null;           // the last scan {f, t, sweeps, res, err, cal, elOff}
+var SN_SCAN_MIN = 30, SN_SCAN_MAX = 60;
 var SN_ROT_TOL = 5.5;     // the rotor's own tolerance (DEADBAND_DEG 5° of rotor.py) plus the jitter of the reading
-
-/** An elevation scan needs the Sun clear of the ground: the lower part of the beam on the warm ground makes a slope
- *  the fit cannot take apart from the Sun (simulated: under ~1.3 beam widths the error is several degrees). "" = OK. */
-function snElTooLow(sunEl) {
-  const ft = snScan && snScan.az && snScan.az.fit, w = ft && ft.ok ? ft.width : 30, min = 1.3 * w;
-  return sunEl < min ? `ELEVATION not scanned: the Sun is ${sunEl.toFixed(0)}° high, under ${min.toFixed(0)}° (1.3 beam widths) ` +
-    "the lower part of the beam sees the warm ground and the fit is wrong. Scan the elevation when the Sun is higher " +
-    "(around noon, about March to September)" : "";
-}
-/** The beam fitted to the scan points (sunnoise.fit_scan). slope: a baseline with a slope (the elevation: the ground
- *  seen by the lower part of the beam). */
-async function snScanFit(pts, slope) {
-  try {
-    const r = await snFetch(rotorBase() + "/api/sunnoise/fit", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ x: pts.map((q) => q.x), db: pts.map((q) => q.db), slope: !!slope }) });
-    return await r.json();
-  } catch (e) { return { ok: false, why: e.message }; }
-}
-
-function snRenderScan() {
-  const box = document.getElementById("snScanR");
-  if (!box) return;
-  $("snScanB").classList.toggle("lit", !!snScan);
-  if (!snScan) {     // the block stays in place, ready for the result
-    box.innerHTML = `<span class="v">no scan yet</span><small>SCAN sweeps the antenna across the Sun there and back and fits the beam:
-      the pointing error of the rotor calibration, with a chart of each axis and APPLY.</small>`;
-    return;
-  }
-  // the charts fill the block: as wide as it, the height shared by the axes (room left for the text under each chart);
-  // drawn in real pixels (viewBox = size), again when the block changes its size
-  if (!box._ro) {
-    box._ro = new ResizeObserver(() => {
-      const k = `${box.clientWidth}x${box.clientHeight}`;
-      if (k !== box._sz) { box._sz = k; requestAnimationFrame(snRenderScan); }
-    });
-    box._ro.observe(box);
-  }
-  const nAx = ["az", "el"].filter((k) => snScan[k] && snScan[k].pts.length).length || 1;
-  const fitW = Math.max(220, box.clientWidth - 14), fitH = snRenderScan.fitH || Math.min(300, Math.max(90, ((box.clientHeight || 300) - 20) / nAx - 64));
-  const parts = [];
-  for (const axis of ["az", "el"]) {
-    const a = snScan[axis];
-    if (!a || !a.pts.length) continue;
-    const W = Math.round(fitW), H = Math.round(fitH), L = 30, B = 16, ft = a.fit && a.fit.ok ? a.fit : null;
-    const lo = Math.min(...a.pts.map((q) => q.db)), hi = Math.max(lo + 0.5, ...a.pts.map((q) => q.db));
-    const sp = snCfg().scan_span, x0 = Math.min(-sp, ...a.pts.map((q) => q.x)) - 2, x1 = Math.max(sp, ...a.pts.map((q) => q.x)) + 2;
-    const X = (x) => L + (x - x0) / (x1 - x0) * (W - L - 4);
-    const Y = (db) => 4 + (1 - (db - lo) / (hi - lo)) * (H - B - 8);
-    let curve = "";
-    if (a.fit && a.fit.base) {
-      const f = a.fit, ref = 10 * Math.log10(f.base);
-      const pts = [];
-      for (let x = x0; x <= x1; x += 0.5) {
-        const pw = f.base + f.amp * Math.exp(-4 * Math.LN2 * (x - f.x0) ** 2 / (f.width * f.width));
-        pts.push(`${X(x).toFixed(1)},${Y(lo + 10 * Math.log10(pw) - ref).toFixed(1)}`);
-      }
-      curve = `<polyline class="sn-fitc" points="${pts.join(" ")}"/>`;
-    }
-    const tk = [];
-    for (let t = Math.ceil(x0 / 10) * 10; t <= x1; t += 10) tk.push(t);
-    const ticks = tk.map((t) => `<line class="sn-grid" x1="${X(t)}" x2="${X(t)}" y1="4" y2="${H - B}"/><text x="${X(t)}" y="${H - 4}" text-anchor="middle">${t > 0 ? "+" : ""}${t}°</text>`).join("");
-    const dots = a.pts.map((q) => `<circle class="${q.dir < 0 ? "sn-back" : ""}" cx="${X(q.x).toFixed(1)}" cy="${Y(q.db).toFixed(1)}" r="2.6"/>`).join("");
-    const mark = ft ? `<line class="sn-peak" x1="${X(ft.x0)}" x2="${X(ft.x0)}" y1="4" y2="${H - B}"/>` : "";
-    const svg = `<svg class="sn-chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><text x="2" y="12">+${(hi - lo).toFixed(1)}</text><text x="2" y="${H - B}">0 dB</text>${ticks}${curve}${mark}${dots}</svg>`;
-    let txt;
-    if (!a.fit) txt = `<small>${a.pts.length} points…</small>`;
-    else if (!ft) txt = `<span class="warn">${escHtml(a.fit.why || "no fit")}</span>`;
-    else {
-      const sure = Math.abs(ft.x0) > 2 * ft.sigma, dr = a.dirs, lagBad = !!(dr && (dr.bad || dr.why));     // dirs: only in scans made there and back (older)
-      txt = `<span class="v">${axis.toUpperCase()} error ${ft.x0 >= 0 ? "+" : ""}${ft.x0.toFixed(1)}° <i>± ${ft.sigma.toFixed(1)}°</i></span>
-        <small>beam ${ft.width.toFixed(0)}° (−3 dB${axis === "az" ? ", in azimuth degrees" : ""}) · peak ${ft.peak_db.toFixed(2)} dB · the rotor reads ${Math.abs(ft.x0).toFixed(1)}° too ${ft.x0 >= 0 ? "high" : "low"} on the Sun
-        ${sure ? "" : " · within the uncertainty: no correction needed"}</small>`;
-      if (dr && dr.why) txt += `<small class="warn">there and back could not be fitted apart (${escHtml(dr.why)}): the lag is not checked, not applied – scan again</small>`;
-      else if (dr) txt += `<small class="${lagBad ? "warn" : ""}">● there ${dr.there >= 0 ? "+" : ""}${dr.there.toFixed(1)}° · ● back ${dr.back >= 0 ? "+" : ""}${dr.back.toFixed(1)}°` +
-        ` (difference ${dr.d.toFixed(1)}°${dr.lag_s != null ? `, lag ${dr.lag_s.toFixed(2)} s` : ""})${lagBad ? (a.fast ? ": a lag over 3 s, something is wrong; not applied" : ": too different; not applied") : ": the lag cancelled"}</small>`;
-      // where the rotor stood at the peak and where the Sun was: a peak that stays at one rotor azimuth while the Sun
-      // moves (scans some time apart) is a noise source on the ground, not the Sun
-      if (a.sun != null) { const pk = axis === "az" ? ((a.sun + ft.x0) % 360 + 360) % 360 : a.sun + ft.x0;
-        txt += `<small>peak at rotor ${axis.toUpperCase()} ${pk.toFixed(1)}° · the Sun at ${a.sun.toFixed(1)}° (at the start of the scan)</small>`; }
-      if (axis === "az" && sure && !lagBad && snScan.cal && !snRun)
-        txt += `<div class="sn-apply"><button class="key small" id="snApply" data-axis="az">APPLY TO ROTOR CALIBRATION</button>
-          <small>AZ calibration ${snScan.cal[0].toFixed(1)}° / ${snScan.cal[1].toFixed(1)}° → ${(snScan.cal[0] - ft.x0).toFixed(1)}° / ${(snScan.cal[1] - ft.x0).toFixed(1)}° (RCTRL › SETTINGS)</small></div>`;
-      if (axis === "el" && sure && !lagBad && snScan.elOff != null && !snRun)
-        txt += `<div class="sn-apply"><button class="key small" id="snApplyEl" data-axis="el">APPLY TO ROTOR CALIBRATION</button>
-          <small>EL offset ${snScan.elOff >= 0 ? "+" : ""}${snScan.elOff.toFixed(1)}° → ${snScan.elOff - ft.x0 >= 0 ? "+" : ""}${(snScan.elOff - ft.x0).toFixed(1)}° (RCTRL › SETTINGS)</small></div>`;
-    }
-    parts.push(`<div class="sn-scan-ax"><b>${axis === "az" ? "AZIMUTH" : "ELEVATION"}</b>${svg}${txt}</div>`);
-  }
-  if (!snScan.el && snScan.elSkip) parts.push(`<div class="sn-scan-ax"><b>ELEVATION</b><small class="warn">${escHtml(snScan.elSkip)}</small></div>`);
-  else if (!snScan.el && !snRun) parts.push(`<div class="sn-scan-ax"><b>ELEVATION</b><small>not scanned: tick <b>EL</b> beside SCAN to scan the elevation too</small></div>`);
-  box.innerHTML = parts.join("") + `<small>${fmtMHz(snScan.f, 3)} MHz · ${new Date(snScan.t * 1000).toLocaleString()}</small>`;
-  // too tall for the block (the text under the charts): the charts shrink by the overflow, once
-  if (!snRenderScan.again && box.scrollHeight > box.clientHeight + 1 && nAx) {
-    const over = box.scrollHeight - box.clientHeight;
-    snRenderScan.fitH = Math.max(80, fitH - Math.ceil(over / nAx) - 2);
-    snRenderScan.again = true;
-    try { snRenderScan(); } finally { snRenderScan.again = false; snRenderScan.fitH = 0; }
-    return;
-  }
-  for (const id of ["snApply", "snApplyEl"]) {
-    const ap = document.getElementById(id);
-    if (ap) ap.addEventListener("click", () => snScanApply(ap.dataset.axis));
-  }
-}
-
-/** Shifts the AZ calibration (the scale stays) or the EL offset of the rotor by the error found, after a confirmation. */
-async function snScanApply(axis) {
-  if (axis === "el") {
-    const ft = snScan && snScan.el && snScan.el.fit, off = snScan && snScan.elOff;
-    if (!ft || !ft.ok || off == null) return;
-    const no = Math.round((off - ft.x0) * 10) / 10, sg = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}°`;
-    if (!confirm(`Correct the rotor elevation by ${ft.x0 >= 0 ? "−" : "+"}${Math.abs(ft.x0).toFixed(1)}°?\n\n` +
-      `EL offset (true elevation = K3NG elevation + offset): ${sg(off)} → ${sg(no)}\n\n` +
-      "The rotor then shows the elevation where the antenna really points. RCTRL › SETTINGS shows and edits the offset.")) return;
-    snSay(`rotor EL offset ${sg(off)} → ${sg(no)}`);
-    await rotorPost({ el_off: no });
-    snScan.elOff = null;          // applied: the button goes, a new scan checks it
-    snRot = await snRotor() || snRot;
-    snRenderRotor();
-    snRenderScan();
-    return;
-  }
-  const ft = snScan && snScan.az && snScan.az.fit, cal = snScan && snScan.cal;
-  if (!ft || !ft.ok || !cal) return;
-  const nc = [Math.round((cal[0] - ft.x0) * 10) / 10, Math.round((cal[1] - ft.x0) * 10) / 10];
-  if (!confirm(`Correct the rotor azimuth by ${ft.x0 >= 0 ? "−" : "+"}${Math.abs(ft.x0).toFixed(1)}°?\n\n` +
-    `AZ calibration (true azimuth at K3NG 0 / 450): ${cal[0].toFixed(1)}° / ${cal[1].toFixed(1)}° → ${nc[0].toFixed(1)}° / ${nc[1].toFixed(1)}°\n\n` +
-    "The rotor then shows the azimuth where the antenna really points. The old values stay in the SUN NOISE log; " +
-    "RCTRL › SETTINGS shows and edits the calibration.")) return;
-  snSay(`rotor AZ calibration ${cal[0].toFixed(1)} / ${cal[1].toFixed(1)} → ${nc[0].toFixed(1)} / ${nc[1].toFixed(1)}`);
-  await rotorPost({ az_cal: nc });
-  snScan.cal = null;            // applied: the button goes, a new scan checks it
-  snRot = await snRotor() || snRot;
-  snRenderRotor();
-  snRenderScan();
-}
 
 // ---------- DECODERS › GRAVES (meteor.py): echoes of the GRAVES radar, hourly / daily counts, the meteor showers ----------
 

@@ -614,7 +614,7 @@ def rig_tx_state(d):
         r = rf.radio or {}
         if r.get("tx"):                   # the PO row of the VFO window (txmeter.js): PO meter 0-15, HIGH SWR flag
             d["rig_po"], d["rig_high_swr"] = r.get("po"), bool(r.get("high_swr"))
-            if rf.cfg["meter"] == "alc":  # SETTINGS › FT-897 › TX meter: ALC 0-15 in the PO row, None = not known
+            if rf.shows_alc():            # SETTINGS › FT-897 › TX meter: ALC 0-15 in the PO row (not FM), None = not known
                 d["rig_alc"] = r.get("alc")
         ta = globals().get("tx_auto")
         if ta is not None and ta.state["state"]:
@@ -1469,7 +1469,11 @@ txaudio.register(app)   # /api/txfft: the AF FFT of the page while transmitting
 import txmon  # noqa: E402
 txmon.register(app, lambda: (mic_tx.session or {}).get("mode") == "LSB")   # /api/txmon: TX MON key (LSB turned back)
 import outvol  # noqa: E402
-outvol.register(app, data(outvol.SETTINGS_FILE), lambda: ft8_station.cfg["device"], same_host)   # /api/outvol
+outvol.register(app, data(outvol.SETTINGS_FILE), lambda: ft8_station.cfg["device"], same_host,
+                fm_up=lambda: mic_tx.fm_volume is not None and mic_tx.fm_volume.name is not None)   # /api/outvol
+mic_tx.fm_volume = outvol.FmVolume(data(outvol.SETTINGS_FILE))    # MIC in FM: the volume up, the deviation needs it
+if rig_follow.holds():                                            # only the VFO of the radio: not during another one's over
+    mic_tx.fm_volume.recover()
 import dbgstats  # noqa: E402
 dbgstats.register(app)      # /api/debug/threads: SETTINGS › DEBUG (CPU of each thread, where they work)
 import sonde_remote  # noqa: E402

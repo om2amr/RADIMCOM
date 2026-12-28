@@ -4901,7 +4901,6 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .sunnoise .sdg-b.k-tune .sn-fields input { width: 58px; }
 .sunnoise .sdg-b.k-tune { max-width: 420px !important; }
 .sunnoise #snRunB { min-width: 220px; }
-.sunnoise .sn-chk { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--muted); }
 /* SUN SCAN: chart and result */
 .sunnoise .sdg-b.k-scan { --bc: #ff9a3d; }
 .sunnoise .sdg-b[hidden] { display: none; }
@@ -4913,9 +4912,10 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .sunnoise .sn-chart { display: block; max-width: 100%; height: auto; background: rgba(0, 0, 0, .3); border-radius: 4px; }   /* drawn at the size of the block (snRenderScan) */
 .sunnoise .sn-chart text { fill: var(--dim); font: 10px system-ui, sans-serif; }
 .sunnoise .sn-chart .sn-grid { stroke: rgba(255, 255, 255, .08); }
-.sunnoise .sn-chart circle { fill: #ffc14d; }
-.sunnoise .sn-chart circle.sn-back { fill: #6cc6ff; }   /* the way back */
-.sunnoise .sn-chart .sn-fitc { fill: none; stroke: #ff9a3d; stroke-width: 1.5; }
+.sunnoise .sn-r0 { --rc: #6cc6ff; } .sunnoise .sn-r1 { --rc: #ffc14d; } .sunnoise .sn-r2 { --rc: #7fd88a; }   /* the elevations, low to high */
+.sunnoise .sn-chart circle { fill: var(--rc, #ffc14d); opacity: .6; }
+.sunnoise .sn-chart .sn-line { fill: none; stroke: var(--rc, #ffc14d); stroke-width: 1.5; }
+.sunnoise .sn-scan-ax small i { font-style: normal; color: var(--rc); }
 .sunnoise .sn-chart .sn-peak { stroke: #ff5d5d; stroke-dasharray: 3 2; }
 .sunnoise .sn-apply { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 .sunnoise .sn-apply .key { align-self: flex-start; }

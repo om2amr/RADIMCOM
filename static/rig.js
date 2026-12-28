@@ -4,6 +4,7 @@
 
 var rigTimer = null;               // page poll while the page is open
 var rigFilled = false;             // the inputs were filled from the server (not again while the page is open)
+var rigCfg = null;                 // the settings as saved (Max ALC of TX LEVEL is saved with them, static/txlevel.js)
 var rigPttSaved = "off";           // PTT as saved: switching it on from OFF asks for the transmitting notice
 
 async function rigApi(path, body) {
@@ -20,7 +21,7 @@ function rigPanelOpen() {
 
 function rigSetStart() {
   rigFilled = false;
-  if (typeof ft8TxSetLoad === "function") ft8TxSetLoad();   // FT8 TX sound card block (static/ft8tx.js)
+  if (typeof ft8TxSetLoad === "function") ft8TxSetLoad();   // FT8, its level and the sound card (static/ft8tx.js)
   if (typeof huntSetLoad === "function") huntSetLoad();     // HUNT priority block (static/ft8huntset.js)
   if (typeof micTxSetLoad === "function") micTxSetLoad();   // MIC TX block (static/mictx.js)
   if (typeof bwTestLoad === "function") bwTestLoad();       // BW TEST block (static/bwtest.js)
@@ -57,6 +58,7 @@ function rigOptions(sel, list, value) {
 
 function rigRender(d) {
   const c = d.cfg || {};
+  if (d.cfg) rigCfg = d.cfg;
   rigPttSaved = c.ptt || "off";
   if (!rigFilled && d.ports) {
     rigFilled = true;
@@ -109,7 +111,7 @@ $("rigSave").addEventListener("click", async () => {
   if (ptt !== "off" && !txAck) { $("rigPtt").value = "off"; msg.textContent = "PTT left OFF"; setTimeout(() => { msg.textContent = ""; }, 3000); return; }
   try {
     await rigApi("/api/rig", { vfo: $("rigVfo").value, port: $("rigPort").value, baud: Number($("rigBaud").value), dig: $("rigDig").value,
-      ptt, tx_ack: txAck, meter: $("rigMeter").value, alc_max: Math.round(Number($("rigAlcMax").value)), ppm: Number($("rigPpm").value) || 0,
+      ptt, tx_ack: txAck, meter: $("rigMeter").value, alc_max: (rigCfg && rigCfg.alc_max) ?? 3, ppm: Number($("rigPpm").value) || 0,
       rpt_2m: $("rigRpt2").checked, rpt_2m_khz: Number($("rigRpt2Khz").value), rpt_70: $("rigRpt70").checked,
       rpt_70_khz: Number($("rigRpt70Khz").value) });
     msg.textContent = "Saved";

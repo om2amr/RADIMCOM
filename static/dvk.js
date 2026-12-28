@@ -5,7 +5,7 @@
 // The key: a click sends the message marked in KEY (the server feeds it to MIC TX's chain while this page keys PTT, as
 // TUNE does: app.js's ptt object with dvk: true), another click, PTT or SPACE stops it. A right click switches DVK /
 // DVK LOOP; LOOP sends it again after the pause until stopped, at most DVK_LOOP_MAX_S.
-// Recording: the microphone of this page (MIC TX AUDIO › Input) at MIC TX's capture rate, kept as it came; PLAY: the
+// Recording: the microphone of this page (SETTINGS › FT-897 › MIC › Input) at MIC TX's capture rate, kept as it came; PLAY: the
 // server renders it as MIC / AM / USB / LSB / FM (micsetup.playback, as MIC CHECK's PLAY). Nothing runs while idle.
 
 const DVK_LOOP_MAX_S = 600;

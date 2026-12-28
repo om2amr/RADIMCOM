@@ -396,7 +396,7 @@ class Ft8Station:
         except ft8tx.MessageError:
             return f"{call} / {grid} cannot be sent as a standard {'LQ8' if self._lq8() else 'FT8'} message"
         if not self.cfg["device"]:
-            return "no sound card chosen (SETTINGS › FT-897 › FT8 TX)"
+            return "no sound card chosen (SETTINGS › FT-897 › TX LEVEL)"
         if not self.decoder.enabled:
             return "the FT8 decoder is off"
         transmitting = self.sender is not None and self.sender.busy

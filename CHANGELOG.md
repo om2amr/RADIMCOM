@@ -6,6 +6,12 @@ Test beta (GitHub branch `1.6beta5`; continues 1.6beta4).
 
 - **SPYSERVER**: the port chips and the ROUTER line of the INTERNET block show a changed port / On / Community at once, not after
   the next refresh *(by Brano, [brjanicek](https://github.com/brjanicek), PR #40)*.
+- **COMMUNITY: listening to a Raspberry Pi and to your own devices** *(by Brano, [brjanicek](https://github.com/brjanicek), PR #39)*.
+  - The SpyServer dongles of another member's Raspberry Pi can be listened to again: USE AS SDR SOURCE on the card of the dongle
+    and in SETTINGS › SDR SOURCES, named like `Pi-SDRPI3 A`.
+  - LISTEN also works between the devices of one member (same login, another device name), marked `MY DEVICE`. It goes directly,
+    never over the relay: on the same network, or with the port open from the internet. A Pi needs the updated rtltcp manager for this.
+  - The card of a VFO or dongle no longer shows SOURCE OF VFO for another device of the member with the same letter.
 - **DECODERS**: the FT8 page is now called **FT8/LQ8** (tree, overview, tab of a running decoder).
 - **TUNE sets the level for the FT-897 by itself.** Every TUNE, the key and the one of FT8, finds the most power at which the radio's
   ALC is at most 2 of 15 and saves it as **DRIVE** of the band, for FT8, LQ8, SSB, FREEDV and CW TX.
@@ -15,13 +21,29 @@ Test beta (GitHub branch `1.6beta5`; continues 1.6beta4).
   - Both TUNE keys send 1 kHz at the strength of FT8, also when the TX frequency of FT8 is elsewhere. Not in FM and with ATUNE.
   - Checked on our FT-897 on 40 m. Cost: under 1 % of one core, only during TUNE.
 - **Too much ALC lowers the level by itself** while transmitting through the FT-897: over 0 in FREEDV, over
-  **Max ALC** (SETTINGS › FT-897 › CAT, 3 of 15 by default) in SSB and FT8 / LQ8.
+  **Max ALC** (SETTINGS › FT-897 › TX LEVEL, 3 of 15 by default) in SSB and FT8 / LQ8.
   Kept per mode and band until RADIMCOM ends or TUNE finds a new level; the sliders stay as they are set, and the level is never
   raised. Tested with a simulated radio only. Cost: one CAT read of 3 ms every 0.2 s while transmitting. See [FT-897](docs/ft897.md).
-- **ALC of the FT-897 in the VFO window:** SETTINGS › FT-897 › CAT › **TX meter** chooses PWR or ALC for the row under TX MOD; HIGH SWR
-  shows with both, the S-meter stays on PWR. The ALC is read with an undocumented CAT command, 5 times a second while transmitting
+- **ALC of the FT-897 in the VFO window:** SETTINGS › FT-897 › RADIO › **TX meter** chooses PWR or ALC for the row under TX MOD; HIGH SWR
+  shows with both, the S-meter and FM stay on PWR (a high ALC is normal in FM). The ALC is read with an undocumented CAT command, 5 times a second while transmitting
   (measured 3 ms each on the CAT line). An FT-817 is said to send the meters in another order, there the ALC would be wrong. See
   [FT-897](docs/ft897.md).
+- **Repeaters with CTCSS open again through the FT-897.** At the sound card volume right for SSB and FT8 the tone was far too weak (28 Hz of
+  deviation). With MIC on in FM the card now goes to 0 dB by itself and back in every other mode; the tone has about 640 Hz.
+  - **FM level** now moves only the voice, not the tone. **Check it:** on our radio 0 dB overmodulated (peaks of 5 kHz), −8 dB is right (2.9 kHz).
+  - The levels of SSB, FT8, LQ8, FREEDV and CW are as before.
+  - Measured on the air; OK0D (106 km) opens. Cost: two calls of about 3 ms when the mode changes. See [FT-897](docs/ft897.md#fm-and-the-ctcss-tone).
+- **SETTINGS › FT-897 rearranged** into RADIO, TX LEVEL, MIC, FM, FT8 and TEST (before CAT, FT8, AUDIO). The saved values stay.
+  - **TX LEVEL** has every transmit level in one place, with the sound card and its volume. **A change there applies at once**, without SAVE.
+  - **NOW** in it shows what goes to the radio in the mode of the VFO, e.g. `FM VOICE −8 dB → SOUND CARD 0 dB`.
+  - Cost: under 0.01 % of one core, only while the page is open.
+- **SUN SCAN of the rotor calibration works anew** (SATELLITES › SUN NOISE), in azimuth and elevation at once, in about 4 minutes. The
+  old one took the Sun for the only source; on 2 m the galaxy, the warm ground and the noise of the town pulled it tens of degrees off.
+  - It sweeps at three elevations and through the Sun, and fits the Sun, the galaxy (408 MHz sky survey), the ground and the noise
+    of the horizon together. Each error comes with its uncertainty; over ± 3° the scan is refused.
+  - Key **144.7** tunes to a clean part of 2 m. **Scan °** is now 30–60; **Beam °** is optional; Sweeps × and EL are gone.
+  - **Not confirmed on the air yet:** both scans at our station were refused because of too much local noise.
+  - Cost: 4 to 5 s of one core and about 120 MB after the scan. See [Satellites](docs/satellites.md).
 - **Docs:** a block diagram of the [transmit audio](docs/images/tx_audio.png), from the microphone, DVK, TONE and TUNE to the radio.
 
 ## Ver. 1.6beta4

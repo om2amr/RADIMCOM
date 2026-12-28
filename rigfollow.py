@@ -216,6 +216,10 @@ class RigFollow:
         self._stop = threading.Event()
         self.thread = None
 
+    def shows_alc(self):
+        """The VFO window shows the ALC: TX meter = ALC, but PWR in FM (PKT), where the ALC only holds the carrier's power."""
+        return self.cfg["meter"] == "alc" and base_mode(self.radio.get("mode") or "") not in ("FM", "PKT")
+
     def allowed(self, hz):
         """TX band name at hz or None (= no PTT): the bands of app.tx_band, with tx_wide also the radio's TX_WIDE."""
         band = self.band_of(hz) if self.band_of else None
@@ -304,7 +308,7 @@ class RigFollow:
                     self.next_swr = now + SWR_POLL_S
                     self._swr_check()
                     users = [f for f in self.alc_users if f(None)]
-                    alc = self.rig.tx_alc() if self.want_alc or users or self.cfg["meter"] == "alc" else None
+                    alc = self.rig.tx_alc() if self.want_alc or users or self.shows_alc() else None
                     self.radio["alc"] = alc
                     self.alc_n += alc is not None
                     if alc is not None:

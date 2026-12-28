@@ -115,7 +115,7 @@ opens that page. The **i** in the head of the page opens the instructions (band,
 - **Settings** (kept in the browser): **Offset** (the azimuth step to cold sky,
   default 40°, at least two beam widths: 40–50° for a 70 cm Yagi, 70–80° for a 2 m one), **Average** (seconds the noise is averaged at each point, default 10), **Cycles**
   (1–20, default 3), **Own flux SFU** (empty: the estimate from the SFI of PROPAGATION, shown greyed in the field; a measured value of Learmonth, San Vito or Penticton at a
-  nearby frequency is better and is then used as is), **Scan ±°** (default 15) and **Sweeps ×** (default 2) for SCAN.
+  nearby frequency is better and is then used as is), **Scan ±°** (30–60, default 50) and **Beam °** (empty: found by the scan) for SCAN.
 - **What is measured:** the noise floor of the whole band the SDR receives, not the S-meter: the median of the spectrum
   of every block (about 12 a second) without 10 % at each edge and the centre (`sdr.wide_noise_db`, event `wide`).
   Carriers and narrow interference are left out, and thousands of points make it far smoother than a narrow filter. A
@@ -124,25 +124,29 @@ opens that page. The **i** in the head of the page opens the instructions (band,
   to the body, waits until it is within 2°, settles 2 s, averages the noise (linear), then goes to cold sky (the same
   elevation, the azimuth + offset) and averages again. ON − OFF in dB is the Y of the cycle. **STOP** ends it and stops the rotor.
 - **Result:** Y (mean of the cycles) ± its spread and G/T, with a table of the cycles; **Log** of the steps.
-- **SCAN** (SUN SCAN block, `static/snfast.js`; **EL** ticked also in elevation): the antenna sweeps across the Sun
-  without stopping, ± **Scan °** there and back **Sweeps ×** times, in about a minute. The rotor is read 10 times a second
-  and every noise reading is put at the rotor position of its moment, against the Sun at that moment; the readings are
-  averaged in 1° bins, separately for each direction. A lag of the noise or of the position reading (the median filter
-  of rotor.py, about 0.3 s) shifts the peak in the direction of the sweep, so the beam is fitted in each direction
-  (`sunnoise.fit_scan`, a Gaussian on a flat baseline; in elevation on a sloping one): the **pointing error** (the rotor
-  reads this much too high or low on the Sun) is their mean, the lag cancelled, and half their difference is the lag,
-  shown in seconds. The result also gives the rotor position of the peak and the Sun: a peak that stays at one rotor
-  azimuth while the Sun moves is a noise source on the ground. An error larger than twice its uncertainty can be
-  applied (not with a lag over 3 s): **APPLY TO ROTOR CALIBRATION** shifts both values of the AZ calibration of RCTRL ›
-  SETTINGS (true azimuth at K3NG 0 / 450) by it, after a confirmation; the scale stays. In elevation it changes the
-  **EL offset** of RCTRL › SETTINGS (true elevation = K3NG elevation + offset, −30…+30°; the readings, the targets and
-  the satellite tracking all use the true elevation). The elevation is scanned only with the Sun at least 1.3 beam
-  widths high: lower, the bottom of the beam sees the warm ground and the fit is wrong (at 48° N: around noon, about
-  March to September). A scan whose peak is at its edge, wider than the scan or under 0.15 dB is refused.
+- **SCAN** (SUN SCAN block) finds the errors of the rotor calibration in **azimuth and elevation**, in about 4 minutes. On 2 m
+  the galaxy is as strong as the quiet Sun, and in December its centre stands only 10° beside it; the warm ground and the noise
+  of the town come on top. So the whole picture is fitted at once, not one peak:
+  - **Before it:** a fixed RF gain, the VFO with the rotor antenna, a frequency in the range of that antenna. The key **144.7**
+    tunes to a clean part of 2 m.
+  - **The sweeps** (`static/snfast.js`): in azimuth ± **Scan °** across the Sun at three elevations, and in elevation through
+    the Sun, each there and back without stopping. Every noise reading gets the rotor position and the time of its moment,
+    so the turning of the Earth during the scan does not matter.
+  - **The fit** (`suncal.py`): the Sun with its flux, the galaxy from the 408 MHz sky survey, the ground, and noise along the
+    horizon in 20° pieces, all seen through a beam with side lobes. It gives both errors, the beam width and the lag of the
+    position. **Beam °** (optional) takes the width from the data sheet.
+  - **The result:** each error with its uncertainty (`+` = the rotor reads too high). The uncertainty comes from repeating the
+    fit without each sweep, with half and twice the solar flux and with a simpler model. Over ± 3° the scan is refused: too
+    much local noise.
+  - **APPLY TO ROTOR CALIBRATION** corrects the axes whose error is over twice the uncertainty, after a confirmation: both
+    values of the AZ calibration of RCTRL › SETTINGS (the scale stays) and the **EL offset** (true elevation = K3NG
+    elevation + offset, −30…+30°).
+  - The readings of the last scan stay in `data\suncal_last.json`. Cost: 4 to 5 s of one core and about 120 MB after the
+    scan, in a process of its own with low priority; nothing while it is off.
 
 The RF gain must be fixed: START refuses with AGC or AGC+ on, and the measurement stops if one is switched on during it. The
 measurement also ends when the VFO or its frequency changes, the rotor is busy with satellite tracking, or the Sun is
-below the horizon. **Band:** 432 MHz is best (cold sky, a steady solar flux); on 144 MHz the galactic noise
+below the horizon. **Band for G/T:** 432 MHz is best (cold sky, a steady solar flux); on 144 MHz the galactic noise
 is high and changes with the direction, and the Sun often bursts on metre waves, so it is only a rough check.
 
     Sun:  G/T = 8 π k (Y − 1) / (S λ²)          S = flux at the frequency (1 SFU = 10⁻²² W/m²/Hz)

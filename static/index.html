@@ -594,7 +594,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       <div class="sdg-b cwtx" id="cwTx" hidden>
         <b>CW TX<span class="cwtx-exp" title="Experimental: a keyed audio tone through the radio's DATA input in DIG (on the air a single keyed carrier, as from the key jack; PTT held for the whole text, no QSK)">EXPERIMENTAL</span><span class="cwtx-info" id="cwTxInfo"></span></b>
         <div class="cwtx-row">
-          <button id="cwTxArm" class="key small" title="CW TX on: the radio goes to DIG (a CW VFO 1.4 kHz lower, so the carrier is reached by the tone) and the FT8 TX AUDIO card opens. Off: the radio follows the VFO as before">CW TX</button>
+          <button id="cwTxArm" class="key small" title="CW TX on: the radio goes to DIG (a CW VFO 1.4 kHz lower, so the carrier is reached by the tone) and the radio's sound card opens. Off: the radio follows the VFO as before">CW TX</button>
           <label class="wf-opt" title="Speed, words per minute (PARIS: dot = 1.2 / WPM s)">WPM <input id="cwTxWpm" type="number" min="5" max="45" step="1" value="20"></label>
           <label class="wf-opt" title="The carrier: VFO = the VFO's frequency (zero beat with what it is tuned to; TUNE puts it on the followed station), STATION = the followed station (amber row) wherever it is within the radio's TX passband">AT <select id="cwTxAt"><option value="vfo">VFO</option><option value="station">STATION</option></select></label>
           <input id="cwTxText" class="cwtx-text" maxlength="400" spellcheck="false" autocomplete="off" placeholder="CQ CQ DE OM0ABC OM0ABC K" title="Text to send (letters, digits, . , ? / = + - and prosigns as &lt;AR&gt; &lt;SK&gt; &lt;BT&gt; &lt;KN&gt;). Enter = SEND, Esc = STOP">
@@ -787,7 +787,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <button class="key small" id="ft8TxHalt" title="Stop transmitting now (PTT released at once) and switch TX off">HALT</button>
           <button class="key small" id="ft8TxCq" title="Call CQ in the chosen slot (repeats until someone answers, HALT or the 6 min TX watchdog)">CQ</button>
           <button class="key small" id="ft8TxCqDx" title="Call CQ DX in the chosen slot: &quot;CQ DX OM0ABC JN88&quot;, only stations from other continents should answer (repeats until someone answers, HALT or the 6 min TX watchdog)">CQ DX</button>
-          <button class="key small" id="ft8TxAutoCq" title="AUTO CQ: CQ now and again after every QSO (complete or given up), for the time of SETTINGS › FT-897 › FT8 › FT8 TX AUDIO › Auto CQ (5 min by default) instead of the TX watchdog; a station calling us is answered first. Keeps CQ or CQ DX as it runs (CQ / CQ DX key switches it). Off on HALT, ENABLE TX off or HUNT">AUTO CQ</button>
+          <button class="key small" id="ft8TxAutoCq" title="AUTO CQ: CQ now and again after every QSO (complete or given up), for the time of SETTINGS › FT-897 › FT8 › Auto CQ (5 min by default) instead of the TX watchdog; a station calling us is answered first. Keeps CQ or CQ DX as it runs (CQ / CQ DX key switches it). Off on HALT, ENABLE TX off or HUNT">AUTO CQ</button>
           <button class="key small" id="ft8TxTune" title="A steady tone at the TX audio frequency (at most 30 s): for the tuner and the DATA level (the ALC meter stays low)">TUNE</button>
           <span class="bands ft8tx-par" title="Our slot: EVEN = :00 / :30 (1st), ODD = :15 / :45 (2nd); answering a decode takes the other slot than the station's"><button class="key small" data-par="0">EVEN</button><button class="key small" data-par="1">ODD</button></span>
           <label class="ft8tx-hz tx" title="TX: audio frequency of our signal, 200–2650 Hz (the radio transmits dial + this; the FT-897 sends the DATA audio flat 100–2600 Hz, −3.5 dB at 2700, measured). Click in the audio waterfall, or SHIFT + click a decode">TX <input id="ft8TxHz" type="number" min="200" max="2650" step="1"></label>
@@ -3560,11 +3560,14 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <!-- ===== FT-897: the radio follows a VFO over CAT (rigfollow.py, static/rig.js) ===== -->
         <div class="set-panel rig-panel has-sub" data-set-panel="rig" role="tabpanel" hidden>
           <div class="set-subtabs" role="tablist">
-            <button class="key small on" data-set-sub="rig:cat" role="tab" aria-selected="true" title="CAT: which VFO the radio follows, port, PTT, calibration, repeater shifts; what the radio reports">CAT</button>
-            <button class="key small" data-set-sub="rig:ft8" role="tab" aria-selected="false" title="FT8 TX: the output to the radio's DATA jack, its level and volume, retries, watchdog; FT8 HUNT">FT8</button>
-            <button class="key small" data-set-sub="rig:audio" role="tab" aria-selected="false" title="AUDIO: MIC TX (the microphone through the radio), TX MON, BW TEST of the TX passband, MIC CHECK">AUDIO</button>
+            <button class="key small on" data-set-sub="rig:cat" role="tab" aria-selected="true" title="RADIO: which VFO the radio follows, port, PTT, calibration, repeater shifts; what the radio reports">RADIO</button>
+            <button class="key small" data-set-sub="rig:level" role="tab" aria-selected="false" title="TX LEVEL: every level of what is transmitted in one place: SSB, FM, FREEDV, FT8, DRIVE of the band, Max ALC, the sound card and its volume; what applies now">TX LEVEL</button>
+            <button class="key small" data-set-sub="rig:mic" role="tab" aria-selected="false" title="MIC: the microphone and its processing (gain, NR, DEXP, compressor, clipper, treble, voice band, EQ), TEST, MIC CHECK">MIC</button>
+            <button class="key small" data-set-sub="rig:fm" role="tab" aria-selected="false" title="FM: the compressor, treble and pre-emphasis of the voice in FM">FM</button>
+            <button class="key small" data-set-sub="rig:ft8" role="tab" aria-selected="false" title="FT8 / LQ8: retries, watchdog, AUTO CQ; HUNT">FT8</button>
+            <button class="key small" data-set-sub="rig:test" role="tab" aria-selected="false" title="TEST: TX MON (hear what is sent), BW TEST of the TX passband">TEST</button>
           </div>
-          <!-- ===== FT-897 › CAT ===== -->
+          <!-- ===== FT-897 › RADIO (rig:cat) ===== -->
           <div class="set-subpanel" data-set-subpanel="rig:cat" role="tabpanel">
             <div class="rig-grid rig-g-cat">
               <div class="sdg-b rig-b" id="rigCatB">
@@ -3578,9 +3581,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                     <option value="auto">WITH DECODER</option><option value="on">ALWAYS</option><option value="off">NEVER</option></select></label>
                   <label title="How the PTT key and SPACE key the radio on the VFO it follows: CAT = CAT command (audio from the MIC jack), RTS / DTR = that line of the port (this station: RTS keys the hamblaster in the DATA jack; the DATA audio goes out in DIG / PKT). OFF = never keyed">PTT <select id="rigPtt">
                     <option value="off">OFF</option><option value="cat">CAT</option><option value="rts">RTS</option><option value="dtr">DTR</option></select></label>
-                  <label title="What the VFO window shows while the radio transmits: PWR = the PO meter, ALC = the ALC meter (green 0, amber from 1 up). HIGH SWR shows with both">TX meter <select id="rigMeter">
+                  <label title="What the VFO window shows while the radio transmits: PWR = the PO meter, ALC = the ALC meter (green 0, amber from 1 up), in FM always PWR. HIGH SWR shows with both">TX meter <select id="rigMeter">
                     <option value="pwr">PWR</option><option value="alc">ALC</option></select></label>
-                  <label title="The highest ALC (0–15) allowed while transmitting SSB, DVK, FT8 and LQ8: over it the level goes down by itself, at most 10 dB. 15 = never. FREEDV always holds the ALC at 0, TUNE looks for at most 2; not in FM and CW TX. Applies from the next transmission">Max ALC <input id="rigAlcMax" type="number" min="0" max="15" step="1"></label>
                   <label title="Frequency calibration of the radio: its own error in ppm (+ = it really is higher than it shows). RADIMCOM tunes it by that much the other way, so it transmits and receives on the VFO's frequency. Measure: send TONE (1 kHz) and look where it lands on a calibrated VFO; ppm = (found − expected) Hz ÷ frequency in MHz, e.g. 100 Hz low at 28.325 MHz = −3.5">Cal <input id="rigPpm" type="number" min="-50" max="50" step="0.1"> ppm</label>
                   <label title="Repeater shift 2 m (FM): a VFO on a repeater output 145.600–145.7875 MHz (IARU R1, RV48–RV63) transmits on output + shift (standard −600 kHz). The radio is retuned to the input just before PTT and back after"><input id="rigRpt2" type="checkbox"> RPT 2 m <input id="rigRpt2Khz" class="rig-khz" type="number" step="100"> kHz</label>
                   <label title="Repeater shift 70 cm (FM): a VFO on a repeater output 438.650–439.425 MHz (IARU R1, RU368–RU399) transmits on output + shift (standard −7600 kHz). The radio is retuned to the input just before PTT and back after"><input id="rigRpt70" type="checkbox"> RPT 70 cm <input id="rigRpt70Khz" class="rig-khz" type="number" step="100"> kHz</label>
@@ -3610,114 +3612,85 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               setting for the whole station (<code>data\rig.json</code>). Cost: one CAT command per change, one read per
               second, one more every 300 ms while PTT is held.</p>
           </div>
-          <!-- ===== FT-897 › FT8 ===== -->
-          <div class="set-subpanel" data-set-subpanel="rig:ft8" role="tabpanel" hidden>
-            <div class="rig-grid rig-g-ft8">
-              <div class="sdg-b rig-b" id="ft8TxSetB">
-                <b><span>FT8 TX AUDIO · WHOLE STATION</span><span class="rig-st" id="ft8TxSetSt"></span></b>
+          <!-- ===== FT-897 › TX LEVEL (static/txlevel.js): everything here is saved at once ===== -->
+          <div class="set-subpanel" data-set-subpanel="rig:level" role="tabpanel" hidden>
+            <div class="rig-grid rig-g-level">
+              <div class="sdg-b rig-b" id="txNowB" title="The way of the audio to the radio in the mode the VFO is in now, with the levels that apply">
+                <b><span>NOW</span><span class="rig-st" id="txNowSt"></span></b>
+                <div class="tx-now" id="txNow"></div>
+              </div>
+              <div class="sdg-b rig-b" id="txLevB" data-info>
+                <b><span>LEVELS · SAVED AT ONCE</span></b>
+                <p class="note info"><b>SSB</b> — level to the DATA input in USB / LSB (radio: DIG, menu 037 DIG GAIN): the ALC meter should stay low.</p>
+                <p class="note info"><b>FM</b> — level to the DATA input in FM (radio: PKT, menu 073 PKT RATE = 1200, 071 PKT 1200): the voice only, set for ±2.5 kHz deviation. The CTCSS / DCS tone keeps its own deviation.</p>
+                <p class="note info"><b>FREEDV</b> — level of FreeDV to the DATA input, independent of SSB: at the same value as SSB its peak power is that of the voice, but it goes out without pauses like FT8, so the radio and the PA get much hotter than in SSB; −3 dB = half the power. The ALC must not move. The voice for FreeDV gets only this microphone's EQ, NR and Mic, no Comp, Clip or Treble; its loudness is then set automatically (−23 LUFS, as in FreeDV), which does not change the transmitted power.</p>
+                <p class="note info"><b>FT8</b> — level of the FT8 / LQ8 tones and of CW TX: set it with TUNE so that the radio's ALC meter stays low (no ALC action, clean signal).</p>
+                <p class="note info"><b>DRIVE</b> — how much audio the radio needs on this band for full power, kept for each band; added to SSB, FREEDV, TUNE / TONE, FT8 and CW TX (not FM). The radio's gain differs from band to band, so set it once on each: SSB as it is, press TUNE (radio's meter on PO, dummy load) and move DRIVE from the left until PO stops rising; it works at once while TUNE sends. With "–" the band is not set yet (0 dB).</p>
+                <p class="note info"><b>AUTO LEVEL</b> — leads the voice to one loudness before the compressor (USB / LSB / FM), so Comp and Clip work the same whatever Mic, the microphone's level in Windows or your distance is. It is learnt while you speak and kept. Off = the loudness depends on Mic.</p>
+                <p class="note info"><b>TONE</b> — while MIC is armed, PTT / SPACE sends a steady 1 kHz tone at the voice's peak instead of the microphone. SSB: raise the radio's 037 DIG GAIN (or SSB here) until full PO with only a little ALC, lower SSB here if the radio distorts first; FM: 071 PKT 1200 / FM here for ±2.5 kHz.</p>
+                <p class="note info"><b>2-TONE</b> — while MIC is armed, PTT / SPACE (or the TUNE key, MIC then need not be armed) sends 700 + 1900 Hz at TONE's PEP (half the average power). The transmitter's linearity: on another VFO's spectrum the 3rd-order IMD products 1200 Hz outside each tone should stay over 30 dB under each tone; if they rise, lower SSB here or the radio's power. The ALC should barely move.</p>
+                <div class="mic-sl">
+                  <span>SSB</span><input id="micTxSsb" type="range" step="0.5"><output id="micTxSsbV"></output>
+                  <span>FM voice</span><input id="micTxFm" type="range" step="0.5"><output id="micTxFmV"></output>
+                  <span>FREEDV</span><input id="micTxFdv" type="range" step="0.5"><output id="micTxFdvV"></output>
+                  <span>FT8</span><input id="ft8TxGain" type="range" min="-40" max="0" step="0.5"><output id="ft8TxGainV"></output>
+                  <span id="micTxDriveL">DRIVE</span><input id="micTxDrive" type="range" step="0.5" min="-20" max="0" value="0" disabled><output id="micTxDriveV">–</output>
+                </div>
+                <div class="rig-form">
+                  <label title="The highest ALC (0–15) allowed while transmitting SSB, DVK, FT8 and LQ8: over it the level goes down by itself, at most 10 dB. 15 = never. FREEDV always holds the ALC at 0, TUNE looks for at most 2; not in FM and CW TX. Applies from the next transmission">Max ALC <input id="rigAlcMax" type="number" min="0" max="15" step="1"></label>
+                  <label><input id="micTxAuto" type="checkbox"> AUTO LEVEL</label>
+                </div>
+                <div class="rig-ctl"><div class="keys rc-keys"><button class="key" id="micTone">TONE</button><button class="key" id="micTone2">2-TONE</button></div><span class="note" id="txLevMsg"></span></div>
+              </div>
+              <div class="sdg-b rig-b" id="txCardB">
+                <b><span>RADIO SOUND CARD · FT8, MIC, CW, TUNE</span><span class="rig-st" id="ft8TxSetSt"></span></b>
                 <div class="rig-form">
                   <label title="The sound card output wired to the radio's DATA jack (this station: the hamblaster's transformers)">Output <select id="ft8TxDev"></select></label>
-                  <label title="Level of the FT8 tones: set it with TUNE so that the radio's ALC meter stays low (no ALC action, clean signal)">Level <input id="ft8TxGain" type="number" min="-40" max="0" step="0.5"> dB</label>
-                  <label title="How many times one message of a QSO goes out without an answer before the QSO is given up (WSJT-X: 5)">Retries <input id="ft8TxRetries" type="number" min="1" max="20" step="1"></label>
-                  <label title="TX watchdog: a CQ or any FT8 transmission ends when nothing was done for this long (no click of the operator, no step of the QSO; WSJT-X Tx watchdog). HUNT starts it again with every station it calls">Watchdog <input id="ft8TxWatchdog" type="number" min="1" max="30" step="1"> min</label>
-                  <label title="AUTO CQ (DECODERS › FT8): how long it calls CQ again after every QSO, in place of the TX watchdog">Auto CQ <input id="ft8TxAutoCqMin" type="number" min="1" max="60" step="1"> min</label>
                 </div>
-                <div class="mic-sl ov-sl"><span title="Windows volume of the Output (static/outvol.js): it scales FT8, MIC and TUNE after the levels of RADIMCOM, so the TX meter of the VFO window does not see it. Green at the optimal value, amber over it (the radio's input overdriven, no more power), blue under it (less power)">Volume</span><input id="outVol" type="range" min="-65" max="0" step="0.5" disabled><output id="outVolV">—</output></div>
+                <div class="mic-sl ov-sl"><span title="Windows volume of the Output: the last step before the radio, common to FT8, MIC, DVK, CW and TUNE, after all the levels of RADIMCOM (the TX meter of the VFO window does not see it). With MIC armed in FM it goes to 0 dB by itself (the CTCSS / DCS tone needs it, the voice is lowered by as much) and back in every other mode. Green at the optimal value, amber over it (the radio's input overdriven, no more power), blue under it (less power)">Volume</span><input id="outVol" type="range" min="-65" max="0" step="0.5" disabled><output id="outVolV">—</output></div>
                 <div class="rig-form">
                   <label title="Optimal Windows volume of this output: the lowest that still gives full PO with TONE (measured 2026-12-06: PO stops rising at −34 dB). Kept per output in data\outvol.json">Optimal <input id="outVolOpt" type="number" min="-96" max="0" step="0.5"> dB</label>
                 </div>
-                <div class="rig-ctl"><div class="keys rc-keys"><button class="key accent" id="ft8TxSave">SAVE</button><button class="key" id="outVolUse" title="Set the Windows volume of the output to the optimal value">SET OPTIMAL</button></div><span class="note" id="ft8TxSetMsg"></span><span class="note" id="outVolMsg"></span></div>
-              </div>
-              <div class="sdg-b rig-b" id="huntSetB">
-                <b><span>FT8 HUNT · WHOLE STATION</span><span class="rig-st" id="huntSetSt"></span></b>
-                <div class="hunt-ord" id="huntOrd"></div>
-                <div class="rig-form">
-                  <label title="Which of the stations of one kind HUNT calls first. RARER: the country whose stations this station decoded least in the last 7 days (then the stronger). STRONGER: the best SNR (answers most likely). FARTHER: the longest distance (then the stronger)">Within a kind <select id="huntBy">
-                    <option value="rare">RARER FIRST</option><option value="snr">STRONGER FIRST</option><option value="km">FARTHER FIRST</option></select></label>
-                  <label title="HUNT goes off by itself after this time; press HUNT again to go on">Runs for <select id="huntH">
-                    <option value="1">1 h</option><option value="2">2 h</option><option value="4">4 h</option></select></label>
-                </div>
-                <div class="rig-ctl"><span class="note" id="huntSkipN" title="Stations HUNT does not call: right click a station in the FT8 decode table or the QSO window › STOP CALLING IN HUNT (the same again: CALL IN HUNT AGAIN). Kept in data\ft8_hunt_skip.json">Not called: —</span><div class="keys rc-keys"><button class="key" id="huntSkipClr" title="HUNT may call all of them again">CLEAR</button></div></div>
-                <div class="hunt-warn" title="HUNT transmits by itself, but it is not an unattended (automatic) station: the licensed operator must be at the station the whole time it runs, watching it and able to stop it at once (HALT, PTT off, the radio's power). The operator is responsible for every transmission">⚠ The operator must stay at the station while HUNT runs.</div>
-                <div class="rig-ctl"><div class="keys rc-keys"><button class="key accent" id="huntSave">SAVE</button></div><span class="note" id="huntSetMsg"></span></div>
+                <div class="rig-ctl"><div class="keys rc-keys"><button class="key" id="outVolUse" title="Set the Windows volume of the output to the optimal value">SET OPTIMAL</button></div><span class="note" id="outVolMsg"></span></div>
               </div>
             </div>
           </div>
-          <!-- ===== FT-897 › AUDIO: MIC TX, TX MON, BW TEST, MIC CHECK ===== -->
-          <div class="set-subpanel" data-set-subpanel="rig:audio" role="tabpanel" hidden>
-            <div class="rig-grid rig-g-audio">
-              <div class="sdg-b rig-b" id="txMonSetB" title="TX MON key (TX group, beside DVK): this page plays the audio going to the radio's DATA input while it is sent — FT8 tones, MIC TX, DVK, TUNE — after all the processing and levels of RADIMCOM (not the Windows volume of the output). LSB voice is turned back as spoken. ~0.4 s late: use headphones, from the speakers the microphone hears it again">
-                <b><span>TX MON · THIS PAGE</span><span class="rig-st" id="txMonSt"></span></b>
-                <div class="rig-ctl txmon-row"><span title="Loudness of TX MON on this page (kept by this browser): 0 dB = as it goes to the radio">Volume</span><input id="txMonVol" type="range" min="-20" max="30" step="1"><output id="txMonVolV"></output><span class="note" id="txMonMsg"></span></div>
-              </div>
+          <!-- ===== FT-897 › MIC: the microphone, MIC CHECK ===== -->
+          <div class="set-subpanel" data-set-subpanel="rig:mic" role="tabpanel" hidden>
+            <div class="rig-grid rig-g-mic">
               <div class="sdg-b rig-b" id="micTxSetB" data-info>
-                <b><span>MIC TX AUDIO · WHOLE STATION</span></b>
-                <p class="note info">MIC key (TX group): the microphone of this page through the radio's DATA input, on the output of FT8 TX AUDIO.</p>
+                <b><span>MICROPHONE · WHOLE STATION</span></b>
+                <p class="note info">MIC key (TX group): the microphone of this page through the radio's DATA input, on the sound card of TX LEVEL.</p>
                 <p class="note info"><b>Input</b> — the microphone of this page, kept by this browser (each PC its own); the levels are for the whole station. The names show once the browser has allowed the microphone (TEST).</p>
                 <p class="note info"><b>Mic</b> — gain of the microphone before the processing.</p>
                 <p class="note info"><b>Comp</b> — compression in USB / LSB: 0 = the envelope processor's own (threshold −14 dB); more = louder average, more background noise. MIC CHECK sets it.</p>
                 <p class="note info"><b>Clip</b> — USB / LSB: how far the voice drives the envelope clipper. The PEP stays at TONE's, the average power rises: 3 dB = +2.6 dB talk power, 5 dB = +3.5 dB; over ~6 dB the voice gets rough. 0 = only the limiter.</p>
                 <p class="note info"><b>Treble</b> — USB / LSB: a presence peak at 2.2 kHz (+3.5 dB at 1.5 kHz with 10): the consonants that carry the words on HF SSB rise over the body of the voice. After the microphone's EQ, so the same for every microphone; MIC CHECK sets +6.</p>
-                <p class="note info"><b>FM Comp</b> — compression in FM: 0 = only the limiter; more = a louder, steadier deviation, more background noise. MIC CHECK sets it (the speech's mean ~14 dB under the peak deviation).</p>
-                <p class="note info"><b>FM Treble</b> — the same presence peak in FM; 0 by MIC CHECK (FM's own pre-emphasis is the FM pre-emphasis switch).</p>
                 <p class="note info"><b>DEXP</b> — USB / LSB / FM, measured the same way in all three (in FM before the pre-emphasis): the voice under this level (dBFS after Mic) is a pause and goes down by Depth — the room's noise, fan, keyboard between the words. Too high: quiet syllables are cut; too low: the noise stays. MIC CHECK proposes it 12 dB over the room's noise.</p>
                 <p class="note info"><b>Depth</b> — how much DEXP lowers the pauses (0 = DEXP off). Opens at once with the voice, closes 150 ms after it.</p>
                 <p class="note info"><b>NR</b> — spectral noise reduction of the microphone (USB / LSB / FM): the room's noise (fan, PC, hum) goes out also under the words; DEXP only lowers the pauses. DNR: for a steady noise, learns it in the pauses (~1.5 s). NR4: follows a changing noise, smoother. The noise learnt stays from one over to the next; +32 ms delay. The slider: level 1–10, shown as how far the noise goes down where there is no voice (6–30 dB); stronger makes the voice rough, 3 as the receiver's DNR.</p>
-                <p class="note info"><b>SSB</b> — level to the DATA input in USB / LSB (radio: DIG, menu 037 DIG GAIN): the ALC meter should stay low.</p>
-                <p class="note info"><b>FM</b> — level to the DATA input in FM (radio: PKT, menu 073 PKT RATE = 1200, 071 PKT 1200): set for ±2.5 kHz deviation.</p>
-                <p class="note info"><b>FREEDV</b> — level of FreeDV to the DATA input, independent of SSB: at the same value as SSB its peak power is that of the voice, but it goes out without pauses like FT8, so the radio and the PA get much hotter than in SSB; −3 dB = half the power. The ALC must not move. The voice for FreeDV gets only this microphone's EQ, NR and Mic, no Comp, Clip or Treble; its loudness is then set automatically (−23 LUFS, as in FreeDV), which does not change the transmitted power.</p>
-                <p class="note info"><b>DRIVE</b> — how much audio the radio needs on this band for full power, kept for each band; added to SSB, FREEDV, TUNE / TONE, FT8 and CW TX (not FM). The radio's gain differs from band to band, so set it once on each: SSB as it is, press TUNE (radio's meter on PO, dummy load) and move DRIVE from the left until PO stops rising; it works at once while TUNE sends. With "–" the band is not set yet (0 dB).</p>
-                <p class="note info"><b>AUTO LEVEL</b> — leads the voice to one loudness before the compressor (USB / LSB / FM), so Comp and Clip work the same whatever Mic, the microphone's level in Windows or your distance is. It is learnt while you speak and kept. Off = the loudness depends on Mic.</p>
                 <p class="note info"><b>Listen</b> — TEST plays the processed voice here as a receiver in this mode hears it (LSB as on the air: turned over for the radio and back). Use headphones: from the speakers it goes back into the microphone and howls. OFF = only the meter, in the VFO's mode.</p>
-                <p class="note info"><b>FM pre-emphasis</b> — +6 dB/octave 300–3000 Hz, if the radio's PKT input does not add it (to be measured).</p>
                 <p class="note info"><b>Voice band</b> — drag the two lines: the high-pass (rumble, hum) and the low-pass (the SSB width, no splatter); the darkened sides are cut. During TEST the spectrum of the processed microphone: IN = the microphone itself (red at 0 dB: it clips in the browser, lower it in Windows), PK = the peak after the processing, GR = how much the compressor holds it down.</p>
                 <p class="note info"><b>TEST</b> — speak and watch the meter: the microphone goes through the same processing as on the air, but nothing is transmitted (no PTT, no sound card, the radio is not touched). Changes are saved at once while it runs.</p>
-                <p class="note info"><b>TONE</b> — while MIC is armed, PTT / SPACE sends a steady 1 kHz tone at the voice's peak instead of the microphone. SSB: raise the radio's 037 DIG GAIN (or SSB here) until full PO with only a little ALC, lower SSB here if the radio distorts first; FM: 071 PKT 1200 / FM here for ±2.5 kHz.</p>
-                <p class="note info"><b>2-TONE</b> — while MIC is armed, PTT / SPACE (or the TUNE key, MIC then need not be armed) sends 700 + 1900 Hz at TONE's PEP (half the average power). The transmitter's linearity: on another VFO's spectrum the 3rd-order IMD products 1200 Hz outside each tone should stay over 30 dB under each tone; if they rise, lower SSB here or the radio's power. The ALC should barely move.</p>
                 <div class="rig-form"><label>Input <select id="micTxDev"><option value="">Browser default</option></select></label></div>
                 <div class="mic-sl">
                   <span>Mic</span><input id="micTxMic" type="range" step="1"><output id="micTxMicV"></output>
-                  <span>Comp</span><input id="micTxComp" type="range" step="1"><output id="micTxCompV"></output>
-                  <span>Clip</span><input id="micTxClip" type="range" step="0.5"><output id="micTxClipV"></output>
-                  <span>Treble</span><input id="micTxTreble" type="range" step="1"><output id="micTxTrebleV"></output>
-                  <span>FM Comp</span><input id="micTxFmComp" type="range" step="1"><output id="micTxFmCompV"></output>
-                  <span>FM Treble</span><input id="micTxFmTreble" type="range" step="1"><output id="micTxFmTrebleV"></output>
-                  <span>DEXP</span><input id="micTxDexp" type="range" step="1"><output id="micTxDexpV"></output>
-                  <span>Depth</span><input id="micTxDexpDepth" type="range" step="1"><output id="micTxDexpDepthV"></output>
+                  <span>SSB Comp</span><input id="micTxComp" type="range" step="1"><output id="micTxCompV"></output>
                   <span>NR</span><input id="micTxNrLevel" type="range" step="1"><output id="micTxNrLevelV"></output>
-                  <span>SSB</span><input id="micTxSsb" type="range" step="0.5"><output id="micTxSsbV"></output>
-                  <span>FM</span><input id="micTxFm" type="range" step="0.5"><output id="micTxFmV"></output>
-                  <span>FREEDV</span><input id="micTxFdv" type="range" step="0.5"><output id="micTxFdvV"></output>
-                  <span id="micTxDriveL">DRIVE</span><input id="micTxDrive" type="range" step="0.5" min="-20" max="0" value="0" disabled><output id="micTxDriveV">–</output>
+                  <span>SSB Clip</span><input id="micTxClip" type="range" step="0.5"><output id="micTxClipV"></output>
+                  <span>DEXP</span><input id="micTxDexp" type="range" step="1"><output id="micTxDexpV"></output>
+                  <span>SSB Treble</span><input id="micTxTreble" type="range" step="1"><output id="micTxTrebleV"></output>
+                  <span>Depth</span><input id="micTxDexpDepth" type="range" step="1"><output id="micTxDexpDepthV"></output>
                 </div>
                 <input id="micTxLow" type="hidden"><input id="micTxHigh" type="hidden">
                 <div class="rig-form">
                   <label>Listen <select id="micTxListen"><option value="">OFF</option><option value="USB">USB</option><option value="LSB">LSB</option><option value="FM">FM</option></select></label>
                   <label>NR <select id="micTxNr"><option value="">OFF</option><option value="dnr">DNR</option><option value="nr4">NR4</option></select></label>
-                  <label><input id="micTxAuto" type="checkbox"> AUTO LEVEL</label>
-                  <label><input id="micTxPre" type="checkbox"> FM pre-emphasis</label>
                 </div>
                 <canvas id="micTestCanvas" class="mic-test"></canvas>
-                <div class="rig-ctl"><div class="keys rc-keys"><button class="key accent" id="micTxSave">SAVE</button><button class="key" id="micTest">TEST</button><button class="key" id="micTone">TONE</button><button class="key" id="micTone2">2-TONE</button></div><span class="note" id="micTxSetMsg"></span></div>
+                <div class="rig-ctl"><div class="keys rc-keys"><button class="key accent" id="micTxSave">SAVE</button><button class="key" id="micTest">TEST</button></div><span class="note" id="micTxSetMsg"></span></div>
               </div>
-              <div class="sdg-b rig-b" id="bwTestB" title="BW TEST: the radio's TX passband for the DATA audio, measured on the air: the radio transmits a sweep 100–3300 Hz for ~4 s on the VFO's frequency and a VFO receives it. The result sets the LSB shift of MIC TX, the FT8 TX range and the upper edge of the MIC TX band (data\bwtest.json)">
-                <b><span>BW TEST · TX PASSBAND · WHOLE STATION</span><span class="rig-st" id="bwTestSt"></span></b>
-                <div class="bw-row">
-                  <canvas id="bwTestCanvas" class="bw-test" title="The measured level of the DATA audio on the air, 0 dB = the best; the dashed line −3 dB, outside the passband darkened"></canvas>
-                  <div class="rig-kv">
-                    <span>Measured</span><span id="bwTestWhen">—</span>
-                    <span>Passband −3 dB</span><span id="bwTestBand">—</span>
-                    <span>LSB shift</span><span id="bwTestShift">—</span>
-                    <span>FT8 TX</span><span id="bwTestFt8">—</span>
-                  </div>
-                  <div class="bw-side">
-                    <div class="rig-form"><label title="The VFO that receives the sweep: its dongle must cover the radio's frequency (an antenna or the radio's RX tap; not overloaded)">Receiver <select id="bwTestRx"></select></label></div>
-                    <div class="hunt-warn" title="Before RUN: 1. a free frequency (the VFO the radio follows; the channel is listened to for 1 s and the test is refused when someone is there); 2. a dummy load on the radio and low power set on it (the sweep then does not go on the air and the receiver is not overloaded). It transmits ~4 s, at most 4.5 s. A receiver with a fixed gain is best; when the sweep overloads it (it clips more than before), the result is not applied">⚠ 1. a free frequency · 2. a dummy load, low power</div>
-                    <div class="rig-ctl"><div class="keys rc-keys"><button class="key accent" id="bwTestRun" title="RUN: listens to the channel for 1 s, then transmits the sweep (~4 s) and measures it">RUN</button><button class="key" id="bwTestStop" title="STOP: ends the test at once (PTT off)">STOP</button></div><span class="note" id="bwTestMsg"></span></div>
-                  </div>
-                </div>
-              </div>
-              <div class="sdg-b rig-b" id="micChkB" title="MIC CHECK: 20 s of speech set the whole MIC TX chain (nothing is transmitted). The microphone against the standard speech spectrum (ANSI S3.5-1997) gives its EQ (kept per microphone) and Mic; the recording run through the real chain with each Comp / Clip gives the most talk power without audible distortion or lifted noise (USB / LSB), the FM Comp for a steady deviation; Treble +6 (SSB) / 0 (FM). PLAY: hear the recording as it came and as receivers would. APPLY puts it all into MIC TX AUDIO">
+              <div class="sdg-b rig-b" id="micChkB" title="MIC CHECK: 20 s of speech set the whole MIC TX chain (nothing is transmitted). The microphone against the standard speech spectrum (ANSI S3.5-1997) gives its EQ (kept per microphone) and Mic; the recording run through the real chain with each Comp / Clip gives the most talk power without audible distortion or lifted noise (USB / LSB), the FM Comp for a steady deviation; Treble +6 (SSB) / 0 (FM). PLAY: hear the recording as it came and as receivers would. APPLY puts it all into MIC, FM and TX LEVEL">
                 <b><span>MIC CHECK · THE WHOLE MIC CHAIN FROM 20 s OF SPEECH</span><span class="rig-st" id="micChkSt"></span></b>
                 <div class="bw-row">
                   <div class="mc-graph">
@@ -3741,8 +3714,80 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   <div class="bw-side">
                     <div class="mic-chk-bar"><i id="micChkProg"></i></div>
                     <div class="hunt-warn" id="micChkWarn" title="Speak for 20 s as on the air: the same distance, the same loudness. Nothing is transmitted">Speak 20 s as on the air · nothing is transmitted</div>
-                    <div class="rig-ctl"><div class="keys rc-keys"><button class="key" id="micChkRun" title="CHECK: opens the microphone (TEST) and measures 20 s of speech">CHECK</button><button class="key accent" id="micChkApply" title="APPLY: this microphone's EQ, Mic, and Comp / Clip / Treble for SSB and FM into MIC TX AUDIO">APPLY</button><button class="key" id="micChkReset" title="RESET: this microphone without EQ">RESET</button></div><span class="note" id="micChkMsg"></span></div>
+                    <div class="rig-ctl"><div class="keys rc-keys"><button class="key" id="micChkRun" title="CHECK: opens the microphone (TEST) and measures 20 s of speech">CHECK</button><button class="key accent" id="micChkApply" title="APPLY: this microphone's EQ, Mic, and Comp / Clip / Treble for SSB and FM into MIC, FM and TX LEVEL">APPLY</button><button class="key" id="micChkReset" title="RESET: this microphone without EQ">RESET</button></div><span class="note" id="micChkMsg"></span></div>
                     <div class="rig-ctl"><div class="keys rc-keys" id="micChkPlay"><button class="key" data-what="mic" title="PLAY the recording as it came from the microphone (at the same peak as the processed voice). Headphones, or the microphone hears it">▶ MIC</button><button class="key" data-what="usb" title="PLAY the recording through the SSB chain and the radio's passband (BW TEST), as a USB receiver hears it (the proposal until APPLY, then the settings in use)">▶ USB</button><button class="key" data-what="lsb" title="PLAY as an LSB receiver hears it: the voice turned over goes through the radio's passband at the LSB shift − f (BW TEST), so a band not centred in the radio is heard">▶ LSB</button><button class="key" data-what="fm" title="PLAY the recording through the FM chain, as an FM receiver hears it">▶ FM</button></div><span class="note" id="micChkPlayMsg"></span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <!-- ===== FT-897 › FM: the voice in FM ===== -->
+          <div class="set-subpanel" data-set-subpanel="rig:fm" role="tabpanel" hidden>
+            <div class="rig-grid rig-g-fm">
+              <div class="sdg-b rig-b" id="micFmB" data-info>
+                <b><span>FM VOICE · WHOLE STATION</span></b>
+                <p class="note info"><b>FM Comp</b> — compression in FM: 0 = only the limiter; more = a louder, steadier deviation, more background noise. MIC CHECK sets it (the speech's mean ~14 dB under the peak deviation).</p>
+                <p class="note info"><b>FM Treble</b> — the same presence peak in FM; 0 by MIC CHECK (FM's own pre-emphasis is the FM pre-emphasis switch).</p>
+                <p class="note info"><b>FM pre-emphasis</b> — +6 dB/octave 300–3000 Hz, for a radio whose PKT input does not add it. The FT-897 adds it itself (measured): leave it off.</p>
+                <div class="mic-sl">
+                  <span>Comp</span><input id="micTxFmComp" type="range" step="1"><output id="micTxFmCompV"></output>
+                  <span>Treble</span><input id="micTxFmTreble" type="range" step="1"><output id="micTxFmTrebleV"></output>
+                </div>
+                <div class="rig-form">
+                  <label><input id="micTxPre" type="checkbox"> Pre-emphasis</label>
+                </div>
+                <div class="rig-ctl"><div class="keys rc-keys"><button class="key accent" id="micFmSave">SAVE</button></div><span class="note" id="micFmMsg"></span></div>
+              </div>
+            </div>
+          </div>
+          <!-- ===== FT-897 › FT8 ===== -->
+          <div class="set-subpanel" data-set-subpanel="rig:ft8" role="tabpanel" hidden>
+            <div class="rig-grid rig-g-ft8">
+              <div class="sdg-b rig-b" id="ft8TxSetB">
+                <b><span>FT8 TX · WHOLE STATION</span></b>
+                <div class="rig-form">
+                  <label title="How many times one message of a QSO goes out without an answer before the QSO is given up (WSJT-X: 5)">Retries <input id="ft8TxRetries" type="number" min="1" max="20" step="1"></label>
+                  <label title="TX watchdog: a CQ or any FT8 transmission ends when nothing was done for this long (no click of the operator, no step of the QSO; WSJT-X Tx watchdog). HUNT starts it again with every station it calls">Watchdog <input id="ft8TxWatchdog" type="number" min="1" max="30" step="1"> min</label>
+                  <label title="AUTO CQ (DECODERS › FT8): how long it calls CQ again after every QSO, in place of the TX watchdog">Auto CQ <input id="ft8TxAutoCqMin" type="number" min="1" max="60" step="1"> min</label>
+                </div>
+                <div class="rig-ctl"><div class="keys rc-keys"><button class="key accent" id="ft8TxSave">SAVE</button></div><span class="note" id="ft8TxSetMsg"></span></div>
+              </div>
+              <div class="sdg-b rig-b" id="huntSetB">
+                <b><span>FT8 HUNT · WHOLE STATION</span><span class="rig-st" id="huntSetSt"></span></b>
+                <div class="hunt-ord" id="huntOrd"></div>
+                <div class="rig-form">
+                  <label title="Which of the stations of one kind HUNT calls first. RARER: the country whose stations this station decoded least in the last 7 days (then the stronger). STRONGER: the best SNR (answers most likely). FARTHER: the longest distance (then the stronger)">Within a kind <select id="huntBy">
+                    <option value="rare">RARER FIRST</option><option value="snr">STRONGER FIRST</option><option value="km">FARTHER FIRST</option></select></label>
+                  <label title="HUNT goes off by itself after this time; press HUNT again to go on">Runs for <select id="huntH">
+                    <option value="1">1 h</option><option value="2">2 h</option><option value="4">4 h</option></select></label>
+                </div>
+                <div class="rig-ctl"><span class="note" id="huntSkipN" title="Stations HUNT does not call: right click a station in the FT8 decode table or the QSO window › STOP CALLING IN HUNT (the same again: CALL IN HUNT AGAIN). Kept in data\ft8_hunt_skip.json">Not called: —</span><div class="keys rc-keys"><button class="key" id="huntSkipClr" title="HUNT may call all of them again">CLEAR</button></div></div>
+                <div class="hunt-warn" title="HUNT transmits by itself, but it is not an unattended (automatic) station: the licensed operator must be at the station the whole time it runs, watching it and able to stop it at once (HALT, PTT off, the radio's power). The operator is responsible for every transmission">⚠ The operator must stay at the station while HUNT runs.</div>
+                <div class="rig-ctl"><div class="keys rc-keys"><button class="key accent" id="huntSave">SAVE</button></div><span class="note" id="huntSetMsg"></span></div>
+              </div>
+            </div>
+          </div>
+          <!-- ===== FT-897 › TEST: TX MON, BW TEST ===== -->
+          <div class="set-subpanel" data-set-subpanel="rig:test" role="tabpanel" hidden>
+            <div class="rig-grid rig-g-test">
+              <div class="sdg-b rig-b" id="txMonSetB" title="TX MON key (TX group, beside DVK): this page plays the audio going to the radio's DATA input while it is sent — FT8 tones, MIC TX, DVK, TUNE — after all the processing and levels of RADIMCOM (not the Windows volume of the output). LSB voice is turned back as spoken. ~0.4 s late: use headphones, from the speakers the microphone hears it again">
+                <b><span>TX MON · THIS PAGE</span><span class="rig-st" id="txMonSt"></span></b>
+                <div class="rig-ctl txmon-row"><span title="Loudness of TX MON on this page (kept by this browser): 0 dB = as it goes to the radio">Volume</span><input id="txMonVol" type="range" min="-20" max="30" step="1"><output id="txMonVolV"></output><span class="note" id="txMonMsg"></span></div>
+              </div>
+              <div class="sdg-b rig-b" id="bwTestB" title="BW TEST: the radio's TX passband for the DATA audio, measured on the air: the radio transmits a sweep 100–3300 Hz for ~4 s on the VFO's frequency and a VFO receives it. The result sets the LSB shift of MIC TX, the FT8 TX range and the upper edge of the MIC TX band (data\bwtest.json)">
+                <b><span>BW TEST · TX PASSBAND · WHOLE STATION</span><span class="rig-st" id="bwTestSt"></span></b>
+                <div class="bw-row">
+                  <canvas id="bwTestCanvas" class="bw-test" title="The measured level of the DATA audio on the air, 0 dB = the best; the dashed line −3 dB, outside the passband darkened"></canvas>
+                  <div class="rig-kv">
+                    <span>Measured</span><span id="bwTestWhen">—</span>
+                    <span>Passband −3 dB</span><span id="bwTestBand">—</span>
+                    <span>LSB shift</span><span id="bwTestShift">—</span>
+                    <span>FT8 TX</span><span id="bwTestFt8">—</span>
+                  </div>
+                  <div class="bw-side">
+                    <div class="rig-form"><label title="The VFO that receives the sweep: its dongle must cover the radio's frequency (an antenna or the radio's RX tap; not overloaded)">Receiver <select id="bwTestRx"></select></label></div>
+                    <div class="hunt-warn" title="Before RUN: 1. a free frequency (the VFO the radio follows; the channel is listened to for 1 s and the test is refused when someone is there); 2. a dummy load on the radio and low power set on it (the sweep then does not go on the air and the receiver is not overloaded). It transmits ~4 s, at most 4.5 s. A receiver with a fixed gain is best; when the sweep overloads it (it clips more than before), the result is not applied">⚠ 1. a free frequency · 2. a dummy load, low power</div>
+                    <div class="rig-ctl"><div class="keys rc-keys"><button class="key accent" id="bwTestRun" title="RUN: listens to the channel for 1 s, then transmits the sweep (~4 s) and measures it">RUN</button><button class="key" id="bwTestStop" title="STOP: ends the test at once (PTT off)">STOP</button></div><span class="note" id="bwTestMsg"></span></div>
                   </div>
                 </div>
               </div>
@@ -3761,7 +3806,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                   <tbody id="dvkList"></tbody>
                 </table>
               </div>
-              <div class="sdg-b rig-b" id="dvkRecB" title="Record a message from the microphone of this page (SETTINGS › FT-897 › AUDIO › MIC TX AUDIO › Input) and listen to it. Nothing is transmitted here">
+              <div class="sdg-b rig-b" id="dvkRecB" title="Record a message from the microphone of this page (SETTINGS › FT-897 › MIC › Input) and listen to it. Nothing is transmitted here">
                 <b><span>RECORD · PLAY</span><span class="rig-st" id="dvkRecSt"></span></b>
                 <div class="rig-ctl"><div class="keys rc-keys"><button class="key" id="dvkRec" title="REC: record a new message; click again to stop (at most 60 s). Speak as on the air: the same distance and loudness">● REC</button></div>
                   <div class="dvk-meter" title="The microphone's peak while recording (red: it clips, lower the microphone in Windows)"><i id="dvkLvl"></i></div>
@@ -4240,7 +4285,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/miccheck.js"></script><!-- SETTINGS › FT-897 › MIC CHECK (miccheck.py) -->
 <script src="/static/dvk.js"></script><!-- DVK key, SETTINGS › TRANSCEIVER › DVK (dvk.py) -->
 <script src="/static/txmon.js"></script><!-- TX MON key: hear the audio going to the FT-897 (txmon.py) -->
-<script src="/static/outvol.js"></script><!-- SETTINGS › FT-897 › FT8 TX AUDIO › Volume: Windows volume of the radio's output (outvol.py) -->
+<script src="/static/txlevel.js"></script><!-- SETTINGS › FT-897 › TX LEVEL › NOW: the levels that apply -->
+<script src="/static/outvol.js"></script><!-- SETTINGS › FT-897 › TX LEVEL › Volume: Windows volume of the radio's output (outvol.py) -->
 <script src="/static/catdbg.js"></script><!-- SETTINGS › DEBUG › CAT: the FT-897 CAT exchanges (catlog.py) -->
 <script src="/static/multiwatch.js"></script><!-- MULTIWATCH (multiwatch.py) -->
 <script src="/static/hamlog.js"></script><!-- HAMLOG tab, LOG key (hamlog.py) -->

@@ -93,14 +93,25 @@ Change log
 Ver. 1.6beta5
 (test beta, GitHub branch 1.6beta5; continues 1.6beta4)
 - SPYSERVER: the port chips and the ROUTER line show a changed port / On / Community at once (by Brano, brjanicek, PR #40).
+- COMMUNITY: the SpyServer dongles of another member's Raspberry Pi can be listened to again (USE AS SDR SOURCE on the card and
+  in SETTINGS > SDR SOURCES). LISTEN also works between your own devices (MY DEVICE), on the same network or with an open port;
+  a Pi needs the updated rtltcp manager for this. Cards of devices with the same VFO letter are no longer mixed up (by Brano,
+  brjanicek, PR #39).
 - DECODERS: the FT8 page is now called FT8/LQ8.
 - TUNE sets the level for the FT-897 by itself: every TUNE (the key and the one of FT8) finds the most power at which the
   radio's ALC is at most 2 of 15 and saves it as DRIVE of the band. It replaces a DRIVE set by hand. Set the power on
   the radio first and press TUNE again after changing it.
 - Too much ALC of the FT-897 lowers the level by itself while transmitting: over 0 in FREEDV, over
-  Max ALC (SETTINGS > FT-897 > CAT, default 3) in SSB and FT8 / LQ8;
+  Max ALC (SETTINGS > FT-897 > TX LEVEL, default 3) in SSB and FT8 / LQ8;
   the sliders stay as they are set.
-- ALC of the FT-897 in the VFO window: SETTINGS > FT-897 > CAT > TX meter chooses PWR or ALC.
+- ALC of the FT-897 in the VFO window: SETTINGS > FT-897 > RADIO > TX meter chooses PWR or ALC (FM: always PWR).
+- FT-897: repeaters with CTCSS open again, the tone was far too weak. With MIC on in FM the sound card goes to 0 dB by itself and
+  back in every other mode. The FM level now moves only the voice: CHECK IT, on our radio 0 dB overmodulated, -8 dB is right.
+- SETTINGS > FT-897 rearranged: RADIO, TX LEVEL, MIC, FM, FT8, TEST. TX LEVEL has every transmit level in one place; a change
+  there applies at once, without SAVE. The saved values stay.
+- SUN SCAN of the rotor calibration (SATELLITES > SUN NOISE) works anew: azimuth and elevation in about 4 minutes, with the
+  galaxy, the ground and the noise of the town taken into account. A result that is not certain enough is refused. Not
+  confirmed on the air yet.
 
 Ver. 1.6beta4
 (test beta, GitHub branch 1.6beta4; continues 1.6beta3)

@@ -639,7 +639,7 @@ function ft8ListShow(on) {
 $("ft8ListKey").addEventListener("click", () => ft8ListShow($("ft8MapList").classList.contains("ft8-list-off")));
 ft8ListShow(recall("ft8List") === "1");
 
-// ---------- SETTINGS › FT-897 › FT8 TX AUDIO ----------
+// ---------- SETTINGS › FT-897 › FT8; its level and the Output are in TX LEVEL (static/txlevel.js) ----------
 async function ft8TxSetLoad() {
   try {
     const d = await ft8TxApi(null, "/api/ft8tx/settings?devices=1");
@@ -651,18 +651,19 @@ async function ft8TxSetLoad() {
     sel.value = c.device || "";
     sel.title = sel.selectedOptions[0]?.textContent || "";
     $("ft8TxGain").value = c.gain_db;
+    ft8GainOut();
     $("ft8TxRetries").value = c.retries;
     $("ft8TxWatchdog").value = c.watchdog_min || 2;
     $("ft8TxAutoCqMin").value = c.auto_cq_min || 5;
     ft8TxText("ft8TxSetSt", d.devices_error ? d.devices_error : c.device ? "" : "no output chosen", !!d.devices_error || !c.device);
-    $("ft8TxSetB").classList.toggle("lit", !!c.device);
+    $("txCardB").classList.toggle("lit", !!c.device);
   } catch (e) { ft8TxText("ft8TxSetSt", e.message, true); }
 }
 $("ft8TxDev").addEventListener("change", (e) => { e.target.title = e.target.selectedOptions[0]?.textContent || ""; });
 $("ft8TxSave").addEventListener("click", async () => {
   const msg = $("ft8TxSetMsg");
   try {
-    await ft8TxApi({ device: $("ft8TxDev").value, gain_db: Number($("ft8TxGain").value), retries: Number($("ft8TxRetries").value),
+    await ft8TxApi({ retries: Number($("ft8TxRetries").value),
       watchdog_min: Number($("ft8TxWatchdog").value), auto_cq_min: Number($("ft8TxAutoCqMin").value) },
       "/api/ft8tx/settings");
     msg.textContent = "Saved";

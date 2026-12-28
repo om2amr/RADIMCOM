@@ -219,7 +219,7 @@ class CwTx:
                 if why:
                     raise ValueError(why)
                 if not self.device_fn():
-                    raise ValueError("no sound card chosen (SETTINGS › FT-897 › FT8 TX AUDIO)")
+                    raise ValueError("no sound card chosen (SETTINGS › FT-897 › TX LEVEL)")
                 try:
                     self.stream = self.stream_factory(self.device_fn(), float(self.gain_fn() or 0.0))
                     self._stream_key = (self.device_fn(), self.gain_fn())

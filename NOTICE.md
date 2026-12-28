@@ -95,6 +95,10 @@ that release, for at least three years after it was published. The source packag
 - The orbital elements for pass prediction (TLE, amateur group) come from CelesTrak (<https://celestrak.org/>), downloaded by the running program once a day into `data\sat_tle.txt`, those for naming GRAVES echoes (active and dead satellites, rocket bodies, debris) into `data\graves_*.txt`; they are not in the repository or the release packages.
 - The satellite status reports (SATELLITES tab) come from the AMSAT Satellite Status API (<https://status.amsat.org/>; data under CC BY 4.0), downloaded by the running program into `data\amsat_status.json`; they are not part of the package.
 - The list of satellite transmitters (SATELLITES tab, TRACK) comes from SatNOGS DB (<https://db.satnogs.org/>, Libre Space Foundation; data under CC BY-SA 4.0), downloaded by the running program once a week into `data\sat_transmitters.json`; it is not in the repository or the release packages.
+- SUN SCAN (SATELLITES tab, SUN NOISE, `suncal.py`) contains the 408 MHz all-sky survey reduced to 5° cells: C. G. T. Haslam
+  et al., A 408 MHz all-sky continuum survey, Astronomy and Astrophysics Supplement 47, 1, 1982, as reprocessed by
+  M. Remazeilles et al., An improved source-subtracted and destriped 408 MHz all-sky map, MNRAS 451, 4311, 2015, from
+  NASA LAMBDA (<https://lambda.gsfc.nasa.gov>).
 - The PROPAGATION tab (PROP key) shows space weather from the NOAA Space Weather Prediction Center
   (<https://www.swpc.noaa.gov>, public domain), downloaded by the running program into `data\spacewx`, including the
   OVATION aurora forecast and its map of the northern hemisphere, shown as NOAA draws it.

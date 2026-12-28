@@ -193,6 +193,112 @@ class TestFlow(Base):
     def pcm(self, hz=1000, n=800):
         return (tone(hz, n, amp=0.3) * 32767 / mictx.HEADROOM).astype("<i2").tobytes()
 
+    def test_fm_volume(self):
+        """The card's volume is up while MIC is armed in FM, also before PTT; back in SSB and with MIC off."""
+        import outvol
+        f, mic = self.make("FM", 145_500_000.0)
+        path, vol = os.path.join(self.dir.name, "outvol.json"), {"Realtek": -20.0}
+        moves = []
+
+        def set_db(name, db):
+            vol[name] = db
+            moves.append(db)
+        mic.fm_volume = outvol.FmVolume(path, lambda name: {"db": vol[name]}, set_db)
+        for mode, want in (("FM", 0.0), ("USB", -20.0)):
+            self.vfo.mode = mode
+            mic.arm(True)
+            self.run_steps(f)
+            self.assertEqual(vol["Realtek"], want, mode)
+            f.ptt(True)
+            self.run_steps(f, 2)
+            mic.audio(self.pcm(), 16000)
+            self.assertEqual(vol["Realtek"], want, mode)
+            f.ptt(False)
+            mic.release()
+            self.run_steps(f, 2)
+            self.assertEqual(vol["Realtek"], want, mode)
+            mic.arm(False)
+            self.assertEqual(vol["Realtek"], -20.0, mode)
+        self.assertEqual(moves, [0.0, -20.0])
+        self.vfo.mode = "FM"
+        mic.arm(True)
+        self.vfo.mode = "USB"               # the mode changes with MIC armed: the volume follows
+        time.sleep(0.8)
+        self.assertEqual(vol["Realtek"], -20.0)
+        self.vfo.mode = "FM"
+        time.sleep(0.8)
+        self.assertEqual(vol["Realtek"], 0.0)
+        mic.arm(False)
+        self.assertEqual(vol["Realtek"], -20.0)
+
+    def test_fm_voice_stays(self):
+        """The volume raised for the CTCSS tone does not raise the voice: its level on the card is as without it."""
+        import outvol
+        rms = {}
+        for start in (0.0, -20.0):
+            f, mic = self.make("FM", 145_500_000.0)
+            mic.vfo_cfg = lambda: {"ctcss": True, "ctcss_hz": 88.5}
+            vol = {"Realtek": start}
+            mic.fm_volume = outvol.FmVolume(os.path.join(self.dir.name, "v.json"), lambda name: {"db": vol[name]},
+                                            lambda name, db: vol.update({name: db}))
+            mic.arm(True)
+            self.run_steps(f)
+            f.ptt(True)
+            self.run_steps(f, 2)
+            for _ in range(20):
+                mic.audio(self.pcm(), 16000)
+            out = np.concatenate(self.streams[-1].out)[24000:]
+            rms[start] = (level_db(out, 1000, 48000) + vol["Realtek"], level_db(out, 88.5, 48000) + vol["Realtek"])
+            f.ptt(False)
+            mic.release()
+            mic.arm(False)
+        self.assertAlmostEqual(rms[-20.0][0], rms[0.0][0] - 20.0, delta=0.5)     # the voice: as the volume was set
+        self.assertAlmostEqual(rms[-20.0][1], rms[0.0][1], delta=1.0)            # the tone: full
+
+    def test_fm_level_is_the_voice(self):
+        """The FM slider moves the voice, also during the over, and not the CTCSS tone."""
+        f, mic = self.make("FM", 145_500_000.0)
+        mic.vfo_cfg = lambda: {"ctcss": True, "ctcss_hz": 88.5}
+        mic.arm(True)
+        self.run_steps(f)
+        f.ptt(True)
+        self.run_steps(f, 2)
+        got = []
+        for db in (0.0, -8.0):
+            mic.set_settings({"fm_db": db, "auto_level": False, "nr": ""})
+            n = len(self.streams[-1].out)
+            for _ in range(30):
+                mic.audio(self.pcm(), 16000)
+            out = np.concatenate(self.streams[-1].out[n:])[36000:] * self.streams[-1].gain
+            got.append((level_db(out, 1000, 48000), level_db(out, 88.5, 48000)))
+        self.assertAlmostEqual(got[1][0], got[0][0] - 8.0, delta=0.7)
+        self.assertAlmostEqual(got[1][1], got[0][1], delta=0.7)
+
+    def test_fm_volume_other_modes(self):
+        """No other mode ever gets the volume of FM: MIC armed in it, or changed to it from FM, before and during PTT."""
+        import outvol
+        for mode in ("USB", "LSB", "FREEDV", "CW", "AM"):
+            f, mic = self.make("FM", 145_500_000.0)
+            vol = {"Realtek": -20.0}
+            mic.fm_volume = outvol.FmVolume(os.path.join(self.dir.name, "v.json"), lambda name: {"db": vol[name]},
+                                            lambda name, db: vol.update({name: db}))
+            mic.arm(True)
+            self.assertEqual(vol["Realtek"], 0.0)
+            self.vfo.mode = mode
+            if mode in ("USB", "LSB"):          # PTT at once after the change, before the 0.3 s look
+                with mic.lock:
+                    mic._start(mode)
+                    self.assertEqual(vol["Realtek"], -20.0, mode)
+                mic.stop()
+            time.sleep(0.5)
+            self.assertEqual(vol["Realtek"], -20.0, mode)
+            mic.arm(False)
+            mic.arm(True)                       # armed in this mode from the start
+            time.sleep(0.4)
+            self.assertEqual(vol["Realtek"], -20.0, mode)
+            mic.arm(False)
+            self.assertEqual(vol["Realtek"], -20.0, mode)
+
     def test_voice_map(self):
         f, mic = self.make("LSB", 7_100_000.0)
         self.run_steps(f)

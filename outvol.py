@@ -1,4 +1,4 @@
-"""Windows volume of the radio's sound card output (SETTINGS › FT-897 › FT8 TX AUDIO › Volume).
+"""Windows volume of the radio's sound card output (SETTINGS › FT-897 › TX LEVEL › Volume).
 
 The audio for the radio's DATA input (FT8 TX, MIC, TUNE) is scaled by the Windows volume of its output after RADIMCOM's
 own level, so the TX meter of the VFO window cannot see it. Too low: the radio does not reach full power; too high: its
@@ -171,8 +171,11 @@ def load(path):
             d = json.load(f)
     except (OSError, ValueError):
         d = {}
-    opt = d.get("optimal") if isinstance(d, dict) else None
-    return {"optimal": {str(k): float(v) for k, v in opt.items()} if isinstance(opt, dict) else {}}
+    part = lambda k: d.get(k) if isinstance(d, dict) and isinstance(d.get(k), dict) else {}  # noqa: E731
+    out = {"optimal": {str(k): float(v) for k, v in part("optimal").items()}}
+    if part("restore"):
+        out["restore"] = {str(k): float(v) for k, v in part("restore").items()}
+    return out
 
 
 def save(path, cfg):
@@ -182,9 +185,69 @@ def save(path, cfg):
     os.replace(tmp, path)
 
 
-def register(app, path, device_fn, same_host):
+class FmVolume:
+    """The volume of the radio's output while MIC is armed in FM, for the CTCSS / DCS tone. The radio's PKT input adds a
+    pre-emphasis of 6 dB/octave: at the volume that suits the voice (-20 dB here) an 88.5 Hz tone is lost (28 Hz of
+    deviation, measured 2026-12-28) and cannot be made louder in the samples. So up() sets FM_DB, `raised` says by how
+    much, mictx.py turns the voice down by just that (its deviation stays), and back() returns the volume that was there. It is kept in the settings file meanwhile: after a crash recover() returns it.
+    Cost: a few COM calls (~7 ms each) when FM with MIC begins and ends."""
+
+    FM_DB = 0.0
+
+    def __init__(self, path, get_fn=get, set_fn=set_db):
+        self.path, self.get, self.set = path, get_fn, set_fn
+        self.name = None                # the output whose volume is up now
+        self.raised = 0.0               # ... by how many dB
+
+    def _keep(self, name, db):
+        cfg = load(self.path)
+        kept = cfg.pop("restore", {})
+        kept.pop(name, None)
+        if db is not None:
+            kept[name] = db
+        if kept:
+            cfg["restore"] = kept
+        save(self.path, cfg)
+
+    def up(self, name):
+        if self.name is not None:
+            if self.name == name:
+                return
+            self.back()
+        db = self.get(name)["db"]
+        if abs(db - self.FM_DB) < 0.5:
+            return
+        self._keep(name, db)            # on the disk before the volume moves
+        self.name = name
+        self.set(name, self.FM_DB)
+        self.raised = self.FM_DB - db
+        _cache["at"] = -1e9
+
+    def back(self):
+        if self.name is not None:
+            self._back(self.name)
+            self.name, self.raised = None, 0.0
+            _cache["at"] = -1e9
+
+    def _back(self, name):
+        db = load(self.path).get("restore", {}).get(name)
+        if db is not None and abs(self.get(name)["db"] - self.FM_DB) < 0.5:   # else it was moved by hand meanwhile: stays
+            self.set(name, db)
+        self._keep(name, None)
+
+    def recover(self):
+        """At the start of the server: a volume left up by a crash."""
+        for name in load(self.path).get("restore", {}):
+            try:
+                self._back(name)
+            except (LookupError, OSError, ValueError) as e:
+                print(f"volume of {name} not returned: {e}")
+
+
+def register(app, path, device_fn, same_host, fm_up=lambda: False):
     """/api/outvol: GET {device, db, min_db, max_db, mute, optimal_db}; POST {db} sets the volume, {optimal_db}
-    (a number, or null to forget it) keeps the optimum of the card, {apply_optimal: true} sets the volume to it."""
+    (a number, or null to forget it) keeps the optimum of the card, {apply_optimal: true} sets the volume to it.
+    fm_up(): FmVolume holds the volume up now; a POST that moves it is refused then (it would be left where it is)."""
     from flask import jsonify, request
 
     @app.route("/api/outvol", methods=["GET", "POST"])
@@ -208,6 +271,8 @@ def register(app, path, device_fn, same_host):
                             raise ValueError("optimal -96..0 dB")
                         cfg["optimal"][dev] = round(o, 1)
                     save(path, cfg)
+                if fm_up() and (body.get("apply_optimal") or "db" in body):
+                    raise ValueError("MIC is armed in FM: the volume is set by itself")
                 if body.get("apply_optimal"):
                     if dev not in cfg["optimal"]:
                         raise LookupError("no optimal volume measured for this output")
@@ -219,6 +284,6 @@ def register(app, path, device_fn, same_host):
             else:
                 d = get(dev)
         except (LookupError, ValueError, TypeError, OSError) as e:
-            return jsonify({"device": dev, "optimal_db": cfg["optimal"].get(dev), "error": str(e)}), \
+            return jsonify({"device": dev, "optimal_db": cfg["optimal"].get(dev), "fm_up": bool(fm_up()), "error": str(e)}), \
                 400 if request.method == "POST" else 200
-        return jsonify(dict(d, device=dev, optimal_db=cfg["optimal"].get(dev)))
+        return jsonify(dict(d, device=dev, optimal_db=cfg["optimal"].get(dev), fm_up=bool(fm_up())))

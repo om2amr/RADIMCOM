@@ -87,7 +87,7 @@ box(534, 156, 432, 72, "data\\dvk\\<id>.wav", ["the EQ of its microphone; its ow
 
 # ---------- MIC TX ----------
 group(40, 285, 1255, 1085, "MIC TX", FILL["mic"], "")
-text(140, 311, "SETTINGS › FT-897 › MIC TX AUDIO (mictx.py)", 14, MUTE)
+text(140, 311, "FT-897 › MIC, FM, TX LEVEL (mictx.py)", 14, MUTE)
 for x, n, k in ((A, "SSB: USB, LSB", "ssb"), (B, "FM", "fm"), (F, "FREEDV: RADE V1, V2", "fdv")):
     rect(x - 5, 326, BW + 10, 1036, fill=FILL[k], stroke="#d5dbe1", r=10)
     text(x + BW / 2, 349, n, 17, weight=700, anchor="middle")
@@ -163,7 +163,7 @@ rect(A, 1138, F + BW - A, 42, fill="#fff", stroke=C["tone"])
 text((A + F + BW) / 2, 1164, "voice   or   TONE / 2-TONE", 15, weight=700, anchor="middle")
 down("A", 1180, 1204); down("B", 1180, 1204); down("F", 1180, 1288)
 box(A, 1204, BW, 60, "USB: as it is", ["LSB: spectrum turned over (a → 2900 − a),", "the radio is tuned 2.9 kHz lower"])
-box(B, 1204, BW, 60, "+ CTCSS / DCS", ["TSQ-C / TSQ-D of the VFO, 0.12;", "DCS with the polarity turned over"])
+box(B, 1204, BW, 60, "+ CTCSS / DCS", ["TSQ-C / TSQ-D of the VFO, 0.25;", "DCS with the polarity turned over"])
 down("A", 1264, 1288); down("B", 1264, 1288)
 box(A, 1288, B + BW - A, 60, "Peak limiter 0.9, then ×3 to the card's rate", ["16 → 48 kHz, 85-tap low-pass"])
 box(F, 1288, BW, 60, "×3 to the card's rate", ["16 → 48 kHz"])
@@ -240,10 +240,10 @@ path([(c["T"], 1395), (mid["K"] + 90, 1395), (mid["K"] + 90, LY)], "ctl", dash="
 for k in "UD":
     path([(mid[k] + 90, 1395), (mid[k] + 90, LY)], "ctl", dash="7 5")
 for k, n, ls in (("A", "Level SSB", ["−40…0 dB (−10)", "+ DRIVE − ALC cut"]),
-                 ("B", "Level FM", ["−40…0 dB (−10) = the deviation", "no DRIVE, no cut"]),
+                 ("B", "Level FM voice", ["−40…0 dB (−10) = the deviation", "not the tone; no DRIVE, no cut"]),
                  ("F", "Level FREEDV", ["−40…0 dB (−25)", "+ DRIVE − ALC cut"]),
                  ("U", "Level FT8 + DRIVE", ["ATUNE, BW TEST: SSB + DRIVE", "FM: bare carrier"]),
-                 ("D", "Level FT8", ["FT8 TX AUDIO › Level (−10)", "+ DRIVE − ALC cut"]),
+                 ("D", "Level FT8", ["TX LEVEL › FT8 (−10)", "+ DRIVE − ALC cut"]),
                  ("K", "Level FT8", ["the same slider", "+ DRIVE"])):
     box(gx[k], LY, BW if k in "ABF" else UB, LH, n, ls, fill=FILL["lvl"], size=16)
 box(T, LY, BW, LH, "DRIVE of the band", ["0…−20 dB, one value per band for all", "modes but FM (txdrive.py)"], fill=FILL["lvl"], size=16)
@@ -254,12 +254,12 @@ for k in "ABFUDK":
     path([(mid[k], LY + LH), (mid[k], BUS)], "tone" if k == "U" else "audio", end=False)
 path([(mid["A"], BUS), (mid["K"], BUS)], "audio", end=False)
 path([(c["B"], BUS), (c["B"], 1590)], "audio")
-box(A, 1590, F + BW - A, 64, "Sound card output (txaudio.py)", ["FT8 TX AUDIO › Output, one for all modes; only one of them sends at a time",
+box(A, 1590, F + BW - A, 64, "Sound card output (txaudio.py)", ["TX LEVEL › Output, one for all modes; only one of them sends at a time",
                                                             "voice and tones: a stream starting with a buffer of 120 ms (FREEDV up to 1.5 s)"], fill=FILL["hw"])
 box(T, 1590, BW, 64, "TX MOD, TX MON", ["the peak of this audio in the VFO", "window; listening to it"])
 path([(F + BW, 1622), (T, 1622)], "audio")
 down("B", 1654, 1678)
-box(A, 1678, F + BW - A, 50, "Windows volume of that output", ["FT8 TX AUDIO › Volume, Optimal (outvol.py)"], fill=FILL["hw"])
+box(A, 1678, F + BW - A, 50, "Windows volume of that output", ["TX LEVEL › Volume, Optimal; FM with MIC on: 0 dB by itself, the voice lowered by as much (outvol.py)"], fill=FILL["hw"])
 down("B", 1728, 1752)
 box(A, 1752, F + BW - A, 50, "Cable to the DATA jack of the radio", ["for all modes; the MIC jack is not used"], fill=FILL["hw"])
 

@@ -566,6 +566,24 @@ class TestHighSwr(Base):
         self.run_steps(f, 20, dt=0.1)
         self.assertEqual(self.bd_count(), n)                 # never in receive
 
+    def test_no_alc_in_fm(self):
+        f = self.keyed()
+        self.set_meter(f, "alc")
+        for mode, shown in (("DIG", True), ("FM", False), ("FMN", False), ("PKT", False), ("PKTN", False), ("USB", True)):
+            f.radio["mode"] = mode
+            self.assertEqual(f.shows_alc(), shown, mode)
+        code = self.radio.mode
+        self.radio.mode = rig897.MODES["PKT"]
+        self.held(f, 1.5)
+        n = self.bd_count()
+        self.held(f, 1.5)
+        self.assertTrue(self.radio.ptt)
+        self.assertEqual(self.bd_count(), n)                 # not even asked for
+        self.assertIsNone(f.radio["alc"])
+        self.radio.mode = code
+        self.held(f, 3)
+        self.assertEqual(f.radio["alc"], 6)
+
     def test_radio_without_alc(self):
         self.radio.alc = None
         f = self.keyed()

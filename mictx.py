@@ -88,7 +88,7 @@ TONE_PEAK = 0.8         # its peak = the voice's peak after the limiter (~ -2 dB
 # power is half of it. On the air the transmitter's IMD shows as products at f1 - (f2 - f1) and f2 + (f2 - f1)
 FT8_PEAK = 0.5          # the peak of the FT8 audio (ft8tx.waveform)
 TWO_TONE_HZ = (700.0, 1900.0)
-SUB_LEVEL = 0.12        # CTCSS / DCS under the FM voice: ~15 % of the voice's peak
+SUB_LEVEL = 0.25        # CTCSS / DCS under the FM voice: ~600 Hz of deviation (0.12 = 291 Hz measured on the air 2026-12-28)
 # The sound card + the FT-897's DATA input (PKT) turn the deviation over: a DCS 023N sent as tonesq decodes it came
 # back on the air as 023I (IQ of another VFO, phase of the code's harmonics, 2026-12-05). The code goes out inverted.
 DCS_TX_INVERT = True
@@ -270,7 +270,7 @@ class Up:
 
 class SubTone:
     """The VFO's CTCSS tone (TSQ-C) or DCS code (TSQ-D) under the voice while transmitting FM, as a radio sends its
-    tone squelch. CTCSS: a sine at SUB_LEVEL (~15 % of the voice's peak deviation: ~0.35 kHz of ±2.5 kHz). DCS: the
+    tone squelch. CTCSS: a sine at SUB_LEVEL (~0.6 kHz of deviation; wide FM repeaters expect 0.5-0.75 kHz). DCS: the
     23-bit word of tonesq.dcs_word at 134.4 bit/s, bit 0 first, N = bit 1 up (as tonesq decodes it), NRZ through a
     300 Hz low-pass. The voice's own high-pass (low_hz) keeps the sub-audio band free for it."""
 
@@ -442,6 +442,8 @@ class MicTx:
         self.auto = None                # txauto.AlcTune: TUNE finds DRIVE of the band (set by app.py)
         self.guard = txauto.AlcGuard()  # less level while the radio's ALC is over the limit of the mode
         self.band_fn = lambda: ""       # the band on the air (txdrive.py, set by app.py)
+        self.fm_volume = None           # outvol.FmVolume (set by app.py): the card's Windows volume for FM
+        self._vol_thread = None         # ... follows the mode while MIC is armed (_vol_watch)
         if hasattr(follow, "alc_users"):
             follow.alc_users.append(self.alc_reading)
         self.ft8_db = lambda: 0.0       # the level of FT8 without DRIVE (set by app.py): TUNE sends the same peak
@@ -464,7 +466,7 @@ class MicTx:
         """The page's capture rate: the output card's rate / UP (asked again only when the card changes)."""
         dev = self.device_fn()
         if not dev:
-            raise ValueError("no sound card for the DATA input (SETTINGS › FT-897 › FT8 TX AUDIO › Output)")
+            raise ValueError("no sound card for the DATA input (SETTINGS › FT-897 › TX LEVEL › Output)")
         if getattr(self, "_rate_dev", None) != dev:
             rate = self.card_rate(dev)
             if rate % UP:
@@ -511,6 +513,10 @@ class MicTx:
                 self.tuning = self._tune_armed = False     # MIC off ends TUNE too
                 self._close_stream()
             self.follow.voice = bool(on)
+            self._fm_volume(self._fm_ready())
+            if on and self.fm_volume is not None and (self._vol_thread is None or not self._vol_thread.is_alive()):
+                self._vol_thread = threading.Thread(target=self._vol_watch, name="mictx-volume", daemon=True)
+                self._vol_thread.start()
         if self.on_change:
             self.on_change()
 
@@ -577,7 +583,10 @@ class MicTx:
         return db if mode == "FM" else db + self.drive_fn()
 
     def _over_db(self, s):
-        """The level of the over s, less the cut because of the ALC."""
+        """The level of the over s, less the cut because of the ALC. FM: 0, its level is only the voice's (audio()):
+        the CTCSS / DCS tone keeps its deviation whatever the FM slider is."""
+        if s["mode"] == "FM":
+            return 0.0
         db = self._level_db(s["mode"])
         return self.guard.level(db) if s.get("guard") else db
 
@@ -600,6 +609,7 @@ class MicTx:
             self.guard.begin((self.fdv.version(self.follow.get_vfo()[0]) if fdv else "SSB", self.band_fn()),
                              txauto.FDV_LIMIT if fdv else self.follow.cfg["alc_max"])
         self._open_stream()             # armed before a restart of the card (e.g. closed after an error) or a new card
+        self._fm_volume(mode == "FM")
         self.stream.gain = np.float32(10 ** (self._over_db(s) / 20))
         self.stream.splice()            # new settings while the voice goes out: its filters start again
         s["stream"], s["u0"] = self.stream, getattr(self.stream, "underruns", 0)
@@ -613,6 +623,34 @@ class MicTx:
             s["enc"] = self.fdv.begin(self.follow.get_vfo()[0], self.rate_in,
                                       lambda y: stream.write(up.process(np.clip(y, -TONE_PEAK, TONE_PEAK))))
         self.session = s
+
+    def _fm_volume(self, up):
+        """The card's volume up for FM / back to where it was. Not possible: the over goes out as it is."""
+        if self.fm_volume is None:
+            return
+        try:
+            if up:
+                self.fm_volume.up(self._stream_dev)
+            else:
+                self.fm_volume.back()
+        except (LookupError, OSError, ValueError) as e:
+            self.follow.cat.note(f"FM: the volume of the sound card was not {'raised' if up else 'returned'}: {e}", False)
+
+    def _fm_ready(self):
+        """MIC is armed and the VFO is in FM: the volume is up already before PTT. Raised only with the first block of
+        an over, a repeater with CTCSS did not open (2026-12-28: 0 of 2; up before PTT: 8 of 8)."""
+        try:
+            return bool(self.armed and self.follow.get_vfo()[1] == "FM")
+        except Exception:  # noqa: BLE001  the mode is not known: the volume of the other modes
+            return False
+
+    def _vol_watch(self):
+        """While MIC is armed: the volume follows the mode of the VFO (a look every 0.3 s, nothing while MIC is off)."""
+        while self.armed:
+            time.sleep(0.3)
+            with self.lock:
+                if self.session is None and not self.tail and not self.follow.transmitting():
+                    self._fm_volume(self._fm_ready())
 
     def _drop_encoder(self, s):
         """The FreeDV encoder of a session ended (at the end of the over, or without it when TX was cut)."""
@@ -668,6 +706,7 @@ class MicTx:
             try:
                 f.ptt(False, now=True)
             finally:
+                self._fm_volume(self._fm_ready())
                 self.tail = False
                 self._drop_encoder(s)
                 self._keep_last(s)
@@ -727,6 +766,7 @@ class MicTx:
         with self.lock:
             s, self.session = self.session, None
             if s is not None:             # the card's stream stays open (silence) while MIC is armed
+                self._fm_volume(self._fm_ready())
                 self._drop_encoder(s)
                 self._keep_last(s)
 
@@ -827,9 +867,11 @@ class MicTx:
                 y = TONE_PEAK * np.sin(ph)
                 if s.get("ssb") is not None:
                     s["z"] = TONE_PEAK * np.exp(1j * (ph - np.pi / 2))   # real part = the sine; envelope TONE_PEAK
-            if s.get("sub") is not None:
-                y = y + s["sub"].make(len(y))
-            m = self._meter(s, y, x_in)
+            tone = s["sub"].make(len(y)) if s.get("sub") is not None else 0.0
+            m = self._meter(s, y + tone, x_in)
+            if mode == "FM":            # the voice at the FM level; the volume is up for the tone only, not for it
+                y = y * 10 ** ((self.cfg["fm_db"] - (self.fm_volume.raised if self.fm_volume is not None else 0.0)) / 20)
+            y = y + tone
             if s.get("sub") is not None:
                 m["sub"] = s["sub"].label
             if s.get("ssb") is not None:
@@ -887,6 +929,7 @@ class MicTx:
                 self.capture_rate()     # a card changed while armed: TUNE plays on the new one
                 self._open_stream()
                 self.stop()
+                self._fm_volume(self._fm_ready())
                 self.tuning = True
                 self.follow.tune_hold = src is None   # HIGH SWR does not end a TUNE (rigfollow: the tuner needs it)
                 self._tune_thread = threading.Thread(target=self._tune_run, name="mictx-tune", daemon=True)

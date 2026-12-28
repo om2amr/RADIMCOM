@@ -1,4 +1,4 @@
-"""DRIVE: how much audio the FT-897 needs for full power, one value per band (SETTINGS › FT-897 › AUDIO › MIC TX AUDIO).
+"""DRIVE: how much audio the FT-897 needs for full power, one value per band (SETTINGS › FT-897 › TX LEVEL).
 
 The radio's gain from the DATA input to the antenna is not the same on every band (this station, 2026-12-27: FreeDV just
 under the ALC at -9 dB on 80 m and at -2.5 dB on 10 m), so one level is too much on one band and too little on another.
