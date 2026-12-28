@@ -6,6 +6,7 @@ Test beta (GitHub branch `1.6beta5`; continues 1.6beta4).
 
 - **SPYSERVER**: the port chips and the ROUTER line of the INTERNET block show a changed port / On / Community at once, not after
   the next refresh *(by Brano, [brjanicek](https://github.com/brjanicek), PR #40)*.
+- **DECODERS**: the FT8 page is now called **FT8/LQ8** (tree, overview, tab of a running decoder).
 
 ## Ver. 1.6beta4
 
