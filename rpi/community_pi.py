@@ -565,7 +565,7 @@ class Community:
         except (ValueError, RecursionError):
             return None
         if not isinstance(m, dict) or not isinstance(m.get("id"), str) or len(m["id"]) > 40 \
-                or who == self.cfg["userid"] or not UID_RE.fullmatch(who) or not self._take(who, m):
+                or not UID_RE.fullmatch(who) or not self._take(who, m):     # who == my own uid: another device of mine (a Pi never asks itself)
             return None
         t = threading.Thread(target=self.answer, args=(letter, who, m["id"]), name="community-listen", daemon=True)
         t.start()
@@ -598,7 +598,7 @@ class Community:
             self._check([port])                             # the public address may have changed
         msg = {"op": "ticket", "uid": who, "nick": who.rsplit("-", 1)[0]}
         sid = ""
-        if self.relay and self.ports.get(port) is not True:
+        if self.relay and self.ports.get(port) is not True and who != self.cfg["userid"]:      # the relay refuses the owner himself
             try:
                 sid = str(self.api("me/relay", {"vfo": f"Pi-{self.host()[:61]}/{letter}", "listener": who})["id"])
             except (OSError, ValueError, KeyError) as e:

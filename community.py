@@ -482,7 +482,7 @@ class Community:
              "error": self.conn["error"], "ann": u.ann}
         if rev is None:
             return d
-        d.update(rev=u.rev, uid=c["userid"], tx_h=self.txn.hour(), rx_h=u.rx.hour())
+        d.update(rev=u.rev, uid=c["userid"], device=c["device"], tx_h=self.txn.hour(), rx_h=u.rx.hour())
         if rev != u.rev:
             st = station.load()
             here = (st["lat"], st["lon"]) if self.has_place() else None
