@@ -4,6 +4,25 @@
 
 Test beta (GitHub branch `1.6beta6`; continues 1.6beta5).
 
+- **FIND_ME (ROTOR CONTROL › FIND_ME): the direction of the tuned signal.** The antenna turns once all the way round and back, and the
+  page shows the azimuth where the signal is strongest, with a chart over 0–360° and a polar plot of all directions.
+  - The two passes are compared with each other: this removes the delay between the position and the level, and shows whether the
+    signal was steady. A second strong direction (often a reflection) is listed too.
+  - Optional **ELEVATION**: then the antenna goes to the azimuth found and up to 90° and down.
+  - AGC+ and the gain are held during the run and come back after it; the antenna returns to where it was. The last 30 results are saved.
+  - Works on a VFO with the rotor antenna and its S-meter, so with any signal, best with one that transmits all the time.
+  - Tested with a real rotor and signal in azimuth; the elevation part only in a simulation. Cost: nothing while it does not run,
+    about 1 % of one core (calculated) during a run, under 1 MB.
+- **TETRA decoder, EXPERIMENTAL (DECODERS › UTILITY › TETRA):** the cell and its neighbours, the four timeslots, calls and short messages
+  of a TETRA base station, and the voice of clear calls.
+  - **Nothing is decrypted:** encrypted calls are marked ENC and stay muted. Voice and messages are not recorded or logged. "Not
+    encrypted" does not mean public: receive only what the law of your country allows.
+  - HEAR picks the timeslot, AFC keeps the VFO on the carrier, a click on another carrier or a cell tunes to it. The cells heard are
+    kept with your notes; TETRA can be the decoder of a memory.
+  - Optional in the setup, off by default. The speech codec of ETSI is not in the package: the setup or `install_tetra.bat` downloads
+    it from etsi.org and compiles it on your PC. Without it everything but the voice works.
+  - Tested on real cells in Slovakia and Austria; the voice only with synthetic signals so far. Cost: about 0.6 % of one core and
+    3 MB, with voice 0.3 % and 3 MB more; nothing while it is off.
 - **Memories keep the CTCSS tone or DCS code.** Recalling an FM memory sets the TSQ-C / TSQ-D keys; one without a tone switches them off.
   - A tone written in the note or the name (`CTCSS 88.5`, `(T88.5)`, `DCS 023`) is taken over by itself, also on import. A tone
     removed from the memory stays removed.

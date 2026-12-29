@@ -18,7 +18,7 @@
 | [Yaesu FT-897](ft897.md) | CAT follow of a VFO, PTT, HIGH SWR guard, MIC (voice from the page), TUNE, ATUNE (a tuner learns a whole band), FT8 TX like WSJT-X, HUNT, repeater shift, CTCSS / DCS, CAT log |
 | [HAMLOG](hamlog.md) | the station log: FT8 QSOs by themselves, typed-in QSOs, imports, ADIF export, QRZ.com, QSL (LoTW, eQSL, QRZ.com), eQSL AUTO UPLOAD, DX spot, CONTEST log (Cabrillo / EDI), SPEC + WF |
 | [Mobile page (/m)](mobile.md) | a light page for a phone: one VFO, waterfall, audio as MP3, memories |
-| [Satellite tracking](satellites.md) | passes, map, Doppler correction, K3NG rotor, rotor control map (RCTRL) |
+| [Satellite tracking](satellites.md) | passes, map, Doppler correction, K3NG rotor, rotor control map (RCTRL), FIND_ME |
 | [Development](development.md) | block diagram, files, the `data\` folder, backup and upgrade |
 
 Decoders:
@@ -39,6 +39,7 @@ Decoders:
 | [FREEDV](decoders/freedv.md) | digital voice of radio amateurs on HF (RADE V2 / V1): receiving, transmitting, FreeDV Reporter |
 | [ISM](decoders/ism.md) | 433 / 868 MHz devices via rtl_433 |
 | [CELLS](decoders/cells.md) | GSM, LTE and NB-IoT cells: the information the base stations broadcast, sweep of the mobile bands, own decoder |
+| [TETRA](decoders/tetra.md) | experimental: cells, timeslots, calls, messages and clear voice of a TETRA base station, no decryption |
 | [GPS](decoders/gps.md) | GPS L1 C/A: satellites, position fix, GPS time, SYNC PC, clock error of the dongle, via pocket_trk of PocketSDR |
 | [METEOR-M](decoders/meteor-m.md) | pictures of the weather satellites Meteor-M N2-3 and N2-4 (LRPT, 137 MHz), borders, on a 3D globe |
 | [MSK144](decoders/msk144.md) | Meteor scatter (MSK144) on 6 m and 2 m, own decoder, no PC clock needed |

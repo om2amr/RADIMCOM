@@ -37,6 +37,8 @@
 <link rel="stylesheet" href="/static/amsatstat.css"><!-- SATELLITES: AMSAT status, HEARD (amsatstat.js) -->
 <link rel="stylesheet" href="/static/audiolat.css"><!-- SETTINGS › RADIMCOM › AUDIO LATENCY (audiolat.js) -->
 <link rel="stylesheet" href="/static/gnss.css"><!-- DECODERS › GPS (gnss.js) -->
+<link rel="stylesheet" href="/static/findme.css"><!-- ROTOR CONTROL › FIND_ME (findme.js) -->
+<link rel="stylesheet" href="/static/tetra.css"><!-- DECODERS › TETRA (tetra.js) -->
 <link rel="stylesheet" href="/static/lrpt.css"><!-- DECODERS › METEOR-M (lrpt.js) -->
 <link rel="stylesheet" href="/static/multivfo.css"><!-- MULTI VFO: more VFOs in the spectrum (multivfo.js) -->
 <!-- SET → SKINS: the chosen finish is applied before the first paint (app.js keeps it up to date) -->
@@ -1004,6 +1006,39 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           </table>
           <div id="gnssEmpty" class="ft8-empty">No satellites yet. Switch GPS ON: the first ones come in seconds, the first fix in 1–3 minutes.</div></div>
         </div>
+      </div>
+    </section>
+
+    <!-- TETRA (tetra.py + lib\tetra\tetra_rx.exe: cell, timeslots, calls, messages, voice of clear calls); static/tetra.js, tetra.css -->
+    <section class="card ft8 tetra" id="tetraCard" data-dec="tetra" hidden>
+      <div class="ft8-head">
+        <label class="key small toggle" data-dec-on="tetra" title="TETRA decoder on/off: tune the VFO to a TETRA carrier (a steady 25 kHz wide block); any mode"><input id="tetraOn" type="checkbox">ON</label>
+        <label class="wf-opt" title="The timeslot to be heard. AUTO: the first clear call, until it ends">HEAR <select id="tetraSlot"><option value="auto">AUTO</option><option value="1">SLOT 1</option><option value="2">SLOT 2</option><option value="3">SLOT 3</option><option value="4">SLOT 4</option></select></label>
+        <label class="wf-opt" title="AFC: when a carrier is locked, the VFO is tuned exactly to it (off by 250 Hz or more, up to about 6 kHz)"><input type="checkbox" id="tetraAfc">AFC</label>
+        <button id="tetraClear" class="key small" title="Clear the calls and messages">CLR</button>
+      </div>
+      <p class="note"><b>EXPERIMENTAL.</b> Clear TETRA only: nothing is decrypted, encrypted calls stay muted. Not encrypted does not mean public:
+        receive only what the law of your country allows. Voice and messages are not recorded, logged or shared.</p>
+      <div class="tetra-grid">
+        <div class="sdg-b t7 off" id="tetraCell"><b>CELL</b><span class="v" id="tetraNet">–</span><span id="tetraLa">–</span><span id="tetraSec">–</span><span id="tetraServ">–</span></div>
+        <div class="sdg-b t7 off" id="tetraSig"><b>SIGNAL</b><span class="v" id="tetraLock">off</span><div class="tetra-snr" id="tetraSnr" title="Signal to noise ratio, the bar 0 to 30 dB; amber under 9 dB: blocks start to be lost"><i class="tetra-bar"></i><span id="tetraSnrV">–</span></div><span id="tetraErr">–</span><span id="tetraOff">–</span></div>
+        <div class="sdg-b t4 off" id="tetraTs1"><b>SLOT 1</b><span class="v">–</span><span>–</span></div>
+        <div class="sdg-b t4 off" id="tetraTs2"><b>SLOT 2</b><span class="v">–</span><span>–</span></div>
+        <div class="sdg-b t4 off" id="tetraTs3"><b>SLOT 3</b><span class="v">–</span><span>–</span></div>
+        <div class="sdg-b t4 off" id="tetraTs4"><b>SLOT 4</b><span class="v">–</span><span>–</span></div>
+        <div class="sdg-b t12 off" id="tetraNb"><b>OTHER CARRIERS</b><div id="tetraNbV" title="Neighbour cells and calls on other carriers of this cell: click to tune">–</div></div>
+        <div class="sdg-b tetra-ce"><b>CELLS</b><div class="tetra-table tetra-cells-h"><table class="ft8-tbl tetra-tbl tetra-cells">
+          <colgroup><col class="c-la"><col class="c-net"><col class="c-mhz"><col class="c-sn"><col><col class="c-x"><col class="c-x"></colgroup>
+          <thead><tr><th class="num" title="Location area; its tooltip has the colour code and the other carriers of the cell">LA</th><th title="Mobile country code - network code">Network</th><th class="num" title="The main carrier: click a row to tune to it">MHz</th><th title="Signal to noise ratio when last heard here, the bar 0 to 30 dB">SNR</th><th title="Location areas of the neighbour cells it announces">Neighbours</th><th></th><th></th></tr></thead>
+          <tbody id="tetraCellRows"></tbody></table><div id="tetraCellEmpty" class="ft8-empty">No cells yet.</div></div></div>
+        <div class="sdg-b tetra-cl"><b>CALLS</b><div class="tetra-table"><table class="ft8-tbl tetra-tbl tetra-calls">
+          <colgroup><col class="c-t"><col class="c-mhz"><col class="c-net"><col class="c-ts"><col class="c-id"><col class="c-id"><col class="c-s"><col></colgroup>
+          <thead><tr><th>UTC</th><th class="num">MHz</th><th title="Mobile country code - network code">Network</th><th class="num" title="Timeslot">TS</th><th class="num" title="The called group (GSSI) or radio (ISSI)">To</th><th class="num" title="The radio that speaks (ISSI)">From</th><th class="num">Time</th><th>State</th></tr></thead>
+          <tbody id="tetraRows"></tbody></table><div id="tetraEmpty" class="ft8-empty">No calls yet.</div></div></div>
+        <div class="sdg-b t12"><b>MESSAGES</b><div class="tetra-table"><table class="ft8-tbl tetra-tbl tetra-msgs">
+          <colgroup><col class="c-t"><col class="c-net"><col class="c-id"><col class="c-id"><col class="c-k"><col></colgroup>
+          <thead><tr><th>UTC</th><th title="Mobile country code - network code">Network</th><th class="num">From</th><th class="num">To</th><th>Kind</th><th title="Content of the message">Content</th></tr></thead>
+          <tbody id="tetraSdsRows"></tbody></table><div id="tetraSdsEmpty" class="ft8-empty">No messages yet.</div></div></div>
       </div>
     </section>
 
@@ -2002,6 +2037,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       <div class="amsat-head">
         <div class="amsat-pages" id="rcPages" role="tablist">
           <button class="key small" data-rc-page="map" role="tab" title="The map: a click turns the rotor to that place">MAP</button>
+          <button class="key small" data-rc-page="find" role="tab" title="FIND_ME: the antenna turns all the way round and finds the direction the tuned signal is strongest from">FIND_ME</button>
           <button class="key small" data-rc-page="set" role="tab" title="Which sources move the rotor (SAT TRACKER, MEMORY RECALL, RCTRL MAP, SONDE TRACKER, GRAVES: a click connects / disconnects one) and the rotor controller: link on / off, serial port, position, calibration, MONITOR">SETTINGS</button>
         </div>
         <label class="rc-beam rc-map-only" title="Beam width of the antenna (−3 dB), drawn on the map as a sector around the line to the target">BEAM <input id="rcBeam" type="number" min="1" max="360" step="1"> °</label>
@@ -2017,6 +2053,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           <div class="rc-list" id="rcList"></div>
         </div>
       </div>
+      <!-- FIND_ME: the direction of the tuned signal (findme.py); drawn by static/findme.js -->
+      <div class="rc-body fm-body" id="rcFindBox" hidden></div>
       <!-- SETTINGS: the rotor controller, one for the station (data\rotor.json, run by the first VFO); ON / OFF; ON = port, position on a
            polar plot and an elevation column, calibration (was SETTINGS › GENERAL › ROTOR until 1.0beta2) -->
       <div class="rc-body rc-set set-rotor" id="rcSetBox" hidden>
@@ -4277,6 +4315,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/q65.js"></script><!-- DECODERS › Q65 / JT65 (q65.py) -->
 <script src="/static/bpsk.js"></script><!-- DECODERS › BPSK (bpsk.py, funcube.py) -->
 <script src="/static/cellscan.js"></script><!-- DECODERS › CELLS (cellscan.py) -->
+<script src="/static/tetra.js"></script><!-- DECODERS › TETRA (tetra.py) -->
 <script src="/static/gnss.js"></script><!-- DECODERS › GPS (gnss.py) -->
 <script src="/static/lrpt.js"></script><!-- DECODERS › METEOR-M (lrpt.py) -->
 <script src="/static/navtex.js"></script><!-- DECODERS › NAVTEX (navtex.py) -->
@@ -4335,6 +4374,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
 <script src="/static/aurora.js"></script><!-- PROPAGATION › AURORA: OVATION oval on a polar map (spacewx.py) -->
 <script src="/static/meteor_rec.js"></script><!-- DECODERS › GRAVES › REC (meteor_rec.py) -->
 <script src="/static/tooltip.js"></script><!-- the dark tooltip of every title="" -->
+<script src="/static/findme.js"></script><!-- ROTOR CONTROL › FIND_ME (findme.py) -->
 <script src="/static/rotdial.js"></script><!-- the rotor dial of RCTRL › SETTINGS, SUN NOISE and GRAVES -->
 <script src="/static/snfast.js"></script><!-- SUN NOISE › SUN SCAN · FAST: continuous sweeps there and back -->
 <script src="/static/txmeter.js"></script><!-- VFO window: the RF GAIN row turns into TX with the modulation while transmitting -->

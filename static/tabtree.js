@@ -298,12 +298,13 @@ var dxBandPick = "";   // a band picked in the tree ("" = the whole range); read
         { id: "map", title: "MAP", key: "map", keep: true, color: "#2fd4b4", ico: TT_ICO.map, note: "The map: a click turns the rotor; below: the groups of channels shown on it",
           items: [{ key: "all", title: "SHOW ALL", tip: "Show all groups on the map" }, { key: "none", title: "HIDE ALL", tip: "Hide all groups" },
             ...gs.map((g) => ({ key: "g:" + g.name, title: g.name, n: g.count }))] },
+        { id: "find", title: "FIND_ME", color: "#3cf07c", ico: TT_ICO.res, note: "The direction of the tuned signal: the antenna turns all the way round", items: [{ key: "find", title: "FIND_ME" }] },
         { id: "set", title: "SETTINGS", color: "#9aa4b0", ico: TT_ICO.gear, note: "The sources that move the rotor and the rotor controller", items: [{ key: "set", title: "SETTINGS" }] },
       ];
     },
     here: () => rcPage,
     go: (k) => {
-      if (k === "map" || k === "set") { $("rcPages").querySelector(`button[data-rc-page="${k}"]`)?.click(); return; }
+      if (k === "map" || k === "find" || k === "set") { $("rcPages").querySelector(`button[data-rc-page="${k}"]`)?.click(); return; }
       if (k === "all" || k === "none") { $("rcOvs").querySelector(`button[data-rc-all="${k === "all" ? 1 : 0}"]`)?.click(); return; }
       const box = [...$("rcOvs").querySelectorAll("input[data-rc-grp]")].find((x) => x.dataset.rcGrp === k.slice(2));
       if (box) { box.checked = !box.checked; box.dispatchEvent(new Event("change", { bubbles: true })); }

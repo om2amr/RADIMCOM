@@ -223,3 +223,46 @@ broadcast transmitter or a repeater, taken from the channels of **MEMORIES** tha
   rotor controller itself (link, port, position, calibration; SETTINGS › GENERAL › ROTOR until 1.0beta2).
 
   ![ROTOR CONTROL › SETTINGS: the sources SAT TRACKER and MEMORY RECALL disconnected (OPEN), RCTRL MAP linked through the bus to the ROTOR block with azimuth 95° and elevation 0°](images/rotor_connection.png)
+
+## FIND_ME: the direction of a signal
+
+**RCTRL › FIND_ME** turns the antenna all the way round and finds the azimuth where the tuned signal is strongest.
+
+1. Choose the VFO that is connected to the antenna on the rotor (**Rotor** ticked in **SETTINGS › GENERAL › ANTENNAS**) and tune it to
+   the signal. The level is that of the S-meter, so set the mode and bandwidth so that only this signal is inside. AGC+ must be on or the gain set by hand (not AUTO).
+2. Set **ROUND AT** to the elevation of the antenna during the round (0° for a station on the ground) and tick **ELEVATION** if you want it too.
+3. **START**. The antenna makes one round and goes back, without stopping. With ELEVATION it then goes to the azimuth found, up to
+   90° and down again, about 1.5 minutes more. **START** becomes **STOP** during the run.
+
+At the end the antenna returns to where it was. The run is in the server: it goes on when the page is closed.
+
+| Block | Shows |
+|---|---|
+| **CONTROL** | START / STOP, the settings, the progress and what is measured |
+| **MAXIMUM** | the azimuth (and elevation) of the strongest signal, the width of the maximum at −3 dB, a second strong direction, and doubts about the result; a key turns the antenna there |
+| **ALL DIRECTIONS** | the levels as sectors, north up |
+| **LEVEL · AZIMUTH**, **LEVEL · ELEVATION** | the levels in steps of 5°, in dB under the maximum |
+| **SAVED** | the last 30 results (`data\findme.json`); a click shows one again |
+
+The colours: green 0 to −3 dB, yellow to −6, orange to −10, red weaker.
+
+**How it measures:** the position of the rotor arrives later than the level. The round there and the round back are shifted against each
+other until they agree, which gives this delay; how well they then agree tells a steady signal from a keyed or fading one. The
+levels of a direction are averaged as power.
+
+**The gain is held:** AGC+ is switched off for the run and the gain set 6 dB lower, because levels taken with different gains cannot be
+compared. The gain keys are refused meanwhile. When the receiver is overloaded in some direction, the run starts again with 10 dB less. AGC+ and the gain
+come back at the end.
+
+**What to expect**
+
+- The best signal is one that transmits all the time. A signal that comes and goes, or fading, is reported as a doubt.
+- The accuracy depends on the beam width of the antenna and on the azimuth calibration of the rotor; the K3NG itself has a dead band of 5°.
+- The strongest direction need not be the direction of the transmitter: a hill or a building can reflect the signal. A second strong
+  direction is shown for this reason.
+- Tuning the VFO, STOP, or something else turning the rotor ends the run. The satellite tracking must not hold the rotor.
+
+**Cost:** nothing while it does not run. During a run about 1 % of one core (calculated from the measured time of its parts) and under 1 MB.
+
+**Tested** in azimuth with a real rotor and signal: the rounds there and back agreed within ±0.5 dB. The elevation part and the repeat after an
+overload were tested only with a simulated rotor.

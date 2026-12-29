@@ -4,6 +4,7 @@ Run: python -m unittest tests.test_memories
 """
 import json
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -27,6 +28,16 @@ class ToneText(unittest.TestCase):
         for text in ("", None, "FM; uplink 145.850 MHz with 67 Hz access tone", "DCS-1800", "DCS 999", "CTCSS 145.600",
                      "CTCSS 50.0", "(T300)", "tones at 1615 / 1785 Hz"):
             self.assertEqual(memories.tone_from_text(text), "", text)
+
+
+class Decoder(unittest.TestCase):
+    def test_every_decoder_of_the_page_is_accepted(self):
+        with open(os.path.join(os.path.dirname(memories.__file__), "static", "app.js"), encoding="utf-8") as f:
+            names = re.search(r"const DECODER_NAMES = \{(.*?)\};", f.read(), re.S).group(1)
+        keys = re.findall(r"(\w+): \"", names)
+        self.assertIn("tetra", keys)
+        for k in keys:
+            self.assertEqual(memories.make("X", "", 423350000, "FM", 32450, decoder=k)["decoder"], k)
 
 
 class ToneField(unittest.TestCase):

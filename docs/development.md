@@ -30,10 +30,13 @@ All components and how the signals flow between them, from the hardware at the b
 | `ism.py` | ISM decoder: runs `lib\ism\rtl_433.exe`, gives it the raw samples through a local rtl_tcp server, reads its messages |
 | `cellscan.py` | CELLS decoder: captures of the raw samples, the scan in its own thread, SWEEP, `/api/cellscan` |
 | `cell_gsm.py`, `cell_lte.py`, `cell_nbiot.py` | CELLS: GSM (FCCH, SCH, BCCH, System Information), LTE (PSS, SSS, MIB) and NB-IoT (NPSS, NSSS, MIB-NB, SIB1-NB) |
+| `tetra.py` | TETRA decoder: runs `lib\tetra\tetra_rx.exe` (`installer/tetra_rx.c`, `build_tetra.sh`) on the channel of the VFO and reads its bursts (MAC, LLC, MLE, CMCE), the cells (`data\tetra_cells.json`), calls, messages, clear voice through `tetra_voice.exe`, `/api/tetra`; page: `static/tetra.js` |
+| `install_tetra.py`, `install_tetra.bat` | make `lib\tetra\tetra_voice.exe` on the user's PC from the ETSI codec and `installer/tetra_voice.c`; the exe never goes into the package |
 | `gnss.py` | GPS decoder: runs `lib\gnss\pocket_trk.exe`, gives it the raw samples (CS8) and reads its log over local TCP ports, the PC clock offset and SYNC PC (`clocksync.adjust`), `/api/gnss` |
 | `lrpt.py` | METEOR-M decoder: channel filter, Doppler, carrier search, runs `lib\lrpt\lrpt_rx2.exe` (`installer/lrpt_rx.c`, `build_lrpt.sh`), the picture, its geometry, borders (`static/borders10m.npz`, made by `installer/make_borders.py`) and the net for 3D, `/api/lrpt`; page: `static/lrpt.js`, `static/lrptglobe.js` (3D on `static/globe.js`) |
 | `recorder.py` | audio recording to MP3 files in `data\recordings` (REC, REC SQ) |
 | `rotor.py` | antenna rotor (K3NG, GS-232): position checks, azimuth calibration, the K3NG 0–450 azimuth |
+| `findme.py` | FIND_ME: the round of the antenna, the delay between position and level, the azimuth and elevation of the maximum, saved results (`data\findme.json`), `/api/findme`; page: `static/findme.js` |
 | `satellites.py` | SATELLITES tab: the lists of active satellites from amsat.org, cleaned and cached |
 | `amsatstatus.py` | SATELLITES tab: AMSAT status of the satellites (reports of status.amsat.org) and our own report (HEARD / NOT HEARD) |
 | `sattrack.py` | SATELLITES tab: orbital elements from CelesTrak, station location and pass prediction (SGP4), transmitters from SatNOGS DB, Doppler correction |

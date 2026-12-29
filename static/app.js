@@ -2907,7 +2907,7 @@ function renderRds() {
 // (disabled, with the reason in their tip), and SETTINGS › VFO › AUDIO says why. NB and SP act on the samples before
 // the channel and its baseband decoders, so they stay usable while such a decoder (FT8, CW, …) runs beside.
 const RAW_DEC_NAMES = { vdl2: "VDL2", ism: "ISM", hfdl: "HFDL", ais: "AIS", adsb: "ADS-B", acars: "ACARS", sonde: "SONDE" };
-const BASEBAND_DECS = ["ft8", "wefax", "cw", "rtty", "packet", "pocsag", "sstv", "wspr", "msk144", "meteor", "q65", "bpsk", "navtex"];
+const BASEBAND_DECS = ["ft8", "wefax", "cw", "rtty", "packet", "pocsag", "sstv", "wspr", "msk144", "meteor", "q65", "bpsk", "navtex", "tetra"];
 const BYPASS_KEYS = ["stereoKey", "notchKey", "bpfKey", "alcKey", "dynKey", "afiKey", "asqKey", "tsqcKey", "tsqdKey", "dnrKey", "humKey", "tnfKey", "apfKey", "binKey"];
 function audioBypassWhy(s) {
   if (s.dab) return "DAB is on: welle-cli decodes the ensemble from the raw IQ and plays the station";
@@ -4300,7 +4300,7 @@ function setBodyTab(tab, save = true) {
 // order of the page keys; "|" = a vertical separator between the groups (HF digital, aircraft, ships, radiosondes, ISM)
 const DEC_LAYOUT = [
   { key: "cw", title: "CW" }, { key: "ft8", title: "FT8/LQ8" }, { key: "packet", title: "PACKET" }, { key: "pocsag", title: "POCSAG" }, { key: "rtty", title: "RTTY" },
-  { key: "sstv", title: "SSTV" }, { key: "wefax", title: "WEFAX" }, { key: "wspr", title: "WSPR" }, { key: "msk144", title: "MSK144" }, { key: "q65", title: "Q65/JT65" }, { key: "meteor", title: "GRAVES" }, { key: "bpsk", title: "BPSK" }, { key: "navtex", title: "NAVTEX" }, { key: "cellscan", title: "CELLS" }, { key: "gnss", title: "GPS" }, { key: "lrpt", title: "METEOR-M" }, "|",
+  { key: "sstv", title: "SSTV" }, { key: "wefax", title: "WEFAX" }, { key: "wspr", title: "WSPR" }, { key: "msk144", title: "MSK144" }, { key: "q65", title: "Q65/JT65" }, { key: "meteor", title: "GRAVES" }, { key: "bpsk", title: "BPSK" }, { key: "navtex", title: "NAVTEX" }, { key: "cellscan", title: "CELLS" }, { key: "gnss", title: "GPS" }, { key: "tetra", title: "TETRA" }, { key: "lrpt", title: "METEOR-M" }, "|",
   { key: "acars", title: "ACARS" }, { key: "adsb", title: "ADS-B" }, { key: "hfdl", title: "HFDL" }, { key: "vdl2", title: "VDL2" }, "|",
   { key: "ais", title: "AIS" }, "|",
   { key: "sonde", title: "SONDE" }, "|",
@@ -4560,7 +4560,7 @@ function decOnlyThis(key) {
   }
   if (key !== "ism" && st) st.ism = false;
 }
-for (const id of ["ft8On", "wefaxOn", "cwOn", "rttyOn", "sstvOn", "packetOn", "pocsagOn", "sondeOn", "acarsOn", "vdl2On", "hfdlOn", "aisOn", "adsbOn", "wsprOn", "msk144On", "meteorOn", "q65On", "bpskOn", "navtexOn", "cellscanOn", "gnssOn", "lrptOn"]) {
+for (const id of ["ft8On", "wefaxOn", "cwOn", "rttyOn", "sstvOn", "packetOn", "pocsagOn", "sondeOn", "acarsOn", "vdl2On", "hfdlOn", "aisOn", "adsbOn", "wsprOn", "msk144On", "meteorOn", "q65On", "bpskOn", "navtexOn", "cellscanOn", "gnssOn", "lrptOn", "tetraOn"]) {
   $(id).addEventListener("change", (e) => {
     if (e.target.checked) decOnlyThis(id.slice(0, -2));
     renderDecTab();
@@ -12957,7 +12957,7 @@ const RC_LINKS = [
 const RC_LINK_NAME = Object.fromEntries(RC_LINKS.map((s) => [s.k, s.name]));
 /** Connected? Unknown links (no answer from the rotor yet) count as connected: the server decides then. */
 const rcLinkOn = (k) => !(rotorInfo && rotorInfo.links && rotorInfo.links[k] === false);
-let rcPage = ["conn", "set"].includes(recall("rcPage")) ? "set" : "map";   // CONNECTION is a part of SETTINGS since 1.0beta2
+let rcPage = ["conn", "set"].includes(recall("rcPage")) ? "set" : recall("rcPage") === "find" ? "find" : "map";   // CONNECTION is a part of SETTINGS since 1.0beta2
 
 /** Great circle from a to b: [initial azimuth 0–360, distance km]. */
 function rcBearing(a, b) {
@@ -13286,6 +13286,7 @@ function rcShowPage() {
   }
   $("rcMapBox").hidden = rcPage !== "map";
   $("rcSetBox").hidden = rcPage !== "set";
+  $("rcFindBox").hidden = rcPage !== "find";     // FIND_ME (findme.js)
   for (const el of $("rotPane").querySelectorAll(".rc-map-only")) el.hidden = rcPage !== "map";
 }
 $("rcPages").addEventListener("click", (e) => {
@@ -13726,7 +13727,7 @@ $("medSaveCur").addEventListener("click", () => {   // the tuned frequency, mode
 
 const RECORD_NAMES = { off: "OFF", on: "ON", sq: "SQ", asq: "ASQ" };   // RECORD of a memory: recording at recall
 const DECODER_NAMES = { "": "—", ft8: "FT8", wefax: "WEFAX", cw: "CW", rtty: "RTTY", sstv: "SSTV", packet: "PACKET", pocsag: "POCSAG", sonde: "SONDE",
-  acars: "ACARS", vdl2: "VDL2", hfdl: "HFDL", ais: "AIS", adsb: "ADS-B", ism: "ISM", navtex: "NAVTEX", cellscan: "CELLS", gnss: "GPS", lrpt: "METEOR-M" };
+  acars: "ACARS", vdl2: "VDL2", hfdl: "HFDL", ais: "AIS", adsb: "ADS-B", ism: "ISM", navtex: "NAVTEX", cellscan: "CELLS", gnss: "GPS", lrpt: "METEOR-M", tetra: "TETRA" };
 const NO_GROUP = "\u0000none";   // value of "(no group)" in the group filters
 let memGroupList = [];           // [{name, note, count}] from /api/memory_groups
 let medTab = recall("medTab") || "channels";
@@ -14931,6 +14932,7 @@ function onStatus(s) {
   navtexStatus(s);
   cellscanStatus(s);
   gnssStatus(s);     // DECODERS › GPS (static/gnss.js)
+  tetraStatus(s);    // DECODERS › TETRA (static/tetra.js)
   lrptStatus(s);     // DECODERS › METEOR-M (static/lrpt.js)
   atcStatus(s);      // AUDIO › ATC key (static/atc.js)
   drmStatus(s);      // DRM mode: the DRM tab and the AD (static/drm.js)
@@ -15146,6 +15148,10 @@ function connectEvents(v) {
   on("navtexstate", (i) => navtexState(i));
   on("cellscan", (c) => { cellscanAdd(c); decActivity("cellscan"); });
   on("cellscanstate", (i) => cellscanState(i));
+  on("tetra", (i) => tetraState(i));                                      // DECODERS › TETRA (tetra.js)
+  on("tetracells", (l) => tetraCells(l));
+  on("tetracall", (c) => { tetraCall(c); decActivity("tetra"); });
+  on("tetrasds", (m) => { tetraSds(m); decActivity("tetra"); });
   on("gnss", (i) => gnssState(i));   // DECODERS › GPS: the state once a second (gnss.js)
   on("lrpt", (i) => lrptState(i));   // DECODERS › METEOR-M: the state once a second (lrpt.js)
   on("atc", (d) => atcText(d));   // ATC speech to text (atc.js)
@@ -15756,6 +15762,7 @@ async function selectVfo(v, keepTab) {
   navtexReset();
   cellscanReset();
   gnssReset();
+  tetraReset();
   lrptReset();
   mtTarget();        // GRAVES: a reset only when the page shows another VFO now (it stays on the VFO where GRAVES runs)
   cwReset(); rttyOut.clear();
@@ -15831,6 +15838,7 @@ async function loadDecoders() {
   await navtexLoad(v);
   await cellscanLoad(v);
   await gnssLoad(v);
+  await tetraLoad(v);
   await lrptLoad(v);
   mtLoad(mtTarget());
   const ac = await fetch(vbase + "/api/acars").then((r) => r.json());
@@ -20886,7 +20894,7 @@ var sdg = { rotor: null, dop: {}, qth: null, at: 0, timer: null, html: "" };   /
 const SDG_DEC = [["ft8", "FT8"], ["cw", "CW"], ["rtty", "RTTY"], ["packet", "PACKET"], ["pocsag", "POCSAG"], ["sstv", "SSTV"],
   ["wefax", "WEFAX"], ["acars", "ACARS"], ["vdl2", "VDL2"], ["hfdl", "HFDL"], ["adsb", "ADS-B"], ["ais", "AIS"], ["ism", "ISM"],
   ["sonde", "SONDE"], ["dab", "DAB"], ["wspr", "WSPR"], ["msk144", "MSK144"], ["q65", "Q65/JT65"], ["meteor", "GRAVES"],
-  ["bpsk", "BPSK"], ["navtex", "NAVTEX"], ["cellscan", "CELLS"], ["gnss", "GPS"], ["lrpt", "METEOR-M"]];     // every new decoder goes here too (state key, chip text); SDG_RAW when it takes the raw IQ
+  ["bpsk", "BPSK"], ["navtex", "NAVTEX"], ["cellscan", "CELLS"], ["gnss", "GPS"], ["lrpt", "METEOR-M"], ["tetra", "TETRA"]];     // every new decoder goes here too (state key, chip text); SDG_RAW when it takes the raw IQ
 // where a decoder takes its samples: the raw A/D samples of the whole band (IQ, before DC, NB and the channel filter),
 // otherwise the baseband of the channel or the demodulated audio (SSTV, DSD); SONDE MULTI works on the raw samples
 const SDG_RAW = new Set(["vdl2", "dab", "ism", "hfdl", "ais", "adsb", "cellscan", "gnss", "lrpt"]);

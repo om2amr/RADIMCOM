@@ -74,6 +74,14 @@ the user's own decision. DSD-FME contains [mbelib](https://github.com/szechyjs/m
 voice codecs. According to the mbelib notice, its functions may be covered by patents owned by Digital Voice Systems, Inc., and compiling or using it
 may infringe patent rights in your jurisdiction and/or require a licence. Check this for your country before installing it.
 
+### Not in the package: the TETRA speech codec
+
+The TETRA decoder (`lib\tetra\tetra_rx.exe`, source `installer/tetra_rx.c`) is part of RADIMCOM and under its licence. Its channel coding was checked against
+[osmo-tetra](https://osmocom.org/projects/tetra), used as a reference only; no code of it is included. The voice needs the TETRA speech codec, C code published by
+ETSI with EN 300 395-2. It is **not distributed with RADIMCOM**: `install_tetra.bat` (or the optional task of the setup) downloads it from etsi.org, and the
+compiler [TinyCC](https://bellard.org/tcc/) 0.9.27 (LGPL) from savannah.gnu.org, and makes `tetra_voice.exe` on the user's PC at the user's own decision. The
+codec is ETSI's and may be covered by patents. Check this, and whether you may receive TETRA at all, for your country before installing it.
+
 ### Source code
 
 The source code of the GPL and LGPL components in a release, in the exact versions used, with the build instructions

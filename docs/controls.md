@@ -186,6 +186,8 @@ first, then one of the same four (A–D, E–H).
   - ISM: see [ISM decoder](decoders/ism.md).
   - CELLS (GSM, LTE and NB-IoT cells): ON sweeps all the mobile bands of the VFO once and tunes it back, then the band it
     receives is watched; SWEEP keys for one band or all. A click on a cell opens its details. See [CELLS](decoders/cells.md).
+  - TETRA (experimental, 380–470 MHz): the cell, timeslots, calls and messages of the tuned carrier, and the voice of clear calls;
+    HEAR = the timeslot, AFC, CLR. A click on another carrier or a cell tunes to it. See [TETRA](decoders/tetra.md).
   - GPS (1575.42 MHz, needs an active antenna and the bias tee): ON tunes the VFO to L1; FIX, GPS TIME with SYNC PC,
     RECEIVER, SKY and SATELLITES blocks. See [GPS](decoders/gps.md).
   - METEOR-M (weather satellites, 137.9 / 137.1 MHz): ON tunes the VFO when needed, waits for the passes and receives them by
@@ -322,7 +324,7 @@ first, then one of the same four (A–D, E–H).
     shows or hides the tab for all VFOs and is remembered in the browser.
 - **TRACKING** group:
   - **SAT**: the satellite key switches to the SATELLITES tab and back, see [Satellite tracking](satellites.md).
-  - **RCTRL**: shows or hides the **ROTOR CONTROL** tab (for all VFOs, remembered in the browser): a map to aim the rotor at a place (page MAP), and page SETTINGS: on top the switches of the sources that move the rotor (the CONNECTION page until 1.0beta2), under them the rotor controller itself (below; until 1.0beta2 in SETTINGS › GENERAL › ROTOR), see [Rotor control map](satellites.md#rotor-control-map).
+  - **RCTRL**: shows or hides the **ROTOR CONTROL** tab (for all VFOs, remembered in the browser): a map to aim the rotor at a place (page MAP), and page SETTINGS: on top the switches of the sources that move the rotor (the CONNECTION page until 1.0beta2), under them the rotor controller itself (below; until 1.0beta2 in SETTINGS › GENERAL › ROTOR), see [Rotor control map](satellites.md#rotor-control-map); page FIND_ME turns the antenna all the way round and finds the direction of the tuned signal, see [FIND_ME](satellites.md#find_me-the-direction-of-a-signal).
     - **SETTINGS** (RCTRL page): the antenna rotor of the station, one for all VFOs (it does not change with the active VFO). **ON / OFF** at the top left: OFF only says that the rotor link is off;
       ON opens the link with the serial port chosen under it and shows the rest: a **polar plot** (north up, centre = zenith) and beside it an **elevation column**
       0–180° (over 90° the antenna looks back over the top). The orange cross / orange arrow is the antenna now, the green ring the requested direction (only while the rotor is on its way); beside them the actual AZ / EL (orange) and the requested AZ / EL (green). The shown position is filtered, so the ~1 % noise of the readings does not flicker. A click on the polar plot

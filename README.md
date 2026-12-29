@@ -138,6 +138,7 @@ Up to four SDRs at once, each assigned to a VFO by its serial number; one dongle
 - **METEOR-M:** pictures of the weather satellites Meteor-M N2-3 and N2-4 on 137 MHz, live line by line, with coastlines and borders, flat or on a 3D globe; every pass is received and saved by itself. → [METEOR-M](docs/decoders/meteor-m.md)
 - **GPS:** the GPS satellites on 1575.42 MHz with a sky plot, the position fix with the locator, GPS time against the PC clock (SYNC PC) and the clock error of the dongle; needs an active GPS antenna. → [GPS](docs/decoders/gps.md)
 - **CELLS:** the GSM, LTE and NB-IoT cells around (operator, area, cell id, channels) from what the base stations broadcast to every phone; a sweep of all the mobile bands with an RTL dongle, own decoder, no calls and no user data. → [CELLS](docs/decoders/cells.md)
+- **TETRA (experimental, optional in the setup):** cells, timeslots, calls and messages of a TETRA base station and the voice of clear calls; nothing is decrypted or recorded. → [TETRA](docs/decoders/tetra.md)
 - **Remote RTL-SDR dongles over the network (rtl_tcp)**, e.g. several dongles on a Raspberry Pi, with an install script for the server and a SETTINGS › RTL_TCP SERVER page (link, CPU, power, dongles, restart, update); *by Brano*.
 - **Network sources:** rtl_tcp dongles and **Airspy SpyServers** (also picked from the public Airspy directory; a click on the network icon pauses a SpyServer VFO). → [Configuration](docs/configuration.md#network-sources-rtl_tcp-and-spyserver)
 - **COMMUNITY** (optional, off by default): the other stations with RADIMCOM on a map, what their VFOs receive and decode, and their VFO as a source of yours. → [Community](docs/community.md)
@@ -154,6 +155,7 @@ Up to four SDRs at once, each assigned to a VFO by its serial number; one dongle
 - **Satellite tracking:** passes, world map and globe, the AMSAT status (what operators hear), Doppler correction and a K3NG rotor, no other program needed. → [Satellites](docs/satellites.md)
 - **SUN NOISE:** G/T of the station measured on the Sun with the rotor (Y factor), and SUN SCAN to find and correct the pointing error of the rotor. → [Sun noise](docs/satellites.md)
 - **Rotor control map:** click a place or a memory channel with a location (LAT / LON) and the rotor turns there; channels shown by their MEMORIES groups; beam sector on the map turns with the antenna; page SETTINGS connects the SAT tracker, memory recall, the map, the SONDE tracker or GRAVES to the rotor and holds the rotor controller. → [Rotor control](docs/satellites.md#rotor-control-map)
+- **FIND_ME:** the antenna on the rotor turns all the way round and finds the direction of the tuned signal, with a polar plot. → [FIND_ME](docs/satellites.md#find_me-the-direction-of-a-signal)
 - **Scanner** (SCAN tab): memories, a frequency range or the FM broadcast band (FM BCAST, centred on each station) (all 2280 airband 8.33 kHz channels in ~4 s per pass at 1.536 MS/s), all channels in the band of the dongle checked at once from the spectrum; own squelch / ASQ / priority per channel, SKIP, LOCKOUT, carrier lockout, activity log with MP3 recordings, search & store, occupancy heatmap. → [SCAN](docs/controls.md#scan)
 - **MP3 recording** (REC / REC SQ, also DAB) with a RECORDINGS tab to play the files in the browser, **REC IQ** of the whole band of the dongle to WAV (SDR# style), daily decoder logs, **HTTP API**, optional **TX with LimeSDR**. → [Configuration](docs/configuration.md)
 
@@ -232,7 +234,7 @@ Transmitting (LimeSDR) is off by default and legal only with a valid licence, se
 - [Shortwave (HF) with an upconverter](docs/hf-upconverter.md)
 - [Controls](docs/controls.md)
 - [Configuration](docs/configuration.md): `vfos.json`, chaining, setup, TX, EEPROM, SDR# import, HTTP API
-- Decoders: [Aircraft data link](docs/decoders/aircraft.md) · [ADS-B](docs/decoders/adsb.md) · [HFDL](docs/decoders/hfdl.md) · [AIS](docs/decoders/ais.md) · [Radiosondes](docs/decoders/sonde.md) · [POCSAG](docs/decoders/pocsag.md) · [CW](docs/decoders/cw.md) · [DAB / DAB+](docs/decoders/dab.md) · [DSD](docs/decoders/dsd.md) · [FREEDV](docs/decoders/freedv.md) · [ISM](docs/decoders/ism.md) · [CELLS](docs/decoders/cells.md) · [GPS](docs/decoders/gps.md)
+- Decoders: [Aircraft data link](docs/decoders/aircraft.md) · [ADS-B](docs/decoders/adsb.md) · [HFDL](docs/decoders/hfdl.md) · [AIS](docs/decoders/ais.md) · [Radiosondes](docs/decoders/sonde.md) · [POCSAG](docs/decoders/pocsag.md) · [CW](docs/decoders/cw.md) · [DAB / DAB+](docs/decoders/dab.md) · [DSD](docs/decoders/dsd.md) · [FREEDV](docs/decoders/freedv.md) · [ISM](docs/decoders/ism.md) · [CELLS](docs/decoders/cells.md) · [TETRA](docs/decoders/tetra.md) · [GPS](docs/decoders/gps.md)
 - [Satellite tracking](docs/satellites.md)
 - [Development](docs/development.md): block diagram, files, `data\` folder, backup and upgrade
 - [HTTP API](API/API.md) · [Change log](CHANGELOG.md)

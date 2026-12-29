@@ -2143,6 +2143,7 @@ class Receiver:
         self.on_dsd = on_dsd      # DSD mode: gets the discriminator, returns the voice
         self.on_drm = on_drm      # DRM mode: gets the channel baseband, returns the decoded audio
         self.on_freedv = None     # FREEDV mode: gets the channel baseband, returns the decoded voice; app.py sets it
+        self.on_tetra = None      # (audio, rate) -> the audio to be heard while the TETRA decoder is on; app.py sets it
         self.on_voice = None      # (audio float, squelch envelope or None = open, rate): app.py sets it (ATC)
         self.sq_env = None
         self.on_raw = None        # raw dongle samples (VDL2), set by app.py
@@ -3188,6 +3189,8 @@ class Receiver:
                 self.on_voice(voice, self.sq_env, self.fs / DECIM)
             if audio.ndim == 1 and c.get("bin") and mode in audiofx.BIN_MODES:
                 audio = self.binaural.process(audio)    # BIN key: pseudo-stereo
+            if self.on_tetra and not self.scan.on:  # DECODERS › TETRA: its voice, not under the squelch
+                audio = self.on_tetra(audio, self.fs / DECIM)
             audio = self.mw.process(iq, audio, mode, bw, cal, self.sq_open and self.tone_gate is not False)   # MULTIWATCH
             if audio.ndim == 1:                     # the browser always gets stereo (L, R interleaved)
                 audio = np.repeat(audio[:, None], 2, axis=1)

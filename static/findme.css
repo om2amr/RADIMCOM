@@ -1,0 +1,60 @@
+/* ===== ROTOR CONTROL › FIND_ME (static/findme.js, findme.py) ===== */
+.fm-body { overflow-x: hidden; overflow-y: auto; container-type: inline-size; container-name: findme; }
+.fm-grid { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.fm-grid > .sdg-b { min-width: 0; }
+.fm-grid .sdg-b > span, .fm-max span { line-height: 17px; min-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fm-row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 26px; }
+.fm-ctl .fm-row > .key { min-width: 76px; }
+.fm-ctl input[type=number] { width: 48px; }
+.fm-bar { height: 8px; border-radius: 1px; overflow: hidden; background: #12171c; }
+.fm-bar > i { display: block; height: 100%; width: 0; background: var(--green); }
+.fm-ctl, .fm-max { min-height: 142px; }
+#fmMaxV { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.fm-big { display: flex; align-items: center; gap: 14px; height: 36px; font-size: 12px; color: var(--muted); }
+.fm-big > span { line-height: 36px; }
+.fm-big b { font: 700 28px ui-monospace, Consolas, monospace; color: var(--text); }
+.fm-max span > b { color: var(--text); }
+.fm-grid .sdg-b > span.fm-warn, .fm-max span.fm-warn { color: var(--amber); }
+/* the levels keep their colours in every skin */
+.fm-g { fill: #3cf07c; background: #3cf07c; }
+.fm-y { fill: #ffd84a; background: #ffd84a; }
+.fm-o { fill: #ff8c1a; background: #ff8c1a; }
+.fm-r { fill: #ff4b3e; background: #ff4b3e; }
+.fm-charts { display: contents; }
+.fm-chart { display: block; }
+#fmAzV, #fmElV { min-width: 0; height: 132px; overflow: hidden; }
+.fm-chart text, .fm-ring { font: 11px system-ui, sans-serif; fill: var(--muted); }
+.fm-chart text.fm-t { fill: var(--text); font-weight: 700; }
+.fm-gl { stroke: var(--line); }
+.fm-now { stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.fm-mark { fill: var(--text); }
+#fmPolarV { display: flex; justify-content: center; }
+.fm-polar { width: 100%; max-width: 300px; aspect-ratio: 1; }
+.fm-polar .pg-lbl { font: 12px system-ui, sans-serif; }
+.fm-ring { paint-order: stroke; stroke: #000; stroke-width: 3px; }
+.fm-leg { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 10px; font-size: 11px; color: var(--muted); }
+.fm-leg i { display: inline-block; width: 9px; height: 9px; margin-right: 4px; }
+#fmSavV { height: 150px; overflow: auto; }
+#fmSavV table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12px; }
+#fmSavV th { text-align: left; color: var(--muted); font-weight: 400; }
+#fmSavV th, #fmSavV td { padding: 2px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fmSavV tbody tr { cursor: pointer; }
+#fmSavV tr.now td { color: var(--accent); }
+#fmSavV .c-t { width: 94px; } #fmSavV .c-f { width: 66px; } #fmSavV .c-a { width: 38px; } #fmSavV .c-x { width: 44px; }
+/* two columns: the plot of all directions beside CONTROL and MAXIMUM; the levels over the whole width */
+@container findme (min-width: 640px) {
+  .fm-grid { grid-template-columns: minmax(0, 1fr) 300px; }
+  .fm-pol { grid-column: 2; grid-row: 1 / span 2; }
+  .fm-az, .fm-elv, .fm-sav { grid-column: 1 / -1; }
+}
+@container findme (min-width: 1100px) {
+  .fm-grid { grid-template-columns: 330px 330px minmax(0, 1fr); }
+  .fm-ctl { grid-column: 1; grid-row: 1; }
+  .fm-max { grid-column: 2; grid-row: 1; }
+  .fm-pol { grid-column: 1; grid-row: 2 / span 2; }
+  .fm-sav { grid-column: 2; grid-row: 2 / span 2; }
+  .fm-charts { display: flex; flex-direction: column; gap: 8px; grid-column: 3; grid-row: 1 / span 3; min-width: 0; }
+  .fm-charts > .sdg-b { flex: 1 1 0; }
+  #fmAzV, #fmElV { height: auto; flex: 1 1 0; min-height: 132px; }
+  .fm-sav #fmSavV { height: auto; flex: 1 1 0; min-height: 150px; }
+}

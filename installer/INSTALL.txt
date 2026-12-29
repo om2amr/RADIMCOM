@@ -31,7 +31,7 @@ Features
 - DAB / DAB+ digital radio (Band III): station list, DLS text, slideshow (via welle-cli).
 - VDL2 (aircraft data link, via dumpvdl2): EU or US channels, all channels of the region at once.
 - ISM decoder: devices on 433 and 868 MHz, such as weather sensors (via rtl_433).
-- More decoders: ADS-B, AIS, HFDL, NAVTEX, GPS, CELLS (GSM / LTE / NB-IoT), WSPR, Q65 / JT65, MSK144, BPSK, GRAVES meteor echoes, METEOR-M
+- More decoders: ADS-B, AIS, HFDL, NAVTEX, GPS, CELLS (GSM / LTE / NB-IoT), TETRA, WSPR, Q65 / JT65, MSK144, BPSK, GRAVES meteor echoes, METEOR-M
   weather satellite pictures; COMPOSITE map of all of them (with an ADS-B RECEIVER and STCA); PROPAGATION (space weather, aurora, HF bands).
 - ATC speech to text (experimental, heavy on the CPU): the airband voice as text by a local Whisper model.
 - Satellite tracking in the SATELLITES tab: passes, world map, Doppler correction of the receiver
@@ -92,6 +92,12 @@ Change log
 
 Ver. 1.6beta6
 (test beta, GitHub branch 1.6beta6; continues 1.6beta5)
+- FIND_ME (ROTOR CONTROL > FIND_ME): the antenna turns all the way round and back and finds the azimuth where the tuned signal
+  is strongest, with a chart, a polar plot and saved results. ELEVATION on request (tested only in a simulation so far).
+  The gain is held during the run; the antenna and AGC+ come back after it.
+- TETRA decoder, EXPERIMENTAL (DECODERS > UTILITY > TETRA), optional in the setup: cells, timeslots, calls, messages and the
+  voice of clear calls. Nothing is decrypted, nothing is recorded. Receive only what the law of your country allows.
+  The voice was tested only with synthetic signals so far. About 0.6 % of one core, with voice 0.9 %.
 - Memories keep the CTCSS tone or DCS code: recalling an FM memory sets TSQ-C / TSQ-D, one without a tone switches them off.
   A tone written in the note or name (CTCSS 88.5) is taken over by itself.
 - TX only for the tone: it is sent through the FT-897 but does not mute the receiver (right click on TSQ-C / TSQ-D, the keys

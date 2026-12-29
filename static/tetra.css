@@ -1,0 +1,56 @@
+/* ===== DECODERS › TETRA (static/tetra.js, tetra.py): CELL, SIGNAL, the timeslots, NEIGHBOURS, CALLS and MESSAGES ===== */
+#tetraCard { container-type: inline-size; container-name: tetra; overflow-x: hidden; overflow-y: auto; }      /* scrolls inside the frame of the pane */
+#tetraCard > * { flex: none; }
+.tetra-grid { display: grid; gap: 6px; margin-top: 6px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
+.tetra-grid > .sdg-b > span { line-height: 16px; min-height: 16px; }
+.tetra-grid > .t4 { grid-column: span 3; }
+.tetra-grid > .t12 { grid-column: 1 / -1; }
+.tetra-grid > .t7 { grid-column: span 6; }
+.tetra-grid .sdg-c { margin: 0; }
+/* wide: CELL and SIGNAL a quarter each, the slots 2 × 2 beside them; narrower: the slots in a row of their own */
+@container tetra (min-width: 1000px) {
+  #tetraCell, #tetraSig { grid-column: span 3; grid-row: 1 / span 2; }
+  #tetraTs3 { grid-column: 7 / span 3; }
+}
+/* a slot: two lines, "SLOT 1  idle" and who speaks */
+.tetra-grid > .t4 { display: grid; grid-template-columns: 56px minmax(0, 1fr); column-gap: 4px; align-items: center; padding-top: 3px; padding-bottom: 3px; }
+.tetra-grid > .t4 > * { margin: 0; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tetra-grid > .t4 > .v { font-size: 12px; }
+.tetra-grid > .t4 > :last-child { grid-column: 1 / -1; }
+#tetraSec.enc { color: var(--amber); } #tetraSec.clear { color: var(--green); }
+.tetra-play > b::after { content: " ♪"; color: var(--accent); }
+/* SNR: the segment bar of RF GAIN in the VFO window (style.css, .vfo-foot input[type=range]) */
+.tetra-snr { --bar-on: #3cf07c; --bar-off: #0f2016; --p: 0%; display: grid; grid-template-columns: minmax(0, 1fr) 40px; align-items: center; gap: 6px; height: 16px; max-width: 128px; }
+.tetra-snr > span:last-child { text-align: right; font: 700 11px ui-monospace, Consolas, monospace; color: var(--bar-on); }
+.tetra-snr.low { --bar-on: #ffb547; --bar-off: #221a0b; }
+.tetra-snr.none { --bar-on: #56606b; --bar-off: #12171c; }
+.tetra-bar { display: block; height: 9px; border-radius: 1px; background: repeating-linear-gradient(90deg, transparent 0 5px, #040507 5px 7px),
+  linear-gradient(90deg, var(--bar-on) var(--p), var(--bar-off) var(--p)); }
+#tetraNbV { display: flex; flex-wrap: wrap; gap: 4px; min-height: 26px; max-height: 86px; overflow: auto; white-space: normal; align-items: center; }
+.tetra-table { overflow: auto; height: 260px; }
+#tetraCard .tetra-table table { width: 100%; table-layout: fixed; }
+#tetraCard .tetra-table th, #tetraCard .tetra-table td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 4px; }
+#tetraCard .tetra-table tr.muted td { color: var(--muted); }
+.tetra-tbl .c-t { width: 68px; } .tetra-tbl .c-mhz { width: 68px; } .tetra-tbl .c-net { width: 74px; } .tetra-tbl .c-ts { width: 26px; }
+.tetra-tbl .c-id { width: 68px; } .tetra-tbl .c-s { width: 54px; } .tetra-tbl .c-k { width: 72px; }
+.tetra-cells-h { height: 232px; }
+.tetra-cells .c-la { width: 50px; } .tetra-cells .c-net { width: 78px; } .tetra-cells .c-sn { width: 112px; } .tetra-cells .c-x { width: 26px; }
+#tetraCellRows tr { cursor: pointer; }
+#tetraCellRows tr.now td { color: var(--accent); }
+#tetraCellRows input { width: 100%; box-sizing: border-box; height: 20px; padding: 0 4px; }
+#tetraCellRows .x { cursor: pointer; background: none; border: 0; color: var(--muted); padding: 0 4px; }
+#tetraCellRows .pen.has { color: var(--accent); }      /* the cell has a note */
+#tetraCard #tetraCellRows td:has(> .x) { padding: 0; text-align: center; text-overflow: clip; }
+/* CALLS beside CELLS, as high as it; narrower: below it */
+.tetra-grid > .tetra-ce { grid-column: span 5; } .tetra-grid > .tetra-cl { grid-column: span 7; }
+.tetra-cl > .tetra-table { height: 232px; }
+@container tetra (max-width: 1199px) { .tetra-grid > :is(.tetra-ce, .tetra-cl) { grid-column: 1 / -1; } .tetra-cl > .tetra-table { height: 180px; } }
+@container tetra (max-width: 560px) {
+  .tetra-cells .c-sn { width: 48px; }
+  #tetraCellRows .tetra-snr { grid-template-columns: 1fr; }
+  #tetraCellRows .tetra-bar { display: none; }
+  #tetraCell, #tetraSig { grid-column: 1 / -1; }
+  .tetra-grid > .t4 { grid-column: span 6; }
+  #tetraCard .tetra-calls :is(col, th, td):is(:nth-child(2), :nth-child(3)), #tetraCard .tetra-msgs :is(col, th, td):nth-child(2) { display: none; }     /* MHz and network left out */
+  #tetraCard .tetra-cells :is(col, th, td):nth-child(2) { display: none; }   /* the tooltip of the row has them */
+}
