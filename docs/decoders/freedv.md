@@ -78,7 +78,7 @@ SETTINGS › TRANSCEIVER › FT-897 › TX LEVEL, independent of the SSB level: 
 2. Press **TUNE**: a steady 1 kHz tone goes out, at most 30 s; another click or SPACE stops it. It waits until the antenna
    tuner is done, then looks for the level with the most power at which the ALC of the radio is **0**, in about 5 to 10 s.
    The TX MOD row shows the level tried (`FDV −10.5`, amber) and found (green).
-3. The result is saved as the FREEDV level. DRIVE does not change, so FT8 and SSB keep their power. TUNE ended earlier, HIGH
+3. The result is saved as the FREEDV level and TUNE ends by itself a second later. DRIVE does not change, so FT8 and SSB keep their power. TUNE ended earlier, HIGH
    SWR or no ALC from the radio leave the old value.
 
 The tone has the same peak as FreeDV, V2 and V1, so with the ALC at 0 there it should stay at 0 in an over too.

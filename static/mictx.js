@@ -357,7 +357,7 @@ function tuneRender() {
   const fk = $("fdvTune"), fon = on && !!ptt.fdv;            // TUNE of the FREEDV tab
   fk.classList.toggle("on", fon);
   fk.title = fon ? "TUNE: transmitting — click (or SPACE) to stop"
-    : `TUNE: a steady 1 kHz tone with the peak of FREEDV, at most ${TUNE_MAX_S} s. It waits for the antenna tuner, then finds the most power with the ALC of the FT-897 at 0 and saves it as the FREEDV level (SETTINGS › FT-897 › TX LEVEL); DRIVE does not change` +
+    : `TUNE: a steady 1 kHz tone with the peak of FREEDV, at most ${TUNE_MAX_S} s. It waits for the antenna tuner, then finds the most power with the ALC of the FT-897 at 0 and saves it as the FREEDV level (SETTINGS › FT-897 › TX LEVEL) and ends; DRIVE does not change` +
       (micTx ? "" : "\nThe FT-897 does not follow this VFO (SETTINGS › FT-897)");
   if (typeof atuneRender === "function" && atuneRender(k)) return;   // ATUNE (static/atune.js)
   k.title = !micTx ? "TUNE: key the FT-897 for an antenna tuner (select the VFO it follows, SETTINGS › FT-897)"
@@ -411,11 +411,14 @@ if (tuneKeyEl) tuneKeyEl.addEventListener("click", () => {
 });
 $("fdvTune").addEventListener("click", () => { if (ptt && ptt.tune) pttUp(); else tuneStart(true); });
 
-/** The FREEDV level found by its TUNE goes to the slider of TX LEVEL (read once, when SETTINGS opens). */
+/** The FREEDV level is found (FDV green) and saved: to the slider of TX LEVEL (read once, when SETTINGS opens), and TUNE ends. */
+const FDV_TUNE_SHOW_MS = 1000;      // the level found stays to be read for this long
 let fdvTuneSeen = 0;
 function fdvTuneDone(au) {
   if (!au || au.what !== "FDV" || au.state !== "done" || au.t === fdvTuneSeen) return;
   fdvTuneSeen = au.t;
+  const p = ptt;
+  if (p && p.fdv) setTimeout(() => { if (ptt === p) pttUp(); }, FDV_TUNE_SHOW_MS);
   $("micTxFdv").value = au.db;
   micSlOut();
 }
