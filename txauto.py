@@ -2,18 +2,18 @@
 
 Runs with every TUNE, the key beside MIC and the one of FT8 (not ATUNE, BW TEST and FM). It waits until the antenna tuner is
 done (no HIGH SWR, a steady PO), then moves the level and reads PWR and ALC (rigfollow, CAT 0xF7, 0xBD):
-  1. ALC over ALC_OK: down by DOWN_DB until it is not. Else up by UP_DB until it is, or 0 dB is reached.
+  1. ALC over alc_ok (DRIVE: 2 of 15, FREEDV: 0): down by DOWN_DB until it is not. Else up by UP_DB until it is, or 0 dB
+     is reached.
   2. The span between the two is halved down to FINE_DB.
-  3. The result is the level with the highest PWR of those with the ALC at ALC_OK or less, checked again, then saved.
+  3. The result is the level with the highest PWR of those with the ALC at alc_ok or less, checked again, then saved.
 Only a finished search is saved: TUNE ended earlier, HIGH SWR, no ALC reading or DRIVE moved by hand leave the old value.
 The result is that of the power set on the radio. The tone is as strong as FT8 (mictx matches the TUNE key's tone to it).
+TUNE of the FREEDV tab does the same with the ALC at 0 and saves the FREEDV level (mictx.FdvLevel); DRIVE stays.
 
 Cost: a thread that sleeps, while TUNE runs only; one more CAT read of ~3 ms every 0.2 s.
 """
 import threading
 import time
-
-from txdrive import LIMITS
 
 SETTLE_S = 1.2          # no HIGH SWR and the PO within 1 step for this long: the tuner is done (as atune.py)
 LEVEL_S = 0.5           # from a new level to its meter reading: the audio waiting (0.2 s), the sound card, the radio
@@ -21,7 +21,6 @@ READS = 2               # ALC readings per level, the higher one counts
 READ_MAX_S = 2.0        # no ALC reading for this long: the radio does not give it
 TOTAL_S = 26.0          # the whole search; TUNE itself ends at 30 s
 DOWN_DB, UP_DB, FINE_DB = 3.0, 3.0, 0.5
-ALC_OK = 2              # so much of the meter (0-15) is allowed: the last 1-2 dB of power are there
 STEP_S = 0.05
 
 
@@ -38,20 +37,23 @@ class AlcTune:
 
     def __init__(self, follow, drive, on_change=None, clock=time.monotonic, wait=None):
         self.follow, self.drive, self.on_change, self.clock = follow, drive, on_change, clock
+        self.level = drive              # what this search sets: Drive or mictx.FdvLevel
         self.wait = wait or (lambda ev, s: ev.wait(s))
         self.lock = threading.Lock()
         self.ev = None                  # the stop event of the running search
         self.guards = []                # AlcGuard of the senders: their cuts end with a level found
         self.at = None                  # the level tried now
-        self.state = {"state": "", "db": None, "msg": "", "t": 0.0}
+        self.state = {"state": "", "db": None, "msg": "", "t": 0.0, "what": "", "max": 0}
 
     def busy(self):
         return self.ev is not None
 
-    def start(self, apply=None):
-        """apply(dB): sets the level of a sound already made (FT8); None: the sender asks Drive.db() itself."""
+    def start(self, apply=None, level=None):
+        """apply(dB): sets the level of a sound already made (FT8); None: the sender asks Drive.db() itself.
+        level: what is set and saved in place of DRIVE (mictx.FdvLevel)."""
         self.stop()
         with self.lock:
+            self.level = level or self.drive
             ev = self.ev = threading.Event()
         self._say("wait")
         th = threading.Thread(target=self.run, args=(ev, apply), name="txauto", daemon=True)
@@ -63,18 +65,18 @@ class AlcTune:
             ev, self.ev = self.ev, None
             if ev is not None:
                 ev.set()
-                self.drive.trial = None
+                self.level.trial = None
                 self.follow.want_alc = False
                 self.state = dict(self.state, state="", msg="")
 
     def _say(self, state, db=None, msg=""):
-        self.state = {"state": state, "db": db, "msg": msg, "t": time.time()}
+        self.state = {"state": state, "db": db, "msg": msg, "t": time.time(), "what": self.level.short, "max": self.level.alc_ok}
         if self.on_change:
             self.on_change()
 
     # ---------- the search ----------
     def run(self, ev, apply=None):
-        band, best, po, alc, msg = "", None, 0, 0, ""
+        band, best, po, alc, msg, level = "", None, 0, 0, "", self.level
         self.follow.want_alc = True
         self.at = None
         try:
@@ -85,7 +87,7 @@ class AlcTune:
                 self._settle(ev)
                 band = self.drive.band()
                 if not band or not str(self.follow.radio.get("mode") or "").startswith("DIG"):
-                    raise Quit("")              # DRIVE is not for this mode / frequency
+                    raise Quit("")              # the level is not for this mode / frequency
                 try:
                     best, po, alc = self._search(ev, apply)
                     break
@@ -102,22 +104,23 @@ class AlcTune:
                 return
             self.ev = None
             self.follow.want_alc = False
-            self.drive.trial = None
-            if best is not None:
-                try:
-                    self.drive.set(band, best)
-                except (OSError, ValueError) as e:
-                    best, msg = None, f"DRIVE not saved: {e}"
+        if best is not None:
+            try:                                # not under the lock: FdvLevel takes that of MicTx, whose tune() calls stop()
+                level.set(band, best)
+            except (OSError, ValueError) as e:
+                best, msg = None, f"not saved: {e}"
+        level.trial = None
+        name = level.name(band)
         if best is not None:
             for g in self.guards:
                 g.cuts.clear()
-            self._say("done", best, f"DRIVE {band} {best:g} dB (PWR {po} / 15, ALC {alc})")
+            self._say("done", best, f"{name} {best:g} dB (PWR {po} / 15, ALC {alc})")
         elif msg:
-            self._say("fail", None, f"TUNE: DRIVE {band} left as it was. {msg}")
+            self._say("fail", None, f"TUNE: {name} left as it was. {msg}")
         else:
             self._say("")
         if best is None and apply:
-            apply(self.drive.db())
+            apply(level.db())
 
     def _pause(self, ev, tx=True):
         if self.wait(ev, STEP_S) or ev.is_set():
@@ -126,8 +129,8 @@ class AlcTune:
             return
         if not self.follow.transmitting():
             raise Quit("")
-        if self.at is not None and self.drive.trial != self.at:
-            raise Quit("")                      # DRIVE was moved by hand: that value counts
+        if self.at is not None and self.level.trial != self.at:
+            raise Quit("")                      # the level was moved by hand: that value counts
         if self.clock() - self.t0 > TOTAL_S:
             raise Quit("not finished in time (the tuner, HIGH SWR?)")
 
@@ -145,10 +148,10 @@ class AlcTune:
             self._pause(ev)
 
     def _alc(self, ev, apply, db):
-        """(ALC, PWR 0-15) with DRIVE at db, the highest of READS readings."""
-        self.at = self.drive.trial = db
+        """(ALC, PWR 0-15) with the level at db, the highest of READS readings."""
+        self.at = self.level.trial = db
         if ev.is_set():                         # stop() came in between: it must not leave a trial level behind
-            self.drive.trial = None
+            self.level.trial = None
             raise Quit("")
         if apply:
             apply(db)
@@ -170,18 +173,18 @@ class AlcTune:
         return top, power
 
     def _search(self, ev, apply):
-        """-> (DRIVE, PWR, ALC): the most power among the levels tried with the ALC at ALC_OK or less."""
-        bottom, full = LIMITS
+        """-> (level, PWR, ALC): the most power among the levels tried with the ALC at alc_ok of the level or less."""
+        (bottom, full), alc_ok = self.level.limits, self.level.alc_ok
         good = {}                               # level: (PWR, ALC), the last reading of it
 
         def ok(db):
             alc, po = self._alc(ev, apply, db)
             good.pop(db, None)
-            if alc <= ALC_OK:
+            if alc <= alc_ok:
                 good[db] = (po, alc)
-            return alc <= ALC_OK
+            return alc <= alc_ok
 
-        x = min(full, max(bottom, self.drive.db()))
+        x = min(full, max(bottom, self.level.db()))
         hi = lo = None                          # too much ALC at hi, fine at lo
         while hi is None or lo is None:
             if ok(x):

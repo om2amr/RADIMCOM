@@ -61,6 +61,7 @@ function micTxStatus(s) {
     : "MIC: click to arm — the radio goes to DIG (USB, LSB, FREEDV) or PKT (FM) and PTT / SPACE transmits this page's microphone";
   micToneKeys();
   tuneRender();
+  fdvTuneDone(s.tx_auto);
   if (micSend && micSend.test) return;         // TEST holds the microphone (SETTINGS)
   if (armed && micCap && micCap.rate !== micTx.in_rate) micClose();
   if (armed && micMine && !micCap && !micTx.tune_armed) micOpen(micTx.in_rate);   // armed by TUNE: no microphone
@@ -353,6 +354,11 @@ function tuneRender() {
   k.classList.toggle("on", on || tuneBusy);
   k.classList.toggle("idle", !micTx);
   k.setAttribute("aria-pressed", on ? "true" : "false");
+  const fk = $("fdvTune"), fon = on && !!ptt.fdv;            // TUNE of the FREEDV tab
+  fk.classList.toggle("on", fon);
+  fk.title = fon ? "TUNE: transmitting — click (or SPACE) to stop"
+    : `TUNE: a steady 1 kHz tone with the peak of FREEDV, at most ${TUNE_MAX_S} s. It waits for the antenna tuner, then finds the most power with the ALC of the FT-897 at 0 and saves it as the FREEDV level (SETTINGS › FT-897 › TX LEVEL); DRIVE does not change` +
+      (micTx ? "" : "\nThe FT-897 does not follow this VFO (SETTINGS › FT-897)");
   if (typeof atuneRender === "function" && atuneRender(k)) return;   // ATUNE (static/atune.js)
   k.title = !micTx ? "TUNE: key the FT-897 for an antenna tuner (select the VFO it follows, SETTINGS › FT-897)"
     : on ? "TUNE: transmitting — click (or SPACE) to stop"
@@ -360,14 +366,15 @@ function tuneRender() {
       `(the TONE level of SETTINGS › FT-897 › TX LEVEL), FM the bare carrier` + (mode ? ` (the VFO is ${mode})` : "") + "\nRight click: ATUNE (the whole ham band, for a tuner with memories)";
 }
 
-async function tuneStart() {
-  if (ptt || tuneBusy) return;
+/** fdv: TUNE of the FREEDV tab (the FREEDV level with the ALC at 0, in place of DRIVE). */
+async function tuneStart(fdv = false) {
+  if (ptt || tuneBusy || (typeof atuneRun !== "undefined" && atuneRun)) return;
   if (!micTx) { adError("TUNE: the FT-897 does not follow this VFO (SETTINGS › FT-897)"); return; }
   const v = active;
   tuneBusy = true;
   tuneRender();
   try {
-    await micApi(v.base, "/api/mictx", { tune: true });
+    await micApi(v.base, "/api/mictx", fdv ? { tune: true, fdv: true } : { tune: true });
     let r = null;
     for (let i = 0; i < 15; i++) {              // the radio goes to DIG / PKT first (~0.1–0.5 s)
       r = await pttSend(v, true);
@@ -377,7 +384,7 @@ async function tuneStart() {
     }
     if (!r || r.error) throw new Error(r ? r.error : "no answer");
     if (ptt || active !== v) { pttSend(v, false); throw new Error("stopped"); }
-    ptt = { v, tune: true, timer: setInterval(() => pttSend(v, true), 300),
+    ptt = { v, tune: true, fdv, timer: setInterval(() => pttSend(v, true), 300),
       stop: setTimeout(() => { if (ptt && ptt.tune) pttUp(); }, TUNE_MAX_S * 1000) };
     renderTx();
   } catch (e) {
@@ -402,6 +409,16 @@ if (tuneKeyEl) tuneKeyEl.addEventListener("click", () => {
   else if (typeof atuneClick === "function" && atuneClick()) return;   // ATUNE (static/atune.js)
   else tuneStart();
 });
+$("fdvTune").addEventListener("click", () => { if (ptt && ptt.tune) pttUp(); else tuneStart(true); });
+
+/** The FREEDV level found by its TUNE goes to the slider of TX LEVEL (read once, when SETTINGS opens). */
+let fdvTuneSeen = 0;
+function fdvTuneDone(au) {
+  if (!au || au.what !== "FDV" || au.state !== "done" || au.t === fdvTuneSeen) return;
+  fdvTuneSeen = au.t;
+  $("micTxFdv").value = au.db;
+  micSlOut();
+}
 
 const micKeyEl = document.getElementById("micKey");
 if (micKeyEl) micKeyEl.addEventListener("click", () => {

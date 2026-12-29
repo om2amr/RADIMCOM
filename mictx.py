@@ -206,6 +206,26 @@ class FdvVoice:
         return y
 
 
+class FdvLevel:
+    """The FREEDV level (fdv_level_db) for TUNE of the FREEDV tab: txauto.AlcTune sets it in place of DRIVE, which is added
+    to it and stays. The same for every band: DRIVE has their differences. The ALC must stay at 0, as on the air."""
+    short, limits, alc_ok = "FDV", LIMITS["fdv_level_db"], txauto.FDV_LIMIT
+    name = staticmethod(lambda band: "the FREEDV level")
+
+    def __init__(self, mic):
+        self.mic, self.trial = mic, None
+
+    def band(self):
+        return self.mic.band_fn()
+
+    def db(self):
+        trial = self.trial
+        return self.mic.cfg["fdv_level_db"] if trial is None else trial
+
+    def set(self, band, db):
+        self.mic.set_settings({"fdv_level_db": db})
+
+
 class PreEmphasis:
     """+6 dB/octave between f1 and f2 (first order), 0 dB at norm_hz. FM pre-emphasis: 300-3000 Hz, 0 dB at 1 kHz."""
 
@@ -433,6 +453,9 @@ class MicTx:
         self.tuning = False             # TUNE: keyed by the page without the microphone (USB / LSB a tone, FM a carrier)
         self._tune_armed = False        # TUNE armed MIC itself: disarmed again when TUNE ends
         self._tune_thread = None
+        self._tune_fdv = False          # TUNE of the FREEDV tab: finds the FREEDV level, not DRIVE
+        self.fdv_lev = FdvLevel(self)
+        self._tune_steady = False
         self._tune_src = None           # BW TEST (bwtest.py): src(n) -> n samples sent in place of TUNE's tone
         self.mic_name = ""              # the page's microphone (its name in the browser): picks its EQ (MIC CHECK)
         self.dvk_mic_db = None          # DVK sending: the gain of its recording in place of Mic (dvk.py)
@@ -913,16 +936,22 @@ class MicTx:
                 "low_hz": 0 if s["mode"] == "FREEDV" else self.cfg["low_hz"], "high_hz": 0 if s["mode"] == "FREEDV" else self.cfg["high_hz"]}
 
     # ---------- TUNE (an antenna tuner, PO / SWR): keyed by the page like PTT, the audio made here ----------
-    def tune(self, on, src=None, steady=False):
+    def tune(self, on, src=None, steady=False, fdv=False):
         """TUNE on: arms MIC if it is not (the radio goes to DIG / PKT; CAT PTT in its own modes would send the
         MIC jack's noise) and feeds the card while the page keys PTT: USB / LSB a steady TONE_HZ at the TONE level,
         FM nothing (the bare carrier, no CTCSS / DCS); with the 2-TONE key lit the two tones, unless steady (ATUNE: a
         tuner needs a carrier). A change of the level or DRIVE is heard at once. TUNE off: disarms what it armed.
         src (BW TEST, bwtest.py): src(n) gives the samples instead of the tone, sent as they are (not turned over in
-        LSB: the radio's own DATA passband is measured) and the HIGH SWR guard stays on."""
+        LSB: the radio's own DATA passband is measured) and the HIGH SWR guard stays on.
+        fdv (TUNE of the FREEDV tab): the tone has the level and the peak of FREEDV and that level is looked for."""
         with self.lock:
+            if on and fdv:
+                if self.follow.get_vfo()[1] != "FREEDV":
+                    raise ValueError("the VFO is not in FREEDV")
+                if self.tuning:
+                    raise ValueError("TUNE runs already")
             if on and not self.tuning:
-                self._tune_src, self._tune_steady = src, steady
+                self._tune_src, self._tune_steady, self._tune_fdv = src, steady, fdv
                 if not self.armed:
                     self.arm(True)
                     self._tune_armed = True
@@ -935,7 +964,7 @@ class MicTx:
                 self._tune_thread = threading.Thread(target=self._tune_run, name="mictx-tune", daemon=True)
                 self._tune_thread.start()
                 if self._tune_auto():
-                    self.auto.start()
+                    self.auto.start(level=self.fdv_lev if fdv else None)
             elif not on and self.tuning:
                 self.tuning = False
                 if self._tune_auto():
@@ -955,6 +984,8 @@ class MicTx:
         """The level of TUNE. With the search the tone has the peak of FT8, for which DRIVE is found."""
         if mode == "FM" or not self._tune_auto():
             return self._level_db("FM" if mode == "FM" else "USB")
+        if self._tune_fdv:              # TONE_PEAK is the PEP of FREEDV too (V2: fdvtx.SCALE, V1: cut there)
+            return self.fdv_lev.db() + self.drive_fn()
         return self.ft8_db() + 20 * np.log10(FT8_PEAK / TONE_PEAK) + self.drive_fn()
 
     def _tune_block(self, t, n):
@@ -994,6 +1025,8 @@ class MicTx:
     def set_settings(self, body):
         with self.lock:
             c = clean(body, self.cfg)
+            if "fdv_level_db" in body:
+                self.fdv_lev.trial = None       # moved by hand while TUNE looks for it: this value counts
             tmp = self.path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as fh:
                 json.dump(c, fh, indent=1)
@@ -1028,7 +1061,7 @@ def register(app, mic, same_host):
             body = request.get_json(force=True, silent=True) or {}
             try:
                 if "tune" in body:
-                    mic.tune(bool(body["tune"]))
+                    mic.tune(bool(body["tune"]), fdv=bool(body.get("fdv")))     # fdv: TUNE of the FREEDV tab
                 elif "tone" in body:    # {tone: true} TONE, {tone: true, two: true} 2-TONE, {tone: false} off
                     mic.tone = bool(body["tone"])
                     mic.two_tone = mic.tone and bool(body.get("two"))

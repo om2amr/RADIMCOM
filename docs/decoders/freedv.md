@@ -72,13 +72,23 @@ louder voice does not give more power.
 FreeDV goes out without pauses, so the radio gets much hotter than in SSB. Its level is the **FREEDV** slider in
 SETTINGS › TRANSCEIVER › FT-897 › TX LEVEL, independent of the SSB level: 0 dB is the maximum, 3 dB less is half the power.
 
-1. Set the full power on the radio and its meter to **ALC**. Use a dummy load or a free frequency.
-2. Start at −25 dB (the default): press PTT and check that the ALC stays at zero.
-3. Add 1 to 2 dB at a time. A change works only after **SAVE** and a new PTT. When the ALC starts to move, go back 1 to 2 dB.
-4. Keep the average power at about half of the radio's PEP or less.
+**TUNE** of the FREEDV tab finds it by itself:
 
-The right level differs per band. Set FREEDV on the band that needs the most, and the other bands with **DRIVE** (one value
-per band, for SSB, FT8 and CW TX too).
+1. Set the power on the radio. Use a dummy load or a free frequency.
+2. Press **TUNE**: a steady 1 kHz tone goes out, at most 30 s; another click or SPACE stops it. It waits until the antenna
+   tuner is done, then looks for the level with the most power at which the ALC of the radio is **0**, in about 5 to 10 s.
+   The TX MOD row shows the level tried (`FDV −10.5`, amber) and found (green).
+3. The result is saved as the FREEDV level. DRIVE does not change, so FT8 and SSB keep their power. TUNE ended earlier, HIGH
+   SWR or no ALC from the radio leave the old value.
+
+The tone has the same peak as FreeDV, V2 and V1, so with the ALC at 0 there it should stay at 0 in an over too.
+
+The FREEDV level is one for all bands and **DRIVE** (one value per band, for SSB, FT8 and CW TX too) is added to it. So press
+TUNE of the FREEDV tab again after a change of the band or of the power, and after the TUNE of the TX keys or of FT8, which
+changes DRIVE.
+
+By hand: start at −25 dB (the default), press PTT and add 1 to 2 dB at a time while the ALC stays at 0. Keep the average power
+at about half of the radio's PEP or less.
 
 On the station's FT-897 **−9 dB** was right at full power on 80 m, −2.5 dB on 10 m; −3 dB drove its ALC almost to the maximum. The VFO window shows the ALC with SETTINGS › FT-897 › RADIO › TX meter = ALC. The peaks of V1 are about 2.5 dB higher than those of V2: check the
 ALC again when you change the version.

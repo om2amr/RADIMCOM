@@ -100,6 +100,9 @@ Ver. 1.6beta7
 - AGC+ no longer stays too low for minutes after a short overload when interference comes on at that moment (it took it for
   intermodulation of the tuner).
 - QRM: a reference VFO that another VFO already uses is refused with a message, instead of being taken away from it.
+- TUNE in the FREEDV tab: finds the most power with the ALC of the FT-897 at 0 and saves it as the FREEDV level; DRIVE does
+  not change. Not tested on the radio yet.
+- The sound comes back by itself after a change of the Windows sound devices (Remote Desktop, a USB sound card).
 
 Ver. 1.6beta6
 (test beta, GitHub branch 1.6beta6; continues 1.6beta5)

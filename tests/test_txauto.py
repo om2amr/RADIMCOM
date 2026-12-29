@@ -82,6 +82,27 @@ class TestAlcTune(unittest.TestCase):
                 self.assertLess(r.t, 15.0)
                 self.assertEqual(self.applied[-1], self.d.db())
 
+    def test_other_level_with_the_alc_at_0(self):
+        """TUNE of the FREEDV tab: its own level is set, at ALC 0; DRIVE stays."""
+        class Level(txdrive.Drive):
+            limits, alc_ok, short = (-40.0, 0.0), 0, "FDV"
+        for knee in (-31.3, -12.2, -4.0):
+            r = Radio(knee)
+            d = txdrive.Drive(os.path.join(self.dir.name, "d.json"), r, BANDS)
+            d.set("40 m", -6.0)
+            lev = r.drive = Level(os.path.join(self.dir.name, "f.json"), r, BANDS)
+            with open(lev.path, "w", encoding="utf-8") as fh:
+                fh.write('{"40 m": -9.0}')
+            a = txauto.AlcTune(r, d, clock=lambda: r.t, wait=r.wait)
+            a.level, ev = lev, threading.Event()
+            lev.set = lambda band, db: setattr(self, "got", db)
+            a.ev = ev
+            a.run(ev)
+            self.assertEqual((a.state["state"], a.state["what"], a.state["max"]), ("done", "FDV", 0), a.state)
+            self.assertIn("ALC 0", a.state["msg"])
+            self.assertTrue(knee - 0.6 <= self.got <= knee + 0.01, (knee, self.got))
+            self.assertEqual((d.db(), lev.trial), (-6.0, None))
+
     def test_alc_never_moves(self):
         self.assertEqual(self.go(Radio(5.0), -8.0)["state"], "done")
         self.assertEqual(self.d.db(), 0.0)

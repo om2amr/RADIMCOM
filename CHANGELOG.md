@@ -21,6 +21,14 @@ Test beta (GitHub branch `1.6beta7`; continues 1.6beta6).
   (`VFO E is the QRM reference of VFO A: switch QRM off there first`). Before, it was tuned away from the first VFO. When QRM was just
   switched off there, it waits until the reference is really back (frequency and gain). Before, the second VFO could note a half-restored
   reference and give it back like that. Cost: none while running (one question to the other VFOs at the start).
+- **TUNE in the FREEDV tab:** it sends a steady tone, waits for the antenna tuner and finds the most power with the ALC of the FT-897
+  at 0. The result is saved as the FREEDV level; DRIVE does not change, so FT8 and SSB keep their power.
+  - The level is one for all bands: press it again after a change of the band or of the power, or after another TUNE.
+  - Tested with a simulated radio, not on the FT-897 yet. Cost: nothing while it does not run, about 0.1 % of one core
+    (estimated) while it transmits.
+- **The sound comes back by itself after a change of the Windows sound devices** (Remote Desktop connected or disconnected, a USB sound
+  card plugged in). Before, the page could stay silent until it was reloaded. MAIN, CUE and MUTE stay as they are.
+  - Not on a page opened over plain http from another computer: reload it there. Cost: none.
 
 ## Ver. 1.6beta6
 

@@ -46,8 +46,8 @@ function txmRow(row, s, txHere) {
   if (au && au.db != null && (au.state === "search" || au.state === "done")) {
     gain.classList.remove("hot", "clip", "quiet");
     if (au.state === "search") gain.classList.add("hot");
-    gain.textContent = `DRV ${minusSign(au.db.toFixed(1))}`;
-    if (!hovered(foot)) foot.title = gain.title = au.state === "search" ? `TUNE looks for the most power with the ALC at 2 at most: DRIVE ${minusSign(au.db)} dB now`
+    gain.textContent = `${au.what || "DRV"} ${minusSign(au.db.toFixed(1))}`;       // FDV: TUNE of the FREEDV tab
+    if (!hovered(foot)) foot.title = gain.title = au.state === "search" ? `TUNE looks for the most power with the ALC at ${au.max ? `${au.max} at most` : "0"}: ${au.what === "FDV" ? "FREEDV" : "DRIVE"} ${minusSign(au.db)} dB now`
       : `TUNE saved ${minusSign(au.msg)}`;
     return;
   }

@@ -292,6 +292,7 @@ path([(SX + 218, 1890), (SX + 218, 1816)], "fb", dash="7 5"); label(SX + 228, 18
 path([(GX + 218, 1890), (GX + 218, 1816)], "fb", dash="7 5"); label(GX + 228, 1858, "ALC", "fb", anchor="start")
 text(SX, 1984, "The order of setting: the power on the radio, the Windows volume to Optimal, then TUNE on each band.", 14)
 text(SX, 2004, "After a change of the power press TUNE again.", 14)
+text(SX, 2024, "TUNE of the FREEDV tab: a tone with the peak of FREEDV, ALC at 0; it sets Level FREEDV, not DRIVE.", 14)
 # DRIVE found -> the DRIVE box; the cut -> the levels
 path([(SX, 1728), (1310, 1728), (1310, LY + 39), (T + BW, LY + 39)], "fb", dash="7 5")
 label(1302, 1690, "DRIVE found", "fb", anchor="end")

@@ -122,6 +122,48 @@ class Flow(Base):
                 t.join(3)
         return took
 
+    def test_tune_finds_the_freedv_level(self):
+        """TUNE of the FREEDV tab on the real clock: the FREEDV level with the ALC at 0 is saved, DRIVE stays."""
+        import txauto
+        import txdrive
+        f, mic = self.make()
+        f.clock = time.monotonic
+        drive = txdrive.Drive(os.path.join(self.dir.name, "d.json"), f, [(7_000_000, 7_200_000, "40 m")])
+        drive.set("40 m", -4.0)
+        mic.drive_fn, mic.band_fn = drive.db, drive.band
+        mic.auto = txauto.AlcTune(f, drive)
+        mic.set_settings({"fdv_level_db": -3.0})
+        gain = lambda: 20 * np.log10(float(self.cards[0].gain))  # noqa: E731
+        knee = -12.5                                            # dB on the card where the ALC begins
+        mic.tune(True, fdv=True)
+        with self.assertRaisesRegex(ValueError, "already"):
+            mic.tune(True, fdv=True)
+        end, keyed = time.monotonic() + 20, False
+        while time.monotonic() < end and mic.auto.state["state"] not in ("done", "fail"):
+            self.radio.alc = max(0, int(gain() - knee) + 1) if gain() > knee else 0
+            f.step()
+            if not keyed and self.radio.mode == rig897.MODES["DIG"] and not f.why_no_tx():
+                keyed = True
+            if keyed:
+                f.ptt(True)
+            time.sleep(0.02)
+        self.assertEqual(mic.auto.state["state"], "done", mic.auto.state)
+        self.assertEqual(self.encs, [])                         # a tone, no encoder
+        self.assertAlmostEqual(np.abs(np.concatenate(self.cards[0].x)).max(), mictx.TONE_PEAK, delta=0.02)
+        got = mic.cfg["fdv_level_db"]
+        self.assertTrue(knee - 0.6 <= got - 4.0 <= knee, got)
+        self.assertEqual(mictx.load(mic.path)["fdv_level_db"], got)
+        self.assertEqual(drive.db(), -4.0)
+        time.sleep(0.1)
+        self.assertAlmostEqual(gain(), got - 4.0, places=3)     # the tone goes on at the level found
+        f.ptt(False, now=True)
+        mic.tune(False)
+        self.assertFalse(mic.armed)
+        self.vfo.mode = "USB"
+        with self.assertRaisesRegex(ValueError, "FREEDV"):
+            mic.tune(True, fdv=True)
+        self.assertFalse(mic.tuning)
+
     def test_alc_lowers_the_level(self):
         f, mic = self.keyed()
         mic.guard.clock = self.clock

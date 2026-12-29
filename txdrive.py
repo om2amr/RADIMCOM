@@ -17,6 +17,9 @@ LIMITS = (-20.0, 0.0)
 
 class Drive:
     """follow: rigfollow.RigFollow of this VFO; bands: [(lo Hz, hi Hz, name)] of app.TX_BANDS."""
+    # for TUNE (txauto.AlcTune): alc_ok = so much of the ALC meter (0-15) is allowed, the last 1-2 dB of power are there
+    short, limits, alc_ok = "DRV", LIMITS, 2
+    name = staticmethod(lambda band: f"DRIVE {band}".rstrip())
 
     def __init__(self, path, follow, bands):
         self.path, self.follow, self.bands = path, follow, bands
