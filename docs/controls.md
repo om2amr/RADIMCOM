@@ -482,6 +482,8 @@ first, then one of the same four (A–D, E–H).
           three times as much, one from a front end in compression hardly at all. A probe up that shows intermodulation goes
           back down and holds a ceiling under it (2 min, doubled each time on the band, at most 15 min, lifted at once when
           the strongest stations fade); at the top a step down is tried now and then.
+          After a probe that went back down it looks once more: lines that stayed are a signal that came on meanwhile, not
+          intermodulation, and it climbs on.
       - **Where AGC+ and ALC work** (beside AGC+): a diagram of the signal path – tuner, A/D, DC · SP, NB, channel filter, demodulator, then the audio NOTCH, DNR, ALC, NTH, AFI,
         HPF · LPF and SQL. AGC+ (green) reads the raw A/D samples before any filter and sets only the tuner gain; a gain step plays that WFM block in mono,
         and with the squelch set AGC+ makes it auto squelch (ASQ). The ALC is the audio gain after the demodulator (AM, SSB, CW; *Smooth ALC gain*).

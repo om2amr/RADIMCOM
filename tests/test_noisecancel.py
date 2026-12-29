@@ -1,5 +1,6 @@
 """QRM (noisecancel.py) without a phase lock: the lines both dongles hear on VHF are left to DEEP."""
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -126,6 +127,62 @@ class NotchOnly(unittest.TestCase):
         cfg = {"nc_deep_db": 0.0}
         s = nc.Session(type("Rx", (), {"cfg": cfg})(), None, [], cfg, lambda: None, ())
         self.assertFalse(s.deep_auto())
+
+    def test_reference_of_another_vfo_is_refused(self):
+        import http.server
+        import json
+        import threading
+        other = {"nc": True, "nc_holds": "E"}
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(other).encode())
+
+            def log_message(self, *a):
+                pass
+
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        cfg = {"center_hz": 137.5e6, "sample_rate": 2400000, "nc_ref": "E"}
+        vfos = [{"name": "A", "port": srv.server_port}, {"name": "C", "port": 1}, {"name": "E", "port": srv.server_port}]
+        s = nc.Session(type("Rx", (), {"cfg": cfg})(), vfos[1], vfos, cfg, lambda: None, ())
+        started = []
+        s._start = started.append
+        s.others = s.others[:1]
+        self.assertIn("reference of VFO A", s.set(on=True))
+        self.assertFalse(s.on)
+        self.assertEqual((started, s.state()["nc_holds"]), ([], None))
+        # QRM off on A, E on its way back: waits for it, then takes it
+        other["nc"] = False
+        threading.Timer(0.5, lambda: other.update(nc_holds=None)).start()
+        self.assertIsNone(s.set(on=True))
+        self.assertTrue(s.on)
+        self.assertEqual(s.state()["nc_holds"], "E")
+
+    def test_reference_is_held_until_it_is_really_back(self):
+        cfg = {"center_hz": 137.5e6, "sample_rate": 2400000}
+        cfg["nc_restore"] = keep = {"vfo": "E", "tune_hz": 3708500.0, "gain": 42.1, "smart_agc": False, "decoders": []}
+        vfos = [{"name": "A", "port": 1}, {"name": "E", "port": 2}]
+        steps = [{"tune_hz": 137.5e6, "gain": 43.4, "smart_agc": False}, {"tune_hz": 3708500.0, "gain": 43.4, "smart_agc": False},
+                 {"tune_hz": 3708500.0, "gain": 42.1, "smart_agc": False}]
+        held = []
+
+        def http(port, path, body=None):                    # the dongle follows /api/set step by step
+            if path == "/api/set":
+                return {}
+            held.append(s.state()["nc_holds"])
+            return steps[min(len(held), len(steps)) - 1]
+
+        with mock.patch.object(nc, "_http", http), mock.patch.object(nc.Session, "_give_back"):
+            s = nc.Session(type("Rx", (), {"cfg": cfg})(), vfos[0], vfos, cfg, lambda: None, ())
+        with mock.patch.object(nc, "_http", http):
+            s._give_back(dict(keep))
+        self.assertEqual(held, ["E"] * 3)
+        self.assertIsNone(s.state()["nc_holds"])
 
     def test_deep_off(self):
         can, db, _ = run(143.4586e6, deep=0.0)

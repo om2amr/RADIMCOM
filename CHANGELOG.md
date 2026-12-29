@@ -12,6 +12,15 @@ Test beta (GitHub branch `1.6beta7`; continues 1.6beta6).
     RTL2832. AGC+ is unchanged. Cost: none.
 - **METEOR-M: every VFO decodes on its own.** The signals of several VFOs are no longer added up: only the VFO with METEOR-M on is used,
   and the SNR shown is its own. Cost: less than before when it is on on several VFOs (no work for the others).
+- **AGC+ no longer stays too low after a short overload.** On its way back up it took interference that came on at that moment for
+  intermodulation of the tuner and held the gain down for 2 minutes or more. Now it looks once more at the lower gain: lines that are
+  still there are no intermodulation, and it climbs on.
+  - Checked on a recorded signal: 7 s instead of 83 s of 90 s at a low gain. Real intermodulation still holds the gain down.
+  - Cost: none that can be measured (one more comparison after such a find).
+- **QRM: one reference VFO serves one VFO.** Switching QRM on with a reference that another VFO already uses is refused with a message
+  (`VFO E is the QRM reference of VFO A: switch QRM off there first`). Before, it was tuned away from the first VFO. When QRM was just
+  switched off there, it waits until the reference is really back (frequency and gain). Before, the second VFO could note a half-restored
+  reference and give it back like that. Cost: none while running (one question to the other VFOs at the start).
 
 ## Ver. 1.6beta6
 

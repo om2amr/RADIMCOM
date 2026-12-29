@@ -194,6 +194,8 @@ that differed after each restart. QRM found and followed all of it by itself.
 - **A station exactly on a line** loses part of its signal there. With DEEP 30 dB it loses all of it in that 1 kHz bin.
 - **Transmit:** while the FT-897 transmits, the weights and the loop hold (no learning from our own signal).
 - **The reference VFO is not yours while QRM is on.** It is tuned with this VFO and its decoders are off.
+- **One reference serves one VFO at a time.** QRM on a second VFO with the same reference is refused with a message: switch it off on
+  the first one, then on here. The reference is given back in between.
 
 ## Cost
 

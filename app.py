@@ -4027,6 +4027,7 @@ def api_set():
         err = nc_session.set(body.get("nc"), body.get("nc_ref"), body.get("nc_deep"), body.get("nc_deep_khz"),
                              body.get("nc_deep_db"), body.get("nc_ref_gain"), body.get("nc_deep_auto"))
         if err:
+            hub.event("status", state())                    # the key on the page goes back
             return jsonify({"error": err}), 400
         hub.event("status", state())
     if body.get("iq_share") and receiver.iq_server is None and VFO:   # this VFO lent as the NC reference of another

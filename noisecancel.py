@@ -37,6 +37,7 @@ import json
 import threading
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from scipy import fft as sfft
@@ -789,6 +790,8 @@ AUTO_HI_DB = -3.0             # AUTO: a step down when the peak is over this (dB
 AUTO_LO_DB = -10.0            # … a step up when under this; at most one step a PEAK_S
 RESTORE_KEYS = ("sample_rate", "center_hz", "tune_hz", "mode", "gain", "smart_agc", "rtl_agc")   # given back on off
 HTTP_TIMEOUT_S = 5.0
+HELD_WAIT_S = 5.0             # QRM just switched off on another VFO: it gives the reference back within this
+SETTLE_S = 3.0                # … at most this long for its dongle to be tuned back
 CPU_AVG_S = 5.0
 
 
@@ -808,6 +811,7 @@ class Session:
         self.rx = receiver
         self.me = me or {}
         self.vfos = [v for v in vfos if me and v["name"] != me["name"] and not v.get("chain")]   # own dongle only
+        self.others = [v for v in vfos if me and v["name"] != me["name"]]   # may have borrowed the same reference
         self.cfg = cfg
         self.save = save
         self.decoders = decoders                            # boolean keys of /api/set that may retune a VFO
@@ -838,6 +842,34 @@ class Session:
         names = self.refs()
         name = self.cfg.get("nc_ref")
         return name if name in names else ("C" if "C" in names else names[0] if names else "")
+
+    def held_by(self, ref):
+        """(name, is its QRM on) of another VFO that holds the reference now, None when it is free. One reference serves one
+        VFO: it is tuned to its band, and what it is given back to was noted by the VFO that took it first."""
+        def ask(v):
+            try:
+                st = _http(int(v["port"]), "/api/state")
+            except (OSError, ValueError):
+                return None                                 # not running: it holds nothing
+            return (v["name"], st.get("nc") is True) if st.get("nc_holds") == ref else None
+
+        if not self.others:
+            return None
+        with ThreadPoolExecutor(len(self.others)) as ex:
+            return next((h for h in ex.map(ask, self.others) if h), None)
+
+    def _refused(self, ref):
+        """Why the reference cannot be taken now, None = it can. Waits when it is just being given back."""
+        end = time.monotonic() + HELD_WAIT_S
+        while True:
+            h = self.held_by(ref)
+            if h is None:
+                return None
+            if h[1]:
+                return f"VFO {ref} is the QRM reference of VFO {h[0]}: switch QRM off there first"
+            if time.monotonic() > end:
+                return f"VFO {ref} is still being given back by VFO {h[0]}: try again"
+            time.sleep(0.3)
 
     # ---- control (HTTP thread) ------------------------------------------------------------------------------------
     def deep_khz(self):
@@ -969,6 +1001,10 @@ class Session:
         if ref is not None:
             if ref not in self.refs():
                 return f"VFO {ref} cannot be the QRM reference"
+            if ref != self.ref_name() and self.on and on is not False:
+                why = self._refused(ref)
+                if why:
+                    return why                              # QRM goes on with the old reference
             if ref != self.ref_name() and self.on:
                 self.set(False)                             # the old reference given back …
                 if on is None:
@@ -981,6 +1017,14 @@ class Session:
             name = self.ref_name()
             if not name:
                 return "QRM needs a second VFO with its own dongle (vfos.json)"
+            why = self._refused(name)
+            if why:
+                return why
+            end = time.monotonic() + HELD_WAIT_S            # our own old reference first: nc_restore keeps one VFO
+            while (old := (self.cfg.get("nc_restore") or {}).get("vfo")) not in (None, name):
+                if time.monotonic() > end:
+                    return f"VFO {old} is still being given back: try again"
+                time.sleep(0.05)
             with self.lock:
                 self.on, self.error, self.gen = True, "", self.gen + 1
                 self.ref = next(v for v in self.vfos if v["name"] == name)
@@ -1073,6 +1117,18 @@ class Session:
             if gen == self.gen:
                 self.error = why
 
+    def _settled(self, port, want):
+        """Waits until the VFO really is as set: /api/set answers before the dongle is tuned and its gain set (0.1 – 0.3 s),
+        and a VFO that borrows it in between would note a half-restored state as the one to give back."""
+        want = {k: v for k, v in want.items() if k != "gain" or not want.get("smart_agc")}   # AGC+ moves the gain
+        end = time.monotonic() + SETTLE_S
+        while time.monotonic() < end and not self.on:
+            st = _http(port, "/api/state")
+            if all(abs(st.get(k, 0) - v) < 1e-3 if type(v) in (int, float) and type(st.get(k)) in (int, float)
+                   else st.get(k) == v for k, v in want.items()):
+                return
+            time.sleep(0.05)
+
     def _give_back(self, keep):
         vfo = next((v for v in self.vfos if v["name"] == keep.get("vfo")), None)
         if vfo is None:
@@ -1085,8 +1141,11 @@ class Session:
                 return                                      # taken again meanwhile
             try:
                 _http(port, "/api/set", body)
+                self._settled(port, body)
                 if keep.get("decoders"):
-                    _http(port, "/api/set", {k: True for k in keep["decoders"]})
+                    on = {k: True for k in keep["decoders"]}
+                    _http(port, "/api/set", on)
+                    self._settled(port, on)
                 break
             except (OSError, ValueError):
                 time.sleep(2)
@@ -1168,7 +1227,8 @@ class Session:
         d = {"nc": self.on, "nc_ref": self.ref_name(), "nc_refs": self.refs(), "nc_deep": db > 0,
              "nc_deep_db": db, "nc_deep_khz": khz, "nc_deep_auto": self.deep_auto(), "nc_ref_gain": self.ref_gain(),
              "nc_ref_gain_auto": self.gain_auto(),
-             "nc_ref_gains": self.gains.get(self.ref_name(), RTL_GAINS)}
+             "nc_ref_gains": self.gains.get(self.ref_name(), RTL_GAINS),
+             "nc_holds": self.ref["name"] if self.on and self.ref else (self.cfg.get("nc_restore") or {}).get("vfo")}
         if self.on:
             can = self.can
             info = can.state() if can is not None else {"state": "starting"}
