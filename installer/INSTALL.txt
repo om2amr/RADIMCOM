@@ -104,6 +104,8 @@ Ver. 1.6beta7
   not change. Not tested on the radio yet.
 - The sound comes back by itself after a change of the Windows sound devices (Remote Desktop, a USB sound card).
 - FREEDV > QRV sends the 6-character locator to the public list of qso.freedv.org (before only the first 4 characters).
+- HAMLOG > QRZ: a refused login is not repeated with every callsign (QRZ.com blocks for a few minutes after some).
+- HAMLOG: a saved password shows as dots instead of an empty field; left empty, the saved one stays.
 
 Ver. 1.6beta6
 (test beta, GitHub branch 1.6beta6; continues 1.6beta5)

@@ -22,7 +22,7 @@ Test beta (GitHub branch `1.6beta7`; continues 1.6beta6).
   switched off there, it waits until the reference is really back (frequency and gain). Before, the second VFO could note a half-restored
   reference and give it back like that. Cost: none while running (one question to the other VFOs at the start).
 - **TUNE in the FREEDV tab:** it sends a steady tone, waits for the antenna tuner and finds the most power with the ALC of the FT-897
-  at 0. The result is saved as the FREEDV level; DRIVE does not change, so FT8 and SSB keep their power.
+  at 0. The result is saved as the FREEDV level and TUNE ends by itself; DRIVE does not change, so FT8 and SSB keep their power.
   - The level is one for all bands: press it again after a change of the band or of the power, or after another TUNE.
   - Tested with a simulated radio, not on the FT-897 yet. Cost: nothing while it does not run, about 0.1 % of one core
     (estimated) while it transmits.
@@ -31,6 +31,11 @@ Test beta (GitHub branch `1.6beta7`; continues 1.6beta6).
   - Not on a page opened over plain http from another computer: reload it there. Cost: none.
 - **FREEDV › QRV sends the whole 6-character locator** (e.g. JN88WQ) to the public list of qso.freedv.org, before only the first 4
   characters. With QRV off nothing is sent, as before. Cost: none.
+- **HAMLOG › QRZ: a refused login is not repeated with every callsign.** QRZ.com blocks for a few minutes after some wrong logins. Now the
+  lookups wait 30 minutes, or until the login is changed or TEST LOGIN is pressed. Cost: none.
+- **HAMLOG: a saved password shows as dots** (QRZ.com, LoTW, eQSL, the logbook key, the DX cluster). Before, the field was empty as if
+  nothing was saved. A click empties it for a new one; left empty, or filled in by the browser, the saved one stays. TEST LOGIN waits
+  until a password just typed is saved. Cost: none.
 
 ## Ver. 1.6beta6
 

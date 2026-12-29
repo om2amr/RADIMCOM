@@ -35,6 +35,30 @@ class HamlogTest(unittest.TestCase):
         for p in self.patches:
             p.stop()
 
+    def test_qrz_refused_login_is_not_repeated(self):
+        """QRZ.com blocks after a few wrong logins: the lookups send a refused one once, TEST LOGIN and a new login again."""
+        sent, answer = [], {"error": "Username/password incorrect"}
+
+        def get(params):
+            sent.append("login" if "username" in params else "call")
+            return {"session": dict(answer), "callsign": {"call": "OK1AAA", "fname": "Jan"}}
+        self.addCleanup(hamlog._qrz.update, dict(hamlog._qrz))
+        hamlog._qrz.update(key="", error="", wait=0.0)
+        hamlog.save_cfg(dict(hamlog.load_cfg(), qrz_user="OM0ABC", qrz_password="x"))
+        with mock.patch.object(hamlog, "_qrz_get", get):
+            for call in ("OK1AAA", "OK1BBB", "OK1CCC"):
+                with self.assertRaisesRegex(ValueError, "incorrect"):
+                    hamlog.qrz_lookup(call)
+            self.assertEqual(sent, ["login"])
+            with self.assertRaises(ValueError):
+                hamlog.qrz_test()
+            self.assertEqual(sent, ["login"] * 2)
+            answer.clear()
+            answer["key"] = "k"
+            hamlog.qrz_test()
+            self.assertEqual(hamlog.qrz_lookup("OK1AAA")["data"]["fname"], "Jan")
+            self.assertEqual(sent, ["login"] * 3 + ["call"])
+
     def test_parse_adif(self):
         recs = hamlog.parse_adif("header <adif_ver:5>3.1.4 <eoh>\n" + REC + "<CALL:4>OK1X<MODE:3>SSB<QSO_DATE:8>20261201<TIME_ON:4>1200<EOR>")
         self.assertEqual(len(recs), 2)

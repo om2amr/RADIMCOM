@@ -55,6 +55,7 @@ SECRETS = ("cluster_password", "qrz_password", "lotw_password", "qrzlog_key", "e
 QRZ_URL = "https://xmldata.qrz.com/xml/current/"
 QRZ_KEEP_S = 30 * 86400       # a callsign looked up again after this
 QRZ_MISS_S = 86400            # "not found" remembered this long
+QRZ_REFUSED_S = 1800          # a refused login is not sent again by the lookups for this long: QRZ.com blocks after a few
 # band edges (MHz) for the band of a frequency
 BANDS = (("2190m", .1357, .1378), ("630m", .472, .479), ("160m", 1.8, 2.0), ("80m", 3.5, 4.0), ("60m", 5.06, 5.45),
          ("40m", 7.0, 7.3), ("30m", 10.1, 10.15), ("20m", 14.0, 14.35), ("17m", 18.068, 18.168), ("15m", 21.0, 21.45),
@@ -997,7 +998,7 @@ def set_follow(path, on):
 # Without the XML Logbook Data subscription QRZ.com answers only the name, town and country; with it also the grid,
 # zones, QSL manager, photo. One HTTPS request per new callsign; the answers are kept in the table "callbook".
 
-_qrz = {"key": "", "sub": "", "error": ""}
+_qrz = {"key": "", "sub": "", "error": "", "wait": 0.0}      # wait: no login before this (monotonic), after a refused one
 QRZ_FIELDS = ("call", "fname", "name", "nickname", "addr1", "addr2", "state", "zip", "country", "land", "grid", "lat", "lon",
               "cqzone", "ituzone", "iota", "dxcc", "qslmgr", "email", "url", "image", "class", "born", "lotw", "eqsl", "mqsl",
               "aliases", "xref")
@@ -1028,16 +1029,18 @@ def _qrz_get(params):
 def _qrz_login(cfg):
     if not cfg.get("qrz_user") or not cfg.get("qrz_password"):
         raise ValueError("enter the QRZ.com login and password (HAMLOG › QRZ)")
+    if time.monotonic() < _qrz["wait"]:
+        raise ValueError(f"QRZ.com: {_qrz['error']} (not tried again: check the login, then TEST LOGIN, HAMLOG › QRZ)")
     s = _qrz_get({"username": cfg["qrz_user"], "password": cfg["qrz_password"], "agent": "RADIMCOM"})["session"]
     if not s.get("key"):
-        _qrz.update(key="", error=s.get("error") or "QRZ.com: no session")
+        _qrz.update(key="", error=s.get("error") or "no session", wait=time.monotonic() + QRZ_REFUSED_S)
         raise ValueError(f"QRZ.com: {_qrz['error']}")
-    _qrz.update(key=s["key"], sub=s.get("subexp", ""), error="")
+    _qrz.update(key=s["key"], sub=s.get("subexp", ""), error="", wait=0.0)
     return s
 
 
 def qrz_test():
-    _qrz["key"] = ""
+    _qrz.update(key="", wait=0.0)
     s = _qrz_login(load_cfg())
     return {"ok": True, "sub": s.get("subexp", ""), "count": s.get("count", ""), "message": s.get("message", "")}
 
@@ -1316,7 +1319,7 @@ def register(app):
                 for k in ("qrz_user", "qrz_password"):
                     if k in b:
                         c[k] = str(b[k]).strip()[:80]
-                        _qrz["key"] = ""          # log in again with the new login
+                        _qrz.update(key="", wait=0.0)     # log in again with the new login
                 for k in ("lotw_user", "lotw_password", "qrzlog_key", "eqsl_user", "eqsl_password"):
                     if k in b:
                         c[k] = str(b[k]).strip()[:80]
