@@ -10,6 +10,8 @@ Test beta (GitHub branch `1.6beta7`; continues 1.6beta6).
   - AGC off returns to the last gain set by hand. Before, after a reload of the page it went to the lowest gain.
   - The tooltip of the key and SETTINGS › VFO › RX CHAIN say what AGC does: the tuner sets its own gain; it is not the digital AGC of the
     RTL2832. AGC+ is unchanged. Cost: none.
+- **METEOR-M: every VFO decodes on its own.** The signals of several VFOs are no longer added up: only the VFO with METEOR-M on is used,
+  and the SNR shown is its own. Cost: less than before when it is on on several VFOs (no work for the others).
 
 ## Ver. 1.6beta6
 

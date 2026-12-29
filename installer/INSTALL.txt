@@ -96,6 +96,7 @@ Ver. 1.6beta7
   direction found it goes back to where it was.
 - RF gain with the AGC key on: moving the RF GAIN slider ends AGC and sets the gain by hand (it was locked before). AGC off
   returns to the last gain set by hand. The tooltip and SETTINGS > VFO > RX CHAIN say what AGC does. AGC+ is unchanged.
+- METEOR-M: every VFO decodes on its own; the signals of several VFOs are no longer added up.
 
 Ver. 1.6beta6
 (test beta, GitHub branch 1.6beta6; continues 1.6beta5)

@@ -462,8 +462,7 @@ navtex_dec = navtex_mod.NavtexDecoder(on_event=decoder_event)
 cell_scan = cellscan_mod.CellScanner(on_event=decoder_event)
 tetra_dec = tetra_mod.Tetra(on_event=lambda kind, data: hub.event(kind, data))   # DECODERS › UTILITY › TETRA: only to the page, no log
 gnss_rx = gnss_mod.Gnss(on_event=decoder_event)       # DECODERS › UTILITY › GPS (pocket_trk of PocketSDR)
-lrpt_rx = lrpt_mod.Lrpt(on_event=lambda kind, d: hub.event(kind, d), vfo=(VFO or {}).get("name", ""),   # DECODERS › WEATHER › METEOR-M
-                        partners=[v["name"] for v in ALL_VFOS if v.get("chain", v["name"]) != (OWNER or VFO)["name"]])   # other dongles, added up
+lrpt_rx = lrpt_mod.Lrpt(on_event=lambda kind, d: hub.event(kind, d), vfo=(VFO or {}).get("name", ""))   # DECODERS › WEATHER › METEOR-M
 atc_stt = atc_mod.AtcStt(on_event=decoder_event, on_state=lambda: hub.event("status", state()))   # ATC key: airband speech to text
 meteors = meteor.MeteorCounter(_tag, on_echo=lambda e: decoder_event("meteor", e))
 

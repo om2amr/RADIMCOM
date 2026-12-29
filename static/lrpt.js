@@ -50,8 +50,8 @@ function lrptRender() {
   if (w) set("lrptSnr", w.map((c) => `${mhz(c).slice(-2)}: ${!c.band ? "off" : c.db == null ? "–" : c.db.toFixed(1)}`).join(" · ") + (w[w.length - 1].db == null ? "" : " dB"),
     w.map((c) => `${mhz(c)} MHz: ${!c.band ? "not in the band of the VFO, not watched" : c.db == null ? "not measured yet" : `${c.db.toFixed(1)} dB${c.fast ? ", 80 kBd (not decoded)" : ""}`}`).join("\n") +
     "\nThe lines of the signal over the noise, measured every 4 s until frames come; 3.5 dB and more is taken for a signal");
-  else set("lrptSnr", s && s.snr != null ? `SNR ${s.snr.toFixed(1)} dB${s.vfos > 1 ? ` · ${s.vfos} VFOs` : ""}` : i.line_db != null ? `carrier ${i.line_db.toFixed(1)} dB` : "–",
-    s ? "Signal to noise ratio of the symbols (Es/N0); about 1 dB is needed for a picture. VFOs: the signals of this many are added up"
+  else set("lrptSnr", s && s.snr != null ? `SNR ${s.snr.toFixed(1)} dB` : i.line_db != null ? `carrier ${i.line_db.toFixed(1)} dB` : "–",
+    s ? "Signal to noise ratio of the symbols (Es/N0); about 1 dB is needed for a picture."
       : "The lines of the signal over the noise: 3.5 dB and more is taken for a signal");
   const all = s ? s.good + s.bad : 0;
   set("lrptFr", s ? `${s.good} frames · ${all ? Math.round(100 * s.bad / all) : 0} % bad` : "–");
