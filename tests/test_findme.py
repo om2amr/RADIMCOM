@@ -119,7 +119,7 @@ class Runs(unittest.TestCase):
         self.assertNotIn(None, az["bars"])
         self.assertEqual(f.result["doubts"]["az"], [])
         self.assertEqual(w.used, [43.4])                # 6 dB under AGC+
-        self.back(w)
+        self.back(w, 115.4)                             # K3NG azimuth of 106 degrees
         self.assertEqual([r["id"] for r in f.saved()], [f.result["id"]])
         self.assertLess(w.t, 240)
 
@@ -129,7 +129,7 @@ class Runs(unittest.TestCase):
         f = w.run(el=True)
         self.assertEqual(f.error, "")
         self.assertAlmostEqual(f.result["el"]["peak"], 40, delta=3)
-        self.back(w)
+        self.back(w, 115.4, 40.0)
 
     def test_north_and_the_overlap(self):
         """A maximum across north, a start in the overlap of K3NG and a stop east of north."""
@@ -138,8 +138,7 @@ class Runs(unittest.TestCase):
             f = w.run()
             self.assertEqual(f.error, "")
             self.assertAlmostEqual(findme.wrap(f.result["az"]["peak"] - 359), 0, delta=3)
-            want = (cal[0] + raw * w.scale()) % 360
-            self.assertAlmostEqual(findme.wrap(cal[0] + w.raw * w.scale() - want), 0, delta=6)
+            self.assertAlmostEqual(findme.wrap(cal[0] + w.raw * w.scale() - 359), 0, delta=6)
 
     def test_second_direction(self):
         f = World(sources=((106.0, -40.0), (198.0, -41.7))).run()
@@ -148,7 +147,9 @@ class Runs(unittest.TestCase):
         self.assertIn("nearly as strong", f.result["doubts"]["az"][0])
 
     def test_no_direction(self):
-        f = World(sources=()).run(el=True)
+        w = World(sources=())
+        f = w.run(el=True)
+        self.back(w)                                    # no maximum: where it was
         self.assertTrue(f.result["az"]["flat"])
         self.assertIsNone(f.result["el"])               # nothing to raise the antenna at
 
@@ -165,7 +166,7 @@ class Runs(unittest.TestCase):
         f = w.run()
         self.assertEqual((f.error, w.used), ("", [43.4, 28.0]))
         self.assertAlmostEqual(f.result["az"]["peak"], 106, delta=2)
-        self.back(w)
+        self.back(w, 115.4)
 
     def ends(self, act, at=60.0, **kw):
         w = World(**kw)

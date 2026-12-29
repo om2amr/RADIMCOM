@@ -150,7 +150,7 @@ function fmRender() {
   $("fmStart").textContent = run ? "STOP" : "START";
   $("fmStart").classList.toggle("on", run);
   $("fmStart").disabled = !!s && s.state === "back";
-  $("fmStart").title = run ? "Stop: the antenna goes back to where it was" : "Turn the antenna once round and back and find where the tuned signal is strongest. AGC+ is held meanwhile; then the antenna goes back.";
+  $("fmStart").title = run ? "Stop: the antenna goes back to where it was" : "Turn the antenna once round and back and find where the tuned signal is strongest. AGC+ is held meanwhile; then the antenna turns to the maximum.";
   $("fmEl").disabled = $("fmAtEl").disabled = run;
   if (run) $("fmEl").checked = s.with_el; else $("fmEl").checked = recall("fmEl") === "1";
   box.querySelector(".fm-ctl").classList.toggle("lit", run);

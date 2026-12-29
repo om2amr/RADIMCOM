@@ -234,7 +234,7 @@ broadcast transmitter or a repeater, taken from the channels of **MEMORIES** tha
 3. **START**. The antenna makes one round and goes back, without stopping. With ELEVATION it then goes to the azimuth found, up to
    90° and down again, about 1.5 minutes more. **START** becomes **STOP** during the run.
 
-At the end the antenna returns to where it was. The run is in the server: it goes on when the page is closed.
+At the end the antenna turns to the maximum found and stays there. After STOP, an error or when no direction was found it returns to where it was. The run is in the server: it goes on when the page is closed.
 
 | Block | Shows |
 |---|---|

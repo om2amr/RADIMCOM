@@ -1,5 +1,12 @@
 # Changelog
 
+## Ver. 1.6beta7
+
+Test beta (GitHub branch `1.6beta7`; continues 1.6beta6).
+
+- **FIND_ME:** after the measurement the antenna turns to the strongest signal and stays there, instead of going back to where it was. It
+  still goes back after STOP, an error or when no direction was found.
+
 ## Ver. 1.6beta6
 
 Test beta (GitHub branch `1.6beta6`; continues 1.6beta5).

@@ -8,7 +8,8 @@ closed. The rotor is asked over HTTP: its serial port belongs to the first VFO. 
      The position comes late (K3NG, the median filter, the length of a block), so the two passes are shifted against each
      other until they agree (LAGS); how well they agree also tells a steady signal from a keyed or fading one.
   3. With ELEVATION: the antenna to the azimuth found, 0-90 degrees up and down.
-  4. The gain and AGC+ back, the antenna back to where it was, the result into data/findme.json.
+  4. The gain and AGC+ back, the result into data/findme.json, the antenna to the maximum found; without one (stopped, an
+     error, no direction) back to where it was.
 The rotor is driven by its K3NG azimuth (0-450) in steps under 180 degrees: K3NG takes 0-360 and goes to the nearer of the
 two places, so a longer step could turn the other way round through the overlap.
 
@@ -338,6 +339,12 @@ class FindMe:
         self.sleep(SETTLE_S)
         self.clips = 0
 
+    def _raw(self, az):
+        """The K3NG azimuth of a true one."""
+        scale = (self.cal[1] - self.cal[0]) / 450.0
+        raw = (az - self.cal[0]) / scale
+        return raw if raw >= 0 else raw + 360.0 / scale
+
     def _measure(self, at_el):
         cal, share = self.cal, 0.5 if self.with_el else 1.0
         scale = (cal[1] - cal[0]) / 450.0
@@ -355,8 +362,7 @@ class FindMe:
         self.result = self._result(res)
         if not self.with_el or az["why"]:
             return res
-        raw = (az["peak"] - cal[0]) / scale
-        raw = raw if raw >= 0 else raw + 360.0 / scale
+        raw = self._raw(az["peak"])
         self.msg = "elevation: to the maximum"
         self._move(raw, 0.0, 0.1 * share)
         self.axis, self.passes = "el", []
@@ -377,7 +383,7 @@ class FindMe:
         gain0, smart = v["gain"], v["smart_agc"]
         t = i.get("target") if i.get("on_target") else None
         home_raw, home_az, home_el = i["k3ng_az"], (t or [i["az"]])[0], t[1] if t else max(i.get("el") or 0.0, 0.0)
-        back = True
+        back, where = True, "back where it was"
         try:
             if smart:
                 RESTORE["smart_agc"] = True
@@ -395,6 +401,11 @@ class FindMe:
                     self.cur = None
                     self._set_gain(max(lower))
             self.result = self._result(res)
+            az, up = res["az"], res["el"]
+            if not az["why"]:                       # the antenna stays on the strongest signal
+                where = "at the maximum"
+                home_az, home_el = az["peak"] % 360, up["peak"] if up and not up["why"] else at_el
+                home_raw = self._raw(home_az)
             self._save(self.result)
         except Stopped as e:
             self.error, back = str(e), e.back
@@ -411,11 +422,11 @@ class FindMe:
                 RESTORE.clear()
             try:
                 if back:
-                    self.msg = "the antenna goes back"
+                    self.msg = "the antenna goes to the maximum" if where == "at the maximum" else "the antenna goes back"
                     self._move(home_raw, home_el)
                     self._goto(home_az, home_el)
             except (Stopped, OSError, ValueError) as e:
-                self.error = self.error or f"the antenna is not back where it was: {e}"
+                self.error = self.error or f"the antenna is not {where}: {e}"
             self.state, self.msg = "idle", ""
 
     # ---------- the saved results ----------

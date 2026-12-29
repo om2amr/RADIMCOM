@@ -90,6 +90,11 @@ Change log
 ----------
 (also in CHANGELOG.md)
 
+Ver. 1.6beta7
+(test beta, GitHub branch 1.6beta7; continues 1.6beta6)
+- FIND_ME: after the measurement the antenna turns to the strongest signal and stays there; after STOP, an error or without a
+  direction found it goes back to where it was.
+
 Ver. 1.6beta6
 (test beta, GitHub branch 1.6beta6; continues 1.6beta5)
 - FIND_ME (ROTOR CONTROL > FIND_ME): the antenna turns all the way round and back and finds the azimuth where the tuned signal
