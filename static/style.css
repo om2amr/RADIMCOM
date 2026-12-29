@@ -388,6 +388,8 @@ html .key.key.vfo-rec-w { animation: vfo-rec-key-blink 2s steps(1) infinite; }
 .vfo-row:not(.active) .vfo-foot input[type=range]::-webkit-slider-thumb { background: #8b95a1; box-shadow: none; }
 .vfo-row:not(.active) .vfo-foot input[type=range]::-moz-range-thumb { background: #8b95a1; }
 .vfo-foot input[type=range]:disabled { opacity: .45; cursor: default; }
+/* RF GAIN with AGC: dim (it shows the last gain set by hand, not the gain now), but moving it works */
+input[type=range].agc:not(:hover, :focus-visible) { opacity: .45; }
 /* ADC: the A/D level (--p) on a scale in the colours of the AGC+ meter (--z1 blue | green | --z2 amber | --z3 red, set by
    app.js from the AGC+ headroom target); the same segments as the RF and SQL bars, the unlit part dark */
 .vfo-adc { --p: 0%; --z1: 35%; --z2: 65%; --z3: 97.5%; height: 9px; min-width: 0; border-radius: 1px; cursor: default;

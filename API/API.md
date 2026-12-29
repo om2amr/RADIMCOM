@@ -74,6 +74,7 @@ Main fields:
 | `mode` | `AM`, `FM`, `WFM`, `LSB`, `USB`, `CW` |
 | `bandwidth` | filter width per mode, e.g. `{"USB": 2700, "FM": 12500}` |
 | `gain`, `gains` | current gain (`"auto"` or dB), available gains |
+| `gain_manual` | the last gain set by hand before `"auto"` or AGC+ (dB; null = none yet): the page goes back to it when AGC is switched off |
 | `smart_agc`, `adc_peak`, `adc_clip`, `adc_clip_ppm` | AGC+ on; A/D peak of the last block (dBFS), whether it clipped and how many samples per million (measured while AGC+ is on) |
 | `sagc` | AGC+ settings `{clip_ppm, heavy_ppm, down_db, heavy_db, low_dbfs, target_dbfs, hold_s, up_db, settle}` |
 | `smeter` | signal level (dBFS) |

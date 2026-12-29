@@ -2596,8 +2596,22 @@ const noRtlDongle = (s) => !["rtl", "rtltcp"].includes(s.driver || "rtl");
 /** The Airspy gain is a preset 0–21, not dB. */
 const gainLabel = (s) => (s.driver === "airspy" ? `${Number(s.gain)} / 21` : `${Number(s.gain).toFixed(1)} dB`);
 
+/** Index of the gain step nearest to g (the position of the RF GAIN sliders). */
+const gainStep = (gains, g) => gains.reduce((best, x, i) => (Math.abs(x - g) < Math.abs(gains[best] - g) ? i : best), 0);
+/** Where the RF GAIN slider stands: the gain, or with AGC the last one set by hand (never set: the middle one). */
+const gainPos = (s) => (s.gain !== "auto" ? gainStep(s.gains, s.gain)
+  : s.gain_manual != null ? gainStep(s.gains, s.gain_manual) : s.gains.length >> 1);
+/** What AGC does on this device; the tuner does not report the gain it chose. */
+const agcTip = (s) => "AGC: " + ({
+  lime: "a fixed middle gain (LimeSDR has no automatic one)",
+  spyserver: "the gain stays as the server has it",
+}[s.driver] || "the tuner sets its LNA and mixer gain itself, by the strength of everything at its input. " +
+  "It does not see the A/D converter (AGC+ does) and does not report the gain") +
+  ".\nMove the RF GAIN slider: AGC off, gain by hand";
+
 function renderGain() {
   const auto = st.gain === "auto", smart = !!st.smart_agc && !auto;
+  if (!hovered($("agcKey"))) $("agcKey").title = `${agcTip(st)}.\nAGC off: back to the last gain set by hand`;
   $("agcPlusKey").disabled = !!st.cmty_src;
   $("gainAuto").checked = auto;
   $("agcKey").classList.toggle("on", auto);
@@ -2614,13 +2628,10 @@ function renderGain() {
   if (!hovered($("agcPlusKey"))) $("agcPlusKey").title = plusTip;
   $("rtlAgc").checked = !!st.rtl_agc;
   $("rtlAgc").disabled = smart;
-  $("gainSlider").disabled = auto || smart;
+  $("gainSlider").disabled = smart || !st.gains.length;     // with AGC it works: moving it ends AGC
+  $("gainSlider").classList.toggle("agc", auto);
   $("gainSlider").max = Math.max(st.gains.length - 1, 0);
-  if (!auto) {
-    let best = 0;
-    st.gains.forEach((g, i) => { if (Math.abs(g - st.gain) < Math.abs(st.gains[best] - st.gain)) best = i; });
-    $("gainSlider").value = best;
-  }
+  $("gainSlider").value = gainPos(st);
   $("gainText").textContent = auto ? "auto" : smart ? `AGC+ ${gainLabel(st)}` : gainLabel(st);
   // RF gain under the waterfall speed bar: only the number (32 px wide), the full text in the tooltip
   $("wfGainText").textContent = auto ? "AUTO" : st.driver === "airspy" ? String(Number(st.gain)) : Number(st.gain).toFixed(1);
@@ -3071,7 +3082,8 @@ $("wfComp").addEventListener("change", () => {
 });
 
 function setAgc(on) {
-  st.gain = on ? "auto" : st.gains[Number($("gainSlider").value)] ?? 0;
+  if (on && st.gain !== "auto" && !st.smart_agc) st.gain_manual = st.gain;      // as the server does
+  st.gain = on ? "auto" : st.gains[gainPos(st)] ?? 0;
   st.smart_agc = false;                  // the server ends AGC+ on any gain it gets
   renderGain();
   send({ gain: st.gain });
@@ -15568,17 +15580,15 @@ ${netWarn.includes("listen only") ? "SPYSERVER: LISTEN ONLY, another client cont
       mode.classList.toggle("txm", !!txMode);
       const smart = s.smart_agc && s.gain !== "auto";
       gain.textContent = s.gain === "auto" ? "AGC" : smart ? `+${gainLabel(s)}` : gainLabel(s);
-      if (!hovered(gain)) gain.title = smart ? `AGC+ ${gainLabel(s)}, A/D peak ${s.adc_peak} dBFS${s.adc_clip ? ", clipping" : ""}` : "RF gain";
-      // slider: disabled with AGC (as in SET); while dragging, the state from the server does not overwrite it
+      if (!hovered(gain)) gain.title = smart ? `AGC+ ${gainLabel(s)}, A/D peak ${s.adc_peak} dBFS${s.adc_clip ? ", clipping" : ""}`
+        : s.gain === "auto" ? agcTip(s) : "RF gain";
+      // slider: disabled with AGC+, with AGC moving it ends AGC (as in SET); while dragging, the state from the server does not overwrite it
       const rf = row.querySelector(".vfo-rf input");
       const gains = s.gains || [];
-      rf.disabled = s.gain === "auto" || smart || !gains.length;
+      rf.disabled = smart || !gains.length;
+      rf.classList.toggle("agc", s.gain === "auto");
       rf.max = Math.max(gains.length - 1, 0);
-      if ((smart || document.activeElement !== rf) && gains.length && s.gain !== "auto") {
-        let best = 0;
-        gains.forEach((g, i) => { if (Math.abs(g - s.gain) < Math.abs(gains[best] - s.gain)) best = i; });
-        rf.value = best;
-      }
+      if ((smart || document.activeElement !== rf) && gains.length) rf.value = gainPos(s);
       setBarFill(rf);
       // manual RF gain (AGC and AGC+ off): the whole RF bar and its dB value red while the A/D clips, held 1 s
       const manual = s.gain !== "auto" && !smart, now = performance.now();

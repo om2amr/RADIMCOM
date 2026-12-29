@@ -2539,6 +2539,9 @@ class Receiver:
             sdr.set_channel(c["tune_hz"] + self.lo)
         if "sagc" in changes:
             c["sagc"] = changes["sagc"]
+        if ((changes.get("gain") == "auto" or changes.get("smart_agc")) and c.get("gain", "auto") != "auto"
+                and not c.get("smart_agc")):
+            c["gain_manual"] = c["gain"]            # AGC or AGC+ on: AGC off goes back to this gain (not to one AGC+ chose)
         if "smart_agc" in changes and not self.chained:
             c["smart_agc"] = bool(changes["smart_agc"]) and not self.owner_gain
             if c["smart_agc"]:
@@ -3304,7 +3307,7 @@ class Receiver:
         c = self.cfg
         self.share_seq += 1
         return {"seq": self.share_seq, "center_hz": c["center_hz"], "lo": self.lo, "fs": c["sample_rate"], "gain": c.get("gain", "auto"),
-                "gains": self.gains, "rtl_agc": bool(c.get("rtl_agc", False)), "smart_agc": bool(c.get("smart_agc", False)),
+                "gain_manual": c.get("gain_manual"), "gains": self.gains, "rtl_agc": bool(c.get("rtl_agc", False)), "smart_agc": bool(c.get("smart_agc", False)),
                 "sagc": sagc_params(c), "bias_tee": bool(c.get("bias_tee", False)),
                 "ppm": c.get("ppm", 0), "has_bias_tee": self.has_bias_tee, "has_rtl_agc": self.has_rtl_agc,
                 "smeter_offset": getattr(self.sdr, "smeter_offset", 0.0)}
@@ -3317,7 +3320,7 @@ class Receiver:
         self.has_bias_tee, self.has_rtl_agc = meta.get("has_bias_tee", True), meta.get("has_rtl_agc", True)
         if meta.get("smart_agc") and "gain" in meta and meta["gain"] != c.get("gain"):
             self.gain_glitch = 4                # AGC+ of the owner VFO changed the gain: same transient here
-        for k in ("gain", "rtl_agc", "smart_agc", "sagc", "bias_tee", "ppm"):
+        for k in ("gain", "gain_manual", "rtl_agc", "smart_agc", "sagc", "bias_tee", "ppm"):
             if k in meta:
                 c[k] = meta[k]
         c["center_hz"] = float(meta["center_hz"])
@@ -3629,6 +3632,7 @@ class Receiver:
             "mode": c["mode"],
             "bandwidth": c.get("bandwidth", {}),
             "gain": c.get("gain", "auto"),
+            "gain_manual": c.get("gain_manual"),    # the last gain set by hand: where AGC off goes back to
             "gains": self.gains,
             "rtl_agc": bool(c.get("rtl_agc", False)),
             "smart_agc": bool(c.get("smart_agc", False)),

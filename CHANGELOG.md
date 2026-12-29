@@ -6,6 +6,10 @@ Test beta (GitHub branch `1.6beta7`; continues 1.6beta6).
 
 - **FIND_ME:** after the measurement the antenna turns to the strongest signal and stays there, instead of going back to where it was. It
   still goes back after STOP, an error or when no direction was found.
+- **RF gain with the AGC key on:** the RF GAIN slider is no longer locked. Moving it ends AGC and sets the gain by hand.
+  - AGC off returns to the last gain set by hand. Before, after a reload of the page it went to the lowest gain.
+  - The tooltip of the key and SETTINGS › VFO › RX CHAIN say what AGC does: the tuner sets its own gain; it is not the digital AGC of the
+    RTL2832. AGC+ is unchanged. Cost: none.
 
 ## Ver. 1.6beta6
 

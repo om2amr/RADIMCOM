@@ -246,7 +246,7 @@
     <div class="kgroup" data-g="MODE"><span class="klabel">MODE</span><div class="keys" id="modes"></div></div>
     <div class="kgroup" data-g="FILTER"><span class="klabel">FILTER</span><div class="keys" id="bandwidths"></div></div>
     <div class="kgroup" data-g="GAIN"><span class="klabel">GAIN</span><div class="keys">
-      <button id="agcKey" class="key" title="Automatic tuner gain on/off for this VFO (manual gain in SETTINGS)">AGC</button>
+      <button id="agcKey" class="key" title="Automatic gain of the tuner on/off for this VFO">AGC</button>
       <button id="agcPlusKey" class="key" title="AGC+ (AUTO): the tuner gain keeps the A/D headroom of the signal kind and band, cuts at once on clipping, stops climbing when more gain buys nothing (SETTINGS › VFO › RX CHAIN)">AGC+</button>    </div></div>
     <div class="kgroup" data-g="STEP"><span class="klabel">STEP</span><div class="keys" id="steps"></div></div>
     <div class="kgroup" data-g="TUNE"><span class="klabel">TUNE</span><div class="keys">
@@ -2720,11 +2720,14 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               <div class="setting" id="gainSetting" data-blk="4">
                 <div class="row"><span>Tuner gain</span><span id="gainText" class="value"></span></div>
                 <input id="gainSlider" type="range" min="0" max="0" step="1">
-                <label class="switch"><input id="gainAuto" type="checkbox"><span></span> Automatic gain</label>
+                <label class="switch"><input id="gainAuto" type="checkbox"><span></span> Automatic gain (AGC key)</label>
+                <p class="note">AGC: the tuner sets the gain of its LNA and mixer itself, by the strength of everything at its input, not only the
+                  tuned signal. It does not watch the A/D converter (AGC+ does) and does not report the gain it chose. Moving the slider ends AGC;
+                  the level may jump, because the last stage of the tuner has another gain with AGC than by hand. AGC off returns to the last gain set by hand.</p>
               </div>
               <div class="setting" id="rtlAgcBox" data-blk="5">
                 <label class="switch"><input id="rtlAgc" type="checkbox"><span></span> RTL2832 digital gain</label>
-                <p class="note">Digital gain (AGC) in the RTL2832 after the A/D converter, independent of the tuner gain.
+                <p class="note">Digital gain (AGC) in the RTL2832 after the A/D converter, independent of the tuner gain. The AGC key does not switch it.
                   Helps weak signals at low tuner gain, but can overload with strong ones.</p>
               </div>
               <div class="setting" id="rateSetting" data-blk="6">
