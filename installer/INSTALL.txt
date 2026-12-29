@@ -97,6 +97,7 @@ Ver. 1.6beta6
 - TX only for the tone: it is sent through the FT-897 but does not mute the receiver (right click on TSQ-C / TSQ-D, the keys
   then read TX-C / TX-D). Tones taken from a note or name are TX only.
 - MEMORIES > IMPORT and EXPORT show long lists in pages of 100 rows and open much faster.
+- The labels of the frequency axis are no longer rounded at some zooms (423.25 MHz read 423.3), also in MULTI VFO.
 
 Ver. 1.6beta5
 (test beta, GitHub branch 1.6beta5; continues 1.6beta4)

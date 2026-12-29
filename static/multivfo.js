@@ -273,7 +273,7 @@
         g.fillStyle = strip; g.fillRect(x0, base, x1 - x0, AXIS_STRIP);
         if (x1 - x0 > g.measureText(label).width + 8) { g.fillStyle = ink; g.fillText(label, (x0 + x1) / 2, h - AXIS_STRIP / 2 + 0.5); }
       }
-      const s = niceStep(V.span), dec = s >= 1e5 ? 1 : s >= 1e4 ? 2 : s >= 1e3 ? 3 : 4;
+      const s = niceStep(V.span), dec = stepDecimals(s);
       g.font = "13px ui-monospace, Consolas, monospace";
       g.strokeStyle = "rgba(255,255,255,.4)";
       g.fillStyle = "#d6d8dc";

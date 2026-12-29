@@ -14,6 +14,8 @@ Test beta (GitHub branch `1.6beta6`; continues 1.6beta5).
   Tones taken from a note or name are TX only, because the note does not say whether the repeater sends its tone too.
   - Checked on the air through a repeater. Cost: as the tone squelch until now; loading 2100 memories takes 17 ms.
 - **MEMORIES › IMPORT and EXPORT in pages of 100 rows:** a list of 2100 channels opens in about 0.2 s, before it took many seconds.
+- **Frequency axis of the spectrum:** the labels were rounded at some zooms (423.25 MHz read 423.3) and now show the step in full, also in
+  MULTI VFO. The frequency of the VFO and the spectrum itself were right.
 
 ## Ver. 1.6beta5
 

@@ -2247,6 +2247,13 @@ function memTagAt(x, y) {
   return memTagBoxes.find((b) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1)?.m || null;
 }
 
+/** Decimals of a MHz label that show the axis step (Hz) in full: 250 kHz needs 2 (423.25, not 423.3), at least 1. */
+function stepDecimals(s) {
+  let d = 1;
+  while (d < 6 && Math.abs(s / 10 ** (6 - d) - Math.round(s / 10 ** (6 - d))) > 1e-6) d++;
+  return d;
+}
+
 function niceStep(span) {
   const raw = span / 8;
   const p = Math.pow(10, Math.floor(Math.log10(raw)));
@@ -2286,7 +2293,7 @@ function drawAxis() {
   ctx.textBaseline = "middle";
   ctx.strokeStyle = "rgba(255,255,255,.4)";
   ctx.fillStyle = "#d6d8dc";
-  const decimals = s >= 1e5 ? 1 : s >= 1e4 ? 2 : s >= 1e3 ? 3 : 4;
+  const decimals = stepDecimals(s);
   // The axis is above the spectrum: the ticks point down to the spectrum.
   // A label is not drawn under the zoom bar in the top right corner (layout px, as w).
   const bar = $("zoomBar"), barX = bar.offsetParent ? bar.offsetLeft - ctx.canvas.offsetLeft - 6 : Infinity;
