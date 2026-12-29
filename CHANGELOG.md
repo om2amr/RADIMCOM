@@ -29,6 +29,8 @@ Test beta (GitHub branch `1.6beta7`; continues 1.6beta6).
 - **The sound comes back by itself after a change of the Windows sound devices** (Remote Desktop connected or disconnected, a USB sound
   card plugged in). Before, the page could stay silent until it was reloaded. MAIN, CUE and MUTE stay as they are.
   - Not on a page opened over plain http from another computer: reload it there. Cost: none.
+- **FREEDV › QRV sends the whole 6-character locator** (e.g. JN88WQ) to the public list of qso.freedv.org, before only the first 4
+  characters. With QRV off nothing is sent, as before. Cost: none.
 
 ## Ver. 1.6beta6
 

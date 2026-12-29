@@ -4,7 +4,7 @@ The protocol is docs/reporting-protocol.md of drowe67/freedv-backend (FreeDVRepo
 There is no account; the station is in the list as long as the connection lives.
 
     QRV off   role "view": only the list is read, nothing about us is sent; connected only while a page shows the tab
-    QRV on    role "report": callsign, locator (4 characters), program version, receive only or not; then the frequency
+    QRV on    role "report": callsign, locator (6 characters), program version, receive only or not; then the frequency
               (after it has rested FREQ_REST_S), transmitting, the message and the callsigns decoded with their SNR
 
 Connected only in the FREEDV mode; leaving it takes the station off the list. An IQ file and a receiver of another station
@@ -170,7 +170,7 @@ class Reporter:
             return None
         if self.qrv and not self.why():
             call, loc = self.ident()
-            t = ("report", call.upper(), loc[:4].upper(), bool(self.rx_only()))
+            t = ("report", call.upper(), loc[:6].upper(), bool(self.rx_only()))
             if t != self.refused:
                 return t
         return ("view",) if self.clock() - self.asked < ASK_S else None

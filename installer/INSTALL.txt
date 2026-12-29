@@ -103,6 +103,7 @@ Ver. 1.6beta7
 - TUNE in the FREEDV tab: finds the most power with the ALC of the FT-897 at 0 and saves it as the FREEDV level; DRIVE does
   not change. Not tested on the radio yet.
 - The sound comes back by itself after a change of the Windows sound devices (Remote Desktop, a USB sound card).
+- FREEDV > QRV sends the 6-character locator to the public list of qso.freedv.org (before only the first 4 characters).
 
 Ver. 1.6beta6
 (test beta, GitHub branch 1.6beta6; continues 1.6beta5)

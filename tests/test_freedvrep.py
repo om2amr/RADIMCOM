@@ -133,7 +133,7 @@ class ReporterTest(unittest.TestCase):
         r.wake()
         self.until(lambda: self.srv.events("message_update"))
         a = self.srv.auth()[0]
-        self.assertEqual((a["role"], a["callsign"], a["grid_square"], a["rx_only"]), ("report", "OM2AMR", "JN88", False))
+        self.assertEqual((a["role"], a["callsign"], a["grid_square"], a["rx_only"]), ("report", "OM2AMR", "JN88WQ", False))
         self.assertEqual(self.srv.events("freq_change"), [{"freq": 7174000, "sideband": "USB"}])
         self.assertEqual(self.srv.events("tx_report"), [{"mode": "RADEV2", "transmitting": False}])
         for hz in (7174100, 7174200, 14236000):                        # turning the dial: only where it stops

@@ -14,7 +14,7 @@ function fdvRepRender() {
   const d = fdvRep.d;
   if (!d) return;
   $("fdvQrv").classList.toggle("on", d.qrv);
-  $("fdvQrv").title = "QRV: this station is in the public list of qso.freedv.org (callsign, first 4 characters of the locator, frequency, transmitting, stations heard) while the VFO is in FREEDV" + (d.why ? `\nNot now: ${d.why}` : "");
+  $("fdvQrv").title = "QRV: this station is in the public list of qso.freedv.org (callsign, 6-character locator, frequency, transmitting, stations heard) while the VFO is in FREEDV" + (d.why ? `\nNot now: ${d.why}` : "");
   const msg = $("fdvMsg");
   if (document.activeElement !== msg) msg.value = d.msg;
   const band = recall("fdvRepBand") !== "0", mine = st ? fdvBand(st.tune_hz) : -1;

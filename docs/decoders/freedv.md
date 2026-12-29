@@ -42,7 +42,7 @@ first. **BAND** shows only the band of this VFO. A click on a frequency tunes th
 
 **QRV** puts your own station into this list. It is off by default and is remembered.
 
-- **What is sent:** callsign and the first 4 characters of the locator (SETTINGS › STATION), the program and its version,
+- **What is sent:** callsign and the 6-character locator (SETTINGS › STATION; a square of about 5 × 6 km, public), the program and its version,
   receive only or not, the frequency, whether you transmit, the message you typed, and the callsigns you decode with
   their SNR. The list is **public**.
 - With QRV off the list is only read, and only while a page shows the tab; nothing about your station is sent.
