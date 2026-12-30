@@ -37,6 +37,8 @@ See [NOTICE.md](../../NOTICE.md).
 
 **CLR** clears the calls and messages. A memory can switch TETRA on (its decoder in the MEMORIES editor).
 
+Voice is not recorded: REC and REC SQ are grey while TETRA is on. A recording that was already on goes on when TETRA is off.
+
 A call that nothing is known about yet stays muted on a network that uses encryption, so the beginning of a clear call can be missing there.
 
 ## How it works

@@ -15500,10 +15500,10 @@ function renderVfoDisplaysNow(only) {
       if (recTag) {
         const iqOn = !!s.iq_rec?.on && (!v.name || v.online);
         const on = (recs.some((r) => r?.on) || iqOn) && (!v.name || v.online);
-        const writing = on && (iqOn || !!recs[0]?.on || !!(recs[1]?.on && (recs[1].active ?? recs[1].open)));
+        const writing = on && (iqOn || !recTetra(s) && (!!recs[0]?.on || !!(recs[1]?.on && (recs[1].active ?? recs[1].open))));
         recTag.classList.toggle("on", on);
         recTag.classList.toggle("writing", writing);
-        recTag.title = !on ? "REC: not recording" : iqOn ? "REC: recording IQ to WAV" : writing ? "REC: recording, writing a file" : "REC: recording on, waiting for the squelch to open";
+        recTag.title = !on ? "REC: not recording" : iqOn ? "REC: recording IQ to WAV" : writing ? "REC: recording, writing a file" : recTetra(s) ? `REC: ${REC_TETRA_TIP}` : "REC: recording on, waiting for the squelch to open";
         // the key of this VFO (A–H) red as well, blinking while a file is written
         if (row.classList.contains("vfo-recording") !== on || row.classList.contains("vfo-rec-writing") !== writing) {
           row.classList.toggle("vfo-recording", on);
@@ -16209,19 +16209,24 @@ const REC_BUTTONS = [
 const recErrors = {};
 /** State of a REC key: REC / REC SQ in st.recording, REC IQ in st.iq_rec. */
 const recState = (b) => (b.key === "iq" ? st && st.iq_rec : st && st.recording && st.recording[b.key]) || {};
+/** TETRA is on: app.py on_audio gives REC / REC SQ no sound (with DAB they record its MP3). */
+const recTetra = (s) => !!(s && s.tetra && !s.dab);
+const REC_TETRA_TIP = "TETRA is not recorded";
 
 function renderRec() {
   for (const b of REC_BUTTONS) {
     const r = recState(b);
     const btn = $(b.btn);
+    const na = b.key !== "iq" && recTetra(st);      // grey, a click only switches a recording off
+    btn.classList.toggle("na", na);
     // blinks while audio goes into the file, steady while REC SQ waits for the squelch (also in the pause after it)
-    const active = !!r.on && (b.key !== "squelch" || !!(r.active ?? r.open));   // REC and REC IQ blink from the press on
+    const active = !!r.on && !na && (b.key !== "squelch" || !!(r.active ?? r.open));   // REC and REC IQ blink from the press on
     btn.classList.toggle("on", active);
     btn.classList.toggle("armed", !!r.on && !active);
-    $(b.time).textContent = r.on && r.open ? `${Math.floor(r.secs / 60)}:${String(r.secs % 60).padStart(2, "0")}` : b.label;
+    $(b.time).textContent = r.on && r.open && !na ? `${Math.floor(r.secs / 60)}:${String(r.secs % 60).padStart(2, "0")}` : b.label;
     const iqInfo = b.key === "iq" && r.open
       ? `\n${r.mb} MB, ${(r.rate / 1e6).toFixed(3)} MS/s${r.dropped ? `, ${r.dropped} blocks lost (the disk is too slow)` : ""}` : "";
-    btn.title = r.error || (r.on ? `Recording, click to stop${r.file ? "\n" + r.file : ""}${iqInfo}` : b.title);
+    btn.title = r.error || (na ? REC_TETRA_TIP + (r.on ? `: ${b.label} goes on when TETRA is off. Click to switch it off` : "") : r.on ? `Recording, click to stop${r.file ? "\n" + r.file : ""}${iqInfo}` : b.title);
     if (r.error && r.error !== recErrors[b.key]) adError(r.error);
     recErrors[b.key] = r.error;
   }
@@ -16230,6 +16235,7 @@ function renderRec() {
 for (const b of REC_BUTTONS) {
   $(b.btn).addEventListener("click", () => {
     const r = recState(b);
+    if (b.key !== "iq" && recTetra(st) && !r.on) return;
     if (b.key !== "iq") memRec[b.key] = false;   // pressed by hand: the recording no longer follows the recalled memory
     send({ [b.send]: !r.on });
   });
@@ -21078,13 +21084,13 @@ function sdgLane(v) {
   const off = !v.online || !v.st;
   // recording and scanner (they were in the OUTPUT block, now the MAIN / CUE buses take the sound)
   const rec = s.recording || {}, recSq = rec.squelch && rec.squelch.on, recOn = (rec.cont && rec.cont.on) || recSq;
-  const recAct = (rec.cont && rec.cont.active) || (rec.squelch && rec.squelch.active);
+  const recAct = !recTetra(s) && ((rec.cont && rec.cont.active) || (rec.squelch && rec.squelch.active));
   const sc = s.scan || {}, scOn = sc.state && sc.state !== "off";
   const head = `<div class="sdg-h${v === active ? " main" : ""}${off ? " off" : ""}"><b>VFO-${escHtml(v.name)}</b>` +
     `<span class="f">${off ? "offline" : sdgHz(s.tune_hz || 0)}</span><span class="n">${escHtml(v.note || "")}</span>` +
     `<span>${v === active ? sdgChip("MAIN", "on") : ""}${v.cue && v !== active ? sdgChip("CUE", "cue") : ""}${v.mute ? sdgChip("MUTE", "bad", "silenced in this browser (MUTE key)") : ""}${s.tx ? sdgChip("TX", "bad") : ""}` +
     `${s.tx_why !== undefined ? sdgChip("FT-897", "rig", "the FT-897 follows this VFO over CAT (SETTINGS › FT-897); FT8 TX of this VFO keys it") : ""}` +
-    `${!off && recOn ? sdgChip(recSq ? "REC SQ" : "REC", recAct ? "bad blink" : "warn", recAct ? "recording" : "waiting for the squelch") : ""}` +
+    `${!off && recOn ? sdgChip(recSq ? "REC SQ" : "REC", recAct ? "bad blink" : "warn", recAct ? "recording" : recTetra(s) ? REC_TETRA_TIP : "waiting for the squelch") : ""}` +
     `${!off && s.iq_rec && s.iq_rec.on ? sdgChip("REC IQ", "iq blink", "recording the whole IQ of the dongle (WAV)") : ""}` +
     `${!off && s.iq_play ? sdgChip("IQ PLAY", "iq blink", "IQ PLAYER: an IQ file plays instead of the dongle") : ""}` +
     `${!off && scOn ? sdgChip(`SCAN ${escHtml(sc.state)}`, "on", sc.cur ? sdgHz(sc.cur) : "") : ""}</span></div>`;
@@ -21222,7 +21228,7 @@ function sdgLane(v) {
   // the MP3 of the station), REC IQ and PRE-REC the raw A/D samples of the whole band like the IQ decoders
   const mmss = (n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
   const rc = s.recording || {}, rcC = rc.cont || {}, rcS = rc.squelch || {}, iqr = s.iq_rec || {}, rt = s.retro || {};
-  const recNoAudio = s.audio_muted && !s.dab;          // a raw-IQ decoder mutes the sound: REC gets nothing
+  const recNoAudio = (s.audio_muted && !s.dab) || recTetra(s);   // a raw-IQ decoder mutes the sound, TETRA is not recorded: REC gets nothing
   const iqChips = (iqr.on ? sdgChip(`REC IQ${iqr.secs ? ` ${mmss(iqr.secs)}` : ""}`, iqr.error ? "bad" : iqr.open ? "iq blink" : "iq",
       iqr.error || `REC IQ: the raw samples of the whole band into a WAV${iqr.open ? `, ${iqr.mb} MB` : ""}${iqr.dropped ? `, ${iqr.dropped} blocks dropped` : ""}`) : "") +
     (rt.on ? sdgChip(`PRE-REC ${rt.seconds || 60} s`, rt.error ? "bad" : "iq", rt.error || `PRE-REC: the last ${rt.seconds || 60} s of raw IQ kept in RAM` +
@@ -21235,7 +21241,7 @@ function sdgLane(v) {
       (rawDecs.length ? ": these decoders take them" : "") + (iqChips ? `${rawDecs.length ? ";" : ":"} REC IQ / PRE-REC record them` : "")) : "";
   const recChip = (t, name, waitTip) => sdgChip(`${name}${t.active && t.secs ? ` ${mmss(t.secs)}` : ""}`,
     t.error ? "bad" : recNoAudio ? "warn" : t.active ? "rec blink" : "on",
-    t.error || (recNoAudio ? `${name}: no sound to record – ${SDG_RAW_TIP}` : t.active ? `${name}: recording${t.file ? ` into ${t.file}` : ""}` : waitTip));
+    t.error || (recNoAudio ? `${name}: ${recTetra(s) ? REC_TETRA_TIP : `no sound to record – ${SDG_RAW_TIP}`}` : t.active ? `${name}: recording${t.file ? ` into ${t.file}` : ""}` : waitTip));
   const recB = rcC.on || rcS.on ? sdgBlk("RECORDER", `<span class="chips">${rcC.on ? recChip(rcC, "REC", "REC: armed") : ""}` +
       `${rcS.on ? recChip(rcS, "REC SQ", "REC SQ: waiting for the squelch to open") : ""}</span><span>${s.dab ? "MP3 of the DAB station" : "sound after the squelch"}</span>`,
     `lit k-rec sdg-rec${recNoAudio ? " warn" : ""}`, s.dab ? "REC / REC SQ: the MP3 of the DAB station as welle-cli sends it" :
