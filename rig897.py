@@ -203,6 +203,8 @@ class Ft897:
             except Exception:
                 pass
 
+    garbled = 0         # bad replies of READ FREQUENCY so far (RF on the CAT line): TUNE looks at it (txauto.py)
+
     def read_freq_mode(self):
         """(Hz, mode name) of the current VFO. A garbled reply (no mode code, not BCD, outside the radio's coverage) is
         asked again; still garbled: the last good reading stands (or ValueError without one). Seen 2026-12-07 on 30 m:
@@ -216,6 +218,7 @@ class Ft897:
                     if not self.tx_on:
                         raise
                     bad = e
+                    self.garbled += 1
                     continue
                 try:
                     hz = bcd_to_freq(data[:4])
@@ -223,6 +226,7 @@ class Ft897:
                         raise ValueError(f"no frequency + mode: {bytes(data).hex(' ')}")
                 except ValueError as e:
                     bad = e
+                    self.garbled += 1
                     continue
                 self.freq_hz, self.mode = hz, MODE_NAMES[data[4]]
                 return self.freq_hz, self.mode

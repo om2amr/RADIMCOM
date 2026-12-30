@@ -3,6 +3,9 @@
 /* TX CONTROL: MIC | TUNE, DVK | TX MON, PTT whole wide */
 html[data-layout="b"] .rig > .r-master .vol > #dvkKey { grid-column: auto; }
 #tuneKey.atune { padding-left: 2px; padding-right: 2px; letter-spacing: 0; }   /* ATUNE as wide as TUNE (atune.js) */
+/* TUNE looks for the level / has found it (mictx.js): the colours of DRV in the TX MOD row */
+html[data-layout="b"] .rig > .r-master .vol > #tuneKey.on.lev-search { --kc: var(--amber); }
+html[data-layout="b"] .rig > .r-master .vol > #tuneKey.on.lev-ok { --kc: var(--green); }
 #dvkKey, #txMonKey { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* something is being heard: the legend glows */
 #txMonKey.on.txmon-live { text-shadow: 0 0 6px color-mix(in srgb, var(--kc, #ff4b3e) 80%, transparent); }

@@ -610,8 +610,8 @@ class TestStation(unittest.TestCase):
         class Auto:
             apply, stopped = None, False
 
-            def start(self, apply):
-                self.apply = apply
+            def start(self, apply, over=None):
+                self.apply, self.over = apply, over
 
             def stop(self):
                 self.stopped = True
@@ -628,6 +628,45 @@ class TestStation(unittest.TestCase):
         self.assertEqual(s.player.trim_db, -6.0)
         self.st._tune_done("stopped")
         self.assertTrue(auto.stopped)
+
+    def test_tune_ends_after_the_search(self):
+        class Auto:
+            over, state = None, {}
+
+            def start(self, apply, over=None):
+                self.over = over
+
+            def stop(self):
+                pass
+
+        def until(ok):
+            end = time.monotonic() + 3
+            while not ok() and time.monotonic() < end:
+                time.sleep(0.01)
+            self.assertTrue(ok())
+
+        auto = self.st.auto = Auto()
+        radio = self.follow.radio = {"high_swr": True}
+        with unittest.mock.patch.multiple(ft8qso, TUNE_SHOW_S=0.05, TUNE_SWR_S=0.05):
+            for proto in ("FT8", "LQ8"):
+                with self.subTest(proto), unittest.mock.patch.object(self.st, "_lq8", lambda: proto == "LQ8"):
+                    radio["high_swr"], auto.over = True, None
+                    self.st.command({"cmd": "tune", "on": True})
+                    until(lambda: auto.over)
+                    threading.Thread(target=auto.over, daemon=True).start()
+                    time.sleep(0.25)
+                    self.assertEqual(self.st.kind, "tune")          # HIGH SWR: the tuner still works
+                    radio["high_swr"] = False
+                    until(lambda: self.st.kind == "idle" and not self.st.sender.busy)
+                    self.assertFalse(self.follow.rig.tx_on)
+                    old = auto.over
+                    auto.over = None
+                    self.st.command({"cmd": "tune", "on": True})
+                    until(lambda: auto.over)
+                    old()                                           # the end of the TUNE before does not touch this one
+                    self.assertEqual(self.st.kind, "tune")
+                    self.st.command({"cmd": "tune", "on": False})
+                    until(lambda: not self.st.sender.busy)
 
     def test_tune(self):
         self.st.command({"cmd": "tune", "on": True})

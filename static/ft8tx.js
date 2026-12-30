@@ -47,6 +47,10 @@ function ft8TxStatus(s) {
     ft8TxDxDrawn = dx;
     if (typeof renderFt8Map === "function") renderFt8Map();
   }
+  // TUNE looks for DRIVE / has found it: amber / green, as the TUNE key of TX CONTROL (mictx.js); red with HIGH SWR
+  const lev = ft8tx && ft8tx.kind === "tune" && ft8tx.busy && !s.rig_high_swr && s.tx_auto ? s.tx_auto.state : "";
+  $("ft8TxTune").classList.toggle("lev-search", lev === "search");
+  $("ft8TxTune").classList.toggle("lev-ok", lev === "done");
 }
 
 const FT8TX_STEP = { cq: "CQ", call: "Tx1 · GRID", report: "Tx2 · REPORT", rreport: "Tx3 · R+REPORT", rr73: "Tx4 · RR73",

@@ -5,7 +5,8 @@ done (no HIGH SWR, a steady PO), then moves the level and reads PWR and ALC (rig
   1. ALC over alc_ok (DRIVE: 2 of 15, FREEDV: 0): down by DOWN_DB until it is not. Else up by UP_DB until it is, or 0 dB
      is reached.
   2. The span between the two is halved down to FINE_DB.
-  3. The result is the level with the highest PWR of those with the ALC at alc_ok or less, checked again, then saved.
+  3. The result is the level with the highest PWR of those with the ALC at alc_ok or less, checked again, then saved. The ALC
+     flickers by 1 and creeps up while the radio warms: when the check fails, down by FINE_DB until it holds.
 Only a finished search is saved: TUNE ended earlier, HIGH SWR, no ALC reading or DRIVE moved by hand leave the old value.
 The result is that of the power set on the radio. The tone is as strong as FT8 (mictx matches the TUNE key's tone to it).
 TUNE of the FREEDV tab does the same with the ALC at 0 and saves the FREEDV level (mictx.FdvLevel); DRIVE stays.
@@ -16,16 +17,28 @@ import threading
 import time
 
 SETTLE_S = 1.2          # no HIGH SWR and the PO within 1 step for this long: the tuner is done (as atune.py)
+SWR_SETTLE_S = 2.5      # the same after a HIGH SWR: the tuner may still go on to a better match
+TX_MIN_S = 2.5          # the tuner has at least this long from keying before the level is moved (as atune.py)
 LEVEL_S = 0.5           # from a new level to its meter reading: the audio waiting (0.2 s), the sound card, the radio
 READS = 2               # ALC readings per level, the higher one counts
 READ_MAX_S = 2.0        # no ALC reading for this long: the radio does not give it
+BAD_N, BAD_S = 5, 3.0   # so many garbled CAT replies within this time: RF on the CAT line, PWR / ALC / SWR mean nothing
+BAD_FROM_S = 9.0        # not told before: while the tuner works there may be RF everywhere (its cycle takes up to 6 s)
 TOTAL_S = 26.0          # the whole search; TUNE itself ends at 30 s
 DOWN_DB, UP_DB, FINE_DB = 3.0, 3.0, 0.5
 STEP_S = 0.05
 
 
+BAD_CAT = ("RF from the antenna garbles the CAT replies of the radio (PWR, ALC and SWR cannot be read): less power, ferrites on the "
+           "CAT and USB cable, check the SWR on the tuner")
+
+
 class Quit(Exception):
     """The search ends without a result; the text is shown to the user ("" = nothing to say)."""
+
+
+class BadCat(Quit):
+    """RF garbles the CAT replies."""
 
 
 class HighSwr(Exception):
@@ -43,20 +56,22 @@ class AlcTune:
         self.ev = None                  # the stop event of the running search
         self.guards = []                # AlcGuard of the senders: their cuts end with a level found
         self.at = None                  # the level tried now
-        self.state = {"state": "", "db": None, "msg": "", "t": 0.0, "what": "", "max": 0}
+        self.state = {"state": "", "db": None, "msg": "", "t": 0.0, "what": "", "max": 0, "bad_cat": False}
+        self.bad, self.bad_n = [], 0    # when garbled CAT replies came; the radio's counter of them
 
     def busy(self):
         return self.ev is not None
 
-    def start(self, apply=None, level=None):
+    def start(self, apply=None, level=None, over=None):
         """apply(dB): sets the level of a sound already made (FT8); None: the sender asks Drive.db() itself.
-        level: what is set and saved in place of DRIVE (mictx.FdvLevel)."""
+        level: what is set and saved in place of DRIVE (mictx.FdvLevel).
+        over(): called from the thread of the search when it has ended, level found or not (FT8 ends its TUNE)."""
         self.stop()
         with self.lock:
             self.level = level or self.drive
             ev = self.ev = threading.Event()
         self._say("wait")
-        th = threading.Thread(target=self.run, args=(ev, apply), name="txauto", daemon=True)
+        th = threading.Thread(target=self.run, args=(ev, apply, over), name="txauto", daemon=True)
         th.start()
         return th
 
@@ -69,34 +84,40 @@ class AlcTune:
                 self.follow.want_alc = False
                 self.state = dict(self.state, state="", msg="")
 
-    def _say(self, state, db=None, msg=""):
-        self.state = {"state": state, "db": db, "msg": msg, "t": time.time(), "what": self.level.short, "max": self.level.alc_ok}
+    def _say(self, state, db=None, msg="", bad_cat=False):
+        self.state = {"state": state, "db": db, "msg": msg, "t": time.time(), "what": self.level.short, "max": self.level.alc_ok, "bad_cat": bad_cat}
         if self.on_change:
             self.on_change()
 
     # ---------- the search ----------
-    def run(self, ev, apply=None):
-        band, best, po, alc, msg, level = "", None, 0, 0, "", self.level
+    def run(self, ev, apply=None, over=None):
+        band, best, po, alc, msg, level, bad_cat = "", None, 0, 0, "", self.level, False
         self.follow.want_alc = True
         self.at = None
         try:
             while not self.follow.transmitting():
                 self._pause(ev, tx=False)
             self.t0 = self.clock()
+            self.bad, self.bad_n = [], self._garbled()
+            swr = False
             for _ in range(3):
-                self._settle(ev)
+                self._settle(ev, swr)
                 band = self.drive.band()
                 if not band or not str(self.follow.radio.get("mode") or "").startswith("DIG"):
                     raise Quit("")              # the level is not for this mode / frequency
                 try:
-                    best, po, alc = self._search(ev, apply)
+                    found = self._search(ev, apply)
+                    if self._cat_bad():
+                        raise BadCat(BAD_CAT)
+                    best, po, alc = found
                     break
                 except HighSwr:
-                    continue
+                    self._say("wait")           # the tuner works again
+                    swr = True
             else:
                 raise Quit("HIGH SWR came back while the level was set")
         except Quit as e:
-            msg = str(e)
+            msg, bad_cat = str(e), isinstance(e, BadCat)
         except Exception as e:                  # never leaves TUNE with a trial level
             msg = f"{type(e).__name__}: {e}"
         with self.lock:
@@ -116,11 +137,23 @@ class AlcTune:
                 g.cuts.clear()
             self._say("done", best, f"{name} {best:g} dB (PWR {po} / 15, ALC {alc})")
         elif msg:
-            self._say("fail", None, f"TUNE: {name} left as it was. {msg}")
+            self._say("fail", None, f"TUNE: {name} left as it was. {msg}", bad_cat)
         else:
             self._say("")
         if best is None and apply:
             apply(level.db())
+        if over and self.state["state"] in ("done", "fail"):        # not when the level was moved by hand
+            over()
+
+    def _garbled(self):
+        return getattr(getattr(self.follow, "rig", None), "garbled", 0)
+
+    def _cat_bad(self):
+        """RF on the CAT line now: BAD_N garbled replies in the last BAD_S."""
+        n, now = self._garbled(), self.clock()
+        self.bad = [t for t in self.bad if now - t < BAD_S] + [now] * max(0, n - self.bad_n)
+        self.bad_n = n
+        return len(self.bad) >= BAD_N
 
     def _pause(self, ev, tx=True):
         if self.wait(ev, STEP_S) or ev.is_set():
@@ -131,19 +164,23 @@ class AlcTune:
             raise Quit("")
         if self.at is not None and self.level.trial != self.at:
             raise Quit("")                      # the level was moved by hand: that value counts
+        if self._cat_bad() and self.clock() - self.t0 > BAD_FROM_S:
+            raise BadCat(BAD_CAT)
         if self.clock() - self.t0 > TOTAL_S:
             raise Quit("not finished in time (the tuner, HIGH SWR?)")
 
-    def _settle(self, ev):
+    def _settle(self, ev, swr=False):
+        """Until the tuner is done; swr: there was a HIGH SWR already."""
         since = po0 = None
         while True:
             r = dict(self.follow.radio)
             po, now = r.get("po"), self.clock()
+            swr = swr or bool(r.get("high_swr"))
             if po is None or r.get("high_swr"):
                 since = None
             elif since is None or abs(po - po0) > 1:
                 since, po0 = now, po
-            elif now - since >= SETTLE_S:
+            elif now - since >= (SWR_SETTLE_S if swr else SETTLE_S) and now - self.t0 >= TX_MIN_S:
                 return
             self._pause(ev)
 
@@ -202,13 +239,14 @@ class AlcTune:
                 lo = x
             else:
                 hi = x
-        while good:
-            best = max(good, key=lambda db: (good[db][0], db))     # equal on the coarse PWR meter: the higher level
-            if not good[best][0]:
-                raise Quit("No power: does the sound get to the radio?")
-            if best == self.at or ok(best):     # the last level tried, or gone back to and still fine
-                return best, *good[best]
-        raise Quit("The ALC does not stay low")
+        best = max(good, key=lambda db: (good[db][0], db))         # equal on the coarse PWR meter: the higher level
+        if not good[best][0]:
+            raise Quit("No power: does the sound get to the radio?")
+        while best != self.at and not ok(best):     # not the last level tried: gone back to, is it still fine?
+            if best <= bottom:
+                raise Quit("The ALC does not stay low")
+            best = max(bottom, round(best - FINE_DB, 1))
+        return best, *good[best]
 
 
 FDV_LIMIT = 0               # the ALC allowed on the air in FREEDV (it spreads this signal); SSB, FT8 / LQ8: rig.json "alc_max"

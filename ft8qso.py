@@ -69,6 +69,7 @@ DX_BUSY_S = 20.0    # our partner's message to another station counts this long 
 PENDING_S = 300.0     # stations that called us during a QSO (several at once on a CQ) are answered one after the other
                       # when it ends, each if it was last heard within this (5 min; older: it has moved on)
 TUNE_MAX_S = 30.0
+TUNE_SHOW_S, TUNE_SWR_S = 1.0, 2.5     # TUNE ends this long after the search of DRIVE; with HIGH SWR the tuner gets this much more
 TUNE_AUTO_HZ = 1000.0       # TUNE that looks for DRIVE (txauto.py): the middle of the radio's passband, as the TUNE key. At its
                             # edge (2700 Hz, seen 2026-12-28) the ALC never moves and the level found is far too high elsewhere
 HISTORY = 40          # lines of the QSO window (sent and received messages to / from us)
@@ -349,6 +350,7 @@ class Ft8Station:
         return 0.0
 
     band_fn = staticmethod(lambda: "")      # the band on the air (txdrive.py, set by app.py)
+    _tune_id = None             # the TUNE that runs now (_tune_over)
     auto = None                 # txauto.AlcTune: TUNE finds DRIVE of the band (set by app.py)
 
     def _player(self, device, gain_db):
@@ -872,10 +874,21 @@ class Ft8Station:
         s.play(tone, self.clock(), on_done=self._tune_done)
         if self.auto:
             was = self.drive_fn()                # in the tone already
-            self.auto.start(lambda db: setattr(s.player, "trim_db", db - was))
+            run = self._tune_id = object()
+            self.auto.start(lambda db: setattr(s.player, "trim_db", db - was), over=lambda: self._tune_over(run))
         self._changed()
 
+    def _tune_over(self, run):
+        """The search of DRIVE has ended (found or not): this TUNE ends, but not while the radio shows HIGH SWR (the thread of txauto)."""
+        time.sleep(TUNE_SHOW_S)
+        while self._tune_id is run and self.follow.radio.get("high_swr") and not self.auto.state.get("bad_cat"):
+            time.sleep(TUNE_SWR_S)
+        with self.lock:
+            if self._tune_id is run and self.kind == "tune":
+                self._off("")
+
     def _tune_done(self, result):
+        self._tune_id = None
         if self.auto:
             self.auto.stop()
         self.follow.tune_hold = False

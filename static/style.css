@@ -5968,6 +5968,8 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
    amber = how TX works, the slot keys in the colour of the tab */
 #ft8TxHalt { color: #ff4b3e; }
 #ft8TxEnable.on, #ft8TxCq.on, #ft8TxCqDx.on, #ft8TxAutoCq.on, #ft8TxTune.on, #ft8TxHunt.on { color: #ff4b3e; }
+#ft8TxTune.on.lev-search { color: var(--amber); }
+#ft8TxTune.on.lev-ok { color: var(--green); }
 #ft8TxSync.on, #ft8TxSkip.on, #ft8TxAuto.on, #ft8TxAutoHz.on { color: var(--amber); }
 /* the QSO window as wide as its lines (time, SNR, a message up to ~28 characters), the rest for the waterfall */
 .ft8tx-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 390px); gap: 6px; height: 112px; }

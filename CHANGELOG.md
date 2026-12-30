@@ -12,6 +12,15 @@ Test beta (GitHub branch `1.6beta8`; continues 1.6beta7).
   - Cost: none on the server (computed in the page).
 - **SONDE:** the SondeHub link in the bubble of a sonde on the map opens the right sonde also for M10, M20, DFM, LMS6, MRZ and MTS01
   (SondeHub lists them without the type in front of the serial). The Alt, Az / El and Batt columns are wider, their values were cut.
+- **TUNE shows the search for DRIVE and ends by itself.** The TUNE key (TX CONTROL and FT8 / LQ8) is amber while it looks for the best DRIVE and green
+  when it is found and saved; one second later the transmission ends. Before, it went on until a click or 30 s.
+  - It also ends when no level was found (a message tells why). It goes on as before in FM and with 2-TONE lit.
+  - The search no longer fails with "The ALC does not stay low" when the ALC flickers between two values: it goes down in steps of
+    0.5 dB until the ALC holds.
+  - When RF from the antenna garbles the CAT replies of the radio, TUNE ends after about 9 s and says so. Before, it waited without a word.
+  - The antenna tuner gets more time: at least 2.5 s, and 2.5 s of good SWR after a HIGH SWR. The key stays red until then, and TUNE does
+    not end by itself while the radio shows HIGH SWR (30 s at most, as before).
+  - Tested with a simulated radio, not on the FT-897 yet. Cost: none.
 
 ## Ver. 1.6beta7
 

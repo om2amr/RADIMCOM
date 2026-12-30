@@ -112,6 +112,63 @@ class TestAlcTune(unittest.TestCase):
         self.assertEqual(self.go(r, -3.0)["state"], "done")
         self.assertTrue(all(db == -3.0 for t, db in r.log if t < 7.0))      # the level untouched until it has settled
 
+    def test_alc_creeps_up(self):
+        """FT-897 on 14 MHz, 2026-12-30: PWR 10 all the time, the ALC of a level flickers 2 / 3 and goes up with the time."""
+        for rate in (0.05, 0.1, 0.2, 0.3):
+            for start in (-12.0, -4.8, 0.0):
+                r = Radio(-6.0)
+                r.hook = lambda r: setattr(r, "knee", -6.0 - rate * r.t)
+                self.assertEqual(self.go(r, start)["state"], "done", (rate, start, self.a.state))
+                self.assertLess(r.t, 20.0)
+
+    def test_garbled_cat(self):
+        """2026-12-30 on 30 m: RF on the CAT line, three bad replies in every poll, PO and HIGH SWR jump."""
+        def radio(until):
+            r = Radio(-10.0)
+            r.rig = type("Rig", (), {"garbled": 0})()
+
+            def hook(r):
+                if r.t < until:
+                    r.rig.garbled = 3 * int(r.t)
+                    r.tuned_at = r.t + 0.5
+            r.hook = hook
+            return r
+        r = radio(99.0)
+        self.kept(r, "garbles the CAT")
+        self.assertTrue(self.a.state["bad_cat"])
+        self.assertTrue(txauto.BAD_FROM_S < r.t < txauto.BAD_FROM_S + 1, r.t)
+        self.assertEqual(self.go(radio(6.0), -3.0)["state"], "done")        # only while the tuner worked
+
+    def test_over_is_told(self):
+        for knee, state in ((-10.0, "done"), (-25.0, "fail")):
+            r, over = Radio(knee), []
+            d = r.drive = txdrive.Drive(os.path.join(self.dir.name, "o.json"), r, BANDS)
+            a = txauto.AlcTune(r, d, clock=lambda: r.t, wait=r.wait)
+            ev = a.ev = threading.Event()
+            a.run(ev, None, lambda: over.append(a.state["state"]))
+            self.assertEqual(over, [state])
+
+    def test_time_for_the_tuner(self):
+        r = Radio(-10.0)
+        self.go(r, -3.0)
+        self.assertTrue(all(db == -3.0 for t, db in r.log if t < txauto.TX_MIN_S))
+        r = Radio(-10.0, tuned_at=4.0)                                      # HIGH SWR: longer after it is gone
+        self.assertEqual(self.go(r, -3.0)["state"], "done")
+        self.assertTrue(all(db == -3.0 for t, db in r.log if t < 4.0 + txauto.SWR_SETTLE_S))
+
+    def test_high_swr_in_the_search(self):
+        r, seen = Radio(-10.0), []
+
+        def hook(r):
+            if 4.0 < r.t < 6.0:
+                r.tuned_at = 6.0
+            seen.append((r.t, self.a.state["state"]))
+        r.hook = hook
+        self.assertEqual(self.go(r, -3.0)["state"], "done")
+        self.assertIn("search", [s for t, s in seen if t < 4.0])
+        self.assertEqual({s for t, s in seen if 4.8 < t < 6.0 + txauto.SWR_SETTLE_S}, {"wait"})
+        self.assertLess(self.d.db(), -10.0 + 1.67)
+
     def kept(self, r, text):
         s = self.go(r, -5.0)
         self.assertEqual(self.d.db(), -5.0)

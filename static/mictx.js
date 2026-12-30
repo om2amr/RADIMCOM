@@ -60,8 +60,10 @@ function micTxStatus(s) {
     : armed ? `MIC armed: PTT / SPACE transmits this page's microphone (USB, LSB and FREEDV as DIG, FM as PKT)${micTx.sub ? ` — FM with ${micTx.sub} (TSQ-C / TSQ-D)` : ""}; click to disarm${micTx.tone ? `\n!!! ${micTx.two ? "2-TONE" : "TONE"} is lit in SETTINGS › FT-897 › TX LEVEL: PTT sends the tone, not the voice` : ""}`
     : "MIC: click to arm — the radio goes to DIG (USB, LSB, FREEDV) or PKT (FM) and PTT / SPACE transmits this page's microphone";
   micToneKeys();
+  tuneAu = s.tx_auto || null;
+  tuneSwr = !!s.rig_high_swr;
   tuneRender();
-  fdvTuneDone(s.tx_auto);
+  tuneDone(tuneAu);
   if (micSend && micSend.test) return;         // TEST holds the microphone (SETTINGS)
   if (armed && micCap && micCap.rate !== micTx.in_rate) micClose();
   if (armed && micMine && !micCap && !micTx.tune_armed) micOpen(micTx.in_rate);   // armed by TUNE: no microphone
@@ -346,12 +348,16 @@ function micBandRepaint() {
 // The PTT keepalive is app.js's ptt object with tune: true, so the mute, TX in the VFO window and pttUp work as for PTT.
 const TUNE_MAX_S = 30;
 let tuneBusy = false;
+let tuneAu = null;         // "tx_auto" of the last status: the search of the level (txauto.py)
+let tuneSwr = false;       // the radio flags HIGH SWR now: the antenna tuner is not done
 
 function tuneRender() {
   const k = $("tuneKey");
   if (!k) return;
   const on = !!(ptt && ptt.tune), mode = active && active.st ? active.st.mode : "";
   k.classList.toggle("on", on || tuneBusy);
+  k.classList.toggle("lev-search", on && !tuneSwr && !!tuneAu && tuneAu.state === "search");   // the colours of DRV in the TX MOD row
+  k.classList.toggle("lev-ok", on && !tuneSwr && !!tuneAu && tuneAu.state === "done");
   k.classList.toggle("idle", !micTx);
   k.setAttribute("aria-pressed", on ? "true" : "false");
   const fk = $("fdvTune"), fon = on && !!ptt.fdv;            // TUNE of the FREEDV tab
@@ -363,7 +369,8 @@ function tuneRender() {
   k.title = !micTx ? "TUNE: key the FT-897 for an antenna tuner (select the VFO it follows, SETTINGS › FT-897)"
     : on ? "TUNE: transmitting — click (or SPACE) to stop"
     : `TUNE: click to key the FT-897 for an antenna tuner, at most ${TUNE_MAX_S} s — USB / LSB ${micTx.tone && micTx.two ? "700 + 1900 Hz (2-TONE is lit)" : "a steady 1 kHz tone"} ` +
-      `(the TONE level of SETTINGS › FT-897 › TX LEVEL), FM the bare carrier` + (mode ? ` (the VFO is ${mode})` : "") + "\nRight click: ATUNE (the whole ham band, for a tuner with memories)";
+      `(the TONE level of SETTINGS › FT-897 › TX LEVEL), FM the bare carrier` + (mode ? ` (the VFO is ${mode})` : "") +
+      "\nAmber: looks for the best DRIVE; green: found and saved, TUNE ends by itself after 1 s (not with 2-TONE lit)\nRight click: ATUNE (the whole ham band, for a tuner with memories)";
 }
 
 /** fdv: TUNE of the FREEDV tab (the FREEDV level with the ALC at 0, in place of DRIVE). */
@@ -372,6 +379,7 @@ async function tuneStart(fdv = false) {
   if (!micTx) { adError("TUNE: the FT-897 does not follow this VFO (SETTINGS › FT-897)"); return; }
   const v = active;
   tuneBusy = true;
+  tuneAu = null;           // the result of the TUNE before is not the one of this
   tuneRender();
   try {
     await micApi(v.base, "/api/mictx", fdv ? { tune: true, fdv: true } : { tune: true });
@@ -411,14 +419,21 @@ if (tuneKeyEl) tuneKeyEl.addEventListener("click", () => {
 });
 $("fdvTune").addEventListener("click", () => { if (ptt && ptt.tune) pttUp(); else tuneStart(true); });
 
-/** The FREEDV level is found (FDV green) and saved: to the slider of TX LEVEL (read once, when SETTINGS opens), and TUNE ends. */
-const FDV_TUNE_SHOW_MS = 1000;      // the level found stays to be read for this long
-let fdvTuneSeen = 0;
-function fdvTuneDone(au) {
-  if (!au || au.what !== "FDV" || au.state !== "done" || au.t === fdvTuneSeen) return;
-  fdvTuneSeen = au.t;
+/** The level is found (DRV / FDV green) and saved, or the search failed (txmeter.js tells why): TUNE ends. With 2-TONE lit it goes on, its two tones come only now.
+ *  The FREEDV level also goes to the slider of TX LEVEL (read once, when SETTINGS opens). */
+const TUNE_SHOW_MS = 1000;      // the level found stays to be read for this long
+const TUNE_SWR_MS = 2500;       // HIGH SWR came back: the tuner gets this much more, again and again (TUNE_MAX_S ends it)
+let tuneSeen = 0;
+function tuneDone(au) {
+  if (!au || !["done", "fail"].includes(au.state) || au.t === tuneSeen) return;
+  tuneSeen = au.t;
   const p = ptt;
-  if (p && p.fdv) setTimeout(() => { if (ptt === p) pttUp(); }, FDV_TUNE_SHOW_MS);
+  const end = () => {
+    if (ptt !== p) return;
+    if (tuneSwr && !au.bad_cat) setTimeout(end, TUNE_SWR_MS); else pttUp();
+  };
+  if (p && p.tune && (p.fdv || !(micTx && micTx.two))) setTimeout(end, TUNE_SHOW_MS);
+  if (au.what !== "FDV" || au.state !== "done") return;
   $("micTxFdv").value = au.db;
   micSlOut();
 }
