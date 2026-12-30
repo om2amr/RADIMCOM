@@ -43,6 +43,17 @@ Test beta (GitHub branch `1.6beta7`; continues 1.6beta6).
   the weakest signal with which a radio may use the cell, and the security class of the encryption (1 = none, 2 = static key, 3 = changing
   keys). Whether the cell requires authentication is in the tooltip. Not every cell announces its class; then it is left out.
   - Checked on a real cell. Cost: next to nothing (estimated): a few more bits read from blocks that were decoded anyway.
+- **TETRA BAND SCAN (DECODERS › UTILITY › TETRA): which carriers belong to which cell.** The key goes over 390–400 and 420–430 MHz in
+  steps, finds the TETRA carriers in the spectrum, tunes to each until its cell is read, and then the VFO goes back.
+  - The key again, or tuning by hand, stops it. No call is heard meanwhile. A carrier that is silent at that moment is not found. A dongle
+    that cannot be moved (a shared one, an IQ file) scans only what it sees.
+  - **The known carriers are marked in the spectrum** while TETRA is on: one colour for each cell, with its location area (LA); the tag of
+    the main carrier is filled. A click tunes there.
+  - Blocks **THIS CELL** (its carriers and the calls on them) and **NEIGHBOURS** instead of OTHER CARRIERS. A carrier to which the control
+    channel sends a call is now kept with the cell.
+  - One scan on the air: 6 TETRA carriers in 5 cells. The detection was improved after it (carriers with a notch from reflections are
+    found, TETRAPOL is refused); that was checked on real signals only outside the application. The marks were tested with a simulated signal.
+  - Cost: not measured yet. Nothing is scanned or drawn while TETRA is off.
 - **TETRA is not recorded:** REC and REC SQ are grey while TETRA is on. A recording that was already on goes on when TETRA is off.
 
 ## Ver. 1.6beta6

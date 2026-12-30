@@ -31,6 +31,7 @@ All components and how the signals flow between them, from the hardware at the b
 | `cellscan.py` | CELLS decoder: captures of the raw samples, the scan in its own thread, SWEEP, `/api/cellscan` |
 | `cell_gsm.py`, `cell_lte.py`, `cell_nbiot.py` | CELLS: GSM (FCCH, SCH, BCCH, System Information), LTE (PSS, SSS, MIB) and NB-IoT (NPSS, NSSS, MIB-NB, SIB1-NB) |
 | `tetra.py` | TETRA decoder: runs `lib\tetra\tetra_rx.exe` (`installer/tetra_rx.c`, `build_tetra.sh`) on the channel of the VFO and reads its bursts (MAC, LLC, MLE, CMCE), the cells (`data\tetra_cells.json`), calls, messages, clear voice through `tetra_voice.exe`, `/api/tetra`; page: `static/tetra.js` |
+| `tetrascan.py` | TETRA SCAN: finds the carriers in the spectrum of the band and tunes to each until `tetra.py` has read its cell |
 | `install_tetra.py`, `install_tetra.bat` | make `lib\tetra\tetra_voice.exe` on the user's PC from the ETSI codec and `installer/tetra_voice.c`; the exe never goes into the package |
 | `gnss.py` | GPS decoder: runs `lib\gnss\pocket_trk.exe`, gives it the raw samples (CS8) and reads its log over local TCP ports, the PC clock offset and SYNC PC (`clocksync.adjust`), `/api/gnss` |
 | `lrpt.py` | METEOR-M decoder: channel filter, Doppler, carrier search, runs `lib\lrpt\lrpt_rx2.exe` (`installer/lrpt_rx.c`, `build_lrpt.sh`), the picture, its geometry, borders (`static/borders10m.npz`, made by `installer/make_borders.py`) and the net for 3D, `/api/lrpt`; page: `static/lrpt.js`, `static/lrptglobe.js` (3D on `static/globe.js`) |

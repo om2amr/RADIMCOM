@@ -25,12 +25,21 @@ See [NOTICE.md](../../NOTICE.md).
 3. **AFC** tunes the VFO exactly to a carrier that is up to about 6 kHz away.
 4. **HEAR** chooses the timeslot: **AUTO** takes the first clear call and stays on it until it ends.
 
+5. **TETRA BAND SCAN** is a full scan of the TETRA bands 390–400 and 420–430 MHz and finds out which carriers belong to which cell: it goes over them in steps, tunes to each
+   carrier for about 3 to 6 s and then back. The key again, or tuning by hand, stops it. No call is heard meanwhile. A carrier that is silent just
+   now is not found. A VFO that cannot move its dongle (a shared one, an IQ file) scans only what the dongle sees.
+
+While TETRA is on, the known carriers are marked in the spectrum: one colour for each cell, with its location area (**LA**), the tag of the main
+carrier filled, pale when only a neighbour cell announced it. A click on the mark tunes there. Carriers of one cell come from one place, so one
+direction is enough for all of them; different LAs are always different cells, though they can share a mast.
+
 | Block | Shows |
 |---|---|
 | **CELL** | network (country and network code), location area, uplink frequency, load, highest power of a radio and weakest signal allowed in the cell, encryption with the security class (when the cell announces it), services |
 | **SIGNAL** | lock, SNR (amber under 9 dB: blocks start to be lost), errors, frequency offset |
 | **SLOT 1–4** | what is in each timeslot now, the called group or radio and the radio that speaks |
-| **OTHER CARRIERS** | neighbour cells and calls on other carriers of this cell; a click tunes there |
+| **THIS CELL** | the main carrier of the cell, its other carriers known so far and the calls on them; a click tunes there |
+| **NEIGHBOURS** | the main carriers of the neighbour cells; a click tunes there |
 | **CELLS** | all cells heard, shared by all VFOs, with your own note (`data\tetra_cells.json`, also in the backup); a click tunes to it |
 | **CALLS** | the calls: called group or radio, speaking radio, length, CLEAR or the kind of encryption |
 | **MESSAGES** | short data messages (SDS) that are not encrypted |
@@ -38,6 +47,9 @@ See [NOTICE.md](../../NOTICE.md).
 **CLR** clears the calls and messages. A memory can switch TETRA on (its decoder in the MEMORIES editor).
 
 Voice is not recorded: REC and REC SQ are grey while TETRA is on. A recording that was already on goes on when TETRA is off.
+
+A cell does not list its carriers. One is added to THIS CELL when the control channel sends a call to it (twice, so that a damaged block adds
+nothing), or when you tune to it. Encrypted signalling hides it, so on such a network mostly only tuning there helps.
 
 A call that nothing is known about yet stays muted on a network that uses encryption, so the beginning of a clear call can be missing there.
 

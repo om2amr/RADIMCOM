@@ -1016,7 +1016,9 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <label class="key small toggle" data-dec-on="tetra" title="TETRA decoder on/off: tune the VFO to a TETRA carrier (a steady 25 kHz wide block); any mode"><input id="tetraOn" type="checkbox">ON</label>
         <label class="wf-opt" title="The timeslot to be heard. AUTO: the first clear call, until it ends">HEAR <select id="tetraSlot"><option value="auto">AUTO</option><option value="1">SLOT 1</option><option value="2">SLOT 2</option><option value="3">SLOT 3</option><option value="4">SLOT 4</option></select></label>
         <label class="wf-opt" title="AFC: when a carrier is locked, the VFO is tuned exactly to it (off by 250 Hz or more, up to about 6 kHz)"><input type="checkbox" id="tetraAfc">AFC</label>
+        <button id="tetraScan" class="key small" title="Full scan of the TETRA bands 390–400 and 420–430 MHz: finds all carriers, tunes to each (about 5 s) until its cell is read, then the VFO goes back. It takes a few minutes. A shared dongle or an IQ file cannot be moved: only what it sees is scanned. They are marked in the spectrum, one colour for each cell. Press again, or tune by hand, to stop">TETRA BAND SCAN</button>
         <button id="tetraClear" class="key small" title="Clear the calls and messages">CLR</button>
+        <span id="tetraScanV" class="muted"></span>
       </div>
       <p class="note"><b>EXPERIMENTAL.</b> Clear TETRA only: nothing is decrypted, encrypted calls stay muted. Not encrypted does not mean public:
         receive only what the law of your country allows. Voice and messages are not recorded, logged or shared.</p>
@@ -1027,7 +1029,8 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <div class="sdg-b t4 off" id="tetraTs2"><b>SLOT 2</b><span class="v">–</span><span>–</span></div>
         <div class="sdg-b t4 off" id="tetraTs3"><b>SLOT 3</b><span class="v">–</span><span>–</span></div>
         <div class="sdg-b t4 off" id="tetraTs4"><b>SLOT 4</b><span class="v">–</span><span>–</span></div>
-        <div class="sdg-b t12 off" id="tetraNb"><b>OTHER CARRIERS</b><div id="tetraNbV" title="Neighbour cells and calls on other carriers of this cell: click to tune">–</div></div>
+        <div class="sdg-b t6 off" id="tetraOwn"><b>THIS CELL</b><div class="tetra-chips" id="tetraOwnV" title="The carriers of this cell known so far, and the calls on them: click to tune">–</div></div>
+        <div class="sdg-b t6 off" id="tetraNb"><b>NEIGHBOURS</b><div class="tetra-chips" id="tetraNbV" title="The main carriers of the neighbour cells: click to tune">–</div></div>
         <div class="sdg-b tetra-ce"><b>CELLS</b><div class="tetra-table tetra-cells-h"><table class="ft8-tbl tetra-tbl tetra-cells">
           <colgroup><col class="c-la"><col class="c-net"><col class="c-mhz"><col class="c-sn"><col><col class="c-x"><col class="c-x"></colgroup>
           <thead><tr><th class="num" title="Location area; its tooltip has the colour code and the other carriers of the cell">LA</th><th title="Mobile country code - network code">Network</th><th class="num" title="The main carrier: click a row to tune to it">MHz</th><th title="Signal to noise ratio when last heard here, the bar 0 to 30 dB">SNR</th><th title="Location areas of the neighbour cells it announces">Neighbours</th><th></th><th></th></tr></thead>

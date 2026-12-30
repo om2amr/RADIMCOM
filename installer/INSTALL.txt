@@ -107,6 +107,8 @@ Ver. 1.6beta7
 - HAMLOG > QRZ: a refused login is not repeated with every callsign (QRZ.com blocks for a few minutes after some).
 - HAMLOG: a saved password shows as dots instead of an empty field; left empty, the saved one stays.
 - TETRA: the CELL block shows also the uplink frequency, the load, the power limits and the security class of the cell.
+- TETRA BAND SCAN: goes over 390-400 and 420-430 MHz and finds which carriers belong to which cell, then the VFO goes back. The
+  known carriers are marked in the spectrum, one colour for each cell; a click tunes there. Blocks THIS CELL and NEIGHBOURS.
 - TETRA is not recorded: REC and REC SQ are grey while it is on.
 
 Ver. 1.6beta6

@@ -69,6 +69,7 @@ import cellscan as cellscan_mod
 import gnss as gnss_mod
 import findme as findme_mod
 import tetra as tetra_mod
+import tetrascan
 import lrpt as lrpt_mod
 import atc as atc_mod
 import iqplay
@@ -1346,6 +1347,8 @@ cellscan_mod.register(app, cell_scan, receiver)    # /api/cellscan: DECODERS ›
 gnss_mod.register(app, gnss_rx, receiver)    # /api/gnss: DECODERS › GPS (position, time, satellites)
 findme_mod.register(app, find_me, same_host)    # /api/findme: ROTOR CONTROL › FIND_ME
 tetra_mod.register(app, tetra_dec)    # /api/tetra: DECODERS › TETRA (cell, calls, messages)
+tetrascan.register(app, tetra_dec, receiver,    # /api/tetra/scan: which carriers of the band belong to which cell
+                   lambda: "FIND_ME" if find_me.locked() else "the Doppler correction" if doppler is not None and doppler.on else None)
 lrpt_mod.register(app, lrpt_rx, receiver)    # /api/lrpt: DECODERS › METEOR-M (pictures of the weather satellites)
 navtex_mod.register(app, navtex_dec)    # /api/navtex: DECODERS › NAVTEX (SITOR-B maritime safety information)
 drm_mod.register(app, drm_dec)      # /api/drm: the DRM tab (DRM mode: Dream's state, the stations heard)

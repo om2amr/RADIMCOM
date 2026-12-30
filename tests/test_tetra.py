@@ -114,6 +114,22 @@ class NetworkTest(unittest.TestCase):
         self.speak()                                                         # the same marker here is another call
         self.assertIsNone(self.net.info(self.t)["slots"][1]["call"]["tgt"])
 
+    def test_carriers_of_the_cell(self):
+        def setup(carrier, enc=0):
+            self.full(T.resource(T.d_setup(5, 1111), 900, usage=10, enc=enc, alloc=(0b0100, carrier)))
+        setup(1004)
+        self.assertEqual(self.net.info(self.t)["carriers"], [])              # once: may be a damaged block
+        for carrier, enc in ((1004, 0), (1000, 0), (1000, 0), (1008, 1), (1008, 1)):
+            setup(carrier, enc)
+        self.assertEqual(self.net.info(self.t)["carriers"], [425_100_000])   # not the main one, nothing from an encrypted PDU
+        pdu = T.resource(T.d_setup(5, 1111), 900, usage=10, alloc=(0b0100, 1012))
+        i = pdu.index("00" + "0100" + "11" + "00" + T.b(1012, 12)) + 9
+        for _ in range(2):
+            self.full(pdu[:i] + "1" + pdu[i + 1:])                           # cell change: a carrier of another cell
+        self.assertEqual(self.net.info(self.t)["carriers"], [425_100_000])
+        self.net.line("2 1 1 1 0 " + hexa(T.sysinfo_pdu(1040, 4, 0, 1235)), self.t)
+        self.assertEqual(self.net.info(self.t)["carriers"], [])              # another cell
+
     def test_voice_gap_ends_the_line(self):
         self.speak()
         self.net.tick(self.t + 0.5)
@@ -331,6 +347,15 @@ class CellsTest(unittest.TestCase):
         x, y = tetra.Cells(self.path).list()
         self.assertEqual((x["note"], x["carriers"], y["la"]), ("hill north", [424_325_000], 16))
         self.assertGreaterEqual(x["t"], 200.0)
+
+    def test_carrier_named_by_the_control_channel(self):
+        c = tetra.Cells(self.path)
+        self.look(c)
+        self.net.carriers = {424_325_000: 1, 423_900_000: 5}
+        self.assertEqual(self.look(c), [False] * 3)
+        self.net.carriers[424_325_000] = 2
+        self.assertEqual(self.look(c), [True, False, False])
+        self.assertEqual(tetra.Cells(self.path).list()[0]["carriers"], [424_325_000])
 
     def test_delete_and_unknown(self):
         c = tetra.Cells(self.path)

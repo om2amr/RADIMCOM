@@ -2095,6 +2095,7 @@ function drawOverlays() {
     if (spectrum) specBotReset(h);
     if (spectrum) drawCwMarks(ctx, w, h);
     if (spectrum) drawDxMarks(ctx, w, h);
+    if (spectrum && typeof drawTetraMarks === "function") drawTetraMarks(ctx, w, h);   // the carriers of the cells (tetra.js)
     drawTnfMarks(ctx, w, h, spectrum);
     if (typeof drawMwMarks === "function") drawMwMarks(ctx, w, h, spectrum);   // MULTIWATCH (multiwatch.js)
     if (typeof drawHoverLine === "function") drawHoverLine(ctx, w, h, spectrum);   // the frequency bubble's line (hoverline.js)
@@ -2458,11 +2459,12 @@ for (const id of ["specOverlay", "wfOverlay"]) {
     if (spectrum && !drag && st) {
       const m = memTagAt((e.clientX - r.left) / uiScale, (e.clientY - r.top) / uiScale);
       const dx = m ? null : dxMarkAt((e.clientX - r.left) / uiScale, (e.clientY - r.top) / uiScale);
+      const tc = m || dx ? null : tetraMarkAt((e.clientX - r.left) / uiScale, (e.clientY - r.top) / uiScale);   // a TETRA cell
       const onBand = inPassband(e.clientX - r.left, e.clientY - r.top, r.width);
-      const onMw = !onBand && !m && !dx && typeof mwAt === "function" && mwAt(e.clientX - r.left, r.width);   // MULTIWATCH
-      cv.style.cursor = bwEdgeAt(e.clientX - r.left, r.width) ? "ew-resize" : m || dx ? "pointer" : onBand || onMw ? "grab" : "";
+      const onMw = !onBand && !m && !dx && !tc && typeof mwAt === "function" && mwAt(e.clientX - r.left, r.width);   // MULTIWATCH
+      cv.style.cursor = bwEdgeAt(e.clientX - r.left, r.width) ? "ew-resize" : m || dx || tc ? "pointer" : onBand || onMw ? "grab" : "";
       const tip = m ? `${m.name} · ${m.freq_hz >= 30e6 ? `${fmtMHz(m.freq_hz, 4)} MHz` : `${fmtKHz(m.freq_hz, 2)} kHz`} · ${m.mode} · ${memGroupsOf(m).join(", ")}${m.note ? ` · ${m.note}` : ""}`
-        : dx ? dxTip(dx) : "";
+        : dx ? dxTip(dx) : tc ? tetraMarkTip(tc) : "";
       if (cv.title !== tip) cv.title = tip;
     }
     if (!drag || !cv.hasPointerCapture(e.pointerId)) return;
@@ -2520,11 +2522,13 @@ for (const id of ["specOverlay", "wfOverlay"]) {
       const r = cv.getBoundingClientRect();
       const m = spectrum ? memTagAt((e.clientX - r.left) / uiScale, (e.clientY - r.top) / uiScale) : null;
       const dx = spectrum && !m ? dxMarkAt((e.clientX - r.left) / uiScale, (e.clientY - r.top) / uiScale) : null;
+      const tc = spectrum && !m && !dx ? tetraMarkAt((e.clientX - r.left) / uiScale, (e.clientY - r.top) / uiScale) : null;
       if (e.altKey && !spectrum) retroPlay(xToFreq(e.clientX - r.left, r.width), retroTimeAt((e.clientY - r.top) / r.height));
       else if (typeof mwPointer === "function" && mwPointer(e, xToFreq(e.clientX - r.left, r.width), spectrum)) { /* MULTIWATCH */ }
       else if (e.shiftKey) { if (["AM", "LSB", "USB", "CW"].includes(st.mode)) send({ tnf_click: Math.round(xToFreq(e.clientX - r.left, r.width)) }); }   // TNF: a notch there / removed (AM, SSB, CW)
       else if (m) recallMem(m);   // a click on a memory tag recalls it (frequency, mode, width)
       else if (dx) dxTune(dx);   // a click on a DX spot mark tunes to it with its mode
+      else if (tc) tune(tc.hz);   // a click on the mark of a TETRA carrier
       else if (st.autotune && ATU_MODES.includes(st.mode)) autotuneAt(xToFreq(e.clientX - r.left, r.width));
       else tune(xToFreq(e.clientX - r.left, r.width), true);
     }

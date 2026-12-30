@@ -127,7 +127,7 @@ aircraft changed since the last one, without `trail`), `msgs` (new messages, at 
 `error`, `next_in` seconds to the next scan, `sweep` = `null` or `{"band", "step", "steps", "all"}`), the `bands` this VFO can sweep (`[{"id", "label"}]`), `stale_s` and the cells in `list`: `key`,
 `tech` (`GSM`, `LTE`, `NB-IoT`), `freq_hz`, `freq_off_hz`, `band`, `chan`, `pci` (the BSIC of a GSM cell, see `id_name`), `level_db`, `first`, `last`, `seen` and, when decoded, `mcc`, `mnc`, `op`, `lac` / `tac`, `ci`,
 `bw_mhz`, `ports`, `mode`, `plmns`, `arfcns`, `neigh`… `POST /api/cellscan` with `{"sweep": "800"}` (a band id or `"all"`) starts a sweep (409 with `error` when it cannot), `{"sweep": null}` stops it and tunes back; `DELETE` clears the list.
-TETRA: the state has `tetra`, `tetra_afc`, `tetra_slot`; `GET /api/tetra` gives the decoder state and the lists `calls`, `sds` (messages) and `cells`. `POST /api/tetra` with `{"clear": true}` clears the calls and messages, `{"cell": key, "note": text}` writes the note of a cell, `{"cell": key, "delete": true}` removes it. Encrypted calls are only listed.
+TETRA: the state has `tetra`, `tetra_afc`, `tetra_slot`; `GET /api/tetra` gives the decoder state and the lists `calls`, `sds` (messages) and `cells`. `POST /api/tetra` with `{"clear": true}` clears the calls and messages, `{"cell": key, "note": text}` writes the note of a cell, `{"cell": key, "delete": true}` removes it. Encrypted calls are only listed. `POST /api/tetra/scan` with `{"on": true}` / `{"on": false}` starts / stops TETRA BAND SCAN (**it tunes the VFO** and puts it back at the end; the answer has `error` when it cannot start); its state is `scan` in `/api/tetra`: `on`, `step`, `steps`, `i`, `n`, `hz`, `tetra`, `cells`, `error`.
 
 ### POST /api/set
 

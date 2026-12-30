@@ -59,6 +59,13 @@ function tetraRender() {
   const audio = !on ? "" : !i.voice ? "speech codec not installed" : i.playing ? `hearing slot ${i.playing}` : "silent";
   txt("tetraServ", [hasCell ? services : "", audio].filter(Boolean).join(" · ") || "–",
     i.voice ? "Services of the cell; only clear calls are heard" : "The speech codec is not part of RADIMCOM: run install_tetra.bat in its folder");
+  // SCAN
+  const sc = i.scan || null;
+  $("tetraScan").classList.toggle("on", !!(sc && sc.on));
+  const found = sc ? `${sc.tetra} TETRA in ${sc.cells} cell${sc.cells === 1 ? "" : "s"}` : "";
+  txt("tetraScanV", !on || !sc ? "" : sc.error ? `SCAN: ${sc.error}` : !sc.on ? `SCAN: ${sc.n ? `${sc.i} of ${sc.n} signals, ${found}` : "no carrier found"}`
+    : (sc.steps > 1 ? `step ${sc.step}/${sc.steps} · ` : "") + (sc.hz ? `${sc.i}/${sc.n} · ${fmtMHz(sc.hz, 4)} · ${found}` : `looking for carriers…${sc.n ? ` · ${found}` : ""}`));
+  $("tetraScanV").title = $("tetraScanV").textContent;
   // SIGNAL
   const all = (i.good || 0) + (i.bad || 0), err = all ? Math.round(100 * i.bad / all) : 0;
   blk("tetraSig", !on ? "off" : i.error ? "bad" : !lock ? "" : err > 20 ? "warn" : "lit");
@@ -81,14 +88,18 @@ function tetraRender() {
     v[1].innerHTML = call ? `from ${tetraId(call.src)} ${tetraEnc(call.enc)} ${Math.round(call.dur)} s` : "–";
     v[1].title = call ? `From radio ${tetraId(call.src)}, ${Math.round(call.dur)} s; ${TETRA_ENC_TIP[call.enc] || ""}` : "";
   }
-  // NEIGHBOURS
+  // THIS CELL: its main carrier, the others heard now or before (the table of cells), the calls on them. NEIGHBOURS
   const nb = i.neighbours || [], away = i.active || [];
-  blk("tetraNb", !on ? "off" : nb.length || away.length ? "lit" : "");
-  const chip = (hz, label, tip) => `<button class="key small" data-hz="${hz}" title="${escHtml(tip)}">${label}</button>`;
-  const html = (hasCell && c.hz && Math.abs(c.hz - i.dial) > 8000 ? chip(c.hz, `main ${fmtMHz(c.hz, 4)}`, "Tune to the main carrier of this cell") : "")
-    + away.map((a) => chip(a.hz, `call ${tetraId(a.tgt)} ${fmtMHz(a.hz, 4)}`, `A call on another carrier of this cell, slot ${a.tn || "?"}, ${a.enc || "clear"}: tune there`)).join("")
-    + nb.map((n) => chip(n.hz, fmtMHz(n.hz, 4), `Neighbour cell${n.la != null ? `, LA ${n.la}` : ""}: tune there`)).join("");
-  if ($("tetraNbV").dataset.html !== html) { $("tetraNbV").dataset.html = html; $("tetraNbV").innerHTML = html || "–"; }
+  const chip = (hz, label, tip) => `<button class="key small${Math.abs(hz - i.dial) <= 8000 ? " on" : ""}" data-hz="${hz}" title="${escHtml(tip)}">${label}</button>`;
+  const put = (id, html) => { if ($(id).dataset.html !== html) { $(id).dataset.html = html; $(id).innerHTML = html || "–"; } };
+  const row = hasCell && c.hz ? tetraCellList.find((x) => x.la === c.la && x.hz === c.hz && x.mcc === c.mcc && x.mnc === c.mnc) : null;
+  const own = hasCell && c.hz ? [...new Set([...(i.carriers || []), ...((row && row.carriers) || [])])].filter((hz) => hz !== c.hz && !away.some((a) => a.hz === hz)).sort((a, b) => a - b) : [];
+  blk("tetraOwn", !on ? "off" : hasCell && c.hz ? "lit" : "");
+  put("tetraOwnV", (hasCell && c.hz ? chip(c.hz, `main ${fmtMHz(c.hz, 4)}`, "The main carrier of this cell (control channel in slot 1): tune there") : "")
+    + own.map((hz) => chip(hz, fmtMHz(hz, 4), "Another carrier of this cell: tune there. It may be silent while it has no traffic")).join("")
+    + away.map((a) => chip(a.hz, `call ${tetraId(a.tgt)} ${fmtMHz(a.hz, 4)}`, `A call on another carrier of this cell, slot ${a.tn || "?"}, ${a.enc || "clear"}: tune there`)).join(""));
+  blk("tetraNb", !on ? "off" : nb.length ? "lit" : "");
+  put("tetraNbV", nb.map((n) => chip(n.hz, fmtMHz(n.hz, 4), `Neighbour cell${n.la != null ? `, LA ${n.la}` : ""}: tune there`)).join(""));
 }
 
 const tetraNetTd = (n) => `<td title="${escHtml(n || "")} ${TETRA_NET[(n || "").split("-")[0]] || ""}">${escHtml(n || "–")}</td>`;
@@ -120,12 +131,64 @@ function tetraCells(list) {
       (c.carriers || []).length ? `other carriers ${c.carriers.map((h) => fmtMHz(h, 4)).join(", ")}` : "",
       d ? `heard ${when} UTC` : "not heard here, only announced by a neighbour cell", nb ? `neighbours LA ${nb}` : "", "click: tune"].filter(Boolean).join("; ");
     const now = c0.la === c.la && c0.hz === c.hz && c0.mcc === c.mcc && c0.mnc === c.mnc;
-    return `<tr data-key="${escHtml(c.key)}" data-hz="${c.hz}" title="${escHtml(tip)}"${now ? ' class="now"' : d ? "" : ' class="muted"'}><td class="num">${c.la}</td>` +
+    return `<tr data-key="${escHtml(c.key)}" data-hz="${c.hz}" title="${escHtml(tip)}"${now ? ' class="now"' : d ? "" : ' class="muted"'}><td class="num" style="color:${tetraColor(c)}">${c.la}</td>` +
       `<td>${c.mcc}-${c.mnc}</td><td class="num">${fmtMHz(c.hz, 4)}</td>${c.key === tetraNoteKey ? `<td colspan="2"><input data-tnote value="${escHtml(c.note || "")}" placeholder="note, e.g. the place…" maxlength="80" title="Enter: save, Esc: leave it as it was"></td>` : `<td>${c.snr != null ? `<div class="tetra-snr ${tetraSnrCls(c.snr)}" style="--p:${tetraSnrP(c.snr)}"><i class="tetra-bar"></i><span>${Math.round(c.snr)} dB</span></div>` : "–"}</td><td>${nb || "–"}</td>`}` +
       `<td><button class="x pen${c.note ? " has" : ""}" title="${escHtml(c.note ? `Edit the note: ${c.note}` : "Add a note, e.g. the place of the transmitter")}">✎</button></td>` +
       `<td><button class="x" title="Delete this cell from the table (it comes back when heard again)">✕</button></td></tr>`;
   }).join("");
   $("tetraCellEmpty").hidden = tetraCellList.length > 0;
+  if (st) drawOverlays();
+}
+
+// The carriers of the cells in the spectrum while TETRA is on: a strip of the width of the carrier and a tag with the
+// location area, one colour for each cell (also in the table); the tag of the main carrier is filled. A cell that is only
+// announced by a neighbour is pale. app.js draws them (drawOverlays) and asks tetraMarkAt for the mouse.
+var tetraMarkBoxes = [];
+const tetraColor = (c) => `hsl(${Math.round((c.la * 137.508 + c.mnc * 61) % 360)}, 85%, 68%)`;      // the golden angle: neighbouring numbers far apart
+
+function drawTetraMarks(ctx, w, h) {
+  tetraMarkBoxes = [];
+  if (!st || !st.tetra || !tetraCellList.length) return;
+  const v = viewNow(), f0 = v.c - v.span / 2 - 12500, f1 = v.c + v.span / 2 + 12500, at = new Map();
+  for (const c of tetraCellList) {
+    for (const hz of [c.hz, ...(c.carriers || [])]) {
+      const o = at.get(hz);           // a frequency used by two cells: the one heard last
+      if (hz >= f0 && hz <= f1 && (!o || (c.t || 0) > (o.c.t || 0))) at.set(hz, { hz, c, main: hz === c.hz });
+    }
+  }
+  ctx.save();
+  ctx.font = "600 10px system-ui, sans-serif";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  for (const m of [...at.values()].sort((a, b) => a.hz - b.hz)) {
+    const x0 = freqToX(m.hz - 12500, w), x1 = Math.max(freqToX(m.hz + 12500, w), x0 + 3), x = Math.round((x0 + x1) / 2) + 0.5, col = tetraColor(m.c);
+    const pale = m.c.t ? 1 : 0.5;
+    ctx.fillStyle = ctx.strokeStyle = col;
+    ctx.globalAlpha = 0.13 * pale;
+    ctx.fillRect(x0, 0, x1 - x0, h);
+    ctx.globalAlpha = pale;
+    ctx.fillRect(x0, h - 4, x1 - x0, 4);
+    tetraMarkBoxes.push({ m, x0: x0 - 2, x1: x1 + 2, y0: h - 8, y1: h });
+    const label = `LA ${m.c.la}`, tw = ctx.measureText(label).width + 8, bx = Math.min(Math.max(x - tw / 2, 2), w - tw - 2);
+    const y0 = specBotPlace(bx, tw, h);
+    if (y0 == null) continue;
+    ctx.setLineDash([2, 2]);
+    ctx.beginPath(); ctx.moveTo(x, h - 4); ctx.lineTo(x, y0 + 13); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = m.main ? col : "rgba(8,12,14,.88)";
+    ctx.beginPath(); ctx.roundRect(bx, y0, tw, 13, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = m.main ? "#0a0d12" : col;
+    ctx.fillText(label, bx + 4, y0 + 7);
+    tetraMarkBoxes.push({ m, x0: bx, x1: bx + tw, y0, y1: y0 + 13 });
+  }
+  ctx.restore();
+}
+function tetraMarkAt(x, y) {
+  return tetraMarkBoxes.find((b) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1)?.m || null;
+}
+function tetraMarkTip({ hz, c, main }) {
+  return `TETRA cell LA ${c.la}, ${c.mcc}-${c.mnc}${TETRA_NET[c.mcc] ? ` ${TETRA_NET[c.mcc]}` : ""} · ${fmtMHz(hz, 4)} MHz, ${main ? "main carrier" : `another carrier of it (main ${fmtMHz(c.hz, 4)})`}`
+    + `${c.note ? ` · ${c.note}` : ""}${c.t ? "" : " · only announced by a neighbour cell"} · click: tune`;
 }
 
 async function tetraCellEdit(key, body) {
@@ -187,9 +250,16 @@ $("tetraOn").addEventListener("change", () => {
 });
 $("tetraAfc").addEventListener("change", () => send({ tetra_afc: $("tetraAfc").checked }));
 $("tetraSlot").addEventListener("change", () => send({ tetra_slot: $("tetraSlot").value }));
-$("tetraNbV").addEventListener("click", (e) => {
+for (const id of ["tetraOwnV", "tetraNbV"]) $(id).addEventListener("click", (e) => {
   const b = e.target.closest("button[data-hz]");
   if (b) tune(Number(b.dataset.hz));
+});
+$("tetraScan").addEventListener("click", async () => {
+  const v = active;
+  if (!v) return;
+  const on = !(tetraInfo && tetraInfo.scan && tetraInfo.scan.on);
+  const r = await fetch(v.base + "/api/tetra/scan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ on }) }).then((x) => x.json()).catch(() => ({ error: "no answer from the server" }));
+  if (v === active && r.error) { $("tetraScanV").textContent = `SCAN: ${r.error}`; $("tetraScanV").title = r.error; }
 });
 $("tetraClear").addEventListener("click", async () => {
   if (!active) return;

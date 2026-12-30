@@ -193,6 +193,7 @@ class Network:
     def reset(self):
         self.cell = {}               # mcc, mnc, cc, load, la, hz, ul_hz, band, offset, services, ms_dbm, min_dbm, auth, sec_class
         self.neighbours = {}         # carrier Hz -> {hz, la, mcc, mnc, load, t, n = broadcasts}
+        self.carriers = {}           # carrier Hz of this cell -> how many channel allocations named it
         self.calls = {}              # call identifier, or ("um", marker) while only its voice is known -> call
         self.slots = {tn: {"um": 0, "t": 0.0, "enc": None, "call": None} for tn in range(1, 5)}
         self.um_enc = {}             # usage marker -> (encrypted, time)
@@ -237,7 +238,7 @@ class Network:
         mcc, mnc = r.u(10), r.u(14)
         if (mcc, mnc, cc) != (self.cell.get("mcc"), self.cell.get("mnc"), self.cell.get("cc")):
             self.cell = {"mcc": mcc, "mnc": mnc, "cc": cc}
-            self.neighbours = {}
+            self.neighbours, self.carriers = {}, {}
         r.u(2)
         self.cell["load"] = LOADS[r.u(2)]
 
@@ -274,6 +275,8 @@ class Network:
         if not services or not self.cell:
             return
         hz = carrier_hz(band, carrier, offset)
+        if (la, hz) != (self.cell.get("la"), self.cell.get("hz")):
+            self.carriers = {}
         self.cell.update(hz=hz, band=band, offset=offset, la=la, services=services, ul_hz=uplink_hz(hz, band, spacing, reverse),
                          ms_dbm=10 + 5 * power if power else None, min_dbm=5 * level - 125)
         if option == 3:                              # extended services broadcast: not in every SYSINFO, so it is kept
@@ -283,8 +286,8 @@ class Network:
         """Channel allocation -> {slots, hz}."""
         r.u(2)
         slots, ul_dl = r.u(4), r.u(2)
-        r.u(2)
-        carrier = r.u(12)
+        r.u(1)
+        other_cell, carrier = r.u(1), r.u(12)
         band, offset = self.cell.get("band"), self.cell.get("offset")
         if r.u(1):
             band, offset = r.u(4), r.u(2)
@@ -298,8 +301,14 @@ class Network:
             r.u(4)
             r.opt(16), r.opt(16)
             r.u(1)
-        return {"slots": [i + 1 for i in range(4) if slots >> (3 - i) & 1],
-                "hz": None if band is None else carrier_hz(band, carrier, offset)}
+        hz = None if band is None else carrier_hz(band, carrier, offset)
+        if hz and not other_cell and self.cell.get("hz"):
+            self.carriers[hz] = self.carriers.get(hz, 0) + 1
+        return {"slots": [i + 1 for i in range(4) if slots >> (3 - i) & 1], "hz": hz}
+
+    def cell_carriers(self):
+        """The carriers of this cell besides the main one: named twice (once may be a damaged block)."""
+        return sorted(hz for hz, n in self.carriers.items() if n > 1 and hz != self.cell.get("hz"))
 
     def _resource(self, block, tn, slot_um, t):
         """MAC-RESOURCE; its length in bits, 0 = the rest of the block belongs to it."""
@@ -603,7 +612,7 @@ class Network:
         return {"locked": self.locked, "off_hz": self.off_hz if self.locked else None, "snr": self.snr if self.locked else None,
                 "good": self.good, "bad": self.bad, "cell": cell, "slots": slots, "clear_n": self.clear_n, "enc_n": self.enc_n,
                 "active": [self._public(c, t) for c in list(self.calls.values()) if not c["over"] and not self.here(c)],
-                "neighbours": sorted(self.neighbours.values(), key=lambda n: n["hz"])}
+                "carriers": self.cell_carriers(), "neighbours": sorted(self.neighbours.values(), key=lambda n: n["hz"])}
 
 
 class Cells:
@@ -690,7 +699,7 @@ class Cells:
                 nb.append(k)
                 found[k] = {"mcc": mcc, "mnc": mnc, "la": n["la"], "hz": n["hz"], "seen": t}
         found[key] = {"mcc": c["mcc"], "mnc": c["mnc"], "la": c["la"], "hz": c["hz"], "cc": c.get("cc"), "seen": t, "t": t,
-                      "snr": round(net.snr, 1), "nb": nb, "carriers": [] if hz == c["hz"] else [hz]}
+                      "snr": round(net.snr, 1), "nb": nb, "carriers": sorted({*net.cell_carriers(), hz} - {c["hz"]})}
         with self.lock:
             fresh = False
             if any(k not in self.new or set(f.get("nb", ())) - set(self.new[k].get("nb", ()))
@@ -734,6 +743,8 @@ class Tetra:
         self.afc = True
         self.on_retune = None                    # (old Hz, new Hz): the AFC moves the VFO (app.py)
         self._afc_hz = None                      # the carrier of the last look
+        self.scan = None                         # SCAN (tetrascan.py): {on, i, n, hz, tetra, cells, error}
+        self.placed = None                       # (dial, key of its cell) once the cell is sure
         self.calls = collections.deque(maxlen=HISTORY)
         self.sds = collections.deque(maxlen=HISTORY)
         self.net = Network(self._call_done, self._sds_done, self._voice_slot)
@@ -917,7 +928,7 @@ class Tetra:
     def _voice_slot(self, tn, flag, soft):
         """A voice slot of a clear call (the reader thread): to the speech decoder when it is the one to be heard."""
         v, now = self.voice_proc, time.monotonic()
-        if v is None:
+        if v is None or self.scanning():
             return
         if self.slot != "auto":
             if str(tn) != self.slot:
@@ -960,7 +971,7 @@ class Tetra:
         with self.lock:
             i = self.net.info(time.time())
         return dict(i, enabled=self.enabled, error=self.error, running=self.proc is not None, dropped=self.dropped,
-                    dial=self.net.dial, slot=self.slot, voice=os.path.isfile(VOICE_EXE), installed=os.path.isfile(EXE),
+                    dial=self.net.dial, slot=self.slot, scan=self.scan, voice=os.path.isfile(VOICE_EXE), installed=os.path.isfile(EXE),
                     playing=self.playing[0] if self.playing and time.monotonic() - self.playing[1] < 1 else None)
 
     def _emit(self, force=False):
@@ -971,11 +982,14 @@ class Tetra:
             return True
         return False
 
+    def scanning(self):
+        return bool(self.scan and self.scan["on"])
+
     def _afc(self):
         """The carrier to tune the VFO to, or None. Its frequency is known exactly (the raster), so one step is enough and
         nothing is left to hunt; it has to be the same in two looks with good blocks."""
         n = self.net
-        hz = n.rx_hz() if self.afc and n.locked and n.good else None
+        hz = n.rx_hz() if self.afc and n.locked and n.good and not self.scanning() else None
         same, self._afc_hz = hz is not None and hz == self._afc_hz, hz
         if not same or abs(hz - n.dial) < AFC_STEP_HZ:
             return None
@@ -986,6 +1000,8 @@ class Tetra:
         """Once a second. The table of cells: at once when something is new, else its times and SNR every CELLS_EMIT_S."""
         with self.lock:
             fresh = self.cells.observe(self.net, time.time())
+            if self.cells.last and self.cells.steady >= CELL_STEADY:
+                self.placed = (self.net.dial, self.cells.last)
             old, new = self.net.dial, self._afc()
         if new and self.on_retune:
             self.on_retune(old, new)

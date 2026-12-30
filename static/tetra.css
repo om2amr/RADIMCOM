@@ -5,8 +5,9 @@
 .tetra-grid > .sdg-b > span { line-height: 16px; min-height: 16px; }
 .tetra-grid > .t4 { grid-column: span 3; }
 .tetra-grid > .t12 { grid-column: 1 / -1; }
-.tetra-grid > .t7 { grid-column: span 6; }
+.tetra-grid > :is(.t6, .t7) { grid-column: span 6; }
 .tetra-grid .sdg-c { margin: 0; }
+#tetraScanV { flex: 1 1 240px; min-width: 0; min-height: 16px; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* wide: CELL and SIGNAL a quarter each, the slots 2 × 2 beside them; narrower: the slots in a row of their own */
 @container tetra (min-width: 1000px) {
   #tetraCell, #tetraSig { grid-column: span 3; grid-row: 1 / span 2; }
@@ -26,7 +27,7 @@
 .tetra-snr.none { --bar-on: #56606b; --bar-off: #12171c; }
 .tetra-bar { display: block; height: 9px; border-radius: 1px; background: repeating-linear-gradient(90deg, transparent 0 5px, #040507 5px 7px),
   linear-gradient(90deg, var(--bar-on) var(--p), var(--bar-off) var(--p)); }
-#tetraNbV { display: flex; flex-wrap: wrap; gap: 4px; min-height: 26px; max-height: 86px; overflow: auto; white-space: normal; align-items: center; }
+.tetra-chips { display: flex; flex-wrap: wrap; gap: 4px; min-height: 26px; max-height: 86px; overflow: auto; white-space: normal; align-items: center; }
 .tetra-table { overflow: auto; height: 260px; }
 #tetraCard .tetra-table table { width: 100%; table-layout: fixed; }
 #tetraCard .tetra-table th, #tetraCard .tetra-table td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 2px 4px; }
@@ -49,7 +50,7 @@
   .tetra-cells .c-sn { width: 48px; }
   #tetraCellRows .tetra-snr { grid-template-columns: 1fr; }
   #tetraCellRows .tetra-bar { display: none; }
-  #tetraCell, #tetraSig { grid-column: 1 / -1; }
+  #tetraCell, #tetraSig, .tetra-grid > .t6 { grid-column: 1 / -1; }
   .tetra-grid > .t4 { grid-column: span 6; }
   #tetraCard .tetra-calls :is(col, th, td):is(:nth-child(2), :nth-child(3)), #tetraCard .tetra-msgs :is(col, th, td):nth-child(2) { display: none; }     /* MHz and network left out */
   #tetraCard .tetra-cells :is(col, th, td):nth-child(2) { display: none; }   /* the tooltip of the row has them */
