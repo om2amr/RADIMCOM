@@ -90,6 +90,9 @@ Change log
 ----------
 (also in CHANGELOG.md)
 
+Ver. 1.6beta8
+(test beta, GitHub branch 1.6beta8; continues 1.6beta7)
+
 Ver. 1.6beta7
 (test beta, GitHub branch 1.6beta7; continues 1.6beta6)
 - FIND_ME: after the measurement the antenna turns to the strongest signal and stays there; after STOP, an error or without a
