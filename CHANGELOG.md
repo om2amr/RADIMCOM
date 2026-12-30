@@ -4,6 +4,15 @@
 
 Test beta (GitHub branch `1.6beta8`; continues 1.6beta7).
 
+- **SONDE: NO GPS FIX.** A radiosonde that is heard but sends no valid position (often a Meteomodem M20) now has the state NO GPS FIX,
+  and its altitude is estimated from the air pressure and shown with `~`, e.g. `~33 100`. Before, the altitude was empty or stayed at the
+  last GPS value.
+  - Only for sondes that send the pressure (M20). Typical error under 0.5 km below 20 km, 1–3 km above 30 km (checked on 18 logged
+    flights). Climb, speed and direction stay empty until the fix is back.
+  - Cost: none on the server (computed in the page).
+- **SONDE:** the SondeHub link in the bubble of a sonde on the map opens the right sonde also for M10, M20, DFM, LMS6, MRZ and MTS01
+  (SondeHub lists them without the type in front of the serial). The Alt, Az / El and Batt columns are wider, their values were cut.
+
 ## Ver. 1.6beta7
 
 Test beta (GitHub branch `1.6beta7`; continues 1.6beta6).

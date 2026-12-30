@@ -7917,8 +7917,31 @@ const sondeKmh = (v) => (v == null ? "" : (v * 3.6).toFixed(0));
 const sondeClimb = (v) => (v == null ? "" : `${v > 0 ? "+" : ""}${v.toFixed(1)}`);
 const sondeAlt = (v) => (v == null ? "" : String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, " "));
 const sondeOld = (s) => Date.now() / 1000 - s.last > SONDE_OLD_S;
+/** No GPS fix: the sonde is heard, but no believable position came for SONDE_FIX_S (or never). */
+const SONDE_FIX_S = 10;
+const sondeNoFix = (s) => !s.encrypted && (s.lat == null || s.last - s.pos_time > SONDE_FIX_S);
+/** Altitude (m) from the air pressure (hPa), standard atmosphere; null without a pressure. The sensor of the M20 reads
+ *  about 4.6 hPa too low (median of 18 logged flights against their GPS above 20 km, 3.3-6.7 hPa): added here. */
+const SONDE_M20_HPA = 4.6;
+function sondeBaro(s) {
+  if (s.pres == null) return null;
+  const p = s.pres + (s.type === "M20" ? SONDE_M20_HPA : 0);
+  if (p <= 0) return null;
+  if (p > 226.32) return 44330.77 * (1 - (p / 1013.25) ** 0.190263);
+  if (p > 54.749) return 11000 + 6341.62 * Math.log(226.32 / p);
+  if (p > 8.6802) return 20000 + 216650 * ((p / 54.749) ** -0.0292713 - 1);
+  return 32000 + (228650 / 2.8) * ((p / 8.6802) ** -0.0819596 - 1);
+}
+/** The altitude shown: from the GPS, without a fix "~" and the one from the pressure (rounded to 100 m). */
+const sondeBaroNow = (s) => (sondeNoFix(s) ? sondeBaro(s) : null);
+function sondeAltTxt(s) {
+  const b = sondeBaroNow(s);
+  return b == null ? sondeAlt(s.alt) : `~${sondeAlt(Math.round(b / 100) * 100)}`;
+}
+const sondeBaroTip = (s) => `No GPS fix: altitude estimated from the air pressure (${s.pres.toFixed(1)} hPa), usually within 0.5 km below 20 km and 1–3 km above 30 km`;
 function sondeState(s) {
   if (sondeOld(s)) return "lost";
+  if (sondeNoFix(s)) return `NO GPS FIX${s.burst ? `, burst ${sondeAlt(s.burst_alt)} m` : ""}`;
   if (s.vv == null) return "no GPS";
   if (s.burst) return s.alt != null && s.alt < 3000 && Math.abs(s.vv) < 1 ? "landed" : `falling, burst at ${sondeAlt(s.burst_alt)} m`;
   if (Math.abs(s.vv) < 1 && (s.alt ?? 0) < 3000) return "on the ground";
@@ -8037,12 +8060,13 @@ function renderSondeTable() {
     `<tr data-serial="${escHtml(s.serial)}" class="${sondeOld(s) ? "old" : ""}"><td>${aisUtc(s.last)}</td><td>${escHtml(s.type)}</td>` +
     `<td class="ser"><a href="#" class="sonde-goto" title="Show on the MAP">${escHtml(s.serial)}</a></td><td>${s.freq_hz ? fmtMHz(s.freq_hz, 3) : ""}</td>` +
     `<td>${s.lat != null ? `<a href="#" class="sonde-goto">${sondePos(s)}</a> <span class="muted">${aisAge(s.pos_time)}</span>` : ""}</td>` +
-    `<td class="num">${sondeAlt(s.alt)}</td><td class="num ${sondeUpDown(s.vv)}">${sondeClimb(s.vv)}</td>` +
-    `<td class="num">${sondeKmh(s.vh)}</td><td class="num">${sondeDir(s.dir)}</td>` +
+    (sondeBaroNow(s) != null ? `<td class="num" title="${sondeBaroTip(s)}">${sondeAltTxt(s)}</td>` : `<td class="num">${sondeAlt(s.alt)}</td>`) +
+    (sondeNoFix(s) ? "<td></td><td></td><td></td>" :      // the old speeds are not true any more
+      `<td class="num ${sondeUpDown(s.vv)}">${sondeClimb(s.vv)}</td><td class="num">${sondeKmh(s.vh)}</td><td class="num">${sondeDir(s.dir)}</td>`) +
     `<td class="num">${s.dist == null ? "" : s.dist.toFixed(1)}</td><td class="num">${s.az == null ? "" : `${Math.round(s.az)}° / ${s.el.toFixed(1)}°`}</td>` +
     `<td class="num" title="${sondeCal(s)}">${s.temp != null ? sondeT(s.temp) : s.cal_n != null && s.type === "RS41" ? `<span class="muted">${s.cal_n}/51</span>` : ""}</td><td class="num">${sondeRh(s.rh)}</td>` +
     `<td class="num">${s.sats ?? ""}</td><td class="num">${s.batt == null ? "" : `${s.batt.toFixed(1)} V`}</td><td class="num">${s.n}</td>` +
-    `<td>${escHtml(sondeState(s))}${s.from_log ? ' <span class="muted" title="Read back from data\\logs\\radiosonde">from log</span>' : ""}${s.subtype ? ` <span class="muted">${escHtml(s.subtype)}</span>` : ""}${s.encrypted ? ' <span class="muted">encrypted</span>' : ""}</td></tr>`).join("");
+    `<td title="${escHtml(sondeState(s))}">${escHtml(sondeState(s))}${s.from_log ? ' <span class="muted" title="Read back from data\\logs\\radiosonde">from log</span>' : ""}${s.subtype ? ` <span class="muted">${escHtml(s.subtype)}</span>` : ""}${s.encrypted ? ' <span class="muted">encrypted</span>' : ""}</td></tr>`).join("");
   if (sondeHistDays && Date.now() - sondeHistAt > 300000) sondeHistSet(sondeHistDays);   // read again every 5 min
   const live = new Set(list.map((s) => s.serial));
   const hist = sondeHist.filter((h) => !live.has(h.serial)).sort((a, b) => b.last - a.last);
@@ -8064,7 +8088,8 @@ function addSondeFrame(f) {
     f.pos_bad ? `position dropped: ${f.pos_bad}` : "", f.encrypted ? "encrypted" : "", f.inverted ? "inverted" : "", f.batt != null ? `batt ${f.batt.toFixed(1)} V` : "",
     f.cal_n != null && f.cal_n < 51 ? `calibration ${f.cal_n}/51` : ""].filter(Boolean).join(" · ");
   tr.innerHTML = `<td title="${escHtml(fmtMHz(f.freq_hz, 4))} MHz">${aisUtc(f.time)}</td><td>${escHtml(f.type)}</td><td class="ser">${escHtml(f.serial || "?")}</td>` +
-    `<td class="num">${f.frame ?? ""}</td><td>${sondePos(f)}</td><td class="num">${sondeAlt(f.alt)}</td>` +
+    `<td class="num">${f.frame ?? ""}</td><td>${sondePos(f)}</td>` +
+    (sondeBaroNow(f) != null ? `<td class="num" title="${sondeBaroTip(f)}">${sondeAltTxt(f)}</td>` : `<td class="num">${sondeAlt(f.alt)}</td>`) +
     `<td class="num ${sondeUpDown(f.vv)}">${sondeClimb(f.vv)}</td><td class="num">${sondeKmh(f.vh)}</td>` +
     `<td class="num">${sondeDir(f.dir)}</td><td class="num">${sondeT(f.temp)}</td><td class="num">${sondeRh(f.rh)}</td>` +
     `<td class="num">${f.sats ?? ""}</td><td class="muted">${escHtml(det)}</td>`;
@@ -8082,17 +8107,21 @@ function sondeIcon(s, sel) {
   return L.divIcon({ className: `sonde-mk ${st}${sel ? " sel" : ""}`, html: svg, iconSize: [22, 22], iconAnchor: [11, 21] });
 }
 
+/** The serial as SondeHub lists it: without the type in front (M20-507-2-03602 -> 507-2-03602). */
+const sondeHubId = (serial) => serial.replace(/^(M10|M20|DFM|LMS6|MRZ|MTS01)-/, "");
+
 function sondePopup(s) {
   const lines = [`<b class="ft8-pop-call">${escHtml(s.serial)}</b> ${escHtml(s.type)}${s.freq_hz ? ` · ${fmtMHz(s.freq_hz, 3)} MHz` : ""}`];
   if (s.lat != null) {
-    lines.push(`${sondeAlt(s.alt)} m · climb ${sondeClimb(s.vv)} m/s · ${sondeKmh(s.vh)} km/h to ${sondeDir(s.dir)}`);
+    if (sondeNoFix(s)) lines.push(sondeBaroNow(s) != null ? `${sondeAltTxt(s)} m from the air pressure (last GPS ${sondeAlt(s.alt)} m)` : `last GPS altitude ${sondeAlt(s.alt)} m`);
+    else lines.push(`${sondeAlt(s.alt)} m · climb ${sondeClimb(s.vv)} m/s · ${sondeKmh(s.vh)} km/h to ${sondeDir(s.dir)}`);
     lines.push(`position ${sondePos(s)} (${aisAge(s.pos_time)} ago)`);
   }
   if (s.temp != null) lines.push(`${s.temp.toFixed(1)} °C${s.rh != null ? ` · RH ${Math.round(s.rh)} %` : ""}`);
   else if (s.cal_n != null && s.type === "RS41") lines.push(`<span class="muted">temperature: calibration ${s.cal_n}/51</span>`);
   if (s.dist != null) lines.push(`${s.dist.toFixed(1)} km, azimuth ${Math.round(s.az)}°, elevation ${s.el.toFixed(1)}°`);
   lines.push(escHtml(sondeState(s)) + (s.max_alt != null ? ` · highest ${sondeAlt(s.max_alt)} m` : ""));
-  lines.push(`last frame ${aisUtc(s.last)} UTC${s.n != null ? ` · ${s.n} frames` : ""} · <a href="https://sondehub.org/${encodeURIComponent(s.serial)}" target="_blank" rel="noopener">SondeHub</a>`);
+  lines.push(`last frame ${aisUtc(s.last)} UTC${s.n != null ? ` · ${s.n} frames` : ""} · <a href="https://sondehub.org/${encodeURIComponent(sondeHubId(s.serial))}" target="_blank" rel="noopener">SondeHub</a>`);
   return lines.join("<br>");
 }
 
@@ -8274,7 +8303,7 @@ async function renderSondeMap() {
     }
     mk.setLatLng([s.lat, s.lon]);
     mk.setIcon(sondeIcon(s, sel));
-    mk.setTooltipContent(`${escHtml(s.serial)}<br>${s.freq_hz ? `${fmtMHz(s.freq_hz, 3)} MHz<br>` : ""}${sondeAlt(s.alt)} m ${sondeClimb(s.vv)}`);
+    mk.setTooltipContent(`${escHtml(s.serial)}<br>${s.freq_hz ? `${fmtMHz(s.freq_hz, 3)} MHz<br>` : ""}${sondeAltTxt(s)} m ${sondeNoFix(s) ? "NO GPS FIX" : sondeClimb(s.vv)}`);
     mk.setPopupContent(sondePopup(s));
   }
   for (const [k, mk] of lay.m) if (!keep.has(k)) { mk.remove(); lay.m.delete(k); }
@@ -8584,7 +8613,7 @@ function renderSondeProfSel(list, shown) {
   const sel = $("sondeProfSel");
   if (document.activeElement === sel) return;
   const opt = (s) => `<option value="${escHtml(s.serial)}"${s.serial === sondeSel ? " selected" : ""}>${escHtml(s.serial)} · ${escHtml(s.type || "")}` +
-    `${s.alt != null ? ` · ${sondeAlt(s.alt)} m` : ""}${s.freq_hz ? ` · ${fmtMHz(s.freq_hz, 3)}` : ""}${s.from_log ? " · log" : ` · ${aisAge(s.last)}`}</option>`;
+    `${sondeAltTxt(s) ? ` · ${sondeAltTxt(s)} m` : ""}${s.freq_hz ? ` · ${fmtMHz(s.freq_hz, 3)}` : ""}${s.from_log ? " · log" : ` · ${aisAge(s.last)}`}</option>`;
   const logged = sondeLogList.filter((l) => !sondes.has(l.serial));
   const html = `<option value=""${shown ? "" : " selected"}>— choose a sonde (or click it on the map) —</option>` +
     (list.length ? `<optgroup label="Heard">${list.map(opt).join("")}</optgroup>` : "") +
@@ -18896,12 +18925,12 @@ const COM_LIST_ITEMS = (() => {
     s_: [
       I("name", "Serial", (m) => `<b>${esc(m.sonde.serial)}</b>`), I("type", "Type", (m) => `<span class="stype">${esc(m.sonde.type || "")}</span>`),
       I("freq", "MHz", (m) => (m.sonde.freq_hz ? fmtMHz(m.sonde.freq_hz, 3) : ""), (m) => m.sonde.freq_hz || 0),
-      I("alt", "Alt m", (m) => (m.sonde.alt != null ? sondeAlt(m.sonde.alt) : ""), (m) => m.sonde.alt ?? -1),
-      I("vs", "m/s", (m) => (m.sonde.vv != null ? sondeClimb(m.sonde.vv) : ""), (m) => m.sonde.vv ?? -99),
-      I("spd", "km/h", (m) => (m.sonde.vh != null ? sondeKmh(m.sonde.vh) : ""), (m) => m.sonde.vh ?? -1),
+      I("alt", "Alt m", (m) => sondeAltTxt(m.sonde), (m) => sondeBaroNow(m.sonde) ?? m.sonde.alt ?? -1),
+      I("vs", "m/s", (m) => (sondeNoFix(m.sonde) ? "" : sondeClimb(m.sonde.vv)), (m) => (sondeNoFix(m.sonde) ? -99 : m.sonde.vv ?? -99)),
+      I("spd", "km/h", (m) => (sondeNoFix(m.sonde) ? "" : sondeKmh(m.sonde.vh)), (m) => (sondeNoFix(m.sonde) ? -1 : m.sonde.vh ?? -1)),
       I("temp", "°C", (m) => (m.sonde.temp != null ? m.sonde.temp.toFixed(1) : ""), (m) => m.sonde.temp ?? -999),
       I("rh", "RH %", (m) => (m.sonde.rh != null ? Math.round(m.sonde.rh) : ""), (m) => m.sonde.rh ?? -1),
-      I("state", "State", (m) => esc(sondeState(m.sonde))), I("land", "Landing", (m) => esc(sondeLandTxt(m.sonde).replace(/^land ≈ /, ""))),
+      I("state", "State", (m) => `<span title="${esc(sondeState(m.sonde))}">${esc(sondeState(m.sonde))}</span>`), I("land", "Landing", (m) => esc(sondeLandTxt(m.sonde).replace(/^land ≈ /, ""))),
       ad, age, src,
     ],
     w_: [
@@ -20481,8 +20510,8 @@ function comMapSettings(map, kind, rerender, noTrails) {
 const aisLblF = (s) => ({ at: s.lat != null ? s : null, name: aisLabel(s), id: s.mmsi, type: s.station !== "ship" ? s.station : s.shiptype, spd: s.sog != null && s.sog >= 0.3 ? aisKt(s.sog) : "",
   call: s.callsign || "", crs: s.cog != null ? `${Math.round(s.cog)}°` : "", nav: s.status || "", dest: s.destination || "" });
 /** Label items of a sonde. */
-const sondeLblF = (s) => ({ at: s.lat != null ? s : null, name: s.serial, type: s.type, freq: s.freq_hz ? `${fmtMHz(s.freq_hz, 3)} MHz` : "", alt: s.alt != null ? `${sondeAlt(s.alt)} m` : "",
-  vs: s.vv != null ? `${sondeClimb(s.vv)} m/s` : "", spd: s.vh != null ? `${sondeKmh(s.vh)} km/h` : "",
+const sondeLblF = (s) => ({ at: s.lat != null ? s : null, name: s.serial, type: s.type, freq: s.freq_hz ? `${fmtMHz(s.freq_hz, 3)} MHz` : "", alt: sondeAltTxt(s) ? `${sondeAltTxt(s)} m` : "",
+  vs: s.vv != null && !sondeNoFix(s) ? `${sondeClimb(s.vv)} m/s` : "", spd: s.vh != null && !sondeNoFix(s) ? `${sondeKmh(s.vh)} km/h` : "",
   temp: s.temp != null ? `${s.temp.toFixed(1)} °C` : "", rh: s.rh != null ? `${Math.round(s.rh)} %` : "", state: sondeState(s), land: sondeLandTxt(s) });
 /** The predicted landing time of a sonde (the predictor of the SONDE decoder), "" when it cannot be predicted. */
 function sondeLandTxt(s) {

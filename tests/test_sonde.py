@@ -373,6 +373,15 @@ class Position(unittest.TestCase):
         self.assertEqual((s["alt"], s["temp"], s["n"]), (11800.0, -60.0, 6))
         self.assertEqual(len(s["pts"]), 2)
 
+    def test_m20_no_fix(self):
+        """An M20 without a fix sends a fixed altitude: the position goes, the pressure stays."""
+        sondes = {}
+        d = dict(type="M20", serial="M20-1", lat=1.0, lon=1.0, alt=159088.6, pres=66.7)
+        sonde._sonde_add(sondes, "M20-1", d, 1000.0)
+        self.assertEqual(d["pos_bad"], "no GPS fix")
+        self.assertNotIn("lat", sondes["M20-1"])
+        self.assertEqual(sondes["M20-1"]["pres"], 66.7)
+
 
 class Telemetry(unittest.TestCase):
     R_T, R_TH = 1100.0, 1000.0           # sensor resistances, Ω

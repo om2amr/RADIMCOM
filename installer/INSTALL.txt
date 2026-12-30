@@ -92,6 +92,9 @@ Change log
 
 Ver. 1.6beta8
 (test beta, GitHub branch 1.6beta8; continues 1.6beta7)
+- SONDE: a radiosonde that is heard but sends no valid position (often an M20) has the state NO GPS FIX, and its altitude is
+  estimated from the air pressure and shown with ~ (typical error under 0.5 km below 20 km, 1-3 km above 30 km).
+- SONDE: the SondeHub link on the map opens the right sonde also for M10, M20 and DFM; values in the table are not cut any more.
 
 Ver. 1.6beta7
 (test beta, GitHub branch 1.6beta7; continues 1.6beta6)

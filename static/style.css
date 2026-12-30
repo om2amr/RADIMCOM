@@ -3459,13 +3459,13 @@ html.app-shell .r-master .r-logo { margin-top: 10px; }
 .sonde-air { color: var(--green); }
 #sondeMap .leaflet-control-layers { background: rgba(10, 13, 18, .9); color: #dfe4ea; border: 1px solid var(--line2); }
 .sonde table { table-layout: fixed; }
-.sonde table.sonde-table { min-width: 1455px; }
-.sonde table.sonde-frame-table { min-width: 1330px; }
+.sonde table.sonde-table { min-width: 1505px; }
+.sonde table.sonde-frame-table { min-width: 1340px; }
 .sonde .sonde-frame-table .c-n { width: 104px; }   /* the frame counter of an M20 has 10 digits */
 .sonde .c-utc { width: 104px; } .sonde .c-type { width: 52px; } .sonde .c-ser { width: 132px; } .sonde .c-mhz { width: 84px; }
-.sonde .c-pos { width: 200px; } .sonde .c-alt { width: 70px; } .sonde .c-vv { width: 58px; } .sonde .c-vh { width: 54px; }
-.sonde .c-dir { width: 58px; } .sonde .c-dist { width: 56px; } .sonde .c-az { width: 104px; } .sonde .c-sat { width: 44px; }
-.sonde .c-t { width: 58px; } .sonde .c-rh { width: 50px; } .sonde .c-bat { width: 54px; } .sonde .c-n { width: 54px; }
+.sonde .c-pos { width: 200px; } .sonde .c-alt { width: 80px; } .sonde .c-vv { width: 58px; } .sonde .c-vh { width: 54px; }
+.sonde .c-dir { width: 58px; } .sonde .c-dist { width: 56px; } .sonde .c-az { width: 116px; } .sonde .c-sat { width: 44px; }
+.sonde .c-t { width: 58px; } .sonde .c-rh { width: 50px; } .sonde .c-bat { width: 62px; } .sonde .c-n { width: 54px; }
 .sonde td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sonde td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .sonde td.ser, .sonde td.ser a { color: var(--amber); }
