@@ -231,7 +231,7 @@ broadcast transmitter or a repeater, taken from the channels of **MEMORIES** tha
 1. Choose the VFO that is connected to the antenna on the rotor (**Rotor** ticked in **SETTINGS › GENERAL › ANTENNAS**) and tune it to
    the signal. The level is that of the S-meter, so set the mode and bandwidth so that only this signal is inside. AGC+ must be on or the gain set by hand (not AUTO).
 2. Set **ROUND AT** to the elevation of the antenna during the round (0° for a station on the ground) and tick **ELEVATION** if you want it too.
-3. **START**. The antenna makes one round and goes back, without stopping. With ELEVATION it then goes to the azimuth found, up to
+3. **START**. The antenna goes to the nearer end of the round (0° or 360°), makes one round and goes back, without stopping. With ELEVATION it then goes to the azimuth found, up to
    90° and down again, about 1.5 minutes more. **START** becomes **STOP** during the run.
 
 At the end the antenna turns to the maximum found and stays there. After STOP, an error or when no direction was found it returns to where it was. The run is in the server: it goes on when the page is closed.

@@ -4,9 +4,10 @@ The VFO that hears the rotor antenna runs it, in its own thread, so it goes on (
 closed. The rotor is asked over HTTP: its serial port belongs to the first VFO. One run:
   1. AGC+ off, the gain fixed a little under what AGC+ had (GAIN_BACK_DB): a gain that moves would make the levels of two
      directions incomparable. app.py refuses a change of the gain meanwhile (locked()).
-  2. Azimuth, once round and back, without stopping. The S-meter of every block goes with the position read at that time.
-     The position comes late (K3NG, the median filter, the length of a block), so the two passes are shifted against each
-     other until they agree (LAGS); how well they agree also tells a steady signal from a keyed or fading one.
+  2. Azimuth, once round and back, without stopping, from the end of the round nearer to the antenna. The S-meter
+     of every block goes with the position read at that time. The position comes late (K3NG, the median filter, the length
+     of a block), so the two passes are shifted against each other until they agree (LAGS); how well they agree also
+     tells a steady signal from a keyed or fading one.
   3. With ELEVATION: the antenna to the azimuth found, 0-90 degrees up and down.
   4. The gain and AGC+ back, the result into data/findme.json, the antenna to the maximum found; without one (stopped, an
      error, no direction) back to where it was.
@@ -258,6 +259,7 @@ class FindMe:
             raise Stopped(f"rotor: {i.get('fault') or i['error']}", back=False)
         if i.get("az") is None or i.get("k3ng_az") is None:
             raise Stopped("the rotor gives no position", back=False)
+        self.raw = i["k3ng_az"]
         self.pos = [round(i["az"], 1), None if i.get("el") is None else round(i["el"], 1)]
         if self.state == "run":
             if self.abort.is_set():
@@ -340,10 +342,12 @@ class FindMe:
         self.clips = 0
 
     def _raw(self, az):
-        """The K3NG azimuth of a true one."""
+        """The K3NG azimuth of a true one: of two (the overlap) the one nearer to the antenna."""
         scale = (self.cal[1] - self.cal[0]) / 450.0
-        raw = (az - self.cal[0]) / scale
-        return raw if raw >= 0 else raw + 360.0 / scale
+        raw, turn = (az - self.cal[0]) / scale, 360.0 / scale
+        if raw < 0:
+            raw += turn
+        return raw + turn if raw + turn < 450.0 and abs(raw + turn - self.raw) < abs(raw - self.raw) else raw
 
     def _measure(self, at_el):
         cal, share = self.cal, 0.5 if self.with_el else 1.0
@@ -351,12 +355,14 @@ class FindMe:
         lo = max(0.0, -cal[0] / scale)                      # K3NG azimuth of north, or its stop when north is under it
         hi = min(450.0, lo + (360.0 + OVER) / scale)
         self.axis, self.passes, self.cur, self.done = "az", [], None, 0.0
+        now = self._poll()["k3ng_az"]
+        near, far = (hi, lo) if abs(now - hi) < abs(now - lo) else (lo, hi)
         self.msg = "azimuth: to the start"
-        self._move(lo, at_el, 0.1 * share)
+        self._move(near, at_el, 0.1 * share)
         self.msg = "azimuth: round"
-        self._pass(hi, at_el, 0.45 * share)
+        self._pass(far, at_el, 0.45 * share)
         self.msg = "azimuth: back"
-        self._pass(lo, at_el, 0.45 * share)
+        self._pass(near, at_el, 0.45 * share)
         az = work_out(self.passes, "az")
         res = {"az": az, "el": None, "at_el": at_el}
         self.result = self._result(res)

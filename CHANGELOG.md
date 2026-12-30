@@ -6,6 +6,9 @@ Test beta (GitHub branch `1.6beta7`; continues 1.6beta6).
 
 - **FIND_ME:** after the measurement the antenna turns to the strongest signal and stays there, instead of going back to where it was. It
   still goes back after STOP, an error or when no direction was found.
+  - The round starts at the end nearer to the antenna (0° or 360°). Before, it always went to 0° first. If the rotor can reach the
+    maximum through its overlap past 360°, it goes that way instead of turning all the way back.
+  - The start and the way through the overlap were tested only with a simulated rotor. Cost: none.
 - **RF gain with the AGC key on:** the RF GAIN slider is no longer locked. Moving it ends AGC and sets the gain by hand.
   - AGC off returns to the last gain set by hand. Before, after a reload of the page it went to the lowest gain.
   - The tooltip of the key and SETTINGS › VFO › RX CHAIN say what AGC does: the tuner sets its own gain; it is not the digital AGC of the
@@ -40,6 +43,7 @@ Test beta (GitHub branch `1.6beta7`; continues 1.6beta6).
   the weakest signal with which a radio may use the cell, and the security class of the encryption (1 = none, 2 = static key, 3 = changing
   keys). Whether the cell requires authentication is in the tooltip. Not every cell announces its class; then it is left out.
   - Checked on a real cell. Cost: next to nothing (estimated): a few more bits read from blocks that were decoded anyway.
+- **TETRA is not recorded:** REC and REC SQ are grey while TETRA is on. A recording that was already on goes on when TETRA is off.
 
 ## Ver. 1.6beta6
 

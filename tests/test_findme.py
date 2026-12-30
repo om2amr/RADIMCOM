@@ -140,6 +140,20 @@ class Runs(unittest.TestCase):
             self.assertAlmostEqual(findme.wrap(f.result["az"]["peak"] - 359), 0, delta=3)
             self.assertAlmostEqual(findme.wrap(cal[0] + w.raw * w.scale() - 359), 0, delta=6)
 
+    def test_starts_at_the_nearer_end(self):
+        """The first move is to the nearer end; a maximum in the overlap is taken on the side where the round ended."""
+        for raw, first, at, end in ((300.0, 384.0, 106.0, 115.4), (300.0, 384.0, 30.0, 407.1), (440.0, 384.0, 106.0, 115.4),
+                                    (120.0, 6.4, 30.0, 37.2)):
+            w, start = World(sources=((at, -40.0),), raw=raw), []
+            w.on_tick = lambda w: w.fm.msg == "azimuth: to the start" and start.append(w.raw)
+            f = w.run()
+            self.assertEqual(f.error, "")
+            self.assertAlmostEqual(start[-1], first, delta=6)
+            self.assertGreaterEqual(min(start), min(raw, first) - 6)
+            self.assertLessEqual(max(start), max(raw, first) + 6)
+            self.assertAlmostEqual(findme.wrap(f.result["az"]["peak"] - at), 0, delta=3)
+            self.assertAlmostEqual(w.raw, end, delta=6)
+
     def test_second_direction(self):
         f = World(sources=((106.0, -40.0), (198.0, -41.7))).run()
         self.assertAlmostEqual(f.result["az"]["second"]["at"], 198, delta=5)
