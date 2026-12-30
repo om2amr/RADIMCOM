@@ -404,7 +404,7 @@ def decoder_event(kind, data):
         elif kind == "dsdcall" and log_on("dsd"):
             slot = f" slot {data['slot']}" if data["slot"] else ""
             alias = f" | {data['alias']}" if data["alias"] else ""
-            logs["dsd"].write(f"{_mhz(data['freq_hz'])} {data['proto']}{slot} {data['type'] or 'call'} to {data['tgt'] or '?'} "
+            logs["dsd"].write(f"{_mhz(data['freq_hz'])} {data['proto']}{slot} {data['type'] or 'call'}{' data' if data.get('data') else ''} to {data['tgt'] or '?'} "
                               f"from {data['src'] or '?'} {data['duration']:.1f} s{' ENC' if data['enc'] else ''}{alias}")
         elif kind == "ism" and data["n"] == 1 and not data.get("again") and not data.get("raw") and log_on("ism"):     # a repeated message only once
             dev = f" id {data['dev_id']}" if data["dev_id"] else ""

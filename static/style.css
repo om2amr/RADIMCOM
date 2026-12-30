@@ -1608,10 +1608,23 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
   color: var(--muted); vertical-align: 1px; }
 .dsd-call { color: var(--green); font-weight: 700; }
 .dsd-dim { color: var(--dim); }
-.dsd #dsdInfo { display: inline-flex; align-items: center; gap: 8px; }
+.dsd #dsdInfo { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; max-width: 100%; }
 .dsd-sig { font: 700 11px system-ui, sans-serif; letter-spacing: .06em; color: var(--dim); }
 .dsd-sig.on { color: var(--green); }
 .dsd-ccode { padding: 0 5px; border: 1px solid var(--line); border-radius: 3px; font: 700 10px/16px system-ui, sans-serif; color: var(--text); }
+/* DMR: the system (MOTOTRBO …) and the state of the two slots; DATA = a data transmission in the list */
+.dsd-sys { padding: 0 5px; border: 1px solid rgba(90, 169, 255, .55); border-radius: 3px; font: 700 10px/16px system-ui, sans-serif; color: #9fd0ff; white-space: nowrap; }
+.dsd-sl { display: inline-flex; align-items: center; gap: 4px; min-width: 62px; font: 11px system-ui, sans-serif; color: var(--dim); }
+.dsd-sl.voice { color: var(--green); } .dsd-sl.data { color: var(--amber); } .dsd-sl.control { color: var(--muted); }
+.type-tag.t-data { background: #ffb547; }
+/* the list in a narrow panel: smaller columns, so that the alias (the text of a DATA row) stays in view; narrower still it scrolls sideways */
+#dsdCard { container-type: inline-size; }
+@container (max-width: 960px) {
+  #dsdCard table { min-width: 660px; }
+  #dsdCard .c-utc { width: 72px; } #dsdCard .c-freq { width: 84px; } #dsdCard .c-proto { width: 76px; } #dsdCard .c-slot { width: 42px; }
+  #dsdCard .c-to { width: 124px; } #dsdCard .c-from { width: 104px; } #dsdCard .c-time { width: 50px; }
+  #dsdCard :is(th, td) { padding-left: 5px; padding-right: 3px; }
+}
 /* talk groups heard and the filter */
 .dsd-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 8px; }
 .dsd-st-lbl { font: 700 10px system-ui, sans-serif; letter-spacing: .08em; color: var(--muted); }

@@ -97,6 +97,9 @@ Ver. 1.6beta8
 - SONDE: the SondeHub link on the map opens the right sonde also for M10, M20 and DFM; values in the table are not cut any more.
 - TUNE (TX CONTROL, FT8 / LQ8): the key is amber while it looks for the best DRIVE and green when it is found; TUNE then ends by itself after 1 s.
   With HIGH SWR it stays red and waits for the antenna tuner (30 s at most).
+- DSD: the head shows the DMR system (MOTOTRBO, Capacity Plus, Connect Plus ...) and what each time slot does (idle, voice, data,
+  control). Data transmissions are in the list: who to whom, the kind, encrypted or not, the answer; "hide data" leaves only the
+  calls. Nothing is decrypted.
 
 Ver. 1.6beta7
 (test beta, GitHub branch 1.6beta7; continues 1.6beta6)

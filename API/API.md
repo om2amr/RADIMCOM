@@ -245,7 +245,7 @@ is removed. 0 dB is a sine at 75 kHz deviation. Outside WFM, `db` is empty and `
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/dsd` | DSD mode: `enabled`, `installed`, `error`, `protocol`, `slot`, detected `proto` and `cc`, running calls in `active`, finished calls in `calls`, the allowed values in `protocols` and `slots` |
+| GET | `/api/dsd` | DSD mode: `enabled`, `installed`, `error`, `protocol`, `slot`, detected `proto` and `cc`, running calls in `active`, finished calls in `calls` (a DMR data transmission is there too, with its kind in `data` and its description in `alias`), the allowed values in `protocols` and `slots`; `dmr` (null without a DMR signal): `vendor`, `system`, `net`, `site`, `rest` (rest channel) and `slots`, the state of each time slot: `{"1": "idle", "2": "data"}` (`idle`, `voice`, `data`, `control`) |
 | POST | `/api/dsd` | `{"protocol": "auto"}` and/or `{"slot": "both"}` (restarts the decoder), `{"action": "clear"}` |
 | GET | `/api/freedv` | FREEDV mode: `installed`, `running`, `error`, `version` (chosen), the signal now (`v`, `snr`, `off`, `call`), our own over in `tx`, overs heard in `history`, calling frequencies in `freqs` |
 | POST | `/api/freedv` | `{"version": "auto"}` (`auto`, `v2`, `v1`), `{"clear": true}` |

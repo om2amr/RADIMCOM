@@ -11946,7 +11946,16 @@ function dsdPost(body) {
 
 const dsdTarget = (c) => (!c.tgt ? "-" : c.type === "private" ? `ID ${c.tgt}` : c.type === "group" ? `TG ${c.tgt}` : c.tgt);
 const dsdDuration = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-const dsdEnc = (c) => (c.enc ? ` <span class="type-tag t-enc" title="Encrypted: not decoded, no audio">ENC</span>` : "");
+const dsdEnc = (c) => (c.enc ? ` <span class="type-tag t-enc" title="Encrypted: not decoded${c.data ? "" : ", no audio"}">ENC</span>` : "");
+const DSD_SLOT_TIP = { idle: "idle: the repeater is on the air, nobody talks", voice: "voice call", data: "data transmission, no voice", control: "signalling, no voice" };
+/** DMR: the system (MOTOTRBO, Capacity Plus … with its site and rest channel) and what the two time slots do (dmrsys.py). */
+function dsdSystem(d) {
+  if (!d) return "";
+  const more = [d.net != null && `network ${d.net}`, d.site != null && `site ${d.site}`, d.rest != null && `rest channel LSN ${d.rest}`].filter(Boolean).join(", ");
+  const name = [d.vendor, d.system].filter(Boolean).join(" ");
+  return (name ? `<span class="dsd-sys" title="${escHtml(name + (more ? ": " + more : ""))}">${escHtml(name)}${d.site != null ? ` · site ${escHtml(d.site)}` : ""}</span>` : "") +
+    Object.entries(d.slots || {}).map(([s, v]) => `<span class="dsd-sl ${escHtml(v)}" title="Slot ${s}: ${DSD_SLOT_TIP[v] || escHtml(v)}">${dsdSlot(s)}${escHtml(v)}</span>`).join("");
+}
 // DMR IDs and the national talk groups begin with the country code (MCC, the ITU mobile country code): the first 3
 // digits of a 7-digit ID (BrandMeister / RadioID numbering). Only for the look of the list – an ID may be reused.
 const DSD_MCC = { 202: "GR", 204: "NL", 206: "BE", 208: "FR", 212: "MC", 213: "AD", 214: "ES", 216: "HU", 218: "BA", 219: "HR",
@@ -11986,14 +11995,15 @@ function addDsdCall(c, quiet) {
   if (dsdCalls.length > DSD_MAX_ROWS) dsdCalls.length = DSD_MAX_ROWS;
   const tr = document.createElement("tr");
   tr.className = dsdShort(c) ? "short" : c.enc ? "enc" : "";
-  tr.dataset.k = `${c.proto} ${dsdTarget(c)} ${c.tgt || ""} ${c.src || ""} ${c.alias || ""} ${dsdMcc(c.src)} ${dsdTgName(c.tgt)}`.toUpperCase();
+  tr.dataset.k = `${c.proto} ${dsdTarget(c)} ${c.tgt || ""} ${c.src || ""} ${c.alias || ""} ${dsdMcc(c.src)} ${dsdTgName(c.tgt)}${c.data ? " DATA" : ""}`.toUpperCase();
+  tr.dataset.data = c.data ? "1" : "";
   tr.dataset.tg = c.tgt ? String(c.tgt) : "";
   const dur = Math.min(1, (c.duration || 0) / 120);
   tr.innerHTML = `<td>${new Date(c.time * 1000).toISOString().slice(11, 19)}</td>` +
     `<td class="dsd-f" title="Tune here">${fmtMHz(c.freq_hz, 4)}</td>` +
     `<td>${dsdProto(c.proto)}</td><td>${dsdSlot(c.slot)}</td><td>${dsdTo(c)}</td><td>${dsdFrom(c)}</td>` +
     `<td class="dsd-t"><span>${dsdDuration(c.duration)}</span><i style="width:${(dur * 100).toFixed(0)}%"></i></td>` +
-    `<td class="alias" title="${escHtml(c.alias)}">${dsdAlias(c.alias)}${dsdEnc(c)}</td>`;
+    `<td class="alias" title="${escHtml(c.alias)}">${c.data ? `<span class="type-tag t-data" title="Data transmission, no voice">DATA</span> ${escHtml(c.alias)}` : dsdAlias(c.alias)}${dsdEnc(c)}</td>`;
   tr.dataset.f = c.freq_hz;
   const tb = $("dsdRows");
   tb.prepend(tr);
@@ -12007,6 +12017,7 @@ function dsdRowShown(tr) {
   const q = $("dsdFilter").value.trim().toUpperCase();
   if (q && !tr.dataset.k.includes(q)) return false;
   if (dsdTgPick && tr.dataset.tg !== dsdTgPick) return false;
+  if (tr.dataset.data && $("dsdHideData").checked) return false;
   return !($("dsdHideShort").checked && tr.classList.contains("short"));
 }
 function dsdFilterRows() {
@@ -12017,7 +12028,7 @@ function dsdFilterRows() {
 function renderDsdStats() {
   const tgs = new Map(), srcs = new Set();
   for (const c of dsdCalls) {
-    if (c.tgt && c.type !== "private") { const k = String(c.tgt); tgs.set(k, (tgs.get(k) || 0) + 1); }
+    if (c.tgt && c.type !== "private" && !c.data) { const k = String(c.tgt); tgs.set(k, (tgs.get(k) || 0) + 1); }
     if (c.src) srcs.add(c.src);
   }
   const top = [...tgs].sort((a, b) => b[1] - a[1]).slice(0, 12);
@@ -12025,7 +12036,8 @@ function renderDsdStats() {
   $("dsdTgs").innerHTML = top.map(([tg, n]) => `<button class="dsd-tgb${tg === dsdTgPick ? " on" : ""}" data-tg="${escHtml(tg)}"` +
     ` title="${escHtml(dsdTgName(tg) || "talk group")}: ${n} calls – click to show only these">TG ${escHtml(tg)}<em>${n}</em></button>`).join("") ||
     `<span class="dsd-dim">none yet</span>`;
-  $("dsdSum").textContent = dsdCalls.length ? `${srcs.size} stations · ${dsdCalls.length} calls in the list` : "";
+  const nData = dsdCalls.filter((c) => c.data).length;
+  $("dsdSum").textContent = dsdCalls.length ? `${srcs.size} stations · ${dsdCalls.length - nData} calls${nData ? ` · ${nData} data` : ""} in the list` : "";
 }
 $("dsdTgs").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tg]");
@@ -12037,6 +12049,8 @@ $("dsdTgs").addEventListener("click", (e) => {
 $("dsdFilter").addEventListener("input", dsdFilterRows);
 $("dsdHideShort").checked = recall("dsdHideShort") === "1";
 $("dsdHideShort").addEventListener("change", () => { store("dsdHideShort", $("dsdHideShort").checked ? "1" : ""); dsdFilterRows(); });
+$("dsdHideData").checked = recall("dsdHideData") === "1";
+$("dsdHideData").addEventListener("change", () => { store("dsdHideData", $("dsdHideData").checked ? "1" : ""); dsdFilterRows(); });
 // a click on the frequency of a call tunes the VFO there (the mode stays DSD)
 $("dsdRows").addEventListener("click", (e) => {
   const td = e.target.closest("td.dsd-f"), tr = td && td.parentElement;
@@ -12081,6 +12095,7 @@ function renderDsd(s) {
   if (document.activeElement !== $("dsdSlot")) $("dsdSlot").value = i.slot;
   $("dsdInfo").innerHTML = (i.proto ? `<span class="dsd-sig on">● SIGNAL</span>${dsdProto(i.proto)}` : `<span class="dsd-sig">○ no digital signal</span>`) +
     (i.cc != null ? `<span class="dsd-ccode" title="DMR colour code of the repeater">CC ${i.cc}</span>` : "") +
+    dsdSystem(i.dmr) +
     // AFC: the offset of the signal measured in the last call; a correction made is shown for a while
     (i.afc_fix != null ? `<span class="dsd-afc fix" title="AFC retuned the VFO by ${i.afc_fix} Hz onto the signal">AFC ${i.afc_fix > 0 ? "+" : "−"}${Math.abs(i.afc_fix)} Hz ✓</span>`
       : i.afc_hz != null ? `<span class="dsd-afc${Math.abs(i.afc_hz) >= 120 ? " off" : ""}" title="Offset of the signal from the tuned frequency, measured in the last call${i.afc ? "" : " (AFC off: not corrected)"}">offset ${i.afc_hz > 0 ? "+" : i.afc_hz < 0 ? "−" : ""}${Math.abs(i.afc_hz)} Hz</span>` : "") +

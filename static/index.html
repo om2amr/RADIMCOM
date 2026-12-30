@@ -484,6 +484,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <span class="dsd-st-sum" id="dsdSum"></span>
         <input id="dsdFilter" type="search" placeholder="filter: TG, ID, callsign, protocol" title="Shows only the calls containing this text (TG, ID, callsign, alias, protocol)">
         <label class="wf-opt" title="Hide the calls without a talk group and caller under 1 s (a burst of noise or a data frame taken for voice)"><input type="checkbox" id="dsdHideShort">hide short</label>
+        <label class="wf-opt" title="Hide the data transmissions of DMR radios (short data, text, GPS, registration): only the voice calls stay"><input type="checkbox" id="dsdHideData">hide data</label>
         <label class="wf-opt" title="DEBUG: the raw output of dsd-fme – sync lines, link control, and the bursts that failed a CRC / FEC check (red), with the counts of the last minute. Shows whether the bits are already bad at the input (noise, too much gain) or the sync is lost."><input type="checkbox" id="dsdDebug">DEBUG</label>
       </div>
       <div class="dsd-debug" id="dsdDebugBox" hidden>
@@ -493,7 +494,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
       <div class="ft8-table">
         <table>
           <colgroup><col class="c-utc"><col class="c-freq"><col class="c-proto"><col class="c-slot"><col class="c-to"><col class="c-from"><col class="c-time"><col></colgroup>
-          <thead><tr><th>UTC</th><th title="Frequency in MHz">Freq</th><th>Protocol</th><th>Slot</th><th title="TG = talk group, ID = private call">To</th><th>From</th><th title="Duration">Time</th><th title="Talker alias or text sent by the radio">Alias</th></tr></thead>
+          <thead><tr><th>UTC</th><th title="Frequency in MHz">Freq</th><th>Protocol</th><th>Slot</th><th title="TG = talk group, ID = private call">To</th><th>From</th><th title="Duration">Time</th><th title="Talker alias or text sent by the radio; DATA = a data transmission: its kind, encryption and answer">Alias</th></tr></thead>
           <tbody id="dsdRows"></tbody>
         </table>
         <div id="dsdEmpty" class="ft8-empty">No calls yet. Tune to the centre of a digital voice channel; finished calls are listed here.</div>

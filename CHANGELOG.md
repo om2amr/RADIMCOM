@@ -21,6 +21,17 @@ Test beta (GitHub branch `1.6beta8`; continues 1.6beta7).
   - The antenna tuner gets more time: at least 2.5 s, and 2.5 s of good SWR after a HIGH SWR. The key stays red until then, and TUNE does
     not end by itself while the radio shows HIGH SWR (30 s at most, as before).
   - Tested with a simulated radio, not on the FT-897 yet. Cost: none.
+- **DSD shows what a DMR channel does, also without a call.** The head has the system (MOTOTRBO, Capacity Plus, Connect Plus, Capacity Max,
+  Tier III, Hytera XPT, with the site) and what each time slot does: idle, voice, data or control. Before, a repeater that was idle or sent
+  only data looked like a decoder that does not work.
+  - **Data transmissions are in the list** with the tag DATA: from, to, slot, the kind (short data, text, GPS, registration, telemetry …),
+    the encryption (e.g. RC4 key 1) and the answer. **hide data** leaves only the calls. With LOG on they are in the log too.
+  - Nothing is decrypted, and the content of the data is not shown in the list. MOTOTRBO is told by Motorola data or signalling; a plain voice
+    call does not tell it.
+  - In a narrow panel the columns of the list are smaller, so that the Alias stays in view.
+  - Tested on one real MOTOTRBO channel with encrypted short data. The other systems and clear data were tested only with lines written after
+    the source of DSD-FME.
+  - Cost: under 0.05 % of one core (measured), only in the DSD mode.
 
 ## Ver. 1.6beta7
 
