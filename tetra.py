@@ -47,6 +47,12 @@ PREBUFFER_S = 0.12            # a slot brings 60 ms of voice every 56.7 ms
 VOICE_MAX_S = 1.0
 SLOTS = ("auto", "1", "2", "3", "4")
 SERVICES = ((5, "voice"), (4, "circuit data"), (2, "packet data"), (1, "air encryption"))
+LOADS = (None, "low", "medium", "high")
+# (duplex spacing field, frequency band) -> kHz between downlink and uplink; spacing 2 is 0 in every band
+DUPLEX_KHZ = {(0, 1): 1600, (0, 2): 10000, (0, 3): 10000, (0, 4): 10000, (0, 5): 10000, (0, 6): 10000,
+              (1, 1): 4500, (1, 3): 36000, (1, 4): 7000, (1, 8): 45000, (1, 9): 45000,
+              (3, 3): 8000, (3, 4): 8000, (3, 8): 18000, (3, 9): 18000,
+              (4, 3): 18000, (4, 4): 5000, (4, 6): 30000, (4, 7): 30000, (4, 9): 39000, (5, 4): 9500}
 CODINGS = {1: "latin-1", 2: "iso8859-2", 3: "iso8859-3", 4: "iso8859-4", 5: "iso8859-5", 6: "iso8859-6", 7: "iso8859-7",
            8: "iso8859-8", 9: "iso8859-9", 10: "iso8859-10", 11: "iso8859-13", 12: "iso8859-14", 13: "iso8859-15",
            26: "utf-16-be"}
@@ -84,6 +90,12 @@ class Bits:
 def carrier_hz(band, carrier, offset):
     """Downlink frequency of a carrier number (EN 300 392-15)."""
     return band * 100_000_000 + carrier * 25_000 + (0, 6250, -6250, 12500)[offset]
+
+
+def uplink_hz(hz, band, spacing, reverse):
+    """Uplink frequency of a downlink carrier (duplex spacing of TS 100 392-15); None = a reserved value."""
+    khz = DUPLEX_KHZ.get((spacing, band)) if spacing != 2 else 0
+    return None if khz is None else hz + khz * 1000 * (1 if reverse else -1)
 
 
 def _party(r):
@@ -179,7 +191,7 @@ class Network:
         self.reset()
 
     def reset(self):
-        self.cell = {}               # mcc, mnc, cc, la, hz, band, offset, services
+        self.cell = {}               # mcc, mnc, cc, load, la, hz, ul_hz, band, offset, services, ms_dbm, min_dbm, auth, sec_class
         self.neighbours = {}         # carrier Hz -> {hz, la, mcc, mnc, load, t, n = broadcasts}
         self.calls = {}              # call identifier, or ("um", marker) while only its voice is known -> call
         self.slots = {tn: {"um": 0, "t": 0.0, "enc": None, "call": None} for tn in range(1, 5)}
@@ -226,6 +238,8 @@ class Network:
         if (mcc, mnc, cc) != (self.cell.get("mcc"), self.cell.get("mnc"), self.cell.get("cc")):
             self.cell = {"mcc": mcc, "mnc": mnc, "cc": cc}
             self.neighbours = {}
+        r.u(2)
+        self.cell["load"] = LOADS[r.u(2)]
 
     # ---------- MAC (clause 21.4) ----------
 
@@ -248,14 +262,22 @@ class Network:
         return s[:s.rfind("1")] if fill and "1" in s else s
 
     def _sysinfo(self, r):
-        carrier, band, offset = r.u(12), r.u(4), r.u(2)
+        carrier, band, offset, spacing, reverse = r.u(12), r.u(4), r.u(2), r.u(3), r.u(1)
+        r.u(2)
+        power, level = r.u(3), r.u(4)
+        r.u(4 + 4 + 1 + 16)
+        option, auth, class1, class3 = r.u(2), r.u(1), r.u(1), r.u(1)
         r.i = 124 - 4 - 42
         la = r.u(14)
         r.u(16)
         services = r.u(12)
         if not services or not self.cell:
             return
-        self.cell.update(hz=carrier_hz(band, carrier, offset), band=band, offset=offset, la=la, services=services)
+        hz = carrier_hz(band, carrier, offset)
+        self.cell.update(hz=hz, band=band, offset=offset, la=la, services=services, ul_hz=uplink_hz(hz, band, spacing, reverse),
+                         ms_dbm=10 + 5 * power if power else None, min_dbm=5 * level - 125)
+        if option == 3:                              # extended services broadcast: not in every SYSINFO, so it is kept
+            self.cell.update(auth=bool(auth), sec_class=("1+" if class1 else "") + ("3" if class3 else "2") if services & 2 else "1")
 
     def _alloc(self, r):
         """Channel allocation -> {slots, hz}."""

@@ -106,6 +106,7 @@ Ver. 1.6beta7
 - FREEDV > QRV sends the 6-character locator to the public list of qso.freedv.org (before only the first 4 characters).
 - HAMLOG > QRZ: a refused login is not repeated with every callsign (QRZ.com blocks for a few minutes after some).
 - HAMLOG: a saved password shows as dots instead of an empty field; left empty, the saved one stays.
+- TETRA: the CELL block shows also the uplink frequency, the load, the power limits and the security class of the cell.
 
 Ver. 1.6beta6
 (test beta, GitHub branch 1.6beta6; continues 1.6beta5)

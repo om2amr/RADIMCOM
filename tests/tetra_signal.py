@@ -83,14 +83,15 @@ def norm_burst(blk1, aach_bits, blk2, two=False):
 
 # ---------- PDUs ----------
 
-def sync_pdu(mcc, mnc, cc, tn, fn, mn):
+def sync_pdu(mcc, mnc, cc, tn, fn, mn, load=0):
     return b(0, 4) + b(cc, 6) + b(tn - 1, 2) + b(fn, 5) + b(mn, 6) + "00" + "000" + "0" + "0" + "0" + b(mcc, 10) + b(mnc, 14) \
-        + "00" + "00" + "0"
+        + "00" + b(load, 2) + "0"
 
 
-def sysinfo_pdu(carrier, band, offset, la, services=0b010001100000):
-    head = "10" + "00" + b(carrier, 12) + b(band, 4) + b(offset, 2) + "000" + "0" + "00" + "010" + "0011" + "0101" + "0100"
-    return (head + "0" + b(77, 16) + "00" + "0" * 20 + b(la, 14) + "1" * 16 + b(services, 12)).ljust(124, "0")
+def sysinfo_pdu(carrier, band, offset, la, services=0b010001100000, spacing=0, reverse=0, ext=None):
+    """ext = the 20 bits of the extended services broadcast."""
+    head = "10" + "00" + b(carrier, 12) + b(band, 4) + b(offset, 2) + b(spacing, 3) + b(reverse, 1) + "00" + "010" + "0011" + "0101" + "0100"
+    return (head + "0" + b(77, 16) + ("11" + ext if ext else "00" + "0" * 20) + b(la, 14) + "1" * 16 + b(services, 12)).ljust(124, "0")
 
 
 def resource(sdu, ssi, usage=None, enc=0, alloc=None, size=268):

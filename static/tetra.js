@@ -45,9 +45,15 @@ function tetraRender() {
   txt("tetraNet", hasCell ? `${c.mcc}-${c.mnc}${land ? ` ${land}` : ""}` : "–", "Mobile country code - network code");
   txt("tetraLa", hasCell ? `LA ${c.la ?? "–"} · colour ${c.cc}${c.hz ? ` · main ${fmtMHz(c.hz, 4)} MHz` : ""}` : "–",
     "Location area and colour code of the cell; its main carrier has the control channel in timeslot 1");
+  txt("tetraUl", hasCell ? `uplink ${c.ul_hz ? `${fmtMHz(c.ul_hz, 4)} MHz` : "–"} · load ${c.load || "unknown"}` : "–",
+    "Uplink frequency of the main carrier (the radios transmit there) and the load of the cell, as the cell announces them");
+  txt("tetraPwr", hasCell && c.min_dbm != null ? `radio max ${c.ms_dbm ?? "–"} dBm · min RX ${c.min_dbm} dBm` : "–",
+    "Highest transmit power allowed to a radio in this cell, and the weakest signal with which a radio may use the cell");
   const aie = (c.services || []).includes("air encryption"), seen = (i.enc_n || 0) + (i.clear_n || 0);
-  txt("tetraSec", !hasCell ? "–" : (i.enc_n ? "encrypted" : aie ? "encryption offered" : "clear") + (seen ? ` · ${Math.round(100 * (i.enc_n || 0) / seen)} % of PDUs` : ""),
-    `Air interface encryption of this cell: ${i.enc_n || 0} encrypted, ${i.clear_n || 0} clear signalling PDUs since tuning here`);
+  txt("tetraSec", !hasCell ? "–" : (i.enc_n ? "encrypted" : aie ? "encryption offered" : "clear") + (c.sec_class ? ` · class ${c.sec_class}` : "") + (seen ? ` · ${Math.round(100 * (i.enc_n || 0) / seen)} % of PDUs` : ""),
+    `Air interface encryption of this cell: ${i.enc_n || 0} encrypted, ${i.clear_n || 0} clear signalling PDUs since tuning here.`
+    + (c.sec_class ? ` Security class ${c.sec_class} (1 = no encryption, 2 = static key, 3 = keys changing with each login); authentication ${c.auth ? "required" : "not required"}.`
+      : " This cell has not announced its security class."));
   $("tetraSec").className = !hasCell ? "" : i.enc_n || aie ? "enc" : "clear";
   const services = (c.services || []).filter((s) => s !== "air encryption").join(", ");
   const audio = !on ? "" : !i.voice ? "speech codec not installed" : i.playing ? `hearing slot ${i.playing}` : "silent";

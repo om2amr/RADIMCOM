@@ -36,6 +36,10 @@ Test beta (GitHub branch `1.6beta7`; continues 1.6beta6).
 - **HAMLOG: a saved password shows as dots** (QRZ.com, LoTW, eQSL, the logbook key, the DX cluster). Before, the field was empty as if
   nothing was saved. A click empties it for a new one; left empty, or filled in by the browser, the saved one stays. TEST LOGIN waits
   until a password just typed is saved. Cost: none.
+- **TETRA: more about the cell in the CELL block:** the uplink frequency, the load of the cell, the highest power allowed to a radio and
+  the weakest signal with which a radio may use the cell, and the security class of the encryption (1 = none, 2 = static key, 3 = changing
+  keys). Whether the cell requires authentication is in the tooltip. Not every cell announces its class; then it is left out.
+  - Checked on a real cell. Cost: next to nothing (estimated): a few more bits read from blocks that were decoded anyway.
 
 ## Ver. 1.6beta6
 

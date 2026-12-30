@@ -50,6 +50,22 @@ class NetworkTest(unittest.TestCase):
         self.assertIn("voice", c["services"])
         self.assertNotIn("air encryption", c["services"])
 
+    def test_cell_details(self):
+        c = self.net.info(self.t)["cell"]
+        self.assertEqual((c["ul_hz"], c["ms_dbm"], c["min_dbm"], c["load"]), (415_000_000, 20, -110, None))
+        self.assertNotIn("sec_class", c)
+        self.net.line("S 1 1 1 0 " + hexa(T.sync_pdu(231, 99, 5, 1, 1, 1, load=3)), self.t)
+        for ext, services, want in (("101", 0b100010, (True, "3")), ("010", 0b100010, (False, "1+2")), ("000", 0b100000, (False, "1"))):
+            self.net.line("2 1 1 1 0 " + hexa(T.sysinfo_pdu(1000, 4, 0, 1234, services, ext=ext + "0" * 17)), self.t)
+            self.sysinfo(services)                   # one without the extended services: the class stays
+            c = self.net.info(self.t)["cell"]
+            self.assertEqual((c["auth"], c["sec_class"], c["load"]), (*want, "high"))
+
+    def test_uplink(self):
+        self.assertEqual(tetra.uplink_hz(425_000_000, 4, 0, 1), 435_000_000)
+        self.assertEqual(tetra.uplink_hz(425_000_000, 4, 2, 0), 425_000_000)
+        self.assertIsNone(tetra.uplink_hz(425_000_000, 4, 7, 0))
+
     def test_carrier(self):
         self.assertEqual(tetra.carrier_hz(3, 3601, 1), 390_031_250)
         self.assertEqual(tetra.carrier_hz(3, 3601, 2), 390_018_750)

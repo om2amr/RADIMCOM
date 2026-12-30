@@ -27,7 +27,7 @@ See [NOTICE.md](../../NOTICE.md).
 
 | Block | Shows |
 |---|---|
-| **CELL** | network (country and network code), location area, encryption, services of the cell |
+| **CELL** | network (country and network code), location area, uplink frequency, load, highest power of a radio and weakest signal allowed in the cell, encryption with the security class (when the cell announces it), services |
 | **SIGNAL** | lock, SNR (amber under 9 dB: blocks start to be lost), errors, frequency offset |
 | **SLOT 1–4** | what is in each timeslot now, the called group or radio and the radio that speaks |
 | **OTHER CARRIERS** | neighbour cells and calls on other carriers of this cell; a click tunes there |
