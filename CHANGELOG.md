@@ -1,5 +1,9 @@
 # Changelog
 
+## Ver. 1.7beta1
+
+Test beta (GitHub branch `1.7beta1`; continues 1.6).
+
 ## Ver. 1.6
 
 What is new against 1.5 (tested in the betas `1.6beta1` … `1.6beta8`).
