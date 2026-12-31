@@ -100,6 +100,10 @@ Ver. 1.6beta8
 - DSD: the head shows the DMR system (MOTOTRBO, Capacity Plus, Connect Plus ...) and what each time slot does (idle, voice, data,
   control). Data transmissions are in the list: who to whom, the kind, encrypted or not, the answer; "hide data" leaves only the
   calls. Nothing is decrypted.
+- Security: web pages of other sites opened in your browser can no longer use RADIMCOM (read logs, tune, transmit). Programs
+  work as before. If you open RADIMCOM under a domain name of your own, add it to "allowed_hosts" in data\vfos.json.
+- SpyServer server: silent connections and floods from the internet no longer block the places of the clients or load the CPU.
+- Less memory (each process reserves up to 1 GB less) and less CPU in the page with the FT8 table open.
 
 Ver. 1.6beta7
 (test beta, GitHub branch 1.6beta7; continues 1.6beta6)

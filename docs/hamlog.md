@@ -97,7 +97,8 @@ it and every valid QSO is also written into HAMLOG (with CONTEST_ID, STX_STRING,
 - **The list:** a click on a row opens it for editing (SAVE). **×** marks an **X-QSO**: not scored, its serial number
   stays (nothing is renumbered), it goes to Cabrillo as `X-QSO:` and leaves HAMLOG; **↺** makes it valid again.
 - **Export:** **EXPORT CABRILLO** (Cabrillo 3.0, header from SETUP › THIS CONTEST) or, for VHF, **EDI** per band
-  (REG1TEST, IARU Region 1).
+  (REG1TEST, IARU Region 1). **SETUP › THIS CONTEST › EDI BANDS**: `145` writes the bands as 145 / 435 MHz for the contest
+  robots that want them (OK / OM); empty or `144` = 144 / 432 MHz.
 
 Cost: nothing in the background; the score is counted once after each change (2 000 QSOs: 30 ms, then 0.6 ms from the
 cache), the check while typing a call 4 ms, cty.dat ~1 MB while the server runs.

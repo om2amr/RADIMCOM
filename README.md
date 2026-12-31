@@ -12,10 +12,10 @@ with a transceiver-style screen (S-meter, 7-segment displays, spectrum, waterfal
 What each part of the screen does: [annotated main screen](docs/images/main_annotated.png).
 
 > [!TIP]
-> **New in 1.5.** **COMMUNITY**: the other stations with RADIMCOM on a map, what they decode, and the VFO of another member
-> with its dongle and antenna as a source of yours. New decoders **GPS** and **CELLS**, the spectrum and waterfall of up to 4
-> VFOs at once, zoom up to 1024×, satellites on a globe with the AMSAT status, ADS-B with wind aloft and GNSS jamming, and the
-> dongles of a Raspberry Pi set from RADIMCOM. → [Change log](CHANGELOG.md#ver-15)
+> **New in 1.6.** **FREEDV**, the digital voice of radio amateurs, and **LQ8**, a whole QSO in one minute, both receiving and
+> transmitting; pictures of the weather satellites with **METEOR-M**; a **TETRA** decoder (experimental, clear calls only); the
+> map of **GRAVES** echoes; **FIND_ME**, which turns the antenna to the tuned signal; **TUNE** that sets the level for the FT-897 by
+> itself. Web pages of other sites can no longer use RADIMCOM: everybody should update. → [Change log](CHANGELOG.md#ver-16)
 
 > [!TIP]
 > **QRM – the local interference remover.** A second receiver with a small telescopic antenna, on another
@@ -50,7 +50,7 @@ What each part of the screen does: [annotated main screen](docs/images/main_anno
 
 ## Installation
 
-RADIMCOM comes as one Windows setup, **`RADIMCOM_Setup_v<version>.exe`** (about 65 MB), from
+RADIMCOM comes as one Windows setup, **`RADIMCOM_Setup_v<version>.exe`** (about 95 MB), from
 [Releases](https://github.com/om2amr/RADIMCOM/releases). Python and all its packages are inside it: there is nothing to
 install first, nothing is downloaded, and no administrator rights are needed.
 
@@ -186,7 +186,7 @@ Transmitting functions:
 - **FT8 transmitting like WSJT-X:** auto-sequence, auto answer and **HUNT** for the stations new for the log; also **[LQ8](docs/decoders/lq8.md)**, a QSO in one minute.
 - **CW TX (experimental):** typed text sent as Morse, 5–45 WPM.
 - **CONTEST log** with F-key messages, Cabrillo / EDI export; every QSO also in HAMLOG.
-- **TUNE** for the antenna tuner, **ATUNE** to let a tuner with memories learn a whole band, and the **satellite uplink** at PTT.
+- **TUNE** for the antenna tuner, which also finds the right level (**DRIVE**) of each band with the ALC of the radio, **ATUNE** to let a tuner with memories learn a whole band, and the **satellite uplink** at PTT.
 
 Transmitting is your responsibility; DVK, CW TX, the contest F-keys and MIC NR are not tried on the air yet.
 → [Yaesu FT-897](docs/ft897.md) · [HAMLOG](docs/hamlog.md)
@@ -245,7 +245,8 @@ Transmitting (LimeSDR) is off by default and legal only with a valid licence, se
 - **Questions and help with setup:** [Discussions](https://github.com/om2amr/RADIMCOM/discussions)
 - **Contributing code:** [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md)
 - **Contributors:** Brano ([brjanicek](https://github.com/brjanicek)) – the memory editor (0.113); ADS-B, ISM, DAB and DSD as modes (0.114);
-  the radiosonde and POCSAG decoders (0.115); remote dongles over the network, rtl_tcp with a Raspberry Pi server (1.1).
+  the radiosonde and POCSAG decoders (0.115); remote dongles over the network, rtl_tcp with a Raspberry Pi server (1.1);
+  the COMPOSITE DECODER and the community data of the Raspberry Pis (1.5), listening to a Pi and to your own other devices (1.6).
   Thanks to Dano OM1ATS for the idea of the IQ player (1.2)
 - **Support the project:** RADIMCOM is open source and free, and it will stay that way. If you enjoy it,
   [buy us a coffee on Ko-fi](https://ko-fi.com/radimcom) ☕ – even the smallest contribution tells us our effort makes sense.

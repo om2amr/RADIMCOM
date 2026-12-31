@@ -91,6 +91,10 @@ Features are asked by name (`RTL_CAPS` in `static/app.js`: the first manager tha
 them); a key that needs a newer manager says "Needs rtltcp-manager 1.4.1 or newer". The rule is tested by
 `tests/test_rtltcp_version.py` (Python and node).
 
+**RADIMCOM 1.6** changed the manager (no commands from web pages, LISTEN between your own devices) but not its number, 1.5.7. A Pi
+with an older manager gets it with UPDATE; a Pi that already has 1.5.7 is not offered one: copy the `rpi` folder of 1.6 to it and run
+`install_rtltcp.sh` again ([above](#install)), the settings in `/etc/rtltcp` stay.
+
 ### Files on the server
 
 | Path | |

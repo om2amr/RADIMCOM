@@ -14,6 +14,8 @@ All components and how the signals flow between them, from the hardware at the b
 |---|---|
 | `app.py` | receiver server (Flask): API, events (SSE) and audio |
 | `launcher.py` | VFO A–H launcher |
+| `webguard.py` | which web pages may use the API: only the ones of RADIMCOM itself (`Origin`, `Host`, `allowed_hosts`), on the launcher and on every VFO |
+| `closedown.py` | closing of a VFO step by step, each step with a time limit and a line in the server log |
 | `sources.py` | SETTINGS › SDR SOURCES on the launcher: the VFO processes (restart of single VFOs), sources, APPLY, the Airspy SpyServer directory |
 | `spyserver.py` | SpyServer client (driver `spyserver`): protocol, rates, upsampling of a narrow band |
 | `rtltcp.py` | rtl_tcp client (driver `rtltcp`), rtltcp-manager list, server status; tells rtl_tcp from SpyServer by the protocol |
@@ -23,6 +25,9 @@ All components and how the signals flow between them, from the hardware at the b
 | `sdr.py` | RTL-SDR via librtlsdr (ctypes) and DSP: tuning, filters, demodulation, squelch, waterfall |
 | `rds.py` | RDS decoder |
 | `ft8.py`, `wefax.py`, `cw.py`, `rtty.py`, `sstv.py`, `acars.py`, `cpdlc.py`, `adsc.py` | decoders (`adsc.py`: ADS-C reports inside ACARS) |
+| `lq8.py`, `lq8qso.py`, `lq8report.py` | LQ8 (on the receiver of `ft8.py` and the transmitter of `ft8tx.py`): the messages and their 77 bits, the QSO sequence, own transmissions to the live map of lq8.org |
+| `meteor_place.py`, `static/mtmap.js` | GRAVES › MAP: the places of identified satellites and aircraft, the zone of the meteors, the shower bands |
+| `meteor_line.py`, `static/mtsatline.js` | GRAVES: a short echo that is a piece of a satellite's line; the line of a satellite on the LIVE waterfall |
 | `packet.py`, `aprs.py` | PACKET decoder: AX.25 link layer, 1200 / 9600 Bd demodulators; APRS parse |
 | `vdl2.py` | VDL2: runs `lib\vdl2\dumpvdl2.exe`, feeds it the raw samples, turns its messages into ACARS / CPDLC records |
 | `hfdl.py` | HFDL: runs `lib\hfdl\dumphfdl.exe` with the HFDL channels inside the band of the VFO (from `lib\hfdl\systable.conf`), feeds it the raw samples, turns its messages into table rows |
@@ -38,6 +43,7 @@ All components and how the signals flow between them, from the hardware at the b
 | `recorder.py` | audio recording to MP3 files in `data\recordings` (REC, REC SQ) |
 | `rotor.py` | antenna rotor (K3NG, GS-232): position checks, azimuth calibration, the K3NG 0–450 azimuth |
 | `findme.py` | FIND_ME: the round of the antenna, the delay between position and level, the azimuth and elevation of the maximum, saved results (`data\findme.json`), `/api/findme`; page: `static/findme.js` |
+| `suncal.py` | SUN SCAN (SATELLITES › SUN NOISE): fits the Sun, the galaxy, the ground and the local noise to the sweeps, the error of the rotor in azimuth and elevation |
 | `satellites.py` | SATELLITES tab: the lists of active satellites from amsat.org, cleaned and cached |
 | `amsatstatus.py` | SATELLITES tab: AMSAT status of the satellites (reports of status.amsat.org) and our own report (HEARD / NOT HEARD) |
 | `sattrack.py` | SATELLITES tab: orbital elements from CelesTrak, station location and pass prediction (SGP4), transmitters from SatNOGS DB, Doppler correction |
@@ -47,6 +53,8 @@ All components and how the signals flow between them, from the hardware at the b
 | `freedv.py`, `static/freedv.js` | FREEDV mode: runs `lib\freedv\freedv_rx.exe` (`installer/freedv_rx.cpp`, `build_freedv.sh`), feeds it the channel baseband, plays its voice, lists the overs; the FREEDV tab |
 | `fdvtx.py`, `fdvlevel.py` | FREEDV transmitting: the same program with `--tx` between the microphone (`mictx.py`) and the card, the choice of the version; the automatic level of the voice |
 | `freedvrep.py`, `static/freedvrep.js` | FreeDV Reporter (qso.freedv.org): the list of the stations, our own one with QRV |
+| `txdrive.py`, `txauto.py`, `static/txlevel.js` | transmitting through the FT-897: DRIVE of each band, TUNE that finds it with the ALC of the radio, the page SETTINGS › FT-897 › TX LEVEL |
+| `static/audioback.js` | the sound of the page comes back after a change of the Windows sound devices |
 | `install_dsd.bat`, `install_dsd.py` | downloads DSD-FME into `lib\dsd-fme` (not in the package, patent notice) |
 | `VDL2_Ground_Stations.txt` | VDL2 ground stations by address (airport, position and channel when known, city) for the Ground Station column. Source: [ACARS-VDL2 group](https://acars-vdl2.groups.io/), redistributed with approval. Thank you Sergi for amazing work. If you come across any new ground station that is not included in the list, please let us know. Thank you. |
 | `airports.py` | IATA to ICAO and city tables for the VDL2 Ground Station column (OurAirports, public domain) |

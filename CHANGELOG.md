@@ -32,6 +32,22 @@ Test beta (GitHub branch `1.6beta8`; continues 1.6beta7).
   - Tested on one real MOTOTRBO channel with encrypted short data. The other systems and clear data were tested only with lines written after
     the source of DSD-FME.
   - Cost: under 0.05 % of one core (measured), only in the DSD mode.
+- **Security: web pages of other sites cannot use RADIMCOM any more.** Until now any web page opened in a browser of your network could read
+  the logs, delete files, tune the VFOs or transmit through the API. Now only the pages of RADIMCOM itself may; others get `403`.
+  - Programs (Home Assistant, scripts, curl) work as before.
+  - If you open RADIMCOM under a domain name of your own (reverse proxy), add it to `"allowed_hosts"` in `data\vfos.json`. IP addresses, plain
+    PC names, `.local`, `.lan`, `.fritz.box` and Tailscale names need nothing.
+  - The file browser of the IQ PLAYER opens a network share only from the page of RADIMCOM.
+  - rtltcp-manager (Raspberry Pi) refuses commands of web pages, also through a foreign name that points at the Pi (DNS rebinding).
+    It takes effect after the update of the manager on the Pi.
+  - Cost: a few µs per request.
+- **SpyServer server: safer on the internet.** Silent connections no longer hold the places of the clients: they are closed after 30 s, and so
+  is a client that takes no data for 30 s. A flood of commands or nonsense took a whole CPU core and wrote over 100 000 log lines a second; now
+  0–1 % of a core and at most 60 lines a minute.
+- **Less memory:** each RADIMCOM process reserves about 1 GB less on a PC with 16 CPU threads (a VFO 1 140 → 163 MB, the launcher 1 087 → 99 MB
+  of reserved memory). The memory really used stays the same, about 100–200 MB per process. The matrix library now runs on one thread.
+- **The page needs less CPU:** with the FT8 table open, one style rule made the browser compute the whole page again several times a second.
+  The main thread of the page: 70 → 42 % of a core (measured with VFO A on FT8).
 
 ## Ver. 1.6beta7
 
