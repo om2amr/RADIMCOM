@@ -5,6 +5,7 @@ Run: python -m unittest tests.test_spyshare
 """
 import os
 import socket
+import struct
 import sys
 import threading
 import time
@@ -12,6 +13,8 @@ import unittest
 from unittest import mock
 
 import numpy as np
+import scipy.fft  # noqa: F401 - loaded before the threads, as in app.py and rpi/spyshare_pi.py: two threads that import
+import scipy.signal  # noqa: F401 - scipy for the first time at once can end in a deadlock of the import locks
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -344,6 +347,73 @@ class Members(Base):
         self.assertIsNone(s.member_state())
         with self.assertRaises(ValueError):
             s.set({"on": True})
+
+
+class Strangers(Base):
+    """What comes from the internet to an open port: port scanners, floods, clients that do not read."""
+
+    def raw(self, data=b""):
+        c = socket.create_connection(("127.0.0.1", self.cfg["spyshare"]["port"]), timeout=3)
+        self.addCleanup(c.close)
+        c.sendall(data)
+        return c
+
+    @staticmethod
+    def hello(*settings):
+        return (struct.pack("<III", spyserver.CMD_HELLO, 8, spyserver.PROTOCOL_VERSION) + b"SDR#"
+                + b"".join(struct.pack("<4I", spyserver.CMD_SET_SETTING, 8, k, v) for k, v in settings))
+
+    def test_silent_connection_gives_its_place_back(self):
+        with mock.patch.object(spyshare, "OPEN_HELLO_S", 0.3):
+            quiet = [self.raw() for _ in range(3)]                      # every place
+            self.assertTrue(wait(lambda: len(self.share.clients) == 3))
+            self.assertTrue(wait(lambda: not self.share.clients))
+            self.assertEqual(quiet[0].recv(1), b"")
+            c = self.client()                                          # a listener gets in and stays
+            self.assertTrue(wait(lambda: self.share.clients and self.share.clients[0].hello))
+            time.sleep(0.6)
+            self.assertEqual(len(self.share.clients), 1, c.error)
+
+    def test_the_directory_says_no_hello(self):
+        with mock.patch.object(spyshare, "OPEN_HELLO_S", 0.3):
+            c = self.raw(struct.pack("<II", spyserver.CMD_PING, 8) + b"12345678")
+            self.assertEqual(c.recv(100)[20:], b"12345678")
+            time.sleep(0.6)
+            self.assertEqual(len(self.share.clients), 1)
+
+    def test_client_that_does_not_read(self):
+        with mock.patch.object(spyshare, "STALL_S", 0.5), mock.patch.object(spyshare, "SNDBUF", 8192):
+            self.raw(self.hello((spyserver.SET_STREAMING_MODE, spyserver.STREAM_IQ), (spyserver.SET_STREAMING_ENABLED, 1)))
+            self.assertTrue(wait(lambda: self.share.clients and self.share.clients[0].wants(spyserver.STREAM_IQ)))
+            self.assertTrue(wait(lambda: not self.share.clients, 10))
+
+    def test_flood_of_commands_is_read_slowly(self):
+        with mock.patch.object(spyshare, "CMD_BURST", 50), mock.patch.object(self.share, "log_line") as log:
+            c = self.raw(struct.pack("<II", 99, 0) * 5000)             # unknown commands without HELLO: each one was a log line
+            time.sleep(0.5)
+            self.assertLessEqual(log.call_count, spyshare.NOISE_PER_MIN)
+            self.assertLess(self.share.noise_n, 50 + 1.5 * spyshare.CMD_RATE)
+            c.close()
+
+    def test_left_out_lines_are_counted(self):
+        with mock.patch.object(self.share, "log_line") as log, mock.patch.object(spyshare.time, "monotonic", lambda: 6000.0):
+            for _ in range(spyshare.NOISE_PER_MIN + 7):
+                self.share.noise("x")
+        with mock.patch.object(self.share, "log_line", log), mock.patch.object(spyshare.time, "monotonic", lambda: 6061.0):
+            self.share.noise("next minute")
+        self.assertEqual([a.args[0] for a in log.call_args_list[-2:]], ["7 more lines about strangers left out", "next minute"])
+
+    def test_accept_goes_on_after_an_error(self):
+        sock = self.share.sock
+        real, bad = sock.accept, [ConnectionResetError(10054, "reset before accept")]
+        fake = mock.Mock(wraps=sock)
+        fake.accept = lambda: (_ for _ in ()).throw(bad.pop()) if bad else real()
+        self.share.sock = fake
+        threading.Thread(target=self.share._accept, args=(fake,), daemon=True).start()
+        self.raw().close()                                             # wakes the first accept thread, it ends (another socket)
+        time.sleep(0.3)
+        self.raw(self.hello())
+        self.assertTrue(wait(lambda: any(c.hello for c in self.share.clients)))
 
 
 if __name__ == "__main__":
