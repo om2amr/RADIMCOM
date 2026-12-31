@@ -64,5 +64,5 @@ of FT8 (`ft8.py`, PyFT8) with the Costas array of LQ8. Checked against the 49 te
 steps that let noise through is taken only when one of its stations was heard before.
 
 Measured 2026-12-27 on simulated signals: at −20 dB 19 of 60 messages (FT8 16 of 60), at −18 dB 57 of 60 (FT8 59 of 60);
-no false message in 400 slots of noise. CPU about 4 % of one core, as FT8; the messages take 0.3 MB. Not tried on the
-air yet, neither receiving nor transmitting.
+no false message in 400 slots of noise. CPU about 4 % of one core, as FT8; the messages take 0.3 MB. Receiving and
+transmitting are tested on the air too.

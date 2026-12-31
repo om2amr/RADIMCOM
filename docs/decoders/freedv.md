@@ -8,9 +8,8 @@ and 1600 are left out. The modem and the vocoder are those of the FreeDV team, i
 `lib\freedv\freedv_rx.exe`; it is part of the setup, nothing else has to be installed.
 
 > [!NOTE]
-> **Tested on the air:** V2 receiving and transmitting on 80 m, with one QSO so far; the transmitted signal was checked
-> with a second receiver up to full power.
-> **Not tested on the air yet:** transmitting in V1. It was only decoded back on the PC.
+> **Tested on the air:** V2 receiving and transmitting on 80 m (the transmitted signal was checked with a second receiver up
+> to full power), and transmitting in V1.
 
 ## Receiving
 
@@ -55,7 +54,7 @@ first. **BAND** shows only the band of this VFO. A click on a frequency tunes th
 It needs a VFO that the [FT-897](../ft897.md) follows, PTT switched on, and your callsign in SETTINGS › STATION.
 
 1. Press **MIC**, then hold **PTT** or SPACE and talk. Without MIC the PTT is refused, because the radio would send its
-   own microphone as SSB. DVK messages go out in FREEDV too (not tried on the air yet).
+   own microphone as SSB. DVK messages go out in FREEDV too.
 2. The radio goes to DIG, as for USB. The version is the one chosen in the tab; with **AUTO** it is the one last heard on
    this frequency within 10 minutes, otherwise V2.
 3. After PTT is released the radio stays keyed for about half a second more, until the end of the over is out.

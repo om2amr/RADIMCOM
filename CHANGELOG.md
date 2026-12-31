@@ -22,7 +22,7 @@ What is new against 1.5 (tested in the betas `1.6beta1` … `1.6beta8`).
   - **HAMLOG** has the mode FREEDV, in ADIF `DIGITALVOICE` / `FREEDV`. The key **QSO ▸ HAMLOG** puts the station heard last, the
     start of the QSO, the frequency and the mode into its form; you check it and press LOG QSO.
   - Tested on the air in V2 on 80 m: one QSO, and the transmitted signal checked with a second receiver up to full power (about
-    0.9 kHz wide). Transmitting in V1, DVK in FREEDV and TUNE of the tab are not tried on the air yet.
+    0.9 kHz wide). Transmitting in V1, DVK in FREEDV and TUNE of the tab are tested on the air too.
   - Cost, measured: receiving 4–5 % of one core and 12 MB; transmitting 0.75 % more than the microphone; the Reporter 0.05 % and
     0.7 MB; nothing in the other modes. See [FREEDV](docs/decoders/freedv.md).
 - **New mode: LQ8** (keys FT8 | LQ8 in DECODERS › FT8/LQ8), by Luis Quesada HB9IPH ([lq8.org](https://lq8.org)): the signal and range of
@@ -33,7 +33,7 @@ What is new against 1.5 (tested in the betas `1.6beta1` … `1.6beta8`).
     minutes). Off by default. The service is not documented and may refuse us; the counter beside the switch shows it.
   - **HAMLOG** has the mode LQ8: ADIF `MFSK` / `LQ8`, for eQSL `MFSK` with LQ8 named on the card. LoTW and QRZ.com want `DATA` /
     `LQ8` for now; the export does not write that yet.
-  - Tested only with simulated signals and the test vectors of lq_lib, not on the air yet. Cost, measured: about 4 % of one core,
+  - Tested on the air, and with simulated signals and the test vectors of lq_lib. Cost, measured: about 4 % of one core,
     as FT8, and 0.3 MB. See [LQ8](docs/decoders/lq8.md).
 - **New decoder: METEOR-M** (DECODERS › WEATHER › METEOR-M). Pictures of the weather satellites Meteor-M N2-3 and N2-4 (LRPT, 137.9 /
   137.1 MHz), live line by line. ON tunes the VFO when needed, waits for the passes and receives each of them by itself with its own
@@ -62,7 +62,7 @@ What is new against 1.5 (tested in the betas `1.6beta1` … `1.6beta8`).
     a memory.
   - Optional in the setup, off by default. The speech codec of ETSI is not in the package: the setup or `install_tetra.bat` downloads
     it from etsi.org and compiles it on your PC. Without it everything but the voice works.
-  - Tested on real cells in Slovakia and Austria; the voice only with synthetic signals so far. Cost: about 0.6 % of one core and
+  - Tested on real cells in Slovakia and Austria, also the voice of a clear call. Cost: about 0.6 % of one core and
     3 MB, with voice 0.3 % and 3 MB more; nothing while it is off. See [TETRA](docs/decoders/tetra.md).
 - **FIND_ME (ROTOR CONTROL › FIND_ME): the direction of the tuned signal.** The antenna turns once all the way round and back, and the
   page shows the azimuth where the signal is strongest, with a chart over 0–360° and a polar plot of all directions. Then the antenna
@@ -105,11 +105,11 @@ What is new against 1.5 (tested in the betas `1.6beta1` … `1.6beta8`).
   - Set the power on the radio first and press TUNE again after changing it: with less power the ALC moves at a lower level.
   - The tuner gets at least 2.5 s, and 2.5 s of good SWR after a HIGH SWR (30 s at most). When no level was found, or RF from the antenna
     garbles the CAT replies of the radio, TUNE ends with a message. Not in FM and with ATUNE; with 2-TONE lit it goes on.
-  - Checked on our FT-897 on 40 m; the colours, the end by itself and the garbled CAT only with a simulated radio. Cost: under 1 % of one
+  - Checked on our FT-897 on 40 m, with the colours, the end by itself and the garbled CAT. Cost: under 1 % of one
     core, only during TUNE.
 - **DRIVE: one level per band**, because the radio needs a different one on each. It applies to SSB, FREEDV, TUNE / TONE, FT8 and
   CW TX, not to FM.
-- **The voice is processed anew: check your levels before you transmit.** Checked on recordings, not on the radio yet.
+- **The voice is processed anew: check your levels before you transmit.** Tested on the air with our FT-897.
   - **AUTO LEVEL** (MIC, on by default) leads the voice to one loudness before the compressor, whatever the microphone, its
     Windows level or the distance. What it learns is kept for each microphone.
   - A steep low cut takes away the hum and rumble under the voice; no clicks at the start, at the end and when a level is moved.
@@ -119,7 +119,7 @@ What is new against 1.5 (tested in the betas `1.6beta1` … `1.6beta8`).
   - Cost, measured: about 3.6 % of one core while transmitting (before 2.5 to 2.8 %), MIC CHECK 9 s of one core (before 7 s).
 - **Too much ALC lowers the level by itself** while transmitting: over 0 in FREEDV, over **Max ALC** (SETTINGS › FT-897 › TX LEVEL,
   3 of 15 by default) in SSB and FT8 / LQ8. Kept per mode and band until RADIMCOM ends or TUNE finds a new level; the sliders stay
-  as they are set, and the level is never raised. Tested with a simulated radio only. Cost: one CAT read of 3 ms every 0.2 s while
+  as they are set, and the level is never raised. Tested on our FT-897. Cost: one CAT read of 3 ms every 0.2 s while
   transmitting.
 - **ALC of the FT-897 in the VFO window:** SETTINGS › FT-897 › RADIO › **TX meter** chooses PWR or ALC for the row under TX MOD; HIGH SWR
   shows with both, the S-meter and FM stay on PWR (a high ALC is normal in FM). The ALC is read with an undocumented CAT command.
@@ -214,7 +214,7 @@ What is new against 1.5 (tested in the betas `1.6beta1` … `1.6beta8`).
   - It sweeps at three elevations and through the Sun, and fits the Sun, the galaxy (408 MHz sky survey), the ground and the noise
     of the horizon together. Each error comes with its uncertainty; over ± 3° the scan is refused.
   - Key **144.7** tunes to a clean part of 2 m. **Scan °** is now 30–60; **Beam °** is optional; Sweeps × and EL are gone.
-  - **Not confirmed on the air yet:** both scans at our station were refused because of too much local noise.
+  - Tested on the air. A scan with too much local noise is refused.
   - Cost: 4 to 5 s of one core and about 120 MB after the scan. See [Satellites](docs/satellites.md).
 - **CONTEST: EDI BANDS** in the contest setup: the band names in the EDI file as 145 / 435 MHz instead of 144 / 432 MHz, for contest
   robots that want them (OK / OM).

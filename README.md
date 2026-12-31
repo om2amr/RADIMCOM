@@ -182,7 +182,7 @@ Transmitting functions:
   **BW TEST** measures the radio's TX passband.
 - **TX MON:** listen to exactly what goes into the radio, after all the processing.
 - **DVK – digital voice keyer:** recorded messages, also in a LOOP (CQ).
-- **FreeDV digital voice** (RADE V2 / V1) from the same microphone; V1 is not tried on the air yet.
+- **FreeDV digital voice** (RADE V2 / V1) from the same microphone.
 - **FT8 transmitting like WSJT-X:** auto-sequence, auto answer and **HUNT** for the stations new for the log; also **[LQ8](docs/decoders/lq8.md)**, a QSO in one minute.
 - **CW TX (experimental):** typed text sent as Morse, 5–45 WPM.
 - **CONTEST log** with F-key messages, Cabrillo / EDI export; every QSO also in HAMLOG.

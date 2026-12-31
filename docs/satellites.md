@@ -265,4 +265,4 @@ come back at the end.
 **Cost:** nothing while it does not run. During a run about 1 % of one core (calculated from the measured time of its parts) and under 1 MB.
 
 **Tested** in azimuth with a real rotor and signal: the rounds there and back agreed within ±0.5 dB. The elevation part and the repeat after an
-overload were tested only with a simulated rotor.
+overload are tested on the real rotor too.

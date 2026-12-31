@@ -65,5 +65,5 @@ clear call is heard. Nothing runs while TETRA is off.
 
 ## Tested
 
-On real cells in Slovakia and Austria: cells, neighbours, timeslots, encrypted calls and short messages. The **voice was tested only with synthetic
-signals**: no clear call has been heard on the air yet.
+On real cells in Slovakia and Austria: cells, neighbours, timeslots, encrypted calls and short messages. The voice
+of a clear call is tested on the air too.

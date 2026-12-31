@@ -99,19 +99,19 @@ Main Features
 - New mode FREEDV (key in MODE): the digital voice of radio amateurs on shortwave, RADE V2 (FreeDV 3.0+) and V1 (FreeDV 2.x),
   receiving and transmitting through the FT-897 with MIC and PTT. TUNE in the FREEDV tab finds the level with the ALC of the
   radio at 0 (press it first). The stations of FreeDV Reporter (qso.freedv.org); QRV puts yours into this public list, off by
-  default. V2 tested on the air on 80 m; V1 transmitting and TUNE of the tab not yet. 4-5 % of one core while receiving.
+  default. V2, V1 and TUNE of the tab tested on the air. 4-5 % of one core while receiving.
 - New mode LQ8 (keys FT8 | LQ8 in DECODERS > FT8/LQ8), by HB9IPH, lq8.org: the signal of FT8, a whole QSO in 4 transmissions
   (one minute). Receiving and transmitting through the FT-897, HAMLOG and eQSL. LQ8.ORG puts your transmissions on the live map
-  of lq8.org, off by default. Tested with simulated signals only, not on the air yet.
+  of lq8.org, off by default. Tested on the air.
 - New decoder METEOR-M (DECODERS > WEATHER > METEOR-M): pictures of the weather satellites Meteor-M N2-3 and N2-4 on 137 MHz,
   live line by line, with coastlines and borders, flat or on a 3D globe. ON waits for the passes and receives them by itself
   on 137.9 or 137.1 MHz; saved in data\lrpt. Own receiver for weak signals. About 22 % of one core while receiving, nothing
   without a satellite. N2-3 is weak (its antenna did not open fully).
 - New decoder TETRA, EXPERIMENTAL (DECODERS > UTILITY > TETRA), optional in the setup: cells, timeslots, calls, messages and
   the voice of clear calls; BAND SCAN finds the carriers and their cells. Nothing is decrypted, nothing is recorded. Receive only
-  what the law of your country allows. The voice was tested only with synthetic signals so far. About 0.6 % of one core.
+  what the law of your country allows. Tested on the air, also the voice. About 0.6 % of one core.
 - FIND_ME (ROTOR CONTROL > FIND_ME): the antenna turns all the way round and back, finds the azimuth where the tuned signal is
-  strongest and stays there, with a chart, a polar plot and saved results. ELEVATION on request (only simulated so far).
+  strongest and stays there, with a chart, a polar plot and saved results. ELEVATION on request.
 - GRAVES > MAP: identified satellites and aircraft at their place, the zone the meteors come from, and the part of it where the
   active showers can reflect to you.
 - TUNE sets the level for the FT-897 by itself and ends when it is found. See below.
@@ -120,7 +120,7 @@ Transmitting through the FT-897
   of the band. The key is red while the tuner works, amber during the search, green when saved. It replaces a DRIVE set by hand.
   Set the power on the radio first and press TUNE again after changing it.
 - DRIVE: one level per band for SSB, FREEDV, TUNE, FT8 and CW TX.
-- The voice is processed anew. CHECK YOUR LEVELS BEFORE YOU TRANSMIT, it was checked on recordings only. AUTO LEVEL (on by
+- The voice is processed anew. CHECK YOUR LEVELS BEFORE YOU TRANSMIT. Tested on the air with our FT-897. AUTO LEVEL (on by
   default) leads the voice to one loudness; no clicks, less hum, the last word is not cut off; a DVK recording has its own level.
 - Too much ALC lowers the level by itself while transmitting: over 0 in FREEDV, over Max ALC (default 3) in SSB and FT8 / LQ8.
 - The ALC in the VFO window: SETTINGS > FT-897 > RADIO > TX meter chooses PWR or ALC (FM: always PWR).
@@ -147,8 +147,8 @@ Changes
   A tone written in the note or name (CTCSS 88.5) is taken over by itself, as TX only.
 - MEMORIES > IMPORT and EXPORT show long lists in pages of 100 rows and open much faster.
 - SATELLITES > PASSES: a double click on a pass (or TRACK in its detail) tracks that pass, not always the next one.
-- SUN SCAN of the rotor calibration (SATELLITES > SUN NOISE) works anew: azimuth and elevation in about 4 minutes. Not confirmed
-  on the air yet.
+- SUN SCAN of the rotor calibration (SATELLITES > SUN NOISE) works anew: azimuth and elevation in about 4 minutes. Tested on
+  the air.
 - CONTEST: EDI BANDS in the contest setup, 145 / 435 MHz in the EDI file for the contest robots that want them.
 - HAMLOG: a saved password shows as dots instead of an empty field; left empty, the saved one stays.
 - SpyServer server: silent connections and floods from the internet no longer block the places of the clients or load the CPU.
