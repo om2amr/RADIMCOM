@@ -7668,7 +7668,7 @@ function renderPktStations() {
 function pktMark(s) {
   if (!pktMap || s.lat === undefined) return;
   let mk = pktMarks.get(s.call);
-  const tip = `${s.call}${s.km !== undefined ? ` · ${s.km} km ${s.brg}°` : ""}<br>${escHtml(pktReport(s))}<br>${pktTime(s.last)} UTC`;
+  const tip = `${escHtml(s.call)}${s.km !== undefined ? ` · ${s.km} km ${s.brg}°` : ""}<br>${escHtml(pktReport(s))}<br>${pktTime(s.last)} UTC`;
   if (!mk) {
     mk = L.circleMarker([s.lat, s.lon], { radius: 6, color: "#000", weight: 1, fillColor: s.type === "weather" ? "#6cb8ff" : "#ffd84a", fillOpacity: 1 })
       .bindTooltip(escHtml(s.call), { permanent: true, direction: "right", offset: [6, 0], className: "pkt-label" })
@@ -23086,7 +23086,7 @@ function propChartsRender(d) {
     "Kp 0–2 quiet: best for the low bands and polar paths; 4 active; 5+ storm (G1+): the F2 layer drops (lower MUF), polar paths close, " +
     "absorption; aurora on 6 m / 2 m possible.");
   $("propXray").innerHTML = sdgBlk("X-RAY · LAST 48 HOURS", `<span class="v">${d.xray?.cls || "–"}<i>GOES 0.1–0.8 nm, log scale</i></span>` +
-    `<span class="prop-sub">last flare ${fl?.max || "–"}${fl?.max_t ? ` at ${propHM(fl.max_t)}` : ""}${last ? ` · ${last.date.slice(5)}: C${last.c} M${last.m} X${last.x}` : ""}</span>${propXraySvg(d)}`,
+    `<span class="prop-sub">last flare ${escHtml(fl?.max || "–")}${fl?.max_t ? ` at ${propHM(fl.max_t)}` : ""}${last ? ` · ${last.date.slice(5)}: C${last.c} M${last.m} X${last.x}` : ""}</span>${propXraySvg(d)}`,
     `${d.xray ? "lit" : "off"} ${xc === "X" ? "bad" : xc === "M" ? "warn" : ""} k-xr`,
     "GOES X-ray flux 0.1–0.8 nm and the flares of the last full day. An M or X flare ionises the D layer on the day side: " +
     "short-wave fade-out for minutes to hours, the low bands first (NOAA R scale).");
