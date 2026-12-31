@@ -35,11 +35,15 @@ def is_card(name):
 # stream plays it. One max(abs) per block, only while something plays.
 METER_HOLD_S = 0.3              # a peak is held this long, then the next block's peak replaces it
 METER_IDLE_S = 0.5              # no block for this long: no level (nothing is being sent)
-_meter = {"peak": 0.0, "held": 0.0, "at": 0.0}
+_meter = {"peak": 0.0, "held": 0.0, "at": 0.0, "src": None}
 
 
-def _measure(x, rate):
+def _measure(x, rate, src=None):
+    """One block given to the card by the player / stream src."""
     p, now, m = float(np.max(np.abs(x))) if len(x) else 0.0, time.monotonic(), _meter
+    if p == 0.0 and src is not m["src"] and now - m["at"] < METER_IDLE_S:
+        return      # MIC armed plays silence while another player sends: cut into its audio it looked like splatter
+    m["src"] = src
     if p >= m["peak"] or now - m["held"] > METER_HOLD_S:
         m["peak"], m["held"] = p, now
     m["at"] = now
@@ -139,6 +143,7 @@ class Player:
         self.last_error = ""
         self.last_end = ""          # "done", "stopped" or "error: ..."
         self.pos = 0                # samples of the current audio written to the card so far
+        self.trim_db = 0.0          # moves the level while it plays (TUNE, txauto.py), 0 again with the next play()
         self._swap = None           # (audio, frames) to go on with from pos (replace)
 
     @property
@@ -153,7 +158,7 @@ class Player:
             raise RuntimeError("already playing")
         audio = self._scaled(audio)
         self._stop.clear()
-        self.pos, self._swap = 0, None
+        self.pos, self._swap, self.trim_db = 0, None, 0.0
         self._thread = threading.Thread(target=self._run, args=(audio, start_at, on_done), name="txaudio", daemon=True)
         self._thread.start()
 
@@ -191,14 +196,20 @@ class Player:
                         break
                     self._stop.wait(min(left, 0.05))
             frames = self._frames(audio)
+            g_was = 1.0
             for i in range(0, len(frames), BLOCK):
                 if self._stop.is_set():
                     reason = "stopped"
                     break
                 if self._swap is not None:      # a late decode changed the message (replace)
                     (audio, frames), self._swap = self._swap, None
-                _measure(audio[i:i + BLOCK], self.rate)
-                stream.write(np.ascontiguousarray(frames[i:i + BLOCK]).tobytes())
+                x, y = audio[i:i + BLOCK], frames[i:i + BLOCK]
+                g = 10 ** (self.trim_db / 20)
+                if g != 1.0 or g_was != 1.0:
+                    k = np.linspace(g_was, g, len(x), dtype=np.float32)       # over one block: no click
+                    x, y, g_was = np.clip(x * k, -1.0, 1.0), np.clip(y * k[:, None], -1.0, 1.0), g
+                _measure(x, self.rate, self)
+                stream.write(np.ascontiguousarray(y).tobytes())
                 self.pos = i + BLOCK
         except Exception as e:  # noqa: BLE001
             reason = f"error: {e}"
@@ -221,6 +232,7 @@ class Stream:
     callback stream plays them after a jitter buffer of prefill_s. When the buffer runs dry it plays silence and waits
     for prefill_s again; more than max_s waiting drops the oldest (the delay never grows past it). gain_db scales it."""
     FRAMES = 480                # 10 ms at 48 kHz per callback
+    FADE_S = 0.005              # the sound begins, ends, is cut and changes its level with this ramp: no click, no splatter
 
     def __init__(self, device_name, gain_db=0.0, prefill_s=0.12, max_s=0.5):
         self.device = find(device_name, "output")
@@ -230,6 +242,10 @@ class Stream:
         self.prefill, self.max = int(prefill_s * self.rate), int(max_s * self.rate)
         self.buf = np.zeros(0, np.float32)
         self.priming = True
+        self.fade = max(1, int(self.FADE_S * self.rate))
+        self.up = 0.5 - 0.5 * np.cos(np.pi * np.arange(self.fade, dtype=np.float32) / self.fade)
+        self.g_was = self.gain      # the gain of the last sample written
+        self.join = False           # splice(): the next sound begins with the ramp
         self.underruns = 0
         self.lock = threading.Lock()
         self.pa = self.stream = None
@@ -249,32 +265,62 @@ class Stream:
         return self
 
     def write(self, x):
-        x = np.clip(np.asarray(x, np.float32) * self.gain, -1.0, 1.0)
+        x, g = np.asarray(x, np.float32), self.gain
+        if g != self.g_was and len(self.buf) and len(x) >= self.fade:      # the level was moved while it plays
+            k = np.full(len(x), g, np.float32)
+            k[:self.fade] = self.g_was + (g - self.g_was) * self.up
+        else:
+            k = g
+        self.g_was = g
+        if self.join and len(x) >= self.fade:
+            self.join, x = False, x.copy()
+            x[:self.fade] *= self.up
+        x = np.clip(x * k, -1.0, 1.0)
         with self.lock:
             self.buf = np.concatenate((self.buf, x))
             if len(self.buf) > self.max:
-                self.buf = self.buf[-self.prefill:]
+                old, self.buf = self.buf, self.buf[-self.prefill:].copy()
+                if len(self.buf) >= self.fade:
+                    self.buf[:self.fade] = old[:self.fade] * (1 - self.up) + self.buf[:self.fade] * self.up
 
     def buffered_s(self):
         return len(self.buf) / self.rate
 
+    def splice(self):
+        """What is written next does not continue the last sound (a new processing chain): 5 ms down, 5 ms up."""
+        with self.lock:
+            if len(self.buf) >= self.fade:
+                self.buf = self.buf.copy()
+                self.buf[-self.fade:] *= self.up[::-1]
+                self.join = True
+
     def take(self, n):
-        """The next n samples for the card (silence while priming or dry)."""
+        """The next n samples for the card (silence while priming or dry). A buffer that runs out within FADE_S after
+        them ends here: the fade is made of the sound itself, so nothing is left for a click."""
         with self.lock:
             if self.priming and len(self.buf) < self.prefill:
                 return np.zeros(n, np.float32)
+            if self.priming and len(self.buf) >= self.fade:
+                self.buf = self.buf.copy()
+                self.buf[:self.fade] *= self.up
             self.priming = False
             out = self.buf[:n]
-            self.buf = self.buf[n:]
-            if len(out) < n:
-                self.priming = True
-                self.underruns += 1
-                out = np.concatenate((out, np.zeros(n - len(out), np.float32)))
-            return out
+            if len(self.buf) >= n + self.fade:
+                self.buf = self.buf[n:]
+                return out
+            self.priming = True
+            self.underruns += 1
+            self.buf = self.buf[:0]
+            y = np.zeros(n, np.float32)
+            y[:len(out)] = out
+            m = min(self.fade, len(out))
+            if m:
+                y[len(out) - m:len(out)] *= self.up[::-1][-m:]
+            return y
 
     def _cb(self, in_data, frame_count, time_info, status):
         x = self.take(frame_count)
-        _measure(x, self.rate)
+        _measure(x, self.rate, self)
         if self.channels > 1:
             x = np.repeat(x[:, None], self.channels, axis=1)
         return x.tobytes(), self._continue
@@ -351,7 +397,7 @@ class BlockStream:
 
     def measure(self, x):
         """The level meter, AF FFT and TX MON for a block that was sent (mono, before the gain); not from play()."""
-        _measure(np.clip(x * self.gain, -1.0, 1.0), self.rate)
+        _measure(np.clip(x * self.gain, -1.0, 1.0), self.rate, self)
 
     def close(self):
         try:

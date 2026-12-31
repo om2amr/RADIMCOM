@@ -26,6 +26,10 @@
 - `port` is the port of that VFO's receiver. The page talks to it directly.
 - `config` is the VFO settings file. On first start it is created from `config.json` plus the values from `init`.
   After that each VFO remembers its own tuning, mode, filters, squelch, gain and ppm.
+- `"allowed_hosts": ["radio.example.org"]` (optional, beside `port`): names of your own under which you open RADIMCOM, for example
+  through a reverse proxy. An IP address, a name without a dot and names ending in `.local`, `.lan`, `.home`, `.internal`,
+  `.fritz.box` or `.ts.net` need no entry. Another name gets `403`, because a foreign web page could use it to control RADIMCOM.
+  A change works at once.
 
 ## SDR SOURCES: assigning sources to VFOs
 
@@ -155,7 +159,10 @@ share its owner.
 - **VFO window:** a mast icon with the number of clients, amber while a client controls the VFO; a click opens SETTINGS ›
   SPYSERVER. A change of the sample rate of the VFO disconnects the clients.
 - **Log:** every connection, rejection, disconnection, tuned frequency (held 3 s) and change by a controlling client in
-  `data\logs\spyserver` (daily files, UTC, all VFOs).
+  `data\logs\spyserver` (daily files, UTC, all VFOs). Attempts that are no SpyServer client (scanners of the internet) take at
+  most 60 lines a minute per VFO.
+- **Protection of the open port:** a connection that does not introduce itself within 30 s, or takes no data for 30 s, is
+  closed and its place is free again. More than 200 commands a second from one client are slowed down.
 - **Cost** (loopback test): full rate on the centre in 8 bit ~1.4 % of a CPU core per client (the bytes go out as they
   are), another frequency ~4 %, 600 kS/s in 16 bit ~10 % and 19 Mbit/s; the spectrum display ~2.5 % per VFO, ~0.2 % per
   client. 2.4 MS/s in 8 bit is about 38 Mbit/s of upload.
@@ -223,7 +230,7 @@ CB 26.960–27.410 MHz and PMR446 446.0–446.2 MHz. Your national band plan may
 
 The same disclaimer applies. SETTINGS › FT-897 (`data\rig.json`, the whole station) chooses the VFO the radio follows
 over CAT, the port and rate, PTT (OFF / CAT / RTS / DTR, off by default), the frequency calibration (Cal ppm) and the
-repeater shifts; FT8 TX AUDIO and MIC TX AUDIO set the sound card output to the DATA jack and the levels. See
+repeater shifts (page RADIO); the page TX LEVEL sets the sound card output to the DATA jack and all the levels. See
 [Yaesu FT-897](ft897.md).
 
 ## Dongle serial numbers: `eeprom_tool.py`

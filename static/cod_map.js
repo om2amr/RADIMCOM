@@ -230,10 +230,15 @@
     const p = leaving ? null : PAGES[codShownPage], box = p && $(p.box), pane = $("comPane");
     if (box && !box.hidden && box.closest("#codPane")) {
       if (!home) { home = document.createComment("comPane"); pane.before(home); }
-      if (pane.parentElement !== box) box.append(pane);
+      if (pane.parentElement !== box) {
+        pane.parentElement.classList.remove("com-here");
+        box.append(pane);
+        box.classList.add("com-here");             // hides the card's own map (cod_map.css)
+      }
       if (pane.hidden) pane.hidden = false;
       if (comCat !== p.cat) setCat(p.cat);
     } else if (home) {
+      pane.parentElement.classList.remove("com-here");
       home.replaceWith(pane);
       home = null;
       pane.hidden = bodyTab !== "com";

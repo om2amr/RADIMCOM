@@ -13,10 +13,10 @@ const DEC_CATS = [
     ["POSITION", ["adsb"]], ["DATALINK", ["acars", "vdl2", "hfdl"]]] },
   { id: "sea", title: "SEA", note: "Ships and maritime safety", color: "#2fd4b4", ico: "sea", groups: [
     ["POSITION", ["ais"]], ["SAFETY", ["navtex"]]] },
-  { id: "wx", title: "WEATHER", note: "Radiosondes and weather charts", color: "#d4e157", ico: "wx", groups: [
-    ["SONDES", ["sonde"]], ["CHARTS", ["wefax"]]] },
-  { id: "util", title: "UTILITY", note: "Pagers, sensors, radar, mobile cells, GPS", color: "#ff8a65", ico: "util", groups: [
-    ["PAGING", ["pocsag"]], ["SENSORS", ["ism"]], ["RADAR", ["meteor"]], ["MOBILE", ["cellscan"]], ["GNSS", ["gnss"]]] },
+  { id: "wx", title: "WEATHER", note: "Radiosondes, weather charts and satellite pictures", color: "#d4e157", ico: "wx", groups: [
+    ["SONDES", ["sonde"]], ["CHARTS", ["wefax", "lrpt"]]] },
+  { id: "util", title: "UTILITY", note: "Pagers, sensors, radar, mobile cells, TETRA, GPS", color: "#ff8a65", ico: "util", groups: [
+    ["PAGING", ["pocsag"]], ["SENSORS", ["ism"]], ["RADAR", ["meteor"]], ["MOBILE", ["cellscan", "tetra"]], ["GNSS", ["gnss"]]] },
 ];
 for (const c of DEC_CATS) c.keys = c.groups.flatMap(([, k]) => k);
 // the tile of a decoder: where it is heard, what it gives
@@ -30,9 +30,11 @@ const DEC_INFO = {
   vdl2: ["VHF 136 MHz", "Digital ACARS"], hfdl: ["HF 2 – 22 MHz", "Aircraft datalink over HF"],
   ais: ["161.975 · 162.025", "Ships, map"], navtex: ["518 · 490 kHz", "Maritime safety messages"],
   sonde: ["400 – 406 MHz", "Radiosondes: track, landing"], wefax: ["HF · DWD 7880 kHz", "Weather charts"],
+  lrpt: ["137.9 · 137.1 MHz", "Meteor-M satellite pictures"],
   pocsag: ["VHF · UHF", "Pager messages"], ism: ["433 · 868 MHz", "Weather stations, sensors"],
   meteor: ["143.050 MHz", "Meteor echoes of GRAVES"],
   cellscan: ["700 – 960 MHz", "GSM, LTE, NB-IoT: cell info"],
+  tetra: ["380 – 470 MHz", "TETRA: cell, clear calls, SDS"],
   gnss: ["1575.42 MHz", "GPS: position, time, satellites"],
 };
 // line icons of the category panels (16 × 16, as SDG_ICO)

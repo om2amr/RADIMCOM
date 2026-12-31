@@ -55,6 +55,7 @@ SECRETS = ("cluster_password", "qrz_password", "lotw_password", "qrzlog_key", "e
 QRZ_URL = "https://xmldata.qrz.com/xml/current/"
 QRZ_KEEP_S = 30 * 86400       # a callsign looked up again after this
 QRZ_MISS_S = 86400            # "not found" remembered this long
+QRZ_REFUSED_S = 1800          # a refused login is not sent again by the lookups for this long: QRZ.com blocks after a few
 # band edges (MHz) for the band of a frequency
 BANDS = (("2190m", .1357, .1378), ("630m", .472, .479), ("160m", 1.8, 2.0), ("80m", 3.5, 4.0), ("60m", 5.06, 5.45),
          ("40m", 7.0, 7.3), ("30m", 10.1, 10.15), ("20m", 14.0, 14.35), ("17m", 18.068, 18.168), ("15m", 21.0, 21.45),
@@ -62,8 +63,9 @@ BANDS = (("2190m", .1357, .1378), ("630m", .472, .479), ("160m", 1.8, 2.0), ("80
          ("1.25m", 222.0, 225.0), ("70cm", 420.0, 450.0), ("33cm", 902.0, 928.0), ("23cm", 1240.0, 1300.0),
          ("13cm", 2300.0, 2450.0), ("9cm", 3300.0, 3500.0), ("6cm", 5650.0, 5925.0), ("3cm", 10000.0, 10500.0))
 # ADIF mode / submode of the modes typed in the tab (the rest is its own ADIF mode)
-ADIF_MODE = {"FT4": ("MFSK", "FT4"), "JS8": ("MFSK", "JS8"), "Q65": ("MFSK", "Q65"), "PSK31": ("PSK", "PSK31"),
-             "PSK63": ("PSK", "PSK63"), "USB": ("SSB", "USB"), "LSB": ("SSB", "LSB")}
+ADIF_MODE = {"FT4": ("MFSK", "FT4"), "LQ8": ("MFSK", "LQ8"), "JS8": ("MFSK", "JS8"), "Q65": ("MFSK", "Q65"), "PSK31": ("PSK", "PSK31"),
+             "PSK63": ("PSK", "PSK63"), "USB": ("SSB", "USB"), "LSB": ("SSB", "LSB"),
+             "FREEDV": ("DIGITALVOICE", "FREEDV")}
 
 _lock = threading.RLock()
 _synced = [0.0]
@@ -188,8 +190,12 @@ def _clean(f, here=None, my_grid=""):
             r[b] = band_of(r[fq])
     if r.get("sat_name") and not r.get("prop_mode"):
         r["prop_mode"] = "SAT"
-    if r.get("mode") == "MFSK" and r.get("submode") in ("FT4", "JS8", "Q65"):
+    if r.get("mode") == "MFSK" and r.get("submode") in ("FT4", "JS8", "Q65", "LQ8"):
         r["mode"], r["submode"] = r["submode"], ""        # shown as FT4 / JS8 / Q65, written back as MFSK on export
+    if r.get("mode") == "DATA" and r.get("submode") == "LQ8":   # LQ8 as LoTW and QRZ.com take it (2026-12)
+        r["mode"], r["submode"] = "LQ8", ""
+    if r.get("mode") == "DIGITALVOICE" and r.get("submode") == "FREEDV":
+        r["mode"], r["submode"] = "FREEDV", ""
     if r.get("mode") == "SSB" and r.get("submode") in ("USB", "LSB"):
         r["submode"] = ""
     if r.get("gridsquare") and (not r.get("distance") or not r.get("ant_az")) and here:
@@ -205,8 +211,11 @@ def _clean(f, here=None, my_grid=""):
 def _find_dup(c, r, ts):
     if not r.get("call") or ts is None:
         return None
-    row = c.execute("SELECT id FROM qso WHERE call=? AND IFNULL(band,'')=? AND IFNULL(mode,'')=? AND ABS(ts-?)<=? LIMIT 1",
-                    (r["call"], r.get("band", ""), r.get("mode", ""), ts, DUP_S)).fetchone()
+    mode = r.get("mode", "")
+    # an LQ8 QSO comes back from eQSL / POTA as MFSK without a submode
+    also = {"LQ8": "MFSK", "MFSK": "LQ8"}.get(mode, mode) if not r.get("submode") else mode
+    row = c.execute("SELECT id FROM qso WHERE call=? AND IFNULL(band,'')=? AND (IFNULL(mode,'')=? OR (mode=? AND IFNULL(submode,'')=''))"
+                    " AND ABS(ts-?)<=? LIMIT 1", (r["call"], r.get("band", ""), mode, also, ts, DUP_S)).fetchone()
     return row["id"] if row else None
 
 
@@ -557,7 +566,12 @@ def eqsl_upload_one(cfg, row):
     import urllib.parse
     if not cfg.get("eqsl_user") or not cfg.get("eqsl_password"):
         raise ValueError("enter the eQSL login and password")
-    adif = f"<adif_ver:5>3.1.4 <programid:8>RADIMCOM <eoh> {_adif_record(row, EQSL_FIELDS)}"
+    fields = EQSL_FIELDS
+    if row.get("mode") == "LQ8":                   # not in eQSL's list yet: MFSK without a submode (lq8.org, 2026-12)
+        # what it really was goes on the card as its message (COMMENT is not printed by eQSL)
+        row = dict(row, mode="MFSK", qslmsg="LQ8 digital mode - https://lq8.org")
+        fields = [k for k in EQSL_FIELDS if k != "submode"] + ["qslmsg"]
+    adif = f"<adif_ver:5>3.1.4 <programid:8>RADIMCOM <eoh> {_adif_record(row, fields)}"
     q = urllib.parse.urlencode({"ADIFData": adif, "EQSL_USER": cfg["eqsl_user"], "EQSL_PSWD": cfg["eqsl_password"]})
     try:
         page = _http(f"{EQSL_URL}?{q}", timeout=60)
@@ -984,7 +998,7 @@ def set_follow(path, on):
 # Without the XML Logbook Data subscription QRZ.com answers only the name, town and country; with it also the grid,
 # zones, QSL manager, photo. One HTTPS request per new callsign; the answers are kept in the table "callbook".
 
-_qrz = {"key": "", "sub": "", "error": ""}
+_qrz = {"key": "", "sub": "", "error": "", "wait": 0.0}      # wait: no login before this (monotonic), after a refused one
 QRZ_FIELDS = ("call", "fname", "name", "nickname", "addr1", "addr2", "state", "zip", "country", "land", "grid", "lat", "lon",
               "cqzone", "ituzone", "iota", "dxcc", "qslmgr", "email", "url", "image", "class", "born", "lotw", "eqsl", "mqsl",
               "aliases", "xref")
@@ -1015,16 +1029,18 @@ def _qrz_get(params):
 def _qrz_login(cfg):
     if not cfg.get("qrz_user") or not cfg.get("qrz_password"):
         raise ValueError("enter the QRZ.com login and password (HAMLOG › QRZ)")
+    if time.monotonic() < _qrz["wait"]:
+        raise ValueError(f"QRZ.com: {_qrz['error']} (not tried again: check the login, then TEST LOGIN, HAMLOG › QRZ)")
     s = _qrz_get({"username": cfg["qrz_user"], "password": cfg["qrz_password"], "agent": "RADIMCOM"})["session"]
     if not s.get("key"):
-        _qrz.update(key="", error=s.get("error") or "QRZ.com: no session")
+        _qrz.update(key="", error=s.get("error") or "no session", wait=time.monotonic() + QRZ_REFUSED_S)
         raise ValueError(f"QRZ.com: {_qrz['error']}")
-    _qrz.update(key=s["key"], sub=s.get("subexp", ""), error="")
+    _qrz.update(key=s["key"], sub=s.get("subexp", ""), error="", wait=0.0)
     return s
 
 
 def qrz_test():
-    _qrz["key"] = ""
+    _qrz.update(key="", wait=0.0)
     s = _qrz_login(load_cfg())
     return {"ok": True, "sub": s.get("subexp", ""), "count": s.get("count", ""), "message": s.get("message", "")}
 
@@ -1303,7 +1319,7 @@ def register(app):
                 for k in ("qrz_user", "qrz_password"):
                     if k in b:
                         c[k] = str(b[k]).strip()[:80]
-                        _qrz["key"] = ""          # log in again with the new login
+                        _qrz.update(key="", wait=0.0)     # log in again with the new login
                 for k in ("lotw_user", "lotw_password", "qrzlog_key", "eqsl_user", "eqsl_password"):
                     if k in b:
                         c[k] = str(b[k]).strip()[:80]

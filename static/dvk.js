@@ -5,7 +5,7 @@
 // The key: a click sends the message marked in KEY (the server feeds it to MIC TX's chain while this page keys PTT, as
 // TUNE does: app.js's ptt object with dvk: true), another click, PTT or SPACE stops it. A right click switches DVK /
 // DVK LOOP; LOOP sends it again after the pause until stopped, at most DVK_LOOP_MAX_S.
-// Recording: the microphone of this page (MIC TX AUDIO › Input) at MIC TX's capture rate, kept as it came; PLAY: the
+// Recording: the microphone of this page (SETTINGS › FT-897 › MIC › Input) at MIC TX's capture rate, kept as it came; PLAY: the
 // server renders it as MIC / AM / USB / LSB / FM (micsetup.playback, as MIC CHECK's PLAY). Nothing runs while idle.
 
 const DVK_LOOP_MAX_S = 600;
@@ -49,7 +49,7 @@ async function dvkStart() {
   try {
     dvk = await micApi(v.base, "/api/dvk", { cmd: "play" });
     // the monitor: the message as a receiver in the sending mode hears it, loaded now, played with the voice (dvkPoll)
-    const mon = dvk.mode && dvk.sel ? new Audio(`${v.base}/api/dvk/play?id=${dvk.sel}&what=${dvk.mode}&t=${Date.now()}`) : null;
+    const mon = dvk.mode && dvk.sel ? new Audio(`${v.base}/api/dvk/play?id=${dvk.sel}&what=${dvk.mode === "freedv" ? "mic" : dvk.mode}&t=${Date.now()}`) : null;
     if (mon) mon.preload = "auto";
     let r = null;
     for (let i = 0; i < 20; i++) {             // the radio goes to DIG / PKT first (~0.1–0.5 s), as TUNE

@@ -11,7 +11,7 @@ import datetime
 
 import hamlog
 
-DB_MODES = ("FT8", "FT4", "JT65", "JT9", "Q65", "MSK144", "JS8", "FST4", "WSPR")   # reports in dB
+DB_MODES = ("FT8", "FT4", "LQ8", "JT65", "JT9", "Q65", "MSK144", "JS8", "FST4", "WSPR")   # reports in dB
 DIST_EDGES = (500, 1000, 2000, 3000, 5000, 8000, 12000, 16000)                     # km; the last bucket is "more"
 
 

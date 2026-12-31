@@ -27,6 +27,7 @@ from paths import data
 HTTPS_PORT_OFFSET = 1000
 DIR = data("tls")
 CERT, KEY, META = os.path.join(DIR, "cert.pem"), os.path.join(DIR, "key.pem"), os.path.join(DIR, "names.json")
+servers = []             # the running servers of this process, for close_all()
 
 
 def https_port(port):
@@ -219,5 +220,29 @@ def start(app, port, host="0.0.0.0", make=True):
     except (OSError, ssl.SSLError) as e:
         print(f"HTTPS: port {hp} not started: {e}")
         return None
-    threading.Thread(target=srv.serve_forever, name=f"https_{hp}", daemon=True).start()
+    servers.append(srv)
+    threading.Thread(target=_run, args=(srv,), name=f"https_{hp}", daemon=True).start()
     return hp
+
+
+def _run(srv):
+    try:
+        srv.serve_forever()
+    except OSError:
+        if srv.socket.fileno() != -1:       # -1: closed by close_all(), the normal end
+            raise
+
+
+def serve(app, port, host="0.0.0.0"):
+    """Serves app over HTTP until close_all(), like app.run(), which does not give out its server."""
+    from werkzeug.serving import make_server
+    srv = make_server(host, int(port), app, threaded=True)
+    servers.append(srv)
+    srv.log_startup()
+    _run(srv)
+
+
+def close_all():
+    """Frees the ports: no new connections, the requests that run are left alone."""
+    for srv in servers:
+        srv.socket.close()

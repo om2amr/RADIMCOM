@@ -57,10 +57,13 @@ function micTxStatus(s) {
   k.setAttribute("aria-pressed", armed ? "true" : "false");
   k.title = !micTx ? "MIC: transmit the microphone through the FT-897 (select the VFO it follows, SETTINGS › FT-897)"
     : armed && !micMine && !micTx.tune_armed ? "MIC armed by another RADIMCOM page: its microphone is transmitted; click to disarm"
-    : armed ? `MIC armed: PTT / SPACE transmits this page's microphone (USB and LSB as DIG, FM as PKT)${micTx.sub ? ` — FM with ${micTx.sub} (TSQ-C / TSQ-D)` : ""}; click to disarm`
-    : "MIC: click to arm — the radio goes to DIG (USB, LSB) or PKT (FM) and PTT / SPACE transmits this page's microphone";
+    : armed ? `MIC armed: PTT / SPACE transmits this page's microphone (USB, LSB and FREEDV as DIG, FM as PKT)${micTx.sub ? ` — FM with ${micTx.sub} (TSQ-C / TSQ-D)` : ""}; click to disarm${micTx.tone ? `\n!!! ${micTx.two ? "2-TONE" : "TONE"} is lit in SETTINGS › FT-897 › TX LEVEL: PTT sends the tone, not the voice` : ""}`
+    : "MIC: click to arm — the radio goes to DIG (USB, LSB, FREEDV) or PKT (FM) and PTT / SPACE transmits this page's microphone";
   micToneKeys();
+  tuneAu = s.tx_auto || null;
+  tuneSwr = !!s.rig_high_swr;
   tuneRender();
+  tuneDone(tuneAu);
   if (micSend && micSend.test) return;         // TEST holds the microphone (SETTINGS)
   if (armed && micCap && micCap.rate !== micTx.in_rate) micClose();
   if (armed && micMine && !micCap && !micTx.tune_armed) micOpen(micTx.in_rate);   // armed by TUNE: no microphone
@@ -301,7 +304,7 @@ function micPaint(cv, s) {
   }
 }
 
-// ---------- SETTINGS › FT-897 › MIC TX AUDIO › the voice band dragged in the spectrum ----------
+// ---------- SETTINGS › FT-897 › MIC › the voice band dragged in the spectrum ----------
 let micBandLim = { low_hz: [100, 500], high_hz: [2000, 3000] }, micBandDrag = null;
 function micBandAt(cv, ev) {
   const r = cv.getBoundingClientRect(), f = (ev.clientX - r.left) / r.width * 3000;
@@ -333,7 +336,7 @@ function micBandRepaint() {
   const end = () => {
     if (!micBandDrag) return;
     micBandDrag = null;
-    if (micSend && micSend.test) micTxSave();
+    if (micSend && micSend.test) micTxSave("mic");
   };
   cv.addEventListener("pointerup", end);
   cv.addEventListener("pointercancel", end);
@@ -345,29 +348,41 @@ function micBandRepaint() {
 // The PTT keepalive is app.js's ptt object with tune: true, so the mute, TX in the VFO window and pttUp work as for PTT.
 const TUNE_MAX_S = 30;
 let tuneBusy = false;
+let tuneAu = null;         // "tx_auto" of the last status: the search of the level (txauto.py)
+let tuneSwr = false;       // the radio flags HIGH SWR now: the antenna tuner is not done
 
 function tuneRender() {
   const k = $("tuneKey");
   if (!k) return;
   const on = !!(ptt && ptt.tune), mode = active && active.st ? active.st.mode : "";
   k.classList.toggle("on", on || tuneBusy);
+  k.classList.toggle("lev-search", on && !tuneSwr && !!tuneAu && tuneAu.state === "search");   // the colours of DRV in the TX MOD row
+  k.classList.toggle("lev-ok", on && !tuneSwr && !!tuneAu && tuneAu.state === "done");
   k.classList.toggle("idle", !micTx);
   k.setAttribute("aria-pressed", on ? "true" : "false");
+  const fk = $("fdvTune"), fon = on && !!ptt.fdv;            // TUNE of the FREEDV tab
+  fk.classList.toggle("on", fon);
+  fk.title = fon ? "TUNE: transmitting — click (or SPACE) to stop"
+    : `TUNE: a steady 1 kHz tone with the peak of FREEDV, at most ${TUNE_MAX_S} s. It waits for the antenna tuner, then finds the most power with the ALC of the FT-897 at 0 and saves it as the FREEDV level (SETTINGS › FT-897 › TX LEVEL) and ends; DRIVE does not change` +
+      (micTx ? "" : "\nThe FT-897 does not follow this VFO (SETTINGS › FT-897)");
   if (typeof atuneRender === "function" && atuneRender(k)) return;   // ATUNE (static/atune.js)
   k.title = !micTx ? "TUNE: key the FT-897 for an antenna tuner (select the VFO it follows, SETTINGS › FT-897)"
     : on ? "TUNE: transmitting — click (or SPACE) to stop"
-    : `TUNE: click to key the FT-897 for an antenna tuner, at most ${TUNE_MAX_S} s — USB / LSB a steady 1 kHz tone ` +
-      `(the TONE level of SETTINGS › FT-897 › AUDIO › MIC TX AUDIO), FM the bare carrier` + (mode ? ` (the VFO is ${mode})` : "") + "\nRight click: ATUNE (the whole ham band, for a tuner with memories)";
+    : `TUNE: click to key the FT-897 for an antenna tuner, at most ${TUNE_MAX_S} s — USB / LSB ${micTx.tone && micTx.two ? "700 + 1900 Hz (2-TONE is lit)" : "a steady 1 kHz tone"} ` +
+      `(the TONE level of SETTINGS › FT-897 › TX LEVEL), FM the bare carrier` + (mode ? ` (the VFO is ${mode})` : "") +
+      "\nAmber: looks for the best DRIVE; green: found and saved, TUNE ends by itself after 1 s (not with 2-TONE lit)\nRight click: ATUNE (the whole ham band, for a tuner with memories)";
 }
 
-async function tuneStart() {
-  if (ptt || tuneBusy) return;
+/** fdv: TUNE of the FREEDV tab (the FREEDV level with the ALC at 0, in place of DRIVE). */
+async function tuneStart(fdv = false) {
+  if (ptt || tuneBusy || (typeof atuneRun !== "undefined" && atuneRun)) return;
   if (!micTx) { adError("TUNE: the FT-897 does not follow this VFO (SETTINGS › FT-897)"); return; }
   const v = active;
   tuneBusy = true;
+  tuneAu = null;           // the result of the TUNE before is not the one of this
   tuneRender();
   try {
-    await micApi(v.base, "/api/mictx", { tune: true });
+    await micApi(v.base, "/api/mictx", fdv ? { tune: true, fdv: true } : { tune: true });
     let r = null;
     for (let i = 0; i < 15; i++) {              // the radio goes to DIG / PKT first (~0.1–0.5 s)
       r = await pttSend(v, true);
@@ -377,7 +392,7 @@ async function tuneStart() {
     }
     if (!r || r.error) throw new Error(r ? r.error : "no answer");
     if (ptt || active !== v) { pttSend(v, false); throw new Error("stopped"); }
-    ptt = { v, tune: true, timer: setInterval(() => pttSend(v, true), 300),
+    ptt = { v, tune: true, fdv, timer: setInterval(() => pttSend(v, true), 300),
       stop: setTimeout(() => { if (ptt && ptt.tune) pttUp(); }, TUNE_MAX_S * 1000) };
     renderTx();
   } catch (e) {
@@ -402,6 +417,26 @@ if (tuneKeyEl) tuneKeyEl.addEventListener("click", () => {
   else if (typeof atuneClick === "function" && atuneClick()) return;   // ATUNE (static/atune.js)
   else tuneStart();
 });
+$("fdvTune").addEventListener("click", () => { if (ptt && ptt.tune) pttUp(); else tuneStart(true); });
+
+/** The level is found (DRV / FDV green) and saved, or the search failed (txmeter.js tells why): TUNE ends. With 2-TONE lit it goes on, its two tones come only now.
+ *  The FREEDV level also goes to the slider of TX LEVEL (read once, when SETTINGS opens). */
+const TUNE_SHOW_MS = 1000;      // the level found stays to be read for this long
+const TUNE_SWR_MS = 2500;       // HIGH SWR came back: the tuner gets this much more, again and again (TUNE_MAX_S ends it)
+let tuneSeen = 0;
+function tuneDone(au) {
+  if (!au || !["done", "fail"].includes(au.state) || au.t === tuneSeen) return;
+  tuneSeen = au.t;
+  const p = ptt;
+  const end = () => {
+    if (ptt !== p) return;
+    if (tuneSwr && !au.bad_cat) setTimeout(end, TUNE_SWR_MS); else pttUp();
+  };
+  if (p && p.tune && (p.fdv || !(micTx && micTx.two))) setTimeout(end, TUNE_SHOW_MS);
+  if (au.what !== "FDV" || au.state !== "done") return;
+  $("micTxFdv").value = au.db;
+  micSlOut();
+}
 
 const micKeyEl = document.getElementById("micKey");
 if (micKeyEl) micKeyEl.addEventListener("click", () => {
@@ -409,8 +444,8 @@ if (micKeyEl) micKeyEl.addEventListener("click", () => {
   micArm(!micTx.armed);
 });
 
-// ---------- SETTINGS › FT-897 › MIC TX AUDIO ----------
-const MIC_FIELDS = { micTxMic: "mic_db", micTxComp: "comp_db", micTxClip: "clip_db", micTxTreble: "treble_db", micTxFmComp: "fm_comp_db", micTxFmTreble: "fm_treble_db", micTxSsb: "ssb_db", micTxFm: "fm_db", micTxLow: "low_hz", micTxHigh: "high_hz", micTxDexp: "dexp_db", micTxDexpDepth: "dexp_depth_db", micTxNrLevel: "nr_level" };
+// ---------- SETTINGS › FT-897 › MIC, FM (and the levels of TX LEVEL, static/txlevel.js) ----------
+const MIC_FIELDS = { micTxMic: "mic_db", micTxComp: "comp_db", micTxClip: "clip_db", micTxTreble: "treble_db", micTxFmComp: "fm_comp_db", micTxFmTreble: "fm_treble_db", micTxSsb: "ssb_db", micTxFm: "fm_db", micTxFdv: "fdv_level_db", micTxLow: "low_hz", micTxHigh: "high_hz", micTxDexp: "dexp_db", micTxDexpDepth: "dexp_depth_db", micTxNrLevel: "nr_level" };
 
 async function micTxSetLoad() {
   try {
@@ -424,16 +459,20 @@ async function micTxSetLoad() {
     $("micTxNr").value = d.cfg.nr || "";
     micSlOut();
     $("micTxPre").checked = !!d.cfg.preemph;
+    $("micTxAuto").checked = !!d.cfg.auto_level;
+    micDriveLoad();
     micDevList();
     $("micTxSetMsg").textContent = "";
     requestAnimationFrame(micBandRepaint);
   } catch (e) { $("micTxSetMsg").textContent = e.message; }
 }
 
-async function micTxSave() {
-  const msg = $("micTxSetMsg");
-  const body = { preemph: $("micTxPre").checked, nr: $("micTxNr").value };
-  for (const [id, k] of Object.entries(MIC_FIELDS)) body[k] = Number($(id).value);
+/** SAVE of MIC (what = "mic") or of FM ("fm"): only the settings of that page; the levels are saved at once (txlevel.js). */
+const MIC_FM_IDS = ["micTxFmComp", "micTxFmTreble"], MIC_LEVEL_IDS = ["micTxSsb", "micTxFm", "micTxFdv"];
+async function micTxSave(what) {
+  const fm = what === "fm", msg = $(fm ? "micFmMsg" : "micTxSetMsg");
+  const body = fm ? { preemph: $("micTxPre").checked } : { nr: $("micTxNr").value };
+  for (const [id, k] of Object.entries(MIC_FIELDS)) if (!MIC_LEVEL_IDS.includes(id) && MIC_FM_IDS.includes(id) === fm) body[k] = Number($(id).value);
   try {
     await micApi(vbase, "/api/mictx/settings", body);
     msg.textContent = "Saved";
@@ -441,10 +480,11 @@ async function micTxSave() {
   msg.title = msg.textContent;
   setTimeout(() => { msg.textContent = ""; }, 3000);
 }
-$("micTxSave").addEventListener("click", micTxSave);
+$("micTxSave").addEventListener("click", () => micTxSave("mic"));
+$("micFmSave").addEventListener("click", () => micTxSave("fm"));
 /** The value beside each slider (dB, signed). */
 function micSlOut() {
-  for (const id of ["micTxMic", "micTxComp", "micTxClip", "micTxTreble", "micTxFmComp", "micTxFmTreble", "micTxSsb", "micTxFm", "micTxDexp"]) {
+  for (const id of ["micTxMic", "micTxComp", "micTxClip", "micTxTreble", "micTxFmComp", "micTxFmTreble", "micTxSsb", "micTxFm", "micTxFdv", "micTxDexp"]) {
     const v = Number($(id).value);
     $(id + "V").textContent = `${v > 0 ? "+" : ""}${v} dB`;
   }
@@ -455,9 +495,36 @@ function micSlOut() {
   $("micTxNrLevelV").textContent = nr ? `${Math.round(3 + 2.7 * lv)} dB` : "OFF";
   $("micTxNrLevel").disabled = !nr;
 }
-$("micTxSetB").addEventListener("input", (e) => { if (e.target.type === "range" || e.target.id === "micTxNr") micSlOut(); });
+for (const id of ["micTxSetB", "micFmB", "txLevB"]) $(id).addEventListener("input", (e) => { if (e.target.type === "range" || e.target.id === "micTxNr") micSlOut(); });
 // while TEST runs, every change is saved at once, so it is heard (seen) in the meter right away
-$("micTxSetB").addEventListener("change", (e) => { if (micSend && micSend.test && e.target.matches("input, #micTxNr")) micTxSave(); });
+$("micTxSetB").addEventListener("change", (e) => { if (micSend && micSend.test && e.target.matches("input, #micTxNr")) micTxSave("mic"); });
+$("micFmB").addEventListener("change", () => { if (micSend && micSend.test) micTxSave("fm"); });
+
+// ---------- DRIVE of the band (txdrive.py): saved at once, not with SAVE; while TUNE sends it works at once ----------
+let micDrive = null;
+function micDriveShow(d) {
+  micDrive = d;
+  const el = $("micTxDrive"), busy = document.activeElement === el && el.matches(":active");
+  $("micTxDriveL").textContent = d && d.band ? `DRIVE ${d.band}` : "DRIVE";
+  el.disabled = !(d && d.band);
+  if (busy) return;                           // being dragged
+  el.value = d ? d.db : 0;
+  $("micTxDriveV").textContent = d && d.set ? `${d.db} dB` : "–";
+}
+async function micDriveLoad() {
+  try { micDriveShow(await micApi(vbase, "/api/txdrive")); } catch { micDriveShow(null); }
+}
+let micDriveT = 0;
+$("micTxDrive").addEventListener("input", () => {
+  const el = $("micTxDrive"), band = micDrive && micDrive.band;
+  $("micTxDriveV").textContent = `${Number(el.value)} dB`;
+  clearTimeout(micDriveT);
+  micDriveT = setTimeout(async () => {
+    try { micDriveShow(await micApi(vbase, "/api/txdrive", { band, db: Number(el.value) })); }
+    catch (e) { txLevMsg(e.message); }
+  }, 120);
+});
+setInterval(() => { if (typeof rigPanelOpen === "function" && rigPanelOpen() && micTx) micDriveLoad(); }, 2000);   // the band changes
 
 // ---------- Input: which microphone of this PC (kept by this browser, not by the station) ----------
 const MIC_DEV_KEY = "mic_tx_dev";
@@ -513,13 +580,13 @@ function micTestStop(keepMic) {
 
 /** TONE / 2-TONE keys: one of them or none (two = 2-TONE). */
 async function micToneSet(two) {
-  if (!micTx) { $("micTxSetMsg").textContent = `${two ? "2-TONE" : "TONE"}: select the VFO the FT-897 follows`; return; }
+  if (!micTx) { txLevMsg(`${two ? "2-TONE" : "TONE"}: select the VFO the FT-897 follows`); return; }
   const on = !(micTx.tone && !!micTx.two === two);           // the lit key again: off; the other key: switch to it
   try {
     const d = await micApi(vbase, "/api/mictx", { tone: on, two });
     micTx = Object.assign({}, micTx, d);
     micToneKeys();
-  } catch (e) { $("micTxSetMsg").textContent = e.message; }
+  } catch (e) { txLevMsg(e.message); }
 }
 function micToneKeys() {
   $("micTone").classList.toggle("on", !!(micTx && micTx.tone && !micTx.two));

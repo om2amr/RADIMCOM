@@ -62,6 +62,8 @@ en.Extras=Optional:
 en.Broker=Built-in MQTT broker (instead of a separate one such as Mosquitto)
 en.Rpi=Files for a Raspberry Pi with remote dongles (install script, rtltcp-manager, its updates)
 en.Dsd=Download the DSD-FME decoder (DSD mode, digital voice; shows a patent notice)
+en.Tetra=TETRA decoder (EXPERIMENTAL; shows a legal notice, downloads the speech codec from ETSI)
+en.TetraNotice=TETRA decoder (EXPERIMENTAL): please read%n%n- TETRA networks are private radio networks. "Not encrypted" does not mean "public": in many countries it is forbidden to listen to transmissions that are not meant for you, or to record, use or pass on what was heard. Find out what the law of your country allows and receive only what you are allowed to. The decision and the responsibility are yours.%n%n- RADIMCOM does not decrypt anything. Encrypted calls stay muted.%n%n- The speech codec is the property of ETSI and may be covered by patents; using it may require a licence in your country. It is not part of RADIMCOM: the setup downloads its source code from etsi.org and compiles it on this PC.%n%n- It is experimental, without any warranty.%n%nDo you accept this and want to install the TETRA decoder?
 en.Autostart=Start RADIMCOM with Windows (in the tray)
 en.SdrSetup=Configure the SDR dongles and start RADIMCOM (connect the dongles first)
 en.Launch=Start RADIMCOM
@@ -87,6 +89,8 @@ sk.Extras=Voliteľné:
 sk.Broker=Vstavaný MQTT broker (namiesto samostatného, napr. Mosquitto)
 sk.Rpi=Súbory pre Raspberry Pi so vzdialenými donglami (inštalačný skript, rtltcp-manager, jeho aktualizácie)
 sk.Dsd=Stiahnuť dekodér DSD-FME (režim DSD, digitálny hlas; zobrazí upozornenie na patenty)
+sk.Tetra=Dekodér TETRA (EXPERIMENTÁLNY; zobrazí právne upozornenie, stiahne rečový kodek z ETSI)
+sk.TetraNotice=Dekodér TETRA (EXPERIMENTÁLNY): prečítajte si%n%n- Siete TETRA sú neverejné rádiové siete. „Nešifrované“ neznamená „verejné“: v mnohých krajinách je zakázané počúvať vysielanie, ktoré vám nie je určené, alebo nahrávať, využívať či šíriť, čo ste počuli. Zistite si, čo dovoľuje zákon vašej krajiny, a prijímajte len to, čo smiete. Rozhodnutie a zodpovednosť sú na vás.%n%n- RADIMCOM nič nedešifruje. Šifrované hovory zostanú stíšené.%n%n- Rečový kodek je majetkom ETSI a môžu sa naň vzťahovať patenty; na jeho použitie môže byť vo vašej krajine potrebná licencia. Nie je súčasťou RADIMCOM: inštalátor stiahne jeho zdrojový kód z etsi.org a preloží ho na tomto PC.%n%n- Je experimentálny, bez akejkoľvek záruky.%n%nSúhlasíte s tým a chcete nainštalovať dekodér TETRA?
 sk.Autostart=Spúšťať RADIMCOM so štartom Windows (v oblasti oznámení)
 sk.SdrSetup=Nastaviť SDR dongly a spustiť RADIMCOM (najprv dongly pripojte)
 sk.Launch=Spustiť RADIMCOM
@@ -112,6 +116,8 @@ cs.Extras=Volitelné:
 cs.Broker=Vestavěný MQTT broker (místo samostatného, např. Mosquitto)
 cs.Rpi=Soubory pro Raspberry Pi se vzdálenými dongly (instalační skript, rtltcp-manager, jeho aktualizace)
 cs.Dsd=Stáhnout dekodér DSD-FME (režim DSD, digitální hlas; zobrazí upozornění na patenty)
+cs.Tetra=Dekodér TETRA (EXPERIMENTÁLNÍ; zobrazí právní upozornění, stáhne řečový kodek z ETSI)
+cs.TetraNotice=Dekodér TETRA (EXPERIMENTÁLNÍ): přečtěte si%n%n- Sítě TETRA jsou neveřejné rádiové sítě. „Nešifrované“ neznamená „veřejné“: v mnoha zemích je zakázáno poslouchat vysílání, které vám není určeno, nebo nahrávat, využívat či šířit, co jste slyšeli. Zjistěte si, co dovoluje zákon vaší země, a přijímejte jen to, co smíte. Rozhodnutí a odpovědnost jsou na vás.%n%n- RADIMCOM nic nedešifruje. Šifrované hovory zůstanou ztlumené.%n%n- Řečový kodek je majetkem ETSI a mohou se na něj vztahovat patenty; k jeho použití může být ve vaší zemi potřebná licence. Není součástí RADIMCOM: instalátor stáhne jeho zdrojový kód z etsi.org a přeloží ho na tomto PC.%n%n- Je experimentální, bez jakékoli záruky.%n%nSouhlasíte s tím a chcete nainstalovat dekodér TETRA?
 cs.Autostart=Spouštět RADIMCOM se startem Windows (v oznamovací oblasti)
 cs.SdrSetup=Nastavit SDR dongly a spustit RADIMCOM (nejprve dongly připojte)
 cs.Launch=Spustit RADIMCOM
@@ -135,6 +141,8 @@ Name: "d3xx"; Description: "{cm:D3XX}"; GroupDescription: "{cm:Drivers}"; Flags:
 ; DSD-FME: offered for a new installation; at an upgrade only when the installed one is of another version
 Name: "dsd"; Description: "{cm:Dsd}"; GroupDescription: "{cm:Extras}"; Flags: unchecked; Check: (not IsUpgrade) and (not DsdInstalled)
 Name: "dsdupdate"; Description: "{cm:DsdUpdate}"; GroupDescription: "{cm:Extras}"; Check: DsdOutdated
+; TETRA: ticked = lib\tetra with our receiver, after the legal notice (TetraNotice); its voice decoder is made by install_tetra.py
+Name: "tetra"; Description: "{cm:Tetra}"; GroupDescription: "{cm:Extras}"; Flags: unchecked
 ; optional parts of the program: unticked = their files are not installed (and removed by an upgrade)
 Name: "broker"; Description: "{cm:Broker}"; GroupDescription: "{cm:Extras}"; Flags: unchecked
 Name: "rpi"; Description: "{cm:Rpi}"; GroupDescription: "{cm:Extras}"
@@ -154,11 +162,13 @@ Type: files; Name: "{app}\install.bat"
 Type: files; Name: "{app}\UPGRADE.txt"
 Type: files; Name: "{app}\mqttbroker.py"; Check: not WizardIsTaskSelected('broker')
 Type: filesandordirs; Name: "{app}\rpi"; Check: not WizardIsTaskSelected('rpi')
+Type: filesandordirs; Name: "{app}\lib\tetra"; Check: not WizardIsTaskSelected('tetra')
 
 [Files]
-Source: "{#BuildDir}\*"; DestDir: "{app}"; Excludes: "\data\*,\install.bat,\config.json,\mqttbroker.py,\rpi"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BuildDir}\*"; DestDir: "{app}"; Excludes: "\data\*,\install.bat,\config.json,\mqttbroker.py,\rpi,\lib\tetra"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#BuildDir}\mqttbroker.py"; DestDir: "{app}"; Tasks: broker; Flags: ignoreversion
 Source: "{#BuildDir}\rpi\*"; DestDir: "{app}\rpi"; Tasks: rpi; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#BuildDir}\lib\tetra\*"; DestDir: "{app}\lib\tetra"; Tasks: tetra; Flags: ignoreversion skipifsourcedoesntexist
 ; the configuration template: only for a new installation (data\ belongs to the user)
 Source: "{#BuildDir}\config.json"; DestDir: "{app}\data"; Flags: onlyifdoesntexist uninsneveruninstall
 
@@ -178,6 +188,7 @@ Name: "{group}\{cm:UninstallProgram,RADIMCOM}"; Filename: "{uninstallexe}"
 Filename: "{app}\drivers\zadig.exe"; Tasks: zadig; Flags: shellexec waituntilterminated skipifsilent; BeforeInstall: ZadigHelp
 Filename: "{app}\drivers\FTD3XXDriver_WHQLCertified_v1.3.0.4_Installer.exe"; Tasks: d3xx; Flags: shellexec waituntilterminated skipifsilent
 Filename: "{cmd}"; Parameters: "/c install_dsd.bat"; WorkingDir: "{app}"; Tasks: dsd dsdupdate; Flags: waituntilterminated skipifsilent
+Filename: "{cmd}"; Parameters: "/c install_tetra.bat --yes"; WorkingDir: "{app}"; Tasks: tetra; Flags: waituntilterminated skipifsilent; Check: not TetraInstalled
 Filename: "{cmd}"; Parameters: "/c install_atc.bat --yes"; WorkingDir: "{app}"; Tasks: whisper whisperupdate; Flags: waituntilterminated skipifsilent
 ; a new installation: the SDR setup in the RADIMCOM window, then RADIMCOM starts by itself; an upgrade: just RADIMCOM
 Filename: "{app}\RADIMCOM.exe"; Parameters: "--setup"; WorkingDir: "{app}"; Description: "{cm:SdrSetup}"; Flags: postinstall nowait skipifsilent; Check: not IsUpgrade
@@ -197,6 +208,7 @@ Type: filesandordirs; Name: "{app}\static"
 [Code]
 var
   Notes: array of TNewStaticText;
+  TetraAccepted: Boolean;            { the legal notice of the TETRA decoder }
   Installing, WasThere: Boolean;     { fixed when the copying starts: then RADIMCOM.exe is always there }
 
 { the folder chosen on the folder page (before it: the default or the previous one) }
@@ -224,6 +236,12 @@ end;
 function IsZipInstall: Boolean;
 begin
   Result := IsUpgrade and not FileExists(Dir + 'RADIMCOM.exe');
+end;
+
+{ the voice decoder of the TETRA page, made on this PC: an upgrade keeps it and does not ask again }
+function TetraInstalled: Boolean;
+begin
+  Result := FileExists(Dir + 'lib\tetra\tetra_voice.exe');
 end;
 
 function DsdInstalled: Boolean;
@@ -381,6 +399,12 @@ begin
   begin
     MsgBox(CustomMessage('DevCopy'), mbError, MB_OK);
     Result := False;
+  end;
+  if (CurPageID = wpSelectTasks) and WizardIsTaskSelected('tetra') and not (WizardSilent or TetraAccepted or TetraInstalled) then
+  begin
+    TetraAccepted := MsgBox(CustomMessage('TetraNotice'), mbInformation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+    if not TetraAccepted then WizardSelectTasks('!tetra');   { No: unticked, the page stays }
+    Result := TetraAccepted;
   end;
 end;
 

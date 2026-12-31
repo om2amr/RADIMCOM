@@ -63,6 +63,16 @@ class TestChoose(unittest.TestCase):
         self.assertEqual(micsetup.choose(rows, "USB")["comp_db"], 0)
 
 
+class TestGap(unittest.TestCase):
+    def test_tails_of_words_are_not_the_room(self):
+        """A quiet room (60 dB down) with word tails of 100 ms in the pauses: the gap is the room's, not the tails'."""
+        t = np.arange(16000 * 8) / 16000
+        env = np.where(t % 1 < 0.5, 1.0, np.maximum(10 ** (-(t % 1 - 0.5) * 20 / 0.1 * 1.0), 1e-3))
+        x = 0.3 * env * np.sin(2 * np.pi * 700 * t)
+        sp, pause = micsetup.frames(x, 16000)
+        self.assertGreater(micsetup.measure(x, x, sp, pause, 1.0, False)[2], 45)
+
+
 class TestBand(unittest.TestCase):
     def test_band(self):
         self.assertEqual(micsetup.band(5.0, 2750), (200, 2750))

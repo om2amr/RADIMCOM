@@ -17,9 +17,10 @@ const cmtySpyText = (v) => [`${v.spy.n ?? 0} / ${v.spy.max ?? "?"}`, cmtySpyMHz(
 const CMTY_RELAY = "It goes over the relay of the community server, only for VIP members (ask the admin of the community): a channel of at most 160 kHz, so no WFM, DAB and VDL2";
 
 function cmtyListenKey(u, d, v) {
+  const mine = u.uid === cmtyD.uid;                 // a device of mine: the relay of the server never serves its owner, only the direct way (same network, or the port open)
   const can = v.spy.open || v.spy.relay;
   const b = cmtyEl("button", "key small cmty-use", "USE AS SDR SOURCE", can
-    ? `Hear this VFO as if it were yours: it becomes the source of one of your VFOs (SETTINGS › SDR SOURCES), all over your decoders and your own tuning${v.spy.ctl ? "" : " inside the band it receives now"}. RETURN gives your VFO its own source back${v.spy.open ? "" : `.\n${CMTY_RELAY}`}`
+    ? `Hear this VFO as if it were yours: it becomes the source of one of your VFOs (SETTINGS › SDR SOURCES), all over your decoders and your own tuning${v.spy.ctl ? "" : " inside the band it receives now"}. RETURN gives your VFO its own source back${v.spy.open ? "" : mine ? ".\nThe port of this device is closed to the internet: it works only on the same network (the relay of the server does not serve your own devices)" : `.\n${CMTY_RELAY}`}`
     : "The internet does not reach the port of this VFO: its owner must forward it on the router");
   b.disabled = !can || !cmtyDevUp(d);
   b.addEventListener("click", async () => {

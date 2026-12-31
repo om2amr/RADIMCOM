@@ -154,6 +154,11 @@ Blocked members are listed in SETTINGS › COMMUNITY, a click lets one in again.
 Such a VFO reports nothing to PSK Reporter, WSPRnet, AMSAT or the community, cannot be shared further, and the FT-897 cannot
 follow it.
 
+**Your own other devices** (the same login under another device name, e.g. a notebook and the PC at home) can be listened to in the
+same way. Their card has the tag `MY DEVICE`, SDR SOURCES lists them as `MY DEVICE · <device> <VFO>`. The connection is always direct,
+never over the relay: on the same network, or with the port open from the internet (SDR SOURCES lists only those with an open port,
+the card offers both). The device you sit at has no LISTEN for itself.
+
 **How it works.** Both messages go over the broker, not retained, QoS 1, and only the two members can read them:
 
 | Topic (under `radimcom/v1/community/`) | Message |
@@ -182,7 +187,10 @@ use it like any shared VFO; nothing changes for them or on the server.
 3. ✎ of the dongle: *Server* RADIMCOM SpyServer, tick **Community**, SAVE.
 4. Without a forwarded port the relay is used (VIP listeners). With one, forward a port of its own for every Pi and dongle, to the same port number (the SpyServer port of the dongle: ✎ › *Port*, else its rtl_tcp port + 4321).
 
-The members see the dongle as *VFO A*, *B* … (not by its name). With Community ticked the dongle is not listed in the public
+The members see the dongle as *VFO A*, *B* … (not by its name), as a source it is called by the Pi and the letter, e.g. `Pi-SDRPI3 A`.
+**USE AS SDR SOURCE** is on its card in the COMMUNITY tab and in SETTINGS › SDR SOURCES. To listen to a Pi of your own from another
+device of yours, the Pi needs the manager of RADIMCOM 1.6 ([update](remote-dongles.md#rtltcp-manager)).
+With Community ticked the dongle is not listed in the public
 Airspy directory, a client without a code is let in only from your LAN, and your own client on the LAN controls the dongle before
 the members (when all places are taken and your client comes, the newest member is disconnected). The list of blocked members is
 the one of RADIMCOM at the time of ALLOW LISTEN.

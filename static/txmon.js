@@ -2,7 +2,7 @@
 // Loaded after app.js; uses its globals ($, vfos, active, recall, store, hovered).
 // While the key is on, this page asks the server that holds the radio for the samples sent to the card since the last
 // ones (GET /api/txmon?from=<seq>: 16-bit mono, ~12 kHz) and plays them through Web Audio, TXMON_LAT behind; the
-// volume is SETTINGS › FT-897 › AUDIO › TX MON (kept by this browser). The server keeps nothing while no page asks.
+// volume is SETTINGS › FT-897 › TEST › TX MON (kept by this browser). The server keeps nothing while no page asks.
 // Cost: off nothing; on ~4 small requests a second between transmissions, ~10 while something is sent (one
 // AudioBuffer each), well under 1 % of a core.
 
@@ -103,7 +103,7 @@ function txMonRender() {
     k.classList.toggle("txmon-live", sending);
     k.setAttribute("aria-pressed", txMon.on ? "true" : "false");
     const t = `TX MON: ${txMon.on ? "on" : "off"} — hear the audio going to the FT-897 (FT8, MIC, DVK, TUNE) while it is sent, ` +
-      `about 0.6 s late;headphones, or the microphone hears it again. Volume: SETTINGS › FT-897 › AUDIO › TX MON` +
+      `about 0.6 s late;headphones, or the microphone hears it again. Volume: SETTINGS › FT-897 › TEST › TX MON` +
       (txMon.err ? `\n⚠ ${txMon.err}` : waiting ? "\nClick anywhere on the page: the browser plays sound only after a click" : "");
     if (k.title !== t && !hovered(k)) k.title = t;
   }
@@ -136,7 +136,7 @@ function txMonRender() {
   if (txMon.on) txMonSet(true); else txMonRender();
 }
 
-// The graphs of SETTINGS › FT-897 › AUDIO change their size with the panel (txmon.css): drawn again then, not stretched.
+// The graphs of SETTINGS › FT-897 change their size with the panel (txmon.css): drawn again then, not stretched.
 if (typeof ResizeObserver === "function") {
   let raf = 0;
   const redraw = () => {

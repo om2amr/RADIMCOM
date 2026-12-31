@@ -9,6 +9,8 @@ import tempfile
 import threading
 import time
 import unittest
+
+import numpy as np
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -26,6 +28,8 @@ class FakeRig:
 
 
 class FakeFollow:
+    cfg = {"alc_max": 3}
+
     def __init__(self):
         self.rig = FakeRig()
         self.radio = {"hz": 14_074_000, "mode": "DIG"}
@@ -124,6 +128,11 @@ class TestStation(unittest.TestCase):
 
     def decode(self, msg, snr=-10, t="12:00:15"):
         self.st.on_decode({"msg": msg, "snr": snr, "time": t})
+
+    def test_tx_on_disarms_mic(self):
+        self.st.mic_off = mock.Mock()
+        self.st.command({"cmd": "cq", "parity": 0})
+        self.st.mic_off.assert_called_once_with()
 
     def test_cq_qso_logged(self):
         self.st.command({"cmd": "cq", "parity": 0})
@@ -576,6 +585,88 @@ class TestStation(unittest.TestCase):
         self.wait_sent(2)
         self.assertEqual(self.sent[-1], "OK1ABC OM2AMR RR73")
         self.assertEqual(self.st.logged[0]["rcvd"], "-11")
+
+    def test_too_much_alc(self):
+        """ALC over 3 in a message: less level at once, and the next message starts with it."""
+        s = self.st._sender()
+        self.st.guard.clock = iter(range(100)).__next__
+        self.assertFalse(self.st.alc_reading(9))            # nothing on the air
+        busy = type("S", (), {"busy": True, "message": "CQ OM2AMR JN88", "player": s.player})()
+        self.st.sender = busy
+        self.st.follow.cat = type("C", (), {"note": lambda *a: None})()
+        for alc in (3, 3, 5, 5):
+            self.assertTrue(self.st.alc_reading(alc))
+        self.assertEqual((self.st.guard.cut(), s.player.trim_db), (1.0, -1.0))
+        busy.message = "TUNE"
+        self.assertFalse(self.st.alc_reading(9))
+        self.st.sender = s
+        self.st._sender()
+        self.assertEqual(self.st.player_key[1], self.st.cfg["gain_db"] - 1.0)
+        self.st._sender(guard=False)                        # TUNE: the set level
+        self.assertEqual(self.st.player_key[1], self.st.cfg["gain_db"])
+
+    def test_tune_finds_drive_in_mid_band(self):
+        """TX at the edge of the radio's passband: TUNE looks for DRIVE at 1 kHz all the same (seen 2026-12-28 at 2700 Hz)."""
+        class Auto:
+            apply, stopped = None, False
+
+            def start(self, apply, over=None):
+                self.apply, self.over = apply, over
+
+            def stop(self):
+                self.stopped = True
+
+        auto, sent = Auto(), []
+        self.st.auto = auto
+        self.st.cfg["audio_hz"] = 2600
+        s = self.st._sender()
+        s.play = lambda audio, *a, **k: sent.append(audio)
+        self.st._tune()
+        x = sent[0][:s.player.rate]                         # 1 s: 1 bin = 1 Hz
+        self.assertEqual(int(np.argmax(np.abs(np.fft.rfft(x)))), 1000)
+        auto.apply(-6.0)                                    # the level is moved in the tone that plays
+        self.assertEqual(s.player.trim_db, -6.0)
+        self.st._tune_done("stopped")
+        self.assertTrue(auto.stopped)
+
+    def test_tune_ends_after_the_search(self):
+        class Auto:
+            over, state = None, {}
+
+            def start(self, apply, over=None):
+                self.over = over
+
+            def stop(self):
+                pass
+
+        def until(ok):
+            end = time.monotonic() + 3
+            while not ok() and time.monotonic() < end:
+                time.sleep(0.01)
+            self.assertTrue(ok())
+
+        auto = self.st.auto = Auto()
+        radio = self.follow.radio = {"high_swr": True}
+        with unittest.mock.patch.multiple(ft8qso, TUNE_SHOW_S=0.05, TUNE_SWR_S=0.05):
+            for proto in ("FT8", "LQ8"):
+                with self.subTest(proto), unittest.mock.patch.object(self.st, "_lq8", lambda: proto == "LQ8"):
+                    radio["high_swr"], auto.over = True, None
+                    self.st.command({"cmd": "tune", "on": True})
+                    until(lambda: auto.over)
+                    threading.Thread(target=auto.over, daemon=True).start()
+                    time.sleep(0.25)
+                    self.assertEqual(self.st.kind, "tune")          # HIGH SWR: the tuner still works
+                    radio["high_swr"] = False
+                    until(lambda: self.st.kind == "idle" and not self.st.sender.busy)
+                    self.assertFalse(self.follow.rig.tx_on)
+                    old = auto.over
+                    auto.over = None
+                    self.st.command({"cmd": "tune", "on": True})
+                    until(lambda: auto.over)
+                    old()                                           # the end of the TUNE before does not touch this one
+                    self.assertEqual(self.st.kind, "tune")
+                    self.st.command({"cmd": "tune", "on": False})
+                    until(lambda: not self.st.sender.busy)
 
     def test_tune(self):
         self.st.command({"cmd": "tune", "on": True})

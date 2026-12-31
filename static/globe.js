@@ -10,7 +10,8 @@
 
 const GLOBE_TEX_W = 2048, GLOBE_ZMIN = 0.8, GLOBE_ZMAX = 25, GLOBE_ZVEC = 2.5, GLOBE_RAD = Math.PI / 180;
 let globeVec = null;     // the coasts and borders as vectors (sharp above GLOBE_ZVEC, where the texture gets blurred), shared
-const GLOBE_PLANE = typeof Path2D === "function" ? new Path2D("M12 2c.6 0 1 .9 1 2v5.2l8 4.6v2l-8-2.5v4.9l2.2 1.6V21L12 20.2 8.8 21v-1.2L11 18.2v-4.9l-8 2.5v-2l8-4.6V4c0-1.1.4-2 1-2z") : null;
+const GLOBE_PLANE_D = "M12 2c.6 0 1 .9 1 2v5.2l8 4.6v2l-8-2.5v4.9l2.2 1.6V21L12 20.2 8.8 21v-1.2L11 18.2v-4.9l-8 2.5v-2l8-4.6V4c0-1.1.4-2 1-2z";
+const GLOBE_PLANE = typeof Path2D === "function" ? new Path2D(GLOBE_PLANE_D) : null;
 
 // ---------- WebGL: the sphere, its shading by the sun, the locator fields ----------
 
@@ -143,7 +144,8 @@ function globeDistAz(a, lat, lon) {
  *     track: [[lat, lon] …], trackCol, trackW, alt (km above the ground), edge (out of the picture: an arrow at its
  *     edge)}];
  *   qth(): {lat, lon} or null; grid(): the locator fields on; allZoom: from this zoom every label shows (else only
- *   the one under the mouse); draw(g, G): own lines drawn under the marks;
+ *   the one under the mouse); draw(g, G): own lines drawn under the marks; gl(gl, G): own WebGL drawing on the Earth (it
+ *   puts the program of the globe back); vec(g, G): a clip for the vector coasts; time(): the time of the sun (else now);
  *   pick(key): a click on a mark; blank(): a click beside the marks or × of the popup; dbl(key): a double click on a
  *   mark or on its open popup; drag(): the user began to turn it; zmin: the lowest zoom; pop(key): the HTML of the popup of a mark (null = none); note(msg): where an error goes.
  */
@@ -306,7 +308,7 @@ class Globe {
     const gl = this.gl, glc = gl.canvas, W = Math.round(w * dpr), H = Math.round(h * dpr);
     for (const c of [glc, this.ov]) if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
     const la = v.lat * GLOBE_RAD, lo = v.lon * GLOBE_RAD, sl = Math.sin(la), cl = Math.cos(la), so = Math.sin(lo), co = Math.cos(lo);
-    const sun = satSubsolar(Date.now() / 1000), sa = sun.lat * GLOBE_RAD, sb = sun.lon * GLOBE_RAD;
+    const sun = satSubsolar(this.o.time ? this.o.time() : Date.now() / 1000), sa = sun.lat * GLOBE_RAD, sb = sun.lon * GLOBE_RAD;
     gl.viewport(0, 0, W, H);
     gl.uniformMatrix3fv(this.loc.uRot, false, [-so, co, 0, -sl * co, -sl * so, cl, cl * co, cl * so, sl]);
     gl.uniform2f(this.loc.uC, this.cx * dpr, H - this.cy * dpr);
@@ -315,6 +317,7 @@ class Globe {
     gl.uniform1f(this.loc.uGrid, this.o.grid && this.o.grid() ? 1 : 0);
     gl.uniform1i(this.loc.uTex, 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.o.gl) this.o.gl(gl, this);
     this.overlay(dpr);
   }
 
@@ -348,7 +351,7 @@ class Globe {
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, this.w, this.h);
     const fade = (z) => Math.max(0, Math.min(1, z / 0.1));
-    if (v.zoom >= GLOBE_ZVEC) this.vecDraw(g);
+    if (v.zoom >= GLOBE_ZVEC) { g.save(); if (o.vec) o.vec(g, this); this.vecDraw(g); g.restore(); }
     // the field labels of the locator grid (JN…), in the lower left corner of each field like on the map
     if (o.grid && o.grid()) {
       g.font = "600 11px system-ui, sans-serif"; g.fillStyle = "#8fb4d8"; g.textBaseline = "bottom";

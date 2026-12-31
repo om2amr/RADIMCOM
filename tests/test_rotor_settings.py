@@ -125,5 +125,38 @@ class TrackerCalibrationTest(unittest.TestCase):
             self.assertEqual(passes.call_count, 2)      # planned again once, not at every tick
 
 
+class TrackerChosenPassTest(unittest.TestCase):
+    """A later pass chosen in PASSES is planned, not the next one; after it the tracking goes on with the following pass."""
+
+    def test_chosen_pass(self):
+        try:
+            import numpy as np
+            import satplan
+        except ImportError as e:
+            self.skipTest(f"satplan needs {e.name}")
+        clock = [1000.0]
+        every = [{"aos": a, "los": a + 600.0} for a in (2000.0, 8000.0, 50000.0)]
+
+        def find(sat, start, hours, setup):
+            return [p for p in every if p["los"] > start]
+
+        def look(sat, t, setup):
+            return {"az": 100.0 + (t - t[0]) * 0.1, "el": np.full(len(t), 15.0)}
+
+        with mock.patch.object(satplan.sattrack, "satellites", return_value={1: {"sat": None}}), \
+                mock.patch.object(satplan.sattrack, "load_setup", return_value={}), \
+                mock.patch.object(satplan.sattrack, "find_passes", side_effect=find), \
+                mock.patch.object(satplan.sattrack, "look", side_effect=look):
+            for aos, first in ((0.0, 2000.0), (8000.0, 8000.0), (8010.0, 8000.0)):     # 8010: AOS of slightly other elements
+                clock[0] = 1000.0
+                t = satplan.Tracker(rotor.Rotor(opener=None), clock=lambda: clock[0])
+                t.on, t.norad, t.aos = True, 1, aos
+                t._tick()
+                self.assertEqual(t.pas["aos"], first)
+            clock[0] = 8700.0
+            t._tick()
+            self.assertEqual(t.pas["aos"], 50000.0)
+
+
 if __name__ == "__main__":
     unittest.main()

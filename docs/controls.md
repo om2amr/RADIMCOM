@@ -58,7 +58,7 @@ first, then one of the same four (A–D, E–H).
   (hover for details). A chained VFO shows CHAIN, one out of the range of its dongle owner OOR.
 - **Frequency** in the middle.
 - **Tone squelch row** under it: the set **CTCSS** tone and **DCS** code (keys TSQ-C / TSQ-D): dark like the unlit annunciators = off or not FM,
-  orange = on, lit orange box = the tone / code is received now.
+  orange = on, lit orange box = the tone / code is received now. **TX-C** / **TX-D** instead of CTCSS / DCS = the tone is only sent (TX only).
 - **Info row** under that (each item has a fixed place): RX / TX (red while transmitting), the filter width, the audio
   **HPF** and **LPF** with their cutoffs (lit when on), **ST** (WFM: lit while stereo is decoded, grey without the 19 kHz pilot or with S/M set to mono),
   **SQL** (green while the squelch is open, dark like the other inactive tags otherwise; the tooltip says set / off) and **CONV / BYPASS**, the required position of the manual
@@ -85,7 +85,7 @@ first, then one of the same four (A–D, E–H).
 ## Function keys
 
 - **MODE**: demodulation. In the 5th column **SAM** (synchronous AM, an option of AM: a click switches to AM with SAM, another click back to the plain envelope detector) and under it its sideband **DSB / SB-L / SB-U** (click: next): DSB both sidebands, SB-L / SB-U only the lower / upper one, so an interfering station on the other side stays out. SAM recovers the carrier (a narrow 30 Hz filter behind a frequency loop that follows a carrier up to ±400 Hz off) and demodulates coherently: in a selective fade, when the carrier gets weaker than its sidebands, AM does not distort. The VFO window shows SAM, SAM-L or SAM-U as the mode. SAM works with **AGC+** (a gain step costs it less than the envelope detector: back in 150–180 ms, AM 270–390 ms); on shortwave AGC+ learns the real size of each gain step, so it does not hunt. **With a manual RF GAIN watch it:** shortwave in the evening is full of strong broadcast stations; with the gain too high the A/D clips: the **RF bar of the VFO window and its dB value turn red** (held 1 s; also whistles, splatter and false signals all over the spectrum), with it too low weak stations sink into the noise. Set it as high as it goes without turning red, and lower it again when the band gets busier. **FILTER**: bandwidth for the current mode (WFM: 50, 75, 150 or 200 kHz, default 200 kHz = the full broadcast signal with the best stereo and RDS; 150 kHz is a compromise, 50–75 kHz help with a weak station next to a strong one but distort and usually lose stereo and RDS; any width up to 250 kHz by dragging the filter edge).
-- **GAIN**: AGC switches automatic tuner gain on/off (manual gain with the RF GAIN slider or in SET). **AGC+** (AUTO) sets the tuner gain from the A/D converter and the spectrum of the band: with **smart clipping** it drives the A/D to its top, judged by the mean clipping of the last second, probes the next tuner step and returns when it clips too much, and does not climb when more gain buys nothing (the tuner AGC of the R820T watches only its LNA and mixer, not the A/D). Its settings and meters are in SETTINGS › VFO › ADVANCED › AGC+. The gain flag under the display shows `+` and the gain; the AGC+ key gets a red underline while the A/D clips over the AGC+ limit. With the squelch set, AGC+ makes it work as auto squelch (ASQ lights up), because a fixed level would not fit the changing gain; the slider then only turns it on / off, and ASQ pressed in this state turns the squelch off.
+- **GAIN**: AGC switches the automatic gain of the tuner on/off: the tuner sets its LNA and mixer by the strength of everything at its input and does not report the gain, so the page shows only AGC. Moving the RF GAIN slider (in the VFO window or in SETTINGS › VFO › RX CHAIN) ends AGC and sets the gain by hand; AGC off returns to the last gain set by hand. It is not the digital AGC of the RTL2832, which has its own switch in RX CHAIN and works with any tuner gain. **AGC+** (AUTO) sets the tuner gain from the A/D converter and the spectrum of the band: with **smart clipping** it drives the A/D to its top, judged by the mean clipping of the last second, probes the next tuner step and returns when it clips too much, and does not climb when more gain buys nothing (the tuner AGC of the R820T watches only its LNA and mixer, not the A/D). Its settings and meters are in SETTINGS › VFO › ADVANCED › AGC+. The gain flag under the display shows `+` and the gain; the AGC+ key gets a red underline while the A/D clips over the AGC+ limit. With the squelch set, AGC+ makes it work as auto squelch (ASQ lights up), because a fixed level would not fit the changing gain; the slider then only turns it on / off, and ASQ pressed in this state turns the squelch off.
 - **TUNE**: **ATU** (autotune) in USB, LSB, AM and CW (CW: the strongest tone within ±400 Hz of the pitch is moved onto the 700 Hz pitch, a max-hold of 0.2 s frames over 1–3 s with parabolic interpolation). With ATU on, a click on a signal in the spectrum or waterfall tunes to the clicked point (without the step grid), listens for a moment and moves the tuning onto the carrier; the key blinks while listening and the passband label shows the shift (e.g. *ATU +130 Hz*) or *no signal*. Tuning by the wheel, the arrow keys, dragging or the VFO display digits starts it too, 0.7 s after the tuning rests, when it moved by at least 150 Hz. Switching ATU on autotunes the frequency tuned now at once. AM: the carrier is found within a few Hz in under 1 s. SSB: the suppressed carrier goes onto the red line (the tuned frequency), snapped onto a whole kHz when it is within 300 Hz of one (SSB stations sit on whole kHz, e.g. 14.265 MHz), otherwise rounded to 100 Hz: the edge of the voice band on the carrier side (the lower one in USB, the upper one in LSB) is found in a held spectrum of the channel (a max-hold over 0.5 s windows, so the pauses of speech do not matter, smoothed over 250 Hz, the edge where the band falls to 40 % of its peak height in dB, walking down from its peak) and the carrier lies 120 Hz beyond it – after ~2 s of speech (up to 6.5 s while nobody speaks); on real 40 m / 20 m / 17 m stations about 60 Hz from the tuning by ear (median). The last 8 analysed blocks are kept in `data/logs/atu`. Tuning elsewhere while listening cancels it.
   **MW** (MULTIWATCH) in FM (narrow, up to 18 kHz), AM, LSB, USB and CW: more demodulators in the band of the VFO.
   **Ctrl+click** (**⌘+click** on a Mac, where Ctrl+click is the right click) in the spectrum or waterfall adds one on that frequency (snapped to the STEP; up to 32, not on the first
@@ -105,7 +105,7 @@ first, then one of the same four (A–D, E–H).
   the edge; zooming or panning moves them smoothly) and is mixed into the stereo audio of the VFO; the first one is mixed mono then
   (no BIN). The marks: the first demodulator (1) amber, the added ones light green (even) / light blue (odd) with their
   number (2, 3 …, kept while others are added, moved or removed; a new one takes the lowest free number, a restart closes the gaps), the tag filled while the squelch is open, dimmed when muted. The MW key switches them all on / off (they are
-  kept); WFM, wide FM, DSD, DRM and the scanner stop them. SETTINGS › VFO › AUDIO › **MULTIWATCH**: the list with
+  kept); WFM, wide FM, DSD, DRM, FREEDV and the scanner stop them. SETTINGS › VFO › AUDIO › **MULTIWATCH**: the list with
   number, frequency, level, place in the stereo field, **M** (mute), **S** (solo, also for the first one) and ✕,
   **CLEAR ALL**, and *Now* with the measured time per block and CPU. **REC SQ** records each demodulator into its own
   file while its squelch is open, named by its frequency (`<MHz>MHz_<mode>_<start>_SQ.mp3`, a new file when it is
@@ -186,8 +186,13 @@ first, then one of the same four (A–D, E–H).
   - ISM: see [ISM decoder](decoders/ism.md).
   - CELLS (GSM, LTE and NB-IoT cells): ON sweeps all the mobile bands of the VFO once and tunes it back, then the band it
     receives is watched; SWEEP keys for one band or all. A click on a cell opens its details. See [CELLS](decoders/cells.md).
+  - TETRA (experimental, 380–470 MHz): the cell, timeslots, calls and messages of the tuned carrier, and the voice of clear calls;
+    HEAR = the timeslot, AFC, CLR. A click on another carrier or a cell tunes to it. See [TETRA](decoders/tetra.md).
   - GPS (1575.42 MHz, needs an active antenna and the bias tee): ON tunes the VFO to L1; FIX, GPS TIME with SYNC PC,
     RECEIVER, SKY and SATELLITES blocks. See [GPS](decoders/gps.md).
+  - METEOR-M (weather satellites, 137.9 / 137.1 MHz): ON tunes the VFO when needed, waits for the passes and receives them by
+    itself; LIVE or a saved pass, view (AUTO, colours, channels), BORDERS, CONTRAST, 3D (the picture on a globe), PNG, DELETE.
+    See [METEOR-M](decoders/meteor-m.md).
   - HFDL (aircraft data link on HF, 2.9–22 MHz): band buttons centre the VFO on an HFDL band; all HFDL channels
     inside the band of the VFO are decoded at once and the audio of the VFO is muted. See [HFDL decoder](decoders/hfdl.md).
   - AIS (ships, 161.975 / 162.025 MHz): the 162.000 button centres the VFO between the two channels, both are decoded
@@ -198,7 +203,7 @@ first, then one of the same four (A–D, E–H).
     RTL-SDR only, not supported on LimeSDR or Airspy.
 
 - **AUDIO**:
-  - One decoder on the IQ of a VFO: DAB, ACARS, VDL2, ISM, AIS, ADS-B, HFDL, SONDE, CELLS and GPS exclude each other (switching one on
+  - One decoder on the IQ of a VFO: DAB, ACARS, VDL2, ISM, AIS, ADS-B, HFDL, SONDE, CELLS, GPS and METEOR-M exclude each other (switching one on
     switches the others off; their sample rate, centre and gain come back).
   - While a decoder works on the raw IQ samples (VDL2, ISM, HFDL, AIS, ADS-B, ACARS, SONDE; the VFO has no audio then) or DAB
     plays, the keys that act only on the audio (S/M, NF, HPF, LPF, ALC, NTH, AFI, ASQ, TSQ-C, TSQ-D, DNR, HUM) are inactive, with
@@ -216,7 +221,7 @@ first, then one of the same four (A–D, E–H).
     cutoff, over the right half = LPF cutoff; right click = AF SETTINGS, where the HPF / LPF labels switch each side
     alone. The cutoffs are also typed in SET.
   - QRM: local interference remover. A second antenna (another VFO) is the reference, and the comb of switching supplies
-    is taken out of the whole I/Q band of the VFO. Right click = QRM quick group (DEEP depth and width). See
+    is taken out of the whole I/Q band of the VFO. Right click = QRM quick group (AUTO, reference gain, DEEP depth and width). See
     [QRM](qrm.md).
     The AF FFT darkens what they cut off. You hear and REC the filtered audio, decoders still get the full audio.
   - SP: remove spurs from local sources. A press forgets all stored spur lines of the VFO, learns the band received now
@@ -233,6 +238,9 @@ first, then one of the same four (A–D, E–H).
     a time. Opens ~0.3 s after the tone starts, closes ~0.5 s after it stops; the tone is filtered out of what you hear
     (300 Hz high-pass). Tone / code: mouse wheel over the key, or SETTINGS › VFO › AUDIO (the DCS polarity only there).
     As in every radio, a DCS code is the same as its cyclic shifts, so e.g. 023N also opens on 047I.
+    **Right click = TX only** (again = RX + TX; also SETTINGS › VFO › AUDIO › **Tone used for**; common to both keys): the tone is sent
+    through the FT-897 but the receiver is not muted without it, for a repeater that needs the tone and does not send it. The keys then
+    read **TX-C** / **TX-D**, and the VFO window still shows whether the tone is received.
   - ALC: automatic audio level in AM/LSB/USB/CW; off = fixed gain. Its gain rises smoothly (a ramp, no clicks); the switch
     *Smooth ALC gain* by AGC+ in SETTINGS › VFO › RX CHAIN › ADVANCED turns that off.
     **SETTINGS › AUDIO › ALC** (per VFO): on a louder signal the gain falls at once, then it *holds* and comes back up with
@@ -316,7 +324,7 @@ first, then one of the same four (A–D, E–H).
     shows or hides the tab for all VFOs and is remembered in the browser.
 - **TRACKING** group:
   - **SAT**: the satellite key switches to the SATELLITES tab and back, see [Satellite tracking](satellites.md).
-  - **RCTRL**: shows or hides the **ROTOR CONTROL** tab (for all VFOs, remembered in the browser): a map to aim the rotor at a place (page MAP), and page SETTINGS: on top the switches of the sources that move the rotor (the CONNECTION page until 1.0beta2), under them the rotor controller itself (below; until 1.0beta2 in SETTINGS › GENERAL › ROTOR), see [Rotor control map](satellites.md#rotor-control-map).
+  - **RCTRL**: shows or hides the **ROTOR CONTROL** tab (for all VFOs, remembered in the browser): a map to aim the rotor at a place (page MAP), and page SETTINGS: on top the switches of the sources that move the rotor (the CONNECTION page until 1.0beta2), under them the rotor controller itself (below; until 1.0beta2 in SETTINGS › GENERAL › ROTOR), see [Rotor control map](satellites.md#rotor-control-map); page FIND_ME turns the antenna all the way round and finds the direction of the tuned signal, see [FIND_ME](satellites.md#find_me-the-direction-of-a-signal).
     - **SETTINGS** (RCTRL page): the antenna rotor of the station, one for all VFOs (it does not change with the active VFO). **ON / OFF** at the top left: OFF only says that the rotor link is off;
       ON opens the link with the serial port chosen under it and shows the rest: a **polar plot** (north up, centre = zenith) and beside it an **elevation column**
       0–180° (over 90° the antenna looks back over the top). The orange cross / orange arrow is the antenna now, the green ring the requested direction (only while the rotor is on its way); beside them the actual AZ / EL (orange) and the requested AZ / EL (green). The shown position is filtered, so the ~1 % noise of the readings does not flicker. A click on the polar plot
@@ -385,7 +393,8 @@ first, then one of the same four (A–D, E–H).
       (every VFO with WSPR on reports its spots to wsprnet.org after each 2-minute cycle). Without a callsign nothing is
       sent; the receiver locator is the station location, and nothing is sent while it is not set. The counts sent by
       this VFO are shown here and beside the **PSK REPORTER** / **WSPRNET** switches of the decoders; spots that could not
-      be sent go to the daily log `logs\spots`. Receive only: RADIMCOM never transmits.
+      be sent go to the daily log `logs\spots`. The third switch, **lq8.org live map**, announces our own LQ8 transmissions
+      (not what is heard), see [LQ8](decoders/lq8.md#the-live-map-of-lq8org).
     - <a id="backup"></a>**BACKUP** (`backup.py` in the launcher, for the whole station):
       - **Backup**: tick what goes into the ZIP – **VFO settings** (`config_A…D.json` and the template `config.json`: frequency,
         mode, filters, AGC+, audio, decoders), **VFO sources** (`vfos.json`: which dongle, rtl_tcp or SpyServer each VFO uses),
@@ -473,6 +482,8 @@ first, then one of the same four (A–D, E–H).
           three times as much, one from a front end in compression hardly at all. A probe up that shows intermodulation goes
           back down and holds a ceiling under it (2 min, doubled each time on the band, at most 15 min, lifted at once when
           the strongest stations fade); at the top a step down is tried now and then.
+          After a probe that went back down it looks once more: lines that stayed are a signal that came on meanwhile, not
+          intermodulation, and it climbs on.
       - **Where AGC+ and ALC work** (beside AGC+): a diagram of the signal path – tuner, A/D, DC · SP, NB, channel filter, demodulator, then the audio NOTCH, DNR, ALC, NTH, AFI,
         HPF · LPF and SQL. AGC+ (green) reads the raw A/D samples before any filter and sets only the tuner gain; a gain step plays that WFM block in mono,
         and with the squelch set AGC+ makes it auto squelch (ASQ). The ALC is the audio gain after the demodulator (AM, SSB, CW; *Smooth ALC gain*).
@@ -486,7 +497,7 @@ first, then one of the same four (A–D, E–H).
       - **DEFAULT** keys (also on BASIC, AUDIO, GENERAL › TUNING, in the waterfall settings and the scan options): set the values of their card back to the defaults;
         on AGC+ it sets the defaults, on SP the learned lines stay.
       - **S-meter: S9 =**: calibration of the S-meter of this VFO (the level in dBFS shown as S9; was on UI › S-METER).
-    - **AUDIO**: AFI inversion frequency, the ASQ (auto squelch) margin above the noise (2–30 dB), the CTCSS tone (TSQ-C) and DCS code with polarity (TSQ-D), HPF and LPF frequency. The squelch level itself is set by the SQL bar of the VFO window.
+    - **AUDIO**: AFI inversion frequency, the ASQ (auto squelch) margin above the noise (2–30 dB), the CTCSS tone (TSQ-C) and DCS code with polarity (TSQ-D), RX + TX or TX only for the tone, HPF and LPF frequency. The squelch level itself is set by the SQL bar of the VFO window.
     - **TX** (LimeSDR only): Enable TX, see [Transmitting (LimeSDR)](configuration.md#transmitting-limesdr).
 
     ![SETTINGS › VFO › RX CHAIN: keys VFO-A … D, the block diagram of the signal path from the antenna to the screen with numbered blocks, and the cards with correction, bandwidth, tuner gain, bias-tee, DC peak removal and RESET SDR DONGLE](images/settings_vfo.png)
@@ -633,7 +644,7 @@ The memory editor was written by **Brano ([brjanicek](https://github.com/brjanic
 
 ![MEMORIES › CHANNELS: search, group filter, favourites and duplicates, SAVE CURRENT and NEW, the bulk keys for ticked channels, and the table of the AIR group with its group note](images/memory_editor.png)
 
-- **CHANNELS**: every memory in a table: star, name, frequency, mode, bandwidth, decoder, record, groups, tag and note. Show one group
+- **CHANNELS**: every memory in a table: star, name, frequency, mode, bandwidth, tone, decoder, record, groups, tag and note. Show one group
   or `(no group)`, search name, note, group or kHz, and click a **column header** to sort by it (again = the other way round;
   by **Groups** the table has a section per group, a channel in two groups is listed under both, with the note of the
   group). The columns have fixed widths; a text that does not fit is cut and shown whole as the tooltip. **⧉ duplicates** shows only the channels on the same
@@ -651,6 +662,9 @@ The memory editor was written by **Brano ([brjanicek](https://github.com/brjanic
   and WFM; **OFF** = none, the default; a recording or ASQ that recalling a channel started stops when the VFO leaves
   the channel (another frequency, mode or channel); one switched on by hand, or a key pressed by hand meanwhile, stays), DAB channel (mode **DAB**: the frequency is
   the centre of the channel; **DAB** and **DSD** have a fixed width), the **groups** (a list, one per line, scrolls when long: tick any number, or type a new one and press Enter),
+  the **tone** (only FM: a CTCSS tone or DCS code, set with the TSQ-C / TSQ-D keys when the channel is recalled; none = both keys off;
+  **TX** = only sent, **RX+TX** = the receiver also opens only with it; a memory saved without this field takes the tone from its note or name,
+  e.g. `CTCSS 88.5` or `(T88.5)`, as TX),
   a **note**, the **tag in the spectrum** (shown or hidden, default shown) with its **colour** (↺ = the default green) and
   the star, and the **location** of the station on the channel: **LAT** / **LON** in decimal degrees (north and east
   positive, both or neither, empty = none; **CHOOSE ON MAP** opens an OpenStreetMap map in place of the table: a click
@@ -673,12 +687,12 @@ The memory editor was written by **Brano ([brjanicek](https://github.com/brjanic
   nothing is saved yet: edit any field there, see which are new, which are already in the memories (⧉ with the name) and which
   have an error (red, not selected). All valid channels are selected; **NEW ONLY** selects those not in the memories,
   **SET GROUP** puts the selected ones into one group. **IMPORT SELECTED** saves them; the others stay in the list, so you can
-  edit and import them later. Groups of a JSON file are shown with their notes, which are imported with the channels.
+  edit and import them later. A list over 100 rows has pages (◀ ▶), as in EXPORT; the keys work with all of them. Groups of a JSON file are shown with their notes, which are imported with the channels.
 - **EXPORT**: put channels on the list: a whole group (**＋ GROUP**), the starred ones, all, or ticked channels and groups from the
   other pages. Changes in the list only go into the file. Untick a channel to leave it out, and choose per channel (or for
   all in the header) whether its tag **colour**, its **tag** shown / hidden, its **note** and its location (**LAT/LON**) are exported. The groups of the
   list are shown above it with their notes, each with a tick whether its note is exported. **JSON** keeps everything,
-  **CSV** (`;`, UTF-8, opens in Excel) has the columns `name;frequency_hz;mode;bandwidth_hz;groups;decoder;record;dab_channel;favourite;note;color;show_tag`
+  **CSV** (`;`, UTF-8, opens in Excel) has the columns `name;frequency_hz;mode;bandwidth_hz;groups;decoder;record;dab_channel;favourite;note;color;show_tag;lat;lon;tone`
   (groups separated by `|`) and is read back by IMPORT; group notes go only into JSON.
 
 The memories are in `data\memories.json`, the groups with their notes and empty groups in `data\memory_groups.json`.

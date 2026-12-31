@@ -7,8 +7,9 @@ separate program (`dsd.py` feeds it the FM discriminator and takes the voice bac
 
 > [!WARNING]
 > **First test version, it still needs more testing.**
-> - **Tested on real signals:** DMR and D-Star voice and call information, on one multi-mode repeater.
-> - **Not tested yet:** P25, YSF, NXDN, dPMR, M17, ProVoice and X2-TDMA; two TDMA slots talking at once; long runs; CUE with a VFO in DSD.
+> - **Tested on real signals:** DMR and D-Star voice and call information, on one multi-mode repeater; the encrypted data of one MOTOTRBO channel.
+> - **Not tested yet:** P25, YSF, NXDN, dPMR, M17, ProVoice and X2-TDMA; Capacity Plus, Connect Plus, Capacity Max, Tier III, Hytera XPT and
+>   clear DMR data; two TDMA slots talking at once; long runs; CUE with a VFO in DSD.
 > - One call may show up as several short rows in the list of calls.
 >
 > Reports are welcome, also when a protocol works: please open an [issue](https://github.com/om2amr/RADIMCOM/issues/new/choose) with the protocol,
@@ -41,6 +42,16 @@ The script always installs the one version tested with this RADIMCOM; if a new R
   may be reused), the callsign in the alias is green. **TALK GROUPS** lists the talk groups of the list with the number of
   calls; a click shows only that one. The filter finds a TG, ID, callsign or protocol; **hide short** hides the calls under 1 s
   without a talk group and caller (noise). A click on the frequency of a call tunes the VFO there.
+- **DMR, the system and the slots.** The head shows the system as soon as the signal tells it: **MOTOTRBO** (also with Capacity Plus, Connect
+  Plus or Capacity Max), Hytera XPT or Tier III, with the site; the tooltip adds the network and the rest channel. Behind it is what each
+  slot does: **idle** (the repeater is on the air, nobody talks), **voice**, **data** or **control** (signalling). So *● SIGNAL* without
+  sound is mostly no fault: the slots are idle or carry only data. MOTOTRBO is told by Motorola data or signalling; a repeater that is
+  idle or carries only plain voice calls does not tell it. Once told, it is remembered until the VFO is tuned to another channel.
+- **Data transmissions** of DMR radios are rows of the list with the tag **DATA**: from, to, slot, the kind (short data, text, GPS,
+  registration, telemetry …), the encryption (e.g. *RC4 key 1*) and the answer (*ACK*, *NACK*, *SACK* = send again). Their content is not
+  shown there; DEBUG shows what DSD-FME prints of it. They do not count as calls. **hide data** leaves only the calls; the list keeps the
+  last 300 rows, calls and data together. With **LOG** on they are in the log too. The system, the slots and the data take under 0.05 % of
+  one core (measured).
 - **AFC** (on by default): 4FSK decodes badly a few hundred Hz off the signal – the talk group, the ID and the alias
   are lost first while the voice still comes. During a call the mean of the FM discriminator is the offset of the signal
   from the tuned frequency (the symbols are symmetric around the carrier; on a hotspot or simplex only the slots with a
@@ -55,7 +66,11 @@ The script always installs the one version tested with this RADIMCOM; if a new R
   it is ticked): sync lines grey, link control (talk group, ID, alias) green, bursts that failed a CRC / FEC /
   Reed-Solomon check red. The head counts the sync lines and errors of the last minute. Many errors with a steady sync =
   bad bits at the input (noise, too much gain, a wrong protocol); few sync lines = the decoder loses the signal.
-- **ENC** marks an encrypted call: it stays muted, RADIMCOM has no decryption. No trunking: the VFO stays on its frequency.
+- **ENC** marks an encrypted call or data transmission. A call stays muted, RADIMCOM has no decryption. Data without ENC are not always clear:
+  the header with the encryption may have been missed.
+- **"Not encrypted" does not mean public:** in many countries it is forbidden to listen to transmissions that are not meant for you, or to
+  record, use or pass on what you heard. Receive only what the law of your country allows.
+- No trunking: the VFO stays on its frequency, also on Capacity Plus and Connect Plus, where the next call may come on another channel.
 - Squelch, AFI, notch and ALC do not apply in this mode; LPF and HPF work on the decoded voice. Transmitting is blocked.
 - Bad decoding: check the tuning (the channel centre) and the RF gain; too much gain distorts digital signals earlier than it is heard in FM.
   Select the protocol instead of AUTO when it is known: on a DMR repeater on 2026-11-16 AUTO gave the talk group and ID in

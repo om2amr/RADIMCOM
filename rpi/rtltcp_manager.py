@@ -2825,6 +2825,10 @@ class Manager:
                 if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
                     self.reply(400, {"error": "Content-Type must be application/json"})
                     return
+                # nor through a name of its own that points at this Pi (DNS rebinding): a browser always sends Origin with a POST
+                if self.headers.get("Origin") is not None:
+                    self.reply(403, {"error": "not for web pages"})
+                    return
                 caller = self.client_address[0]
                 try:
                     private = ipaddress.ip_address(caller).is_private

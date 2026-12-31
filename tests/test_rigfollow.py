@@ -12,8 +12,10 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from flask import Flask  # noqa: E402
+
 import rig897  # noqa: E402
-import rigfollow  # noqa: E402
+import rigfollow # noqa: E402
 from test_rig897 import Clock, FakeRadio, FakeSerial, allowed  # noqa: E402
 
 
@@ -536,6 +538,61 @@ class TestHighSwr(Base):
         self.assertFalse(self.radio.ptt)
         self.assertIn("HIGH SWR", f.swr_fault["msg"])
 
+    def bd_count(self):
+        return sum(fr[4] == rig897.CMD_READ_METERS for fr in self.radio.frames)
+
+    def set_meter(self, f, m):
+        rigfollow.save(self.path, dict(f.cfg, meter=m))
+        f.reload(force=True)
+
+    def test_alc(self):
+        f = self.keyed()
+        self.held(f, 1.5)
+        self.assertEqual(self.bd_count(), 0)                 # TX meter = PWR: the ALC is not asked for
+        f.ptt(False)
+        self.set_meter(f, "alc")
+        f.ptt(True)
+        self.run_steps(f, 5, dt=0.1)
+        self.assertEqual(self.bd_count(), 0)                 # not in the first ALC_FROM_S
+        self.held(f, 1.5)
+        self.assertEqual(f.radio["alc"], 6)                  # also after the once a second read of everything
+        self.set_meter(f, "pwr")
+        self.assertTrue(self.radio.ptt)                      # changing the meter does not end the transmission
+        self.set_meter(f, "alc")
+        f.ptt(False)
+        self.run_steps(f, 2, dt=0.1)
+        self.assertNotIn("alc", f.radio)
+        n = self.bd_count()
+        self.run_steps(f, 20, dt=0.1)
+        self.assertEqual(self.bd_count(), n)                 # never in receive
+
+    def test_no_alc_in_fm(self):
+        f = self.keyed()
+        self.set_meter(f, "alc")
+        for mode, shown in (("DIG", True), ("FM", False), ("FMN", False), ("PKT", False), ("PKTN", False), ("USB", True)):
+            f.radio["mode"] = mode
+            self.assertEqual(f.shows_alc(), shown, mode)
+        code = self.radio.mode
+        self.radio.mode = rig897.MODES["PKT"]
+        self.held(f, 1.5)
+        n = self.bd_count()
+        self.held(f, 1.5)
+        self.assertTrue(self.radio.ptt)
+        self.assertEqual(self.bd_count(), n)                 # not even asked for
+        self.assertIsNone(f.radio["alc"])
+        self.radio.mode = code
+        self.held(f, 3)
+        self.assertEqual(f.radio["alc"], 6)
+
+    def test_radio_without_alc(self):
+        self.radio.alc = None
+        f = self.keyed()
+        self.set_meter(f, "alc")
+        self.held(f, 3)
+        self.assertTrue(self.radio.ptt)                      # no reply does not end the transmission
+        self.assertIsNone(f.radio["alc"])
+        self.assertEqual(self.bd_count(), rig897.ALC_TRIES)
+
     def test_single_garbled_flag_ignored(self):
         """Keyed CW: HIGH SWR in one read only, or in a byte with split on / not keyed (seen 2026-12-11) is no fault."""
         f = self.keyed()
@@ -560,11 +617,59 @@ class TestHighSwr(Base):
         self.assertIsNone(f.swr_fault)
 
 
+class TestTxWide(Base):
+    def test_off_by_default(self):
+        f = self.follower(ptt="cat")
+        self.assertEqual(f.allowed(14_074_000), "20 m")
+        for hz in (27_700_000, 150_000_000, 460_000_000):
+            self.assertIsNone(f.allowed(hz))
+        self.vfo.hz = 27_700_000.0
+        self.run_steps(f)
+        with self.assertRaises(ValueError):
+            f.ptt(True)
+        self.assertFalse(self.radio.ptt)
+
+    def test_ranges_and_edges(self):
+        f = self.follower(ptt="cat", tx_wide=True)
+        self.assertEqual(f.allowed(14_074_000), "20 m")
+        for hz in (1_805_000, 55_995_000, 137_005_000, 163_995_000, 420_005_000, 469_995_000):
+            self.assertEqual(f.allowed(hz), "wide TX")
+        for hz in (1_800_000, 56_000_000, 100_000_000, 121_500_000, 137_000_000, 164_000_000, 419_000_000, 470_000_000):
+            self.assertIsNone(f.allowed(hz))
+
+    def test_keys_the_radio(self):
+        self.vfo.hz = 27_700_000.0
+        f = self.follower(ptt="cat", tx_wide=True)
+        self.run_steps(f)
+        f.ptt(True)
+        self.assertTrue(self.radio.ptt)
+        f.ptt(False)
+        self.assertFalse(self.radio.ptt)
+
+    def test_page_neither_sets_nor_drops_it(self):
+        for before in (False, True):
+            f = self.follower(tx_wide=before)
+            app = Flask(__name__)
+            rigfollow.register(app, f, [], lambda r: True)
+            r = app.test_client().post("/api/rig", json={"vfo": "A", "port": "COM5", "baud": 38400, "tx_wide": not before})
+            self.assertEqual(r.status_code, 200)
+            self.assertIs(rigfollow.load(self.path)["tx_wide"], before)
+            self.assertIs(f.cfg["tx_wide"], before)
+
+
 class TestClean(unittest.TestCase):
     def test_clean(self):
         c = rigfollow.clean({"vfo": "A", "port": "COM5", "baud": 38400, "dig": "on"}, ["A", "B"])
         self.assertEqual(c, {"vfo": "A", "port": "COM5", "baud": 38400, "dig": "on", "ptt": "off", "ppm": 0.0,
-                             "rpt_2m": True, "rpt_2m_khz": -600, "rpt_70": True, "rpt_70_khz": -7600})
+                             "rpt_2m": True, "rpt_2m_khz": -600, "rpt_70": True, "rpt_70_khz": -7600, "tx_wide": False,
+                             "meter": "pwr", "alc_max": 3})
+        self.assertEqual(rigfollow.clean({"vfo": "A", "port": "COM5", "meter": "alc"}, ["A"])["meter"], "alc")
+        with self.assertRaises(ValueError):
+            rigfollow.clean({"meter": "swr"}, ["A"])
+        self.assertEqual(rigfollow.clean({"alc_max": 0}, ["A"])["alc_max"], 0)
+        for bad in (-1, 16):
+            with self.assertRaises(ValueError):
+                rigfollow.clean({"alc_max": bad}, ["A"])
         self.assertEqual(rigfollow.clean({"vfo": "A", "port": "COM5", "ptt": "cat"}, ["A"])["ptt"], "cat")
         for bad in ({"vfo": "C", "port": "COM5"}, {"vfo": "A"}, {"vfo": "A", "port": "COM5", "baud": 1200},
                     {"vfo": "A", "port": "COM5", "dig": "x"}, {"vfo": "A", "port": "COM5", "ptt": "vox"}):

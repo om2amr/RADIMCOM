@@ -48,38 +48,5 @@ class SunNoise(unittest.TestCase):
         y = 10 * math.log10(1 + g * sunnoise.MOON_TEMP_K * sunnoise.moon_solid_angle(384400) / (4 * math.pi))
         self.assertAlmostEqual(sunnoise.gt_moon(y, 384400), 10.0, places=6)
 
-    def test_scan_fit(self):
-        rng = np.random.default_rng(3)
-        x = np.arange(-20, 20.1, 2.5)
-        for x0, w, y in ((4.2, 27.0, 0.9), (-2.0, 18.0, 2.5)):
-            yl = 10 ** (y / 10) - 1
-            p = 1 + yl * np.exp(-4 * math.log(2) * (x - x0) ** 2 / w ** 2)
-            db = 10 * np.log10(p) - 60 + rng.normal(0, 0.03, len(x))
-            r = sunnoise.fit_scan(x, db)
-            self.assertTrue(r["ok"], r)
-            self.assertAlmostEqual(r["x0"], x0, delta=1.0)
-            self.assertLess(r["sigma"], 1.5)
-            self.assertAlmostEqual(r["width"], w, delta=w * 0.25)
-            self.assertAlmostEqual(r["peak_db"], y, delta=0.2)
-
-    def test_scan_fit_slope(self):
-        """Elevation: the beam on a sloping baseline (the ground); the flat fit is pulled off, the slope fit is not."""
-        x = np.arange(-20, 20.1, 1.0)
-        p = 1 + 0.3 * (1 - (x + 20) / 40) + 0.4 * np.exp(-4 * math.log(2) * (x - 3.0) ** 2 / 22.0 ** 2)
-        db = 10 * np.log10(p) + np.random.default_rng(4).normal(0, 0.01, len(x))
-        r = sunnoise.fit_scan(x, db, slope=True)
-        self.assertTrue(r["ok"], r)
-        self.assertAlmostEqual(r["x0"], 3.0, delta=1.0)
-        flat = sunnoise.fit_scan(x, db)
-        self.assertTrue(not flat["ok"] or abs(flat["x0"] - 3.0) > abs(r["x0"] - 3.0))
-
-    def test_scan_fit_refuses(self):
-        x = np.arange(-20, 20.1, 2.5)
-        flat = -60 + np.random.default_rng(1).normal(0, 0.03, len(x))
-        self.assertFalse(sunnoise.fit_scan(x, flat)["ok"])
-        p = 1 + 0.3 * np.exp(-4 * math.log(2) * (x - 19) ** 2 / 20 ** 2)     # the peak at the edge
-        self.assertFalse(sunnoise.fit_scan(x, 10 * np.log10(p))["ok"])
-
-
 if __name__ == "__main__":
     unittest.main()

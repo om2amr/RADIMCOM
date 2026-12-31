@@ -232,6 +232,7 @@ class Connection(Base):
             cl.on_message(cl, None, mock.Mock(topic="radimcom/v1/community/Eva-0001/device/radimcom/station-state", payload=json.dumps(m).encode(), retain=True))
             d = self.com.tab(0)
             self.assertEqual([u["uid"] for u in d["users"]], ["Eva-0001"])
+            self.assertEqual(d["device"], self.com.cfg["device"])     # the COMMUNITY tab does not offer LISTEN on this very device
             self.assertNotIn("users", self.com.tab(d["rev"]))        # nothing new
             self.assertNotIn("users", self.com.tab())                # the key
             self.com.set({"receive": False})

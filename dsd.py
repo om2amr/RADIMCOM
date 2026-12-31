@@ -22,6 +22,7 @@ import time
 
 import numpy as np
 
+from dmrsys import DmrSystem
 from paths import BASE
 
 EXE = os.path.join(BASE, "lib", "dsd-fme", "dsd-fme.exe")
@@ -131,8 +132,9 @@ def _public(call, now=None):
 class CallTracker:
     """Calls from the text output of DSD-FME. Key of a running call: TDMA slot (1, 2), or 0 in other protocols."""
 
-    def __init__(self, on_call):
+    def __init__(self, on_call, on_data=lambda data: None):
         self.on_call = on_call
+        self.system = DmrSystem(on_data)      # DMR: slot states, MOTOTRBO system, data transmissions
         self.lock = threading.RLock()
         self.dial = 0.0           # tuned frequency, written to the calls
         self.reset()
@@ -145,11 +147,13 @@ class CallTracker:
             self.proto = ""
             self.proto_t = 0.0
             self.cc = None
+            self.system.reset()
 
     # ---------- lines ----------
 
     def feed(self, line, t):
         with self.lock:
+            self.system.feed(line, t, self.dial)
             m = SYNC.search(line)
             if m:
                 self._sync(m[1], m[2], t)
@@ -293,9 +297,11 @@ class CallTracker:
         with self.lock:
             for slot in [s for s, c in self.calls.items() if t - c["last"] > CALL_GAP_S]:
                 self._end(slot)
+            self.system.tick(t)
 
     def finish(self):
         with self.lock:
+            self.system.finish()
             for slot in list(self.calls):
                 self._end(slot)
 
@@ -303,6 +309,7 @@ class CallTracker:
         with self.lock:
             live = t - self.proto_t <= PROTO_HOLD_S
             return {"proto": self.proto if live else "", "cc": self.cc if live else None,
+                    "dmr": self.system.state(t) if live and self.proto == "DMR" else None,
                     "active": [_public(self.calls[s], t) for s in sorted(self.calls)]}
 
 
@@ -362,7 +369,7 @@ class DsdDecoder:
         self.count = 0
         self.dropped = 0
         self.calls = collections.deque(maxlen=HISTORY)
-        self.tracker = CallTracker(self._call_ended)
+        self.tracker = CallTracker(self._call_ended, self._data_ended)
         # DEBUG: the last lines of dsd-fme (seq, time, text) and the times of the sync and error lines for the counters
         self.log = collections.deque(maxlen=DEBUG_LINES)
         self.log_seq = 0
@@ -487,6 +494,11 @@ class DsdDecoder:
         self.calls.append(call)
         self.count += 1
         self.on_event("dsdcall", call)
+
+    def _data_ended(self, data):
+        """A DMR data transmission: a row of the list (field "data"), not counted as a call."""
+        self.calls.append(data)
+        self.on_event("dsdcall", data)
 
     def _ticker(self):
         while True:

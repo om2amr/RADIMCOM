@@ -13,7 +13,7 @@ var hlCallT = null, hlQT = null, hlTick = null, hlLastCall = "", hlCfg = null;
 var hlFreqTyped = false, hlRigBusy = false;  // FREQ typed by hand (not followed then); a /api/rig question running
 var hlModeTyped = false;                     // MODE chosen by hand (not followed then)
 const HL_POLL_MS = 15000, HL_PAGE = 200;
-const HL_RST = { SSB: ["59", "59"], FM: ["59", "59"], AM: ["59", "59"], CW: ["599", "599"], RTTY: ["599", "599"], PSK31: ["599", "599"],
+const HL_RST = { SSB: ["59", "59"], FREEDV: ["59", "59"], FM: ["59", "59"], AM: ["59", "59"], CW: ["599", "599"], RTTY: ["599", "599"], PSK31: ["599", "599"],
   SSTV: ["595", "595"], PKT: ["", ""] };   // the rest (FT8, FT4, JT65, Q65, MSK144, JS8): dB reports, left empty
 const HL_BANDS_MHZ = [["160m", 1.8, 2], ["80m", 3.5, 4], ["60m", 5.06, 5.45], ["40m", 7, 7.3], ["30m", 10.1, 10.15], ["20m", 14, 14.35],
   ["17m", 18.068, 18.168], ["15m", 21, 21.45], ["12m", 24.89, 24.99], ["10m", 28, 29.7], ["6m", 50, 54], ["4m", 70, 71], ["2m", 144, 148],
@@ -163,8 +163,8 @@ function hlSatSet(sat) {
 /** The log mode from the VFO / radio mode; a digital mode chosen in the form stays on USB / LSB / DIG. */
 function hlRigMode(mode) {
   const m = String(mode || "").toUpperCase();
-  const dig = ["FT8", "FT4", "RTTY", "PSK31", "JT65", "Q65", "MSK144", "JS8", "SSTV", "PKT"].includes($("hlMode").value);
-  const map = { USB: "SSB", LSB: "SSB", CW: "CW", CWR: "CW", FM: "FM", NFM: "FM", AM: "AM", WFM: "FM" };
+  const dig = ["FT8", "FT4", "LQ8", "RTTY", "PSK31", "JT65", "Q65", "MSK144", "JS8", "SSTV", "PKT"].includes($("hlMode").value);
+  const map = { USB: "SSB", LSB: "SSB", CW: "CW", CWR: "CW", FM: "FM", NFM: "FM", AM: "AM", WFM: "FM", FREEDV: "FREEDV" };
   if (m === "DIG" || m === "PKT" || m === "DATA") { if (!dig) hlSetMode("FT8"); }
   else if (map[m] && !(dig && (m === "USB" || m === "LSB")) && $("hlMode").value !== map[m]) hlSetMode(map[m]);
 }
@@ -727,6 +727,29 @@ document.querySelector(".hl-side-tabs").addEventListener("click", (e) => {
 });
 hlSide("spot");
 
+// The passwords and keys never come to the page. A saved one shows as dots; a click empties the field for a new one, and a
+// field left empty (or filled by the browser without a click) keeps what is saved.
+const HL_DOTS = "••••••••";
+const HL_PASS = { hlSpPass: ["cluster_password", "only if asked"], hlQrzPass: ["qrz_password", "QRZ.com password"] };
+function hlPassShow(el) {
+  if (document.activeElement === el) return;            // being typed
+  const [k, hint] = HL_PASS[el.id] || [el.dataset.k, el.dataset.k === "qrzlog_key" ? "logbook API key" : "password"];
+  const kept = !!(hlCfg && (hlCfg.has || {})[k]);
+  el.value = kept ? HL_DOTS : "";
+  el.placeholder = kept ? "saved, type a new one" : hint;
+}
+function hlPassBind(el, save) {
+  let asked = false;                                    // the user has been in the field
+  el.addEventListener("focus", () => { asked = true; if (el.value === HL_DOTS) el.value = ""; });
+  el.addEventListener("blur", () => setTimeout(() => { if (!el.value) hlPassShow(el); }));
+  el.addEventListener("change", async () => {
+    const v = el.value.trim();
+    if (asked && v && !v.includes("•")) await save(v);
+    if (document.activeElement === el) el.blur();       // Enter: the dots show that it is saved
+    hlPassShow(el);
+  });
+}
+
 async function hlLoadCfg(changes) {
   try { hlCfg = await hlApi("/api/hamlog/config", changes); } catch (e) { hlSpOut(e.message, false); return; }
   if (!changes) {
@@ -734,14 +757,13 @@ async function hlLoadCfg(changes) {
     $("hlSpPort").value = hlCfg.cluster_port || "";
     $("hlSpLogin").value = hlCfg.cluster_login || "";
     $("hlSpLogin").placeholder = hlCfg.my_call || "your call";
-    $("hlSpPass").placeholder = hlCfg.has_password ? "•••••• (kept)" : "only if asked";
+    hlPassShow($("hlSpPass"));
     $("hlQrzUser").value = hlCfg.qrz_user || "";
-    $("hlQrzPass").placeholder = hlCfg.has_qrz_password ? "•••••• (kept)" : "QRZ.com password";
+    hlPassShow($("hlQrzPass"));
     $("hlQrzAuto").checked = !!hlCfg.qrz_auto;
     for (const el of document.querySelectorAll(".hl-qsl input[data-k]")) {
-      const k = el.dataset.k;
-      if (el.type === "password") { el.value = ""; el.placeholder = (hlCfg.has || {})[k] ? "•••••• (kept)" : k === "qrzlog_key" ? "logbook API key" : "password"; }
-      else el.value = hlCfg[k] || "";
+      if (el.type === "password") hlPassShow(el);
+      else el.value = hlCfg[el.dataset.k] || "";
     }
   }
   hlQslRender();
@@ -750,24 +772,23 @@ async function hlLoadCfg(changes) {
   $("hlSpNode").title = `DX cluster node ${hlCfg.cluster_host} port ${hlCfg.cluster_port}, login ${login || "(none: enter it in NODE…)"}`;
   $("hlSpNode").classList.toggle("bad", !login);
 }
-for (const [id, k] of [["hlSpHost", "cluster_host"], ["hlSpPort", "cluster_port"], ["hlSpLogin", "cluster_login"], ["hlSpPass", "cluster_password"]]) {
-  $(id).addEventListener("change", () => {
-    hlLoadCfg({ [k]: $(id).value.trim() });
-    if (id === "hlSpPass") { $(id).value = ""; $(id).placeholder = "•••••• (kept)"; }
-  });
+for (const [id, k] of [["hlSpHost", "cluster_host"], ["hlSpPort", "cluster_port"], ["hlSpLogin", "cluster_login"]]) {
+  $(id).addEventListener("change", () => hlLoadCfg({ [k]: $(id).value.trim() }));
 }
-$("hlQrzUser").addEventListener("change", () => hlLoadCfg({ qrz_user: $("hlQrzUser").value.trim() }));
-$("hlQrzPass").addEventListener("change", async () => {
-  await hlLoadCfg({ qrz_password: $("hlQrzPass").value });
-  $("hlQrzPass").value = "";
-  $("hlQrzPass").placeholder = "•••••• (kept)";
-});
+hlPassBind($("hlSpPass"), (v) => hlLoadCfg({ cluster_password: v }));
+// A click on TEST LOGIN right after typing sends the save and the test at once: the test waits for the save, else it would
+// try the old password.
+let hlQrzSaving = Promise.resolve();
+const hlQrzSave = (changes) => (hlQrzSaving = hlQrzSaving.then(() => hlLoadCfg(changes)));
+$("hlQrzUser").addEventListener("change", () => hlQrzSave({ qrz_user: $("hlQrzUser").value.trim() }));
+hlPassBind($("hlQrzPass"), (v) => hlQrzSave({ qrz_password: v }));
 $("hlQrzAuto").addEventListener("change", () => hlLoadCfg({ qrz_auto: $("hlQrzAuto").checked }));
 $("hlQrzTest").addEventListener("click", async () => {
   const st = $("hlQrzSt");
   st.textContent = "Logging in…";
   st.classList.remove("bad", "ok");
   try {
+    await hlQrzSaving;
     const d = await hlApi("/api/hamlog/lookup?test=1");
     st.textContent = `LOGIN OK · ${d.sub === "non-subscriber" ? "no XML subscription: name, town, country" : `XML subscription until ${d.sub}: full data`}` +
       (d.count ? ` · ${d.count} lookups in 24 h` : "");
@@ -801,10 +822,9 @@ function hlQslRender() {
     "Only the new confirmations since the last download are asked for." : "";
 }
 for (const el of document.querySelectorAll(".hl-qsl input[data-k]")) {
-  el.addEventListener("change", async () => {
-    await hlLoadCfg({ [el.dataset.k]: el.value.trim() });
-    if (el.type === "password") { el.value = ""; el.placeholder = "•••••• (kept)"; }
-  });
+  const save = (v) => hlLoadCfg({ [el.dataset.k]: v });
+  if (el.type === "password") hlPassBind(el, save);
+  else el.addEventListener("change", () => save(el.value.trim()));
 }
 for (const el of document.querySelectorAll("[data-qsl-auto]")) {
   el.addEventListener("change", () => hlLoadCfg({ [`${el.dataset.qslAuto}_auto`]: el.checked }));
@@ -944,7 +964,7 @@ async function hlNeedLoad() {
 function hlNeedOf(msg, band) {
   const [, from] = ft8Calls(msg);
   if (!from || /[<.]/.test(from) || !hlNeed || !band) return { k: "" };
-  const w = msg.trim().split(/\s+/), last = w[w.length - 1];
+  const w = msg.trim().split(/\s+/), last = /^[+-]\d{2}$/.test(w[3]) ? w[2] : w[w.length - 1];   // LQ8: "TO FROM GRID -05"
   const grid = /^[A-R]{2}\d{2}$/.test(last) && last !== "RR73" ? last : "";
   const ck = hlCtyKey(from), cb = ck && hlNeed.cty.get(ck), call = hlNeed.calls.get(from), gb = grid && hlNeed.grids.get(grid);
   if (ck && !cb) return { k: "dxcc", text: "NEW DXCC", tip: `${from}: ${ck} is not in the log yet` };

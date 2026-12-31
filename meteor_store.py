@@ -37,7 +37,7 @@ def log_name(e):
     parts = []
     s, a = e.get("sat") or {}, e.get("air") or {}
     if e.get("kind") == "sat" and s.get("name"):
-        parts.append(str(s["name"]))
+        parts.append(str(s["name"]) + ("?" if s.get("others") or s.get("sure") is False else ""))
     elif e.get("kind") == "plane" and a.get("hex"):
         parts.append(str(a.get("flight") or a.get("reg") or a["hex"].upper()))
     if e.get("fast"):

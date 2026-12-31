@@ -1,7 +1,9 @@
 /* COMPOSITE DECODER: the COMPOSITE pane in the MAP view of a decoder card (static/cod_map.js) */
 .cod-hosted .ais-map > #comPane { position: relative; inset: auto; z-index: auto; flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; }
 .cod-hosted .ais-map > #comPane[hidden] { display: none; }
-.cod-hosted .ais-map:has(> #comPane) > :not(#comPane) { display: none !important; }   /* also the sonde picker and profile (.sonde-prof) */
+/* .com-here is set by codMapSync(), not :has(> #comPane): with ":has(...) > :not(...)" each text written anywhere in the
+ * page made the browser compute the styles of all its elements again (30 % of a core with a full FT8 table) */
+.cod-hosted .ais-map.com-here > :not(#comPane) { display: none !important; }   /* also the sonde picker and profile (.sonde-prof) */
 .cod-hosted:has(#comPane[data-cat]) #adsbRangeOpt { display: none !important; }
 /* one kind: only its list */
 #comPane[data-cat="air"] details[data-list]:not([data-list="air"]),

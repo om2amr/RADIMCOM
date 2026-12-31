@@ -56,6 +56,8 @@ About half of the AMSAT list has no NORAD number and is matched by name; a satel
 ![TRACK page with a yellow callout for each part: rotor, its keys, Doppler, transmitters, polar plot, pass data, age of the orbital elements and AMSAT status](images/satellites_annotated.png)
 
 The satellite is chosen on the PASSES or MAP page: **TRACK** there opens it here. Its name stands in the PASS block.
+From PASSES the chosen pass is taken, not always the next one: the block shows it and the rotor is planned for it (a double
+click on the pass also turns the rotor TRACK on); after it the tracking goes on with the following pass.
 
 The PASS block shows the age of the orbital elements at AOS. Over 1 day it is orange, with a key **⟳** that downloads them again;
 CelesTrak has new ones every 2 hours at most, so the key waits that long after a download (its tooltip says until when).
@@ -113,7 +115,7 @@ opens that page. The **i** in the head of the page opens the instructions (band,
 - **Settings** (kept in the browser): **Offset** (the azimuth step to cold sky,
   default 40°, at least two beam widths: 40–50° for a 70 cm Yagi, 70–80° for a 2 m one), **Average** (seconds the noise is averaged at each point, default 10), **Cycles**
   (1–20, default 3), **Own flux SFU** (empty: the estimate from the SFI of PROPAGATION, shown greyed in the field; a measured value of Learmonth, San Vito or Penticton at a
-  nearby frequency is better and is then used as is), **Scan ±°** (default 15) and **Sweeps ×** (default 2) for SCAN.
+  nearby frequency is better and is then used as is), **Scan ±°** (30–60, default 50) and **Beam °** (empty: found by the scan) for SCAN.
 - **What is measured:** the noise floor of the whole band the SDR receives, not the S-meter: the median of the spectrum
   of every block (about 12 a second) without 10 % at each edge and the centre (`sdr.wide_noise_db`, event `wide`).
   Carriers and narrow interference are left out, and thousands of points make it far smoother than a narrow filter. A
@@ -122,25 +124,29 @@ opens that page. The **i** in the head of the page opens the instructions (band,
   to the body, waits until it is within 2°, settles 2 s, averages the noise (linear), then goes to cold sky (the same
   elevation, the azimuth + offset) and averages again. ON − OFF in dB is the Y of the cycle. **STOP** ends it and stops the rotor.
 - **Result:** Y (mean of the cycles) ± its spread and G/T, with a table of the cycles; **Log** of the steps.
-- **SCAN** (SUN SCAN block, `static/snfast.js`; **EL** ticked also in elevation): the antenna sweeps across the Sun
-  without stopping, ± **Scan °** there and back **Sweeps ×** times, in about a minute. The rotor is read 10 times a second
-  and every noise reading is put at the rotor position of its moment, against the Sun at that moment; the readings are
-  averaged in 1° bins, separately for each direction. A lag of the noise or of the position reading (the median filter
-  of rotor.py, about 0.3 s) shifts the peak in the direction of the sweep, so the beam is fitted in each direction
-  (`sunnoise.fit_scan`, a Gaussian on a flat baseline; in elevation on a sloping one): the **pointing error** (the rotor
-  reads this much too high or low on the Sun) is their mean, the lag cancelled, and half their difference is the lag,
-  shown in seconds. The result also gives the rotor position of the peak and the Sun: a peak that stays at one rotor
-  azimuth while the Sun moves is a noise source on the ground. An error larger than twice its uncertainty can be
-  applied (not with a lag over 3 s): **APPLY TO ROTOR CALIBRATION** shifts both values of the AZ calibration of RCTRL ›
-  SETTINGS (true azimuth at K3NG 0 / 450) by it, after a confirmation; the scale stays. In elevation it changes the
-  **EL offset** of RCTRL › SETTINGS (true elevation = K3NG elevation + offset, −30…+30°; the readings, the targets and
-  the satellite tracking all use the true elevation). The elevation is scanned only with the Sun at least 1.3 beam
-  widths high: lower, the bottom of the beam sees the warm ground and the fit is wrong (at 48° N: around noon, about
-  March to September). A scan whose peak is at its edge, wider than the scan or under 0.15 dB is refused.
+- **SCAN** (SUN SCAN block) finds the errors of the rotor calibration in **azimuth and elevation**, in about 4 minutes. On 2 m
+  the galaxy is as strong as the quiet Sun, and in December its centre stands only 10° beside it; the warm ground and the noise
+  of the town come on top. So the whole picture is fitted at once, not one peak:
+  - **Before it:** a fixed RF gain, the VFO with the rotor antenna, a frequency in the range of that antenna. The key **144.7**
+    tunes to a clean part of 2 m.
+  - **The sweeps** (`static/snfast.js`): in azimuth ± **Scan °** across the Sun at three elevations, and in elevation through
+    the Sun, each there and back without stopping. Every noise reading gets the rotor position and the time of its moment,
+    so the turning of the Earth during the scan does not matter.
+  - **The fit** (`suncal.py`): the Sun with its flux, the galaxy from the 408 MHz sky survey, the ground, and noise along the
+    horizon in 20° pieces, all seen through a beam with side lobes. It gives both errors, the beam width and the lag of the
+    position. **Beam °** (optional) takes the width from the data sheet.
+  - **The result:** each error with its uncertainty (`+` = the rotor reads too high). The uncertainty comes from repeating the
+    fit without each sweep, with half and twice the solar flux and with a simpler model. Over ± 3° the scan is refused: too
+    much local noise.
+  - **APPLY TO ROTOR CALIBRATION** corrects the axes whose error is over twice the uncertainty, after a confirmation: both
+    values of the AZ calibration of RCTRL › SETTINGS (the scale stays) and the **EL offset** (true elevation = K3NG
+    elevation + offset, −30…+30°).
+  - The readings of the last scan stay in `data\suncal_last.json`. Cost: 4 to 5 s of one core and about 120 MB after the
+    scan, in a process of its own with low priority; nothing while it is off.
 
 The RF gain must be fixed: START refuses with AGC or AGC+ on, and the measurement stops if one is switched on during it. The
 measurement also ends when the VFO or its frequency changes, the rotor is busy with satellite tracking, or the Sun is
-below the horizon. **Band:** 432 MHz is best (cold sky, a steady solar flux); on 144 MHz the galactic noise
+below the horizon. **Band for G/T:** 432 MHz is best (cold sky, a steady solar flux); on 144 MHz the galactic noise
 is high and changes with the direction, and the Sun often bursts on metre waves, so it is only a rough check.
 
     Sun:  G/T = 8 π k (Y − 1) / (S λ²)          S = flux at the frequency (1 SFU = 10⁻²² W/m²/Hz)
@@ -217,3 +223,46 @@ broadcast transmitter or a repeater, taken from the channels of **MEMORIES** tha
   rotor controller itself (link, port, position, calibration; SETTINGS › GENERAL › ROTOR until 1.0beta2).
 
   ![ROTOR CONTROL › SETTINGS: the sources SAT TRACKER and MEMORY RECALL disconnected (OPEN), RCTRL MAP linked through the bus to the ROTOR block with azimuth 95° and elevation 0°](images/rotor_connection.png)
+
+## FIND_ME: the direction of a signal
+
+**RCTRL › FIND_ME** turns the antenna all the way round and finds the azimuth where the tuned signal is strongest.
+
+1. Choose the VFO that is connected to the antenna on the rotor (**Rotor** ticked in **SETTINGS › GENERAL › ANTENNAS**) and tune it to
+   the signal. The level is that of the S-meter, so set the mode and bandwidth so that only this signal is inside. AGC+ must be on or the gain set by hand (not AUTO).
+2. Set **ROUND AT** to the elevation of the antenna during the round (0° for a station on the ground) and tick **ELEVATION** if you want it too.
+3. **START**. The antenna goes to the nearer end of the round (0° or 360°), makes one round and goes back, without stopping. With ELEVATION it then goes to the azimuth found, up to
+   90° and down again, about 1.5 minutes more. **START** becomes **STOP** during the run.
+
+At the end the antenna turns to the maximum found and stays there. After STOP, an error or when no direction was found it returns to where it was. The run is in the server: it goes on when the page is closed.
+
+| Block | Shows |
+|---|---|
+| **CONTROL** | START / STOP, the settings, the progress and what is measured |
+| **MAXIMUM** | the azimuth (and elevation) of the strongest signal, the width of the maximum at −3 dB, a second strong direction, and doubts about the result; a key turns the antenna there |
+| **ALL DIRECTIONS** | the levels as sectors, north up |
+| **LEVEL · AZIMUTH**, **LEVEL · ELEVATION** | the levels in steps of 5°, in dB under the maximum |
+| **SAVED** | the last 30 results (`data\findme.json`); a click shows one again |
+
+The colours: green 0 to −3 dB, yellow to −6, orange to −10, red weaker.
+
+**How it measures:** the position of the rotor arrives later than the level. The round there and the round back are shifted against each
+other until they agree, which gives this delay; how well they then agree tells a steady signal from a keyed or fading one. The
+levels of a direction are averaged as power.
+
+**The gain is held:** AGC+ is switched off for the run and the gain set 6 dB lower, because levels taken with different gains cannot be
+compared. The gain keys are refused meanwhile. When the receiver is overloaded in some direction, the run starts again with 10 dB less. AGC+ and the gain
+come back at the end.
+
+**What to expect**
+
+- The best signal is one that transmits all the time. A signal that comes and goes, or fading, is reported as a doubt.
+- The accuracy depends on the beam width of the antenna and on the azimuth calibration of the rotor; the K3NG itself has a dead band of 5°.
+- The strongest direction need not be the direction of the transmitter: a hill or a building can reflect the signal. A second strong
+  direction is shown for this reason.
+- Tuning the VFO, STOP, or something else turning the rotor ends the run. The satellite tracking must not hold the rotor.
+
+**Cost:** nothing while it does not run. During a run about 1 % of one core (calculated from the measured time of its parts) and under 1 MB.
+
+**Tested** in azimuth with a real rotor and signal: the rounds there and back agreed within ±0.5 dB. The elevation part and the repeat after an
+overload were tested only with a simulated rotor.

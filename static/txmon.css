@@ -1,36 +1,53 @@
-/* TX MON: the key beside DVK (static/txmon.js, txmon.py) and the FT-897 sub-pages CAT · FT8 · AUDIO */
+/* TX MON: the key beside DVK (static/txmon.js, txmon.py) and the FT-897 sub-pages RADIO · TX LEVEL · MIC · FM · FT8 · TEST */
 
 /* TX CONTROL: MIC | TUNE, DVK | TX MON, PTT whole wide */
 html[data-layout="b"] .rig > .r-master .vol > #dvkKey { grid-column: auto; }
 #tuneKey.atune { padding-left: 2px; padding-right: 2px; letter-spacing: 0; }   /* ATUNE as wide as TUNE (atune.js) */
+/* TUNE looks for the level / has found it (mictx.js): the colours of DRV in the TX MOD row */
+html[data-layout="b"] .rig > .r-master .vol > #tuneKey.on.lev-search { --kc: var(--amber); }
+html[data-layout="b"] .rig > .r-master .vol > #tuneKey.on.lev-ok { --kc: var(--green); }
 #dvkKey, #txMonKey { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* something is being heard: the legend glows */
 #txMonKey.on.txmon-live { text-shadow: 0 0 6px color-mix(in srgb, var(--kc, #ff4b3e) 80%, transparent); }
 
-/* SETTINGS › FT-897 sub-pages (1.4beta4): CAT | RADIO; FT8 TX AUDIO | HUNT; AUDIO (below). Container queries: the panel
+/* SETTINGS › FT-897 sub-pages: CAT | RADIO; NOW over LEVELS | SOUND CARD; MIC (below); FM; FT8 TX | HUNT; TEST. Container queries: the panel
    is narrow also in a wide window (the SETTINGS tree beside it) */
 .rig-panel { container: rigp / inline-size; }   /* named: MIC TX is a container of its own too */
 .rig-panel > .set-subpanel { max-width: none; }   /* the whole width of the tab, no frame of its own (only the blocks) */
 .rig-grid { display: grid; gap: 10px; align-items: stretch; }
 .rig-g-cat { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); grid-template-areas: "cat radio"; }
 .rig-g-ft8 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "ft8 hunt"; }
-/* AUDIO: one under the other, each the whole width (the graphs big): TX MON a thin bar, MIC TX (sliders in two columns,
-   the TEST spectrum right of them as tall), BW TEST, MIC CHECK */
-.rig-g-audio { grid-template-columns: minmax(0, 1fr); grid-template-areas: "mon" "mic" "bw" "mc"; }
+.rig-g-level { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "now now" "lev card"; }
+#txNowB { grid-area: now; } #txLevB { grid-area: lev; } #txCardB { grid-area: card; }
+.rig-g-fm { grid-template-columns: minmax(0, 560px); }
+#txCardB .ov-sl { grid-template-columns: max-content minmax(0, 1fr) 92px; }   /* "−20.0 dB", "0.0 dB · FM" */
+#txLevB .mic-sl { grid-template-columns: 84px minmax(0, 1fr) 62px; }   /* "DRIVE 160 m": the sliders do not move with the band */
+/* NOW: the steps of the audio to the radio (static/txlevel.js) */
+.tx-now { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 36px; }
+.txn-i { display: grid; gap: 1px; padding: 3px 8px; border: 1px solid var(--line, #2c3a44); border-radius: 4px; background: rgba(0, 0, 0, .25); white-space: nowrap; }
+.txn-i i { font: 700 9px/11px system-ui, sans-serif; letter-spacing: .06em; color: var(--muted); }
+.txn-i b { font: 700 12px/15px ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--text); }
+.txn-i.txn-w b { color: var(--amber, #ffb000); }
+.txn-a { color: var(--muted); }
+.txn-r { font: 700 12px system-ui, sans-serif; color: var(--text); }
+/* MIC and TEST: one block under the other, each the whole width (the graphs big): MICROPHONE (sliders in two columns, the
+   TEST spectrum right of them as tall), MIC CHECK; TX MON a thin bar, BW TEST */
+.rig-g-mic { grid-template-columns: minmax(0, 1fr); grid-template-areas: "mic" "mc"; }
+.rig-g-test { grid-template-columns: minmax(0, 1fr); grid-template-areas: "mon" "bw"; }
 #txMonSetB { grid-area: mon; }
-.rig-g-audio #micTxSetB { container-type: inline-size; }
+.rig-g-mic #micTxSetB { container-type: inline-size; }
 @container (min-width: 520px) {
-  .rig-g-audio #micTxSetB .mic-sl { grid-template-columns: max-content minmax(0, 1fr) 54px max-content minmax(0, 1fr) 54px; column-gap: 8px; }
+  .rig-g-mic #micTxSetB .mic-sl { grid-template-columns: max-content minmax(0, 1fr) 54px max-content minmax(0, 1fr) 54px; column-gap: 8px; }
 }
 @container rigp (min-width: 900px) {
-  .rig-g-audio #micTxSetB { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: 16px; align-content: start; }
-  .rig-g-audio #micTxSetB > * { grid-column: 1; }
-  .rig-g-audio #micTxSetB > b { grid-column: 1 / -1; }
-  .rig-g-audio #micTxSetB > canvas.mic-test { grid-column: 2; grid-row: 2 / span 4; height: 100%; min-height: 84px; contain: size; aspect-ratio: auto; }   /* as tall as the sliders, its own size not counted */
+  .rig-g-mic #micTxSetB { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: 16px; align-content: start; }
+  .rig-g-mic #micTxSetB > * { grid-column: 1; }
+  .rig-g-mic #micTxSetB > b { grid-column: 1 / -1; }
+  .rig-g-mic #micTxSetB > canvas.mic-test { grid-column: 2; grid-row: 2 / span 4; height: 100%; min-height: 84px; contain: size; aspect-ratio: auto; }   /* as tall as the sliders, its own size not counted */
   /* BW TEST, MIC CHECK: the graph gets the most of the width and more height */
-  .rig-g-audio .bw-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
-  .rig-g-audio #bwTestB canvas.bw-test, .rig-g-audio #micChkB canvas.bw-test { height: 120px; }
-  .rig-g-audio .mc-eq input[type=range] { height: 94px; }
+  .rig-g-mic .bw-row, .rig-g-test .bw-row { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); }
+  .rig-g-test #bwTestB canvas.bw-test, .rig-g-mic #micChkB canvas.bw-test { height: 120px; }
+  .rig-g-mic .mc-eq input[type=range] { height: 94px; }
 }
 /* TX MON: one line, a short fader */
 .txmon-row > input[type=range] { flex: 0 1 200px; min-width: 80px; margin: 0; }
@@ -40,4 +57,7 @@ html[data-layout="b"] .rig > .r-master .vol > #dvkKey { grid-column: auto; }
   .rig-g-cat { grid-template-columns: minmax(0, 1fr); grid-template-areas: "cat" "radio"; }
   .rig-g-ft8 { grid-template-columns: minmax(0, 1fr); grid-template-areas: "ft8" "hunt"; }
 }
-@container (max-width: 640px) { .rig-g-audio .bw-row { grid-template-columns: minmax(0, 1fr); } }
+@container rigp (max-width: 720px) {
+  .rig-g-level { grid-template-columns: minmax(0, 1fr); grid-template-areas: "now" "lev" "card"; }
+}
+@container (max-width: 640px) { .rig-g-mic .bw-row, .rig-g-test .bw-row { grid-template-columns: minmax(0, 1fr); } }

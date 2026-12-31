@@ -21,6 +21,9 @@
 .meteor .mtb .mt-k.mtb-fire { color: #ff7a45; }
 .meteor .mt-under { --c: var(--green); } .meteor .mt-over { --c: var(--amber); }
 .meteor .mtb.mt-sat, .meteor .mtb-ln.mt-sat { --c: #c79bff; } .meteor .mtb.mt-plane, .meteor .mtb-ln.mt-plane { --c: var(--blue); }
+/* the fine line along the track of a satellite (mtsatline.js) */
+.meteor .mtsl { will-change: transform; }
+.meteor .mtsl polyline { fill: none; stroke: #c79bff; stroke-width: 1; opacity: .75; }
 /* SETTINGS: the BUBBLES block right under RECEIVER (ROTOR and DETECTOR over two rows) */
 .meteor .sdg-b.k-bub { --bc: #ffe36e; }
 @media (min-width: 1101px) {
@@ -29,4 +32,5 @@
   .meteor .mt-setgrid > #mtRotB, .meteor .mt-setgrid > #mtDetB { grid-row: span 2; }
   .meteor .mt-setgrid > #mtBubB { grid-column: 2; grid-row: 2; }
   .meteor .mt-setgrid > #mtRecB { grid-column: 1; grid-row: 3; }
+  .meteor .mt-setgrid > #mtSrcB { grid-column: 2; grid-row: 3; }
 }

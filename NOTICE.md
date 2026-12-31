@@ -24,7 +24,10 @@ does not contain the binaries; the release packages do, except where noted.
 | jt9 from WSJT-X 2.7.0 (K1JT and the WSJT Development Group), sources not changed (the Qt shared memory replaced by a stub), built statically by `installer/build_jt9.sh` with FFTW 3.3.11, Boost.CRC and the GCC runtime | Q65 / JT65 decoder in `lib\jt9` (separate program, reads a WAV file of each T/R period) | GPL v3 (FFTW: GPL v2 or later; Boost: BSL 1.0; GCC runtime: GPL with GCC Runtime Library Exception) | <https://sourceforge.net/projects/wsjt/> |
 | LDPC (128,90) code tables of WSJT-X (`ldpc_128_90_reordered_parity.f90`, `ldpc_128_90_generator.f90`; K1JT and the WSJT Development Group), converted to Python in `msk144_ldpc.py` | MSK144 decoder (`msk144.py`, own code) | GPL v3 (that file) | <https://sourceforge.net/projects/wsjt/> |
 | liquid-dsp 1.8.3 | used by dumphfdl | MIT | <https://github.com/jgaeddert/liquid-dsp> |
+| librade of rade_c (David Rowe and the FreeDV team, commit 9d7a950) and `rade_text` of freedv-backend (Mooneer Salem, commits 01468cc and 5486812f), not changed, with our main program `installer/freedv_rx.cpp`, built by `installer/build_freedv.sh` | FreeDV decoder (RADE V2 / V1) in `lib\freedv` (separate program) | BSD 2-clause | <https://github.com/freedv/rade_c>, <https://github.com/freedv/freedv-backend> |
+| Opus 1.6.1 (FARGAN vocoder), as built by rade_c (one buffer size changed) | linked into `freedv_rx.exe` | BSD 3-clause | <https://opus-codec.org> |
 | pocket_trk of PocketSDR (T. Takasu, commit b7e4013), **modified** (one line of `src/sdr_rcv.c`: the TCP input no longer sleeps after a full read), built by `installer/build_gnss.sh` without SoapySDR | GPS decoder in `lib\gnss` (separate program, fed over a local TCP port) | BSD 2-clause | <https://github.com/tomojitakasu/PocketSDR> |
+| Parts of meteor_decode (packets, JPEG; commit e7ca456) by dbdexter, **modified** (crashes on empty and damaged frames, see `installer/build_lrpt.sh`), with our receiver `installer/lrpt_rx.c`, built by `installer/build_lrpt.sh` | METEOR-M decoder in `lib\lrpt` (separate program, fed through a pipe) | MIT (`LICENSE_meteor_decode.txt`) | <https://github.com/dbdexter-dev/meteor_decode> |
 | rs1729 radiosonde decoders (RS, commit ce44855, `demod/mod`: rs41mod, dfm09mod, m10m20mod, lms6Xmod, imet54mod, mp3h1mod, meisei100mod, mts01mod, cf06ht03mod), not changed, built by `installer/build_sonde.sh` | radiosonde decoders in `lib\sonde` (separate programs, fed through a pipe) | GPL v3 | <https://github.com/rs1729/RS> |
 | FFTW 3.3.10 | used by dumphfdl | GPL v2 or later | <https://www.fftw.org> |
 | libconfig 1.7.3 | used by dumphfdl | LGPL v2.1 or later | <https://github.com/hyperrealm/libconfig> |
@@ -44,6 +47,7 @@ does not contain the binaries; the release packages do, except where noted.
 | libairspy | Airspy access | BSD 3-Clause | <https://github.com/airspy/airspyone_host> |
 | pthreads-win32 | used by airspy.dll | LGPL v2.1 or later | <https://sourceware.org/pthreads-win32/> |
 | FTDI D3XX driver | LimeSDR USB driver | FTDI driver licence | <https://ftdichip.com/drivers/d3xx-drivers/> |
+| LQ8 message format and test vectors from lq_lib by Luis Quesada HB9IPH | LQ8 in DECODERS › FT8: `lq8.py`, `tests/lq8_golden.txt` | MIT (notice in `lq8.py`) | <https://github.com/lquesada/lq_lib> |
 | PyFT8 | FT8 decoder; in the Python of the setup (`python\`), `install.bat` installs it from PyPI | GPL v3 or later | <https://github.com/G1OJS/PyFT8m> |
 | Flask, NumPy, SciPy, pyserial | Python packages; in the Python of the setup (`python\`), `install.bat` installs them from PyPI | BSD (NumPy/SciPy include OpenBLAS: BSD, GCC runtime: GPL with GCC Runtime Library Exception) | PyPI |
 | PyAudio (with PortAudio) | the sound card output to the radio's DATA jack (FT8 TX, MIC, TUNE); in the Python of the setup (`python\`) from PyPI | MIT | <https://people.csail.mit.edu/hubert/pyaudio/> |
@@ -54,6 +58,7 @@ does not contain the binaries; the release packages do, except where noted.
 | uPlot 1.6.31 | charts of the ISM device tab; in `static/uplot` | MIT (`static/uplot/LICENSE`) | <https://github.com/leeoniya/uPlot> |
 | Leaflet 1.9.4 | map for choosing the station place (SATELLITES tab, SETUP); in `static/leaflet` | BSD 2-Clause (`static/leaflet/LICENSE`) | <https://leafletjs.com> |
 | Natural Earth 1:50m land and country borders | world map (SATELLITES tab, MAP); simplified in `static/world.js` by `installer/make_world.py` | public domain | <https://www.naturalearthdata.com/> |
+| Natural Earth 1:10m coastlines, lakes and country borders | the lines over the METEOR-M pictures; packed in `static/borders10m.npz` by `installer/make_borders.py` | public domain | <https://www.naturalearthdata.com/> |
 | Natural Earth 1:50m admin 0 countries | the country of a SpyServer in SETTINGS › SDR SOURCES › DIRECTORY; outer borders simplified in `countries.json` by `installer/make_countries.py` | public domain | <https://www.naturalearthdata.com/> |
 | sgp4 | satellite positions (SATELLITES tab, PASSES); in the Python of the setup (`python\`), `install.bat` installs it from PyPI | MIT | <https://github.com/brandon-rhodes/python-sgp4> |
 | lameenc (with the LAME MP3 encoder) | MP3 recording; in the Python of the setup (`python\`), `install.bat` installs it from PyPI | LGPL v3 or later (LAME: LGPL) | <https://github.com/chrisstaite/lameenc> |
@@ -68,6 +73,14 @@ program. It is **not distributed with RADIMCOM**; `install_dsd.bat` downloads th
 the user's own decision. DSD-FME contains [mbelib](https://github.com/szechyjs/mbelib), an implementation of the AMBE+2 and IMBE
 voice codecs. According to the mbelib notice, its functions may be covered by patents owned by Digital Voice Systems, Inc., and compiling or using it
 may infringe patent rights in your jurisdiction and/or require a licence. Check this for your country before installing it.
+
+### Not in the package: the TETRA speech codec
+
+The TETRA decoder (`lib\tetra\tetra_rx.exe`, source `installer/tetra_rx.c`) is part of RADIMCOM and under its licence. Its channel coding was checked against
+[osmo-tetra](https://osmocom.org/projects/tetra), used as a reference only; no code of it is included. The voice needs the TETRA speech codec, C code published by
+ETSI with EN 300 395-2. It is **not distributed with RADIMCOM**: `install_tetra.bat` (or the optional task of the setup) downloads it from etsi.org, and the
+compiler [TinyCC](https://bellard.org/tcc/) 0.9.27 (LGPL) from savannah.gnu.org, and makes `tetra_voice.exe` on the user's PC at the user's own decision. The
+codec is ETSI's and may be covered by patents. Check this, and whether you may receive TETRA at all, for your country before installing it.
 
 ### Source code
 
@@ -87,9 +100,13 @@ that release, for at least three years after it was published. The source packag
 - The airport tables in `airports.py` come from OurAirports (public domain).
 - DNR NR4 (`nrx.py`) is own code after the ideas of libspecbleach (L. Romero, LGPL v2.1, <https://github.com/lucianodato/libspecbleach>); no code of it is used.
 - The SATELLITES tab shows pages of AMSAT (<https://www.amsat.org/>), downloaded by the running program. They belong to AMSAT and are not in the repository or the release packages.
-- The orbital elements for pass prediction (TLE, amateur group) come from CelesTrak (<https://celestrak.org/>), downloaded by the running program once a day into `data\sat_tle.txt`; they are not in the repository or the release packages.
+- The orbital elements for pass prediction (TLE, amateur group) come from CelesTrak (<https://celestrak.org/>), downloaded by the running program once a day into `data\sat_tle.txt`, those for naming GRAVES echoes (active and dead satellites, rocket bodies, debris) into `data\graves_*.txt`; they are not in the repository or the release packages.
 - The satellite status reports (SATELLITES tab) come from the AMSAT Satellite Status API (<https://status.amsat.org/>; data under CC BY 4.0), downloaded by the running program into `data\amsat_status.json`; they are not part of the package.
 - The list of satellite transmitters (SATELLITES tab, TRACK) comes from SatNOGS DB (<https://db.satnogs.org/>, Libre Space Foundation; data under CC BY-SA 4.0), downloaded by the running program once a week into `data\sat_transmitters.json`; it is not in the repository or the release packages.
+- SUN SCAN (SATELLITES tab, SUN NOISE, `suncal.py`) contains the 408 MHz all-sky survey reduced to 5° cells: C. G. T. Haslam
+  et al., A 408 MHz all-sky continuum survey, Astronomy and Astrophysics Supplement 47, 1, 1982, as reprocessed by
+  M. Remazeilles et al., An improved source-subtracted and destriped 408 MHz all-sky map, MNRAS 451, 4311, 2015, from
+  NASA LAMBDA (<https://lambda.gsfc.nasa.gov>).
 - The PROPAGATION tab (PROP key) shows space weather from the NOAA Space Weather Prediction Center
   (<https://www.swpc.noaa.gov>, public domain), downloaded by the running program into `data\spacewx`, including the
   OVATION aurora forecast and its map of the northern hemisphere, shown as NOAA draws it.

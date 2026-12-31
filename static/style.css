@@ -388,6 +388,8 @@ html .key.key.vfo-rec-w { animation: vfo-rec-key-blink 2s steps(1) infinite; }
 .vfo-row:not(.active) .vfo-foot input[type=range]::-webkit-slider-thumb { background: #8b95a1; box-shadow: none; }
 .vfo-row:not(.active) .vfo-foot input[type=range]::-moz-range-thumb { background: #8b95a1; }
 .vfo-foot input[type=range]:disabled { opacity: .45; cursor: default; }
+/* RF GAIN with AGC: dim (it shows the last gain set by hand, not the gain now), but moving it works */
+input[type=range].agc:not(:hover, :focus-visible) { opacity: .45; }
 /* ADC: the A/D level (--p) on a scale in the colours of the AGC+ meter (--z1 blue | green | --z2 amber | --z3 red, set by
    app.js from the AGC+ headroom target); the same segments as the RF and SQL bars, the unlit part dark */
 .vfo-adc { --p: 0%; --z1: 35%; --z2: 65%; --z3: 97.5%; height: 9px; min-width: 0; border-radius: 1px; cursor: default;
@@ -1047,6 +1049,7 @@ canvas.axis { height: 39px; background: #1c1e22; border-bottom: 1px solid #44474
 .ft8-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .ft8-head > b { font: 700 13px system-ui, sans-serif; letter-spacing: .06em; color: var(--yellow); }
 .ft8-head .bands { flex-wrap: wrap; flex: 1 1 auto; }
+.ft8-head #ft8Proto { flex: 0 0 auto; }
 .ft8-head .bands button { min-width: 0; padding: 3px 8px; font-size: 11px; }
 #ft8Info, #wefaxInfo { font-size: 12px; font-variant-numeric: tabular-nums; }
 .ft8-table { max-height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; background: #000; }
@@ -1605,10 +1608,23 @@ body.map-only .ft8-map.map-only-box { flex-direction: column; }
   color: var(--muted); vertical-align: 1px; }
 .dsd-call { color: var(--green); font-weight: 700; }
 .dsd-dim { color: var(--dim); }
-.dsd #dsdInfo { display: inline-flex; align-items: center; gap: 8px; }
+.dsd #dsdInfo { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; max-width: 100%; }
 .dsd-sig { font: 700 11px system-ui, sans-serif; letter-spacing: .06em; color: var(--dim); }
 .dsd-sig.on { color: var(--green); }
 .dsd-ccode { padding: 0 5px; border: 1px solid var(--line); border-radius: 3px; font: 700 10px/16px system-ui, sans-serif; color: var(--text); }
+/* DMR: the system (MOTOTRBO …) and the state of the two slots; DATA = a data transmission in the list */
+.dsd-sys { padding: 0 5px; border: 1px solid rgba(90, 169, 255, .55); border-radius: 3px; font: 700 10px/16px system-ui, sans-serif; color: #9fd0ff; white-space: nowrap; }
+.dsd-sl { display: inline-flex; align-items: center; gap: 4px; min-width: 62px; font: 11px system-ui, sans-serif; color: var(--dim); }
+.dsd-sl.voice { color: var(--green); } .dsd-sl.data { color: var(--amber); } .dsd-sl.control { color: var(--muted); }
+.type-tag.t-data { background: #ffb547; }
+/* the list in a narrow panel: smaller columns, so that the alias (the text of a DATA row) stays in view; narrower still it scrolls sideways */
+#dsdCard { container-type: inline-size; }
+@container (max-width: 960px) {
+  #dsdCard table { min-width: 660px; }
+  #dsdCard .c-utc { width: 72px; } #dsdCard .c-freq { width: 84px; } #dsdCard .c-proto { width: 76px; } #dsdCard .c-slot { width: 42px; }
+  #dsdCard .c-to { width: 124px; } #dsdCard .c-from { width: 104px; } #dsdCard .c-time { width: 50px; }
+  #dsdCard :is(th, td) { padding-left: 5px; padding-right: 3px; }
+}
 /* talk groups heard and the filter */
 .dsd-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 8px; }
 .dsd-st-lbl { font: 700 10px system-ui, sans-serif; letter-spacing: .08em; color: var(--muted); }
@@ -2718,6 +2734,7 @@ html.compact .r-keys .keys button { --led-at: left 3px top 2px / 6px 3px no-repe
     linear-gradient(180deg, #3a3f47, #2a2e34); }
 .rec.on { animation: rec-led-blink 2s steps(1) infinite; }
 @keyframes rec-led-blink { 50% { --led: #5a1512; } }
+.rec.na { opacity: .4; cursor: default; }   /* TETRA on: nothing to record */
 .rec.iq { background: linear-gradient(180deg, #050607 2px, #0b1430 2px) var(--led-at),
     linear-gradient(180deg, #4a5059 0%, #30343b 50%, #24272c 100%); }
 .rec.iq.on, .rec.iq.armed { --led: var(--rec-iq);
@@ -2970,7 +2987,7 @@ html[data-ink="dark"] .r-top, html[data-ink="dark"] .r-keys { border-bottom-colo
 .med-bar .grow { flex: 1; }
 .med-pager { display: inline-flex; gap: 4px; align-items: center; margin-left: auto; }
 .med-pager[hidden] { display: none; }
-#medPageInfo { min-width: 20ch; text-align: center; font-size: 12px; color: var(--muted); white-space: nowrap; }
+#medPageInfo, .med-pageinfo { min-width: 20ch; text-align: center; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .med-bar input[type=color] { width: 34px; height: 26px; padding: 1px; }
 .med-bulk { padding: 6px; border: 1px solid var(--line2); border-radius: 6px; background: #0b0e12; }
 .med-bulk .muted { font-size: 12px; min-width: 80px; }
@@ -3052,6 +3069,7 @@ html[data-ink="dark"] .r-top, html[data-ink="dark"] .r-keys { border-bottom-colo
 .med-table .c-freq { width: 110px; }
 .med-table .c-mode { width: 76px; }
 .med-table .c-bw { width: 72px; }
+.med-table .c-tone { width: 76px; }
 .med-table .c-dec { width: 84px; }
 .med-table .c-rec { width: 56px; }
 .med-table .c-groups { width: 190px; }
@@ -3078,6 +3096,8 @@ html[data-ink="dark"] .r-top, html[data-ink="dark"] .r-keys { border-bottom-colo
   overflow: hidden; text-overflow: ellipsis; }
 .med-groups #medFormGroups .chip-check:last-child { border-bottom: none; }
 .med-edit-table .c-rec { width: 74px; }
+.med-edit-table .c-tone { width: 108px; }
+.med-form .med-tone select { flex: 1 1 0; padding-left: 5px; padding-right: 2px; }
 .med-edit-table .c-dec { width: 96px; }
 #medBulk .med-starbtn { font-size: 18px; line-height: 1; padding-top: 0; padding-bottom: 0; min-width: 32px; }
 #medBulk .med-starbtn.fill { color: var(--amber, #ffb02e); }
@@ -3452,13 +3472,13 @@ html.app-shell .r-master .r-logo { margin-top: 10px; }
 .sonde-air { color: var(--green); }
 #sondeMap .leaflet-control-layers { background: rgba(10, 13, 18, .9); color: #dfe4ea; border: 1px solid var(--line2); }
 .sonde table { table-layout: fixed; }
-.sonde table.sonde-table { min-width: 1455px; }
-.sonde table.sonde-frame-table { min-width: 1330px; }
+.sonde table.sonde-table { min-width: 1505px; }
+.sonde table.sonde-frame-table { min-width: 1340px; }
 .sonde .sonde-frame-table .c-n { width: 104px; }   /* the frame counter of an M20 has 10 digits */
 .sonde .c-utc { width: 104px; } .sonde .c-type { width: 52px; } .sonde .c-ser { width: 132px; } .sonde .c-mhz { width: 84px; }
-.sonde .c-pos { width: 200px; } .sonde .c-alt { width: 70px; } .sonde .c-vv { width: 58px; } .sonde .c-vh { width: 54px; }
-.sonde .c-dir { width: 58px; } .sonde .c-dist { width: 56px; } .sonde .c-az { width: 104px; } .sonde .c-sat { width: 44px; }
-.sonde .c-t { width: 58px; } .sonde .c-rh { width: 50px; } .sonde .c-bat { width: 54px; } .sonde .c-n { width: 54px; }
+.sonde .c-pos { width: 200px; } .sonde .c-alt { width: 80px; } .sonde .c-vv { width: 58px; } .sonde .c-vh { width: 54px; }
+.sonde .c-dir { width: 58px; } .sonde .c-dist { width: 56px; } .sonde .c-az { width: 116px; } .sonde .c-sat { width: 44px; }
+.sonde .c-t { width: 58px; } .sonde .c-rh { width: 50px; } .sonde .c-bat { width: 62px; } .sonde .c-n { width: 54px; }
 .sonde td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sonde td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .sonde td.ser, .sonde td.ser a { color: var(--amber); }
@@ -4900,7 +4920,6 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .sunnoise .sdg-b.k-tune .sn-fields input { width: 58px; }
 .sunnoise .sdg-b.k-tune { max-width: 420px !important; }
 .sunnoise #snRunB { min-width: 220px; }
-.sunnoise .sn-chk { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; color: var(--muted); }
 /* SUN SCAN: chart and result */
 .sunnoise .sdg-b.k-scan { --bc: #ff9a3d; }
 .sunnoise .sdg-b[hidden] { display: none; }
@@ -4912,9 +4931,10 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .sunnoise .sn-chart { display: block; max-width: 100%; height: auto; background: rgba(0, 0, 0, .3); border-radius: 4px; }   /* drawn at the size of the block (snRenderScan) */
 .sunnoise .sn-chart text { fill: var(--dim); font: 10px system-ui, sans-serif; }
 .sunnoise .sn-chart .sn-grid { stroke: rgba(255, 255, 255, .08); }
-.sunnoise .sn-chart circle { fill: #ffc14d; }
-.sunnoise .sn-chart circle.sn-back { fill: #6cc6ff; }   /* the way back */
-.sunnoise .sn-chart .sn-fitc { fill: none; stroke: #ff9a3d; stroke-width: 1.5; }
+.sunnoise .sn-r0 { --rc: #6cc6ff; } .sunnoise .sn-r1 { --rc: #ffc14d; } .sunnoise .sn-r2 { --rc: #7fd88a; }   /* the elevations, low to high */
+.sunnoise .sn-chart circle { fill: var(--rc, #ffc14d); opacity: .6; }
+.sunnoise .sn-chart .sn-line { fill: none; stroke: var(--rc, #ffc14d); stroke-width: 1.5; }
+.sunnoise .sn-scan-ax small i { font-style: normal; color: var(--rc); }
 .sunnoise .sn-chart .sn-peak { stroke: #ff5d5d; stroke-dasharray: 3 2; }
 .sunnoise .sn-apply { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 .sunnoise .sn-apply .key { align-self: flex-start; }
@@ -5647,6 +5667,43 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
 .drm .c-drm-aud { width: 100px; }
 .drm td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* ---------- FREEDV mode (static/freedv.js): its key under DRM, its tab: STATION VERSION SIGNAL TUNING OVER in one row ---------- */
+.r-keys #modes [data-v="FREEDV"] { grid-column: 6; grid-row: 2; }
+.fdv-grid { display: grid; grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); gap: 8px; margin: 8px 0; }
+.fdv .dsd-sig.fdv-tx { color: var(--red); }
+.fdv-grid .sdg-b { overflow: hidden; }
+.fdv-grid .sdg-b > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fdv .c-fdv-call { width: 160px; }
+.fdv .c-fdv-n { width: 82px; }
+.fdv td { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fdv { container-type: inline-size; overflow-y: auto; }
+/* the overs heard | the stations of FreeDV Reporter: side by side, one under the other in a narrow panel */
+.fdv-lists { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.fdv-lists .ft8-table { max-height: none; min-height: 0; }
+.fdv table { table-layout: fixed; }
+.fdv-rep { display: flex; flex-direction: column; gap: 6px; min-width: 0; min-height: 0; }
+.fdv-rep > .ft8-table { flex: 1 1 0; }
+.fdv-rep-head { display: flex; align-items: center; gap: 8px; }
+.fdv-rep-head > .key { flex: none; }
+.fdv-rep-head > input { flex: 1 1 0; min-width: 60px; padding: 3px 7px; font: 12px system-ui, sans-serif; }
+.fdv-rep-info { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); }
+.fdv-rep-info.lit { color: var(--green); }
+.fdv-rep-info.bad { color: var(--red); }
+.fdv-rep-n { flex: none; font: 11.5px ui-monospace, Consolas, monospace; color: var(--muted); }
+.fdv-qsy { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; padding: 4px 8px; font-size: 12px; color: var(--amber); }
+.fdv-rep .fr-call { width: 104px; } .fdv-rep .fr-km { width: 64px; } .fdv-rep .fr-f { width: 98px; } .fdv-rep .fr-v { width: 48px; }
+.fdv-rep .fr-st { width: 72px; } .fdv-rep .fr-h { width: 148px; }
+.fdv-rep tr.tx td:nth-child(5) { color: var(--red); font-weight: 700; }
+.fdv-rep tr.me td { color: var(--green); background: rgba(80, 220, 120, .08); }
+@container (max-width: 1100px) { .fdv-lists { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(130px, 2fr) minmax(190px, 3fr); min-height: 330px; } }
+@container (max-width: 620px) { .fdv-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fdv-grid .sdg-b:first-child { grid-column: 1 / 3; }
+  .fdv .c-utc, .fdv .c-freq { width: 84px; } .fdv .c-fdv-call { width: 92px; } .fdv .c-fdv-n { width: 84px; } .fdv-heard col:nth-child(4) { width: 42px; }
+  .fdv-heard :is(col, th, td):nth-child(6) { display: none; } }   /* a narrow panel: without Offset, a narrower one also without Length */
+@container (max-width: 480px) { .fdv-heard :is(col, th, td):nth-child(7) { display: none; } .fdv :is(th, td) { padding-left: 4px; padding-right: 2px; font-size: 10.5px; }
+  .fdv .c-utc { width: 62px; } .fdv .c-freq { width: 54px; } .fdv .c-fdv-call { width: 74px; } .fdv-heard col:nth-child(4) { width: 32px; } .fdv .c-fdv-n { width: 62px; } }
+@container (max-width: 620px) { .fdv-rep :is(col, th, td):is(:nth-child(2), :nth-child(4), :nth-child(7)) { display: none; } .fdv-rep .fr-h { width: auto; } }   /* without km, version and message */
+@container (max-width: 480px) { .fdv-rep .fr-call { width: 84px; } .fdv-rep .fr-f { width: 66px; } .fdv-rep .fr-st { width: 52px; } .fdv-rep-info { max-width: 34%; } }
+
 /* ===== Country of a callsign (static/callcty.js): FT8 TO / FROM columns, WSPR Country column, the map popups ===== */
 .callcty { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font: 11px system-ui, sans-serif; color: var(--muted); vertical-align: middle; }
 .callcty img { width: 18px; height: 13px; object-fit: cover; border-radius: 2px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .15); }
@@ -5924,6 +5981,8 @@ details[data-sec=vmaps] > .map-opts-body:empty { display: none; }
    amber = how TX works, the slot keys in the colour of the tab */
 #ft8TxHalt { color: #ff4b3e; }
 #ft8TxEnable.on, #ft8TxCq.on, #ft8TxCqDx.on, #ft8TxAutoCq.on, #ft8TxTune.on, #ft8TxHunt.on { color: #ff4b3e; }
+#ft8TxTune.on.lev-search { color: var(--amber); }
+#ft8TxTune.on.lev-ok { color: var(--green); }
 #ft8TxSync.on, #ft8TxSkip.on, #ft8TxAuto.on, #ft8TxAutoHz.on { color: var(--amber); }
 /* the QSO window as wide as its lines (time, SNR, a message up to ~28 characters), the rest for the waterfall */
 .ft8tx-main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 390px); gap: 6px; height: 112px; }
@@ -6212,11 +6271,13 @@ body.map-only .hl-mapbox.map-only-box { flex-direction: column; gap: 4px; }
 .hl-pop-b4 { color: #ffb547; }
 .hl-pop-here { color: #5fd7ff; text-decoration: underline; }
 /* ONLY filters (hamlog.js hlFt8Only): the NEW kinds add up, CQ narrows; a message to me always stays */
-.ft8 .ft8-tbl th.ft8-msg-th { white-space: nowrap; overflow: hidden; text-overflow: clip; }
-.ft8-only { display: inline-flex; align-items: center; gap: 8px; margin-left: 14px; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px;
+/* a narrow column: the box goes under "Message", then its own items wrap; nothing is cut off */
+.ft8 .ft8-tbl th.ft8-msg-th { white-space: normal; overflow: hidden; }
+.ft8-msg-t { margin-right: 14px; }
+.ft8-only { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 8px; max-width: 100%; box-sizing: border-box; padding: 0 6px; border: 1px solid var(--line); border-radius: 4px;
   font: 400 10px system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase; color: var(--text); vertical-align: middle; }
 .ft8-only .lbl { font-weight: 700; letter-spacing: .08em; color: var(--muted); }
-.ft8-only label { display: inline-flex; align-items: center; gap: 3px; cursor: pointer; }
+.ft8-only label { display: inline-flex; white-space: nowrap; align-items: center; gap: 3px; cursor: pointer; }
 .ft8-only input { width: 12px; height: 12px; margin: 0; }
 #ft8Rows.fo-new tr[data-msg]:not(.to-me) { display: none; }
 #ft8Rows.fo-dx tr.need-dxcc[data-msg], #ft8Rows.fo-dx tr.need-band[data-msg],

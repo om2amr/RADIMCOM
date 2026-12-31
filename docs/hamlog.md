@@ -37,7 +37,9 @@ The QSOs of FT8 TX (`data\logs\ft8_qso.adi`) are taken in by themselves. In DECO
   the tab).
 - **FOLLOW** (beside a found ADIF log): its new QSOs come into HAMLOG by themselves, like RADIMCOM's own FT8 log.
 - A QSO already in the log (the same call, band and mode within 3 min) is not added again, so an import can be repeated.
-- **ADIF export** of the log, with the filters of the list.
+- **ADIF export** of the log, with the filters of the list. The mode **FREEDV** is `MODE=DIGITALVOICE`, `SUBMODE=FREEDV` in ADIF,
+  in the export, the import and for eQSL. **LQ8** is `MFSK` / `LQ8`, for eQSL `MFSK` alone (LoTW and QRZ.com: see
+  [LQ8](decoders/lq8.md#logging)).
 
 ## QRZ.COM
 
@@ -95,7 +97,8 @@ it and every valid QSO is also written into HAMLOG (with CONTEST_ID, STX_STRING,
 - **The list:** a click on a row opens it for editing (SAVE). **×** marks an **X-QSO**: not scored, its serial number
   stays (nothing is renumbered), it goes to Cabrillo as `X-QSO:` and leaves HAMLOG; **↺** makes it valid again.
 - **Export:** **EXPORT CABRILLO** (Cabrillo 3.0, header from SETUP › THIS CONTEST) or, for VHF, **EDI** per band
-  (REG1TEST, IARU Region 1).
+  (REG1TEST, IARU Region 1). **SETUP › THIS CONTEST › EDI BANDS**: `145` writes the bands as 145 / 435 MHz for the contest
+  robots that want them (OK / OM); empty or `144` = 144 / 432 MHz.
 
 Cost: nothing in the background; the score is counted once after each change (2 000 QSOs: 30 ms, then 0.6 ms from the
 cache), the check while typing a call 4 ms, cty.dat ~1 MB while the server runs.

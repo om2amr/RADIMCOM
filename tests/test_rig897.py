@@ -21,6 +21,7 @@ class FakeRadio:
         self.hz, self.mode, self.baud = hz, mode, baud
         self.ptt = False
         self.meter = 0x0A                 # the F7 reply while keyed: PO 10
+        self.alc = 6                      # the BD reply while keyed; None = a radio without BD
         self.frames = []
 
     def handle(self, f, baud):
@@ -42,6 +43,10 @@ class FakeRadio:
             return bytes([0x09])             # squelch open, S9
         elif cmd == rig897.CMD_READ_TX:
             return bytes([self.meter if self.ptt else 0x80])
+        elif cmd == rig897.CMD_READ_METERS:
+            if self.alc is None:
+                return b""
+            return bytes([(self.meter & 0x0F) << 4 | self.alc, 0x07]) if self.ptt else b"\xff"
         return b"\x00"                       # the radio acknowledges a command without data with one byte
 
 

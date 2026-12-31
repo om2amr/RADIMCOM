@@ -103,8 +103,9 @@ const SET_SUB_INFO = {
   "logs:history": "The whole station, live",
   "dbg:global": "Where RADIMCOM spends its time", "dbg:atc": "ATC speech to text, each transmission",
   "dbg:cat": "FT-897 CAT commands and replies",
-  "rig:cat": "Follow, port, PTT, calibration", "rig:ft8": "FT8 TX output and level, HUNT",
-  "rig:audio": "MIC TX, TX MON, BW TEST, MIC CHECK",
+  "rig:cat": "Follow, port, PTT, calibration", "rig:level": "Every TX level, DRIVE, the sound card",
+  "rig:mic": "Microphone, processing, MIC CHECK", "rig:fm": "Compressor, treble, pre-emphasis",
+  "rig:ft8": "Retries, watchdog, HUNT", "rig:test": "TX MON, BW TEST",
   "cal:met": "Showers of the year, next peak (IMO)", "cal:con": "World-wide and OK / OM, this weekend",
 };
 const setSubRows = [...$("settingsCard").querySelectorAll(".set-subtabs")].filter((r) => r.querySelector("[data-set-sub]"));

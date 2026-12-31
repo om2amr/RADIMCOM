@@ -85,7 +85,7 @@ def wf_squeeze(p, n=WF_BINS):
     return np.maximum(mean, peak)
 WF_DB_MIN = -130.0
 WF_DB_STEP = 0.5
-MODES = ("AM", "FM", "WFM", "LSB", "USB", "CW", "DSD", "DRM")
+MODES = ("AM", "FM", "WFM", "LSB", "USB", "CW", "DSD", "DRM", "FREEDV")
 TNF_MODES = ("AM", "LSB", "USB", "CW")      # the tracking notches act only in these (static/app.js renderAudioFx)
 DSD_MODE = "DSD"       # digital voice (dsd.py): FM discriminator to the decoder, its voice to the audio output
 DSD_BW = 12500.0       # channel width of the DSD mode; fixed, 12.5 kHz covers the protocols it decodes
@@ -94,6 +94,8 @@ DSD_BW = 12500.0       # channel width of the DSD mode; fixed, 12.5 kHz covers t
 DSD_FILTERS = (12500.0, 11000.0, 10000.0, 9000.0, 8000.0)
 DRM_MODE = "DRM"       # digital broadcasting (drm.py): the channel baseband to Dream, its audio to the output
 DRM_BW = 10000.0       # channel width of the DRM mode; fixed (S-meter, the channel on the waterfall)
+FREEDV_MODE = "FREEDV"   # ham digital voice (freedv.py): the channel baseband to freedv_rx, its voice to the output
+FREEDV_BW = 2700.0       # the channel of USB, fixed (S-meter, the channel on the waterfall)
 UPCONV_MAX_HZ = 30e6   # in auto mode only HF (below 30 MHz) goes through the upconverter
 TUNER_MIN_HZ = 24e6    # R820T tuner range without a converter
 V4_MIN_HZ = 0.5e6      # RTL-SDR Blog V4: HF direct (its driver switches on the built-in upconverter below 28.8 MHz)
@@ -2128,6 +2130,7 @@ class Receiver:
         cfg["bandwidth"].setdefault("WFM", 200000)
         cfg["bandwidth"][DSD_MODE] = DSD_BW
         cfg["bandwidth"][DRM_MODE] = DRM_BW
+        cfg["bandwidth"][FREEDV_MODE] = FREEDV_BW
         sq = cfg.get("squelch")
         if not isinstance(sq, dict):               # older version: one level for FM and WFM
             cfg["squelch"] = {} if sq is None else {"FM": float(sq), "WFM": float(sq)}
@@ -2139,6 +2142,8 @@ class Receiver:
         self.on_demod = on_demod
         self.on_dsd = on_dsd      # DSD mode: gets the discriminator, returns the voice
         self.on_drm = on_drm      # DRM mode: gets the channel baseband, returns the decoded audio
+        self.on_freedv = None     # FREEDV mode: gets the channel baseband, returns the decoded voice; app.py sets it
+        self.on_tetra = None      # (audio, rate) -> the audio to be heard while the TETRA decoder is on; app.py sets it
         self.on_voice = None      # (audio float, squelch envelope or None = open, rate): app.py sets it (ATC)
         self.sq_env = None
         self.on_raw = None        # raw dongle samples (VDL2), set by app.py
@@ -2534,6 +2539,9 @@ class Receiver:
             sdr.set_channel(c["tune_hz"] + self.lo)
         if "sagc" in changes:
             c["sagc"] = changes["sagc"]
+        if ((changes.get("gain") == "auto" or changes.get("smart_agc")) and c.get("gain", "auto") != "auto"
+                and not c.get("smart_agc")):
+            c["gain_manual"] = c["gain"]            # AGC or AGC+ on: AGC off goes back to this gain (not to one AGC+ chose)
         if "smart_agc" in changes and not self.chained:
             c["smart_agc"] = bool(changes["smart_agc"]) and not self.owner_gain
             if c["smart_agc"]:
@@ -2585,7 +2593,7 @@ class Receiver:
             c["auto_sql"] = changes["auto_sql"]
         if "auto_sql_db" in changes:
             c["auto_sql_db"] = changes["auto_sql_db"]
-        for k in ("ctcss_hz", "dcs_code"):
+        for k in ("ctcss_hz", "dcs_code", "tsq_tx"):
             if k in changes:
                 c[k] = changes[k]
         # TSQ-C and TSQ-D: one of them at a time (as in a radio)
@@ -2640,7 +2648,7 @@ class Receiver:
         if c["tune_hz"] != hz and isinstance(self.wfm, Wfm):
             self.wfm.rds.reset()
         c["tune_hz"], c["mode"] = float(hz), mode
-        if mode not in (DSD_MODE, DRM_MODE):
+        if mode not in (DSD_MODE, DRM_MODE, FREEDV_MODE):
             c.setdefault("bandwidth", {})[mode] = float(bw)
         old = c["center_hz"]
         self._recenter(c["tune_hz"], only_if_outside=True)
@@ -2673,7 +2681,7 @@ class Receiver:
         mode = c["mode"]
         bw = DSD_BW if mode == DSD_MODE else DRM_BW if mode == DRM_MODE else float(c.get("bandwidth", {}).get(mode, 3000))
         raw = self.raw_bw() if self.raw_bw else 0
-        wide = raw or mode in (DSD_MODE, DRM_MODE) or (self.wide_dec and self.wide_dec())
+        wide = raw or mode in (DSD_MODE, DRM_MODE, FREEDV_MODE) or (self.wide_dec and self.wide_dec())
         return max(2 * bw, raw), None if wide else 2 * bw if mode in ("USB", "LSB", "CW") else 1.25 * bw
 
     def raw_band(self):
@@ -3148,7 +3156,7 @@ class Receiver:
                 audio, self.smeter = self.wfm.process(shifted)
                 sub_db = self.wfm.sub_db
             else:
-                channel_setup(self.chan, c, "AM" if drm else mode, bw, dsd)    # the keys of AUDIO (shared with RETRO)
+                channel_setup(self.chan, c, "AM" if drm else "USB" if mode == FREEDV_MODE else mode, bw, dsd)    # the keys of AUDIO (shared with RETRO)
                 audio, self.smeter = self.chan.process(base)
                 sub_db = self.chan.sub_db
             cal = getattr(self.sdr, "smeter_offset", 0.0)   # Lime: matched to RTL, RTL: 0
@@ -3159,7 +3167,7 @@ class Receiver:
                 self.on_meter(self.smeter)
             # tone squelch on the plain FM audio (before AFI, LPF and HPF would change the sub-audio band)
             self.tone_open = self._tone_squelch(audio, mode)
-            if c.get("afi") and mode not in ("WFM", DSD_MODE, DRM_MODE) and audio.ndim == 1:   # AFI: voice inversion (de)scrambler
+            if c.get("afi") and mode not in ("WFM", DSD_MODE, DRM_MODE, FREEDV_MODE) and audio.ndim == 1:   # AFI: voice inversion (de)scrambler
                 audio = self.afi.process(audio, self.fs / DECIM, float(c.get("afi_hz", AFI_DEFAULT_HZ)))
             if self.on_demod:                       # demodulated audio before the squelch (SSTV)
                 self.on_demod(audio if audio.ndim == 1 else audio.mean(axis=1), self.fs / DECIM)
@@ -3167,6 +3175,8 @@ class Receiver:
                 audio = self.on_dsd(audio, self.fs / DECIM, c["tune_hz"])
             if drm and self.on_drm:                 # DRM: the audio is Dream's, decoded from the baseband
                 audio = self.on_drm(base, len(audio), self.fs / DECIM, c["tune_hz"])
+            if mode == FREEDV_MODE and self.on_freedv:    # FREEDV: likewise
+                audio = self.on_freedv(base, len(audio), self.fs / DECIM, c["tune_hz"])
             voice = audio                           # on_voice (ATC speech to text): before LPF / HPF
             audio = self._audio_pass(audio)         # after the SSTV feed: LPF / HPF are for listening, not for decoders
             if self.tone_open is not None or self.tsq_hpf.key is not None:   # also the block after, for the crossfade
@@ -3177,12 +3187,14 @@ class Receiver:
             if self.scan.on:
                 self.scan.audio(audio, self.fs / DECIM)   # scan: recording of each activity (before the squelch)
             self._noise_floor(mode, bw, sub_db, cal)
-            audio = self._squelch(audio, mode, sub_db, self.tone_open)
+            audio = self._squelch(audio, mode, sub_db, self.tone_gate)
             if self.on_voice:                       # the voice without LPF / HPF, gated by the same squelch
                 self.on_voice(voice, self.sq_env, self.fs / DECIM)
             if audio.ndim == 1 and c.get("bin") and mode in audiofx.BIN_MODES:
                 audio = self.binaural.process(audio)    # BIN key: pseudo-stereo
-            audio = self.mw.process(iq, audio, mode, bw, cal, self.sq_open and self.tone_open is not False)   # MULTIWATCH
+            if self.on_tetra and not self.scan.on:  # DECODERS › TETRA: its voice, not under the squelch
+                audio = self.on_tetra(audio, self.fs / DECIM)
+            audio = self.mw.process(iq, audio, mode, bw, cal, self.sq_open and self.tone_gate is not False)   # MULTIWATCH
             if audio.ndim == 1:                     # the browser always gets stereo (L, R interleaved)
                 audio = np.repeat(audio[:, None], 2, axis=1)
             self.on_audio((audio * 32767).astype("<i2").tobytes())
@@ -3256,6 +3268,7 @@ class Receiver:
         # LINEARITY (imd.py): the mean spectrum of this gain, without the blocks that may still carry the old one
         self.sagc.lin.feed(power, float(c["gain"]), self.sagc.t, blk_s, self.gain_glitch > 0 or self.sagc.skip > 0,
                            c["center_hz"], self.fs)
+        self.sagc.band(c["center_hz"], self.fs)
         new = self.sagc.step(None, self.gains, float(c["gain"]), blk_s, backlog, sagc_params(c),
                              getattr(sdr, "gain_db_per_unit", 1.0), self.agc_target(), measured=True)
         if new is not None:
@@ -3294,7 +3307,7 @@ class Receiver:
         c = self.cfg
         self.share_seq += 1
         return {"seq": self.share_seq, "center_hz": c["center_hz"], "lo": self.lo, "fs": c["sample_rate"], "gain": c.get("gain", "auto"),
-                "gains": self.gains, "rtl_agc": bool(c.get("rtl_agc", False)), "smart_agc": bool(c.get("smart_agc", False)),
+                "gain_manual": c.get("gain_manual"), "gains": self.gains, "rtl_agc": bool(c.get("rtl_agc", False)), "smart_agc": bool(c.get("smart_agc", False)),
                 "sagc": sagc_params(c), "bias_tee": bool(c.get("bias_tee", False)),
                 "ppm": c.get("ppm", 0), "has_bias_tee": self.has_bias_tee, "has_rtl_agc": self.has_rtl_agc,
                 "smeter_offset": getattr(self.sdr, "smeter_offset", 0.0)}
@@ -3307,7 +3320,7 @@ class Receiver:
         self.has_bias_tee, self.has_rtl_agc = meta.get("has_bias_tee", True), meta.get("has_rtl_agc", True)
         if meta.get("smart_agc") and "gain" in meta and meta["gain"] != c.get("gain"):
             self.gain_glitch = 4                # AGC+ of the owner VFO changed the gain: same transient here
-        for k in ("gain", "rtl_agc", "smart_agc", "sagc", "bias_tee", "ppm"):
+        for k in ("gain", "gain_manual", "rtl_agc", "smart_agc", "sagc", "bias_tee", "ppm"):
             if k in meta:
                 c[k] = meta[k]
         c["center_hz"] = float(meta["center_hz"])
@@ -3322,6 +3335,11 @@ class Receiver:
         """A tone squelch (TSQ-C CTCSS or TSQ-D DCS) works now: only in FM."""
         c = self.cfg
         return (mode or c["mode"]) == "FM" and bool(c.get("ctcss") or c.get("dcs"))
+
+    @property
+    def tone_gate(self):
+        """tone_open as far as it mutes the sound: None with "TX only" (tsq_tx), the tone is then only sent."""
+        return None if self.cfg.get("tsq_tx") else self.tone_open
 
     def _tone_squelch(self, audio, mode):
         """TSQ-C / TSQ-D: True / False = the set tone / code is / is not received, None = no tone squelch."""
@@ -3571,14 +3589,15 @@ class Receiver:
             "auto_sql_on": self.auto_sql_on(c["mode"]),            # auto squelch runs (ASQ key, or AGC+ with squelch set)
             "auto_sql_db": float(c.get("auto_sql_db", ASQ_DEFAULT_DB)),
             "auto_sql_level": self.auto_sql_level() if self.auto_sql_on(c["mode"]) else None,
-            "squelch_open": self.sq_open and self.tone_open is not False,   # carrier and tone squelch together
+            "squelch_open": self.sq_open and self.tone_gate is not False,   # carrier and tone squelch together
             "scan": self.scan.info(),                              # SCAN tab (scanner.py)
             "mw": self.mw.info(),                                  # MULTIWATCH (multiwatch.py)
             "ctcss": bool(c.get("ctcss", False)),                  # TSQ-C key
             "ctcss_hz": float(c.get("ctcss_hz", CTCSS_DEFAULT_HZ)),
             "dcs": bool(c.get("dcs", False)),                      # TSQ-D key
             "dcs_code": c.get("dcs_code", DCS_DEFAULT),
-            "tsq_on": self.tsq_on(),                               # a tone squelch works (FM)
+            "tsq_tx": bool(c.get("tsq_tx", False)),                # the tone is only sent, it does not mute the sound
+            "tsq_on": self.tsq_on() and not c.get("tsq_tx"),       # a tone squelch works (FM)
             "tone_match": bool(self.tone_open),                    # the set tone / code is received now
             "tone_metric": self.tsq.metric if self.tone_open is not None else None,   # CTCSS dB / DCS correlation
             "status": self.status,
@@ -3613,6 +3632,7 @@ class Receiver:
             "mode": c["mode"],
             "bandwidth": c.get("bandwidth", {}),
             "gain": c.get("gain", "auto"),
+            "gain_manual": c.get("gain_manual"),    # the last gain set by hand: where AGC off goes back to
             "gains": self.gains,
             "rtl_agc": bool(c.get("rtl_agc", False)),
             "smart_agc": bool(c.get("smart_agc", False)),

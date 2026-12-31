@@ -197,7 +197,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; color: var(--text); font
   .m-vfos button { font-size: 14px; }
   .freq { font-size: 30px; }
   .m-lcd { padding: 4px 8px 5px; gap: 2px; }
-  .m-modes { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px; }
+  .m-modes { grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 3px; }
   .m-modes button { font-size: 11px; padding-left: 1px; padding-right: 1px; }
   .m-pm { width: 44px; font-size: 22px !important; }
   .m-steps button { font-size: 12px; }
@@ -213,8 +213,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; color: var(--text); font
   .m-vfos button { font-size: 20px; max-width: none; }
   .m-steps button { font-size: 15px; letter-spacing: 0; padding-left: 1px; padding-right: 1px; }   /* "12.5k" fits */
   .m-pm { width: 56px; font-size: 28px !important; }
-  .m-modes { grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; }
-  .m-modes button { font-size: 14px; letter-spacing: 0; padding-left: 1px; padding-right: 1px; }
+  .m-modes { grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 3px; }
+  .m-modes button { font-size: min(13px, 3.15vw); letter-spacing: 0; padding-left: 1px; padding-right: 1px; }
   .m-play { width: 104px; font-size: 19px !important; }
   .fader { grid-template-columns: 34px minmax(0, 1fr) 50px; font-size: 11px; }
   .fader em { font-size: 13px; }

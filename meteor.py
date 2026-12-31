@@ -9,7 +9,7 @@ Detection on the complex baseband of the VFO (dial = 0 Hz), only around the carr
     lifts all bins together and changes nothing;
   - the power of each bin is smoothed over 4 frames and compared with the floor of that bin (a slow average: a steady
     carrier, the direct GRAVES signal on a tropo opening or a birdie are learned into the floor and do not trigger);
-  - an echo starts when the strongest bin is THRESHOLD_DB above its floor, lasts while it stays 3 dB lower than that,
+  - an echo starts when the strongest bin is THRESHOLD_DB above its floor (FAR_DB more beyond ±NEAR_HZ), lasts while it stays 3 dB lower than that,
     and ends after GAP_S below; frames where more than WIDE_FRAC of the band is up at once (broadband) are left out;
   - echoes of aircraft are long and their Doppler drifts: longer than PLANE_S, or longer than 2 s with a drift over
     PLANE_DRIFT Hz/s, or at the Doppler of an aircraft echo seen a little earlier, are aircraft and are not counted;
@@ -43,7 +43,8 @@ detail of a short echo gets these cells too (DETAIL_FINE_N of them). Only for th
 
 AFC (optional, set_afc, on by default): the trails are at ~0 Hz (the wind moves them some tens of Hz), so the meteors
 show where the carrier really is when the receiver is off (ppm). The first meteor of AFC_FIRST_DB moves the carrier of
-all the detectors to its Doppler, then the median of the last meteors trims it (AFC_STEP_HZ or more). With no meteor
+all the detectors to its Doppler, the next AFC_FIRST_N trim it (their median, AFC_STEP_HZ or more), then only the last
+AFC_N together or a jump of AFC_FAR_HZ: the wind in the trails must not move the carrier. With no meteor
 for AFC_DEAF_S, the carrier is looked for in the wide spectrum: AFC_WIDE_N short flashes without drift at one
 frequency. The VFO is not retuned; the floor moves with the carrier by whole bins (no new learning).
 """
@@ -65,9 +66,11 @@ import meteor_phys as mp
 import meteor_size
 import meteor_store
 import meteor_hist
+import meteor_line
+import meteor_place
 import meteor_weak
 from meteor_store import log_name  # noqa: F401  (app.py: the log line of an echo)
-from meteor_sat import ID_OFFSET_HZ, LINK_DF, tle_evidence, SAT_HZ, SAT_DIV, SAT_SMOOTH, SAT_THR_DB, SAT_RING_S, Spec, SatTracker, identify, tle_state
+from meteor_sat import ID_OFFSET_HZ, LINK_DF, tle_evidence, SAT_HZ, SAT_DIV, SAT_SMOOTH, SAT_THR_DB, SAT_RING_S, Spec, SatTracker, identify, tle_state, dead_state, DEAD
 from paths import data
 
 GRAVES_HZ = 143050000.0
@@ -77,6 +80,9 @@ EARTH_KM = 6371.0
 DIAL_USB_HZ = GRAVES_HZ - 1000.0        # USB dial: the carrier is heard as a 1 kHz tone
 BAND_HZ = 500.0                         # watched around the carrier (meteor Doppler is mostly within ±150 Hz)
 THRESHOLD_DB = 10.0                     # noise alone: the strongest of ~130 bins is ~5.5 dB, 99.9 % under 8.5 dB
+NEAR_HZ = 60.0                          # the threshold depends on the Doppler: 99 % of the strong meteors are within this …
+FAR_DB = 0.6                            # … further out an echo needs this much more (most of the bins, so most of the false
+                                        # echoes of the noise: at THR 9 ~9 an hour instead of ~27, simulated)
 HYST_DB = 3.0                           # an echo lasts while its own bins (±TRACK_BINS) stay this much under
 TRACK_BINS = 2
 GAP_S = 0.3                             # shorter gaps join one echo
@@ -139,8 +145,12 @@ SAT_DETAIL_N = 30                      # (~0.6 MB each) the details of the last 
 SAT_AUDIO_S = 60.0                      # the sound of a satellite: at most this long (around its strongest point)
 AFC_STEP_HZ = 8.0                      # AFC: a smaller correction of the carrier is not made (the floor is learned again)
 AFC_FIRST_DB = 13.0                     # the first meteor at least this strong sets the carrier …
-AFC_N = 12                              # … then the median Doppler of the last meteors (at least AFC_MIN of them) trims it
-AFC_MIN = 5
+AFC_MIN = 5                             # … then the median Doppler of at least this many meteors trims it, up to …
+AFC_FIRST_N = 12                        # … this many. From then on slowly: a crystal hardly moves, the wind in the trails
+AFC_N = 60                              # does (10-20 Hz): only by the middle of the last this many (~half an hour) …
+RENAME_S = 1.0                          # a satellite is named again when its line grew by this much over its track (_sat_rename)
+AFC_SD_HZ = (40.0, 20.0)         # the carrier it found is this good, while it is trimmed / after (for the satellites)
+AFC_FAR_HZ = 30.0                       # … or when the last AFC_FIRST_N are this far off (a warm-up, another dongle)
 AFC_MAX_HZ = SAT_HZ                     # the correction stays within the wide spectrum
 AFC_DEAF_S = 600.0                      # no meteor this long: the carrier is looked for in the wide spectrum, where
 AFC_WIDE_N = 3                          # … this many short flashes without drift …
@@ -151,7 +161,8 @@ AFC_FLASH_HZ = 60.0                     # … over at most this many Hz,
 AFC_FLASH_DB = 12.0                     # … and at least this strong
 WFW_BINS = 1024                         # the waterfall ±SAT_HZ (satellites): at most this many columns (all ~16 Hz bins)
 FINE_HZ = BAND_HZ                       # the waterfall of the meteor band (meteor_fine.py): ±FINE_HZ, 1 Hz x 16 ms
-WIDE1K_HZ = 1000.0                      # … and a part of the wide one (±8 kHz) around the carrier
+WIDE1K_HZ = 1000.0                      # … and the wider one: the same fine cells, the max of every …
+WIDE1K_CELLS = 4                        # … this many of 1 Hz (about a screen pixel each)
 NARROW_HZ = 250.0                       # … and its narrower view
 VIEW_FINE_S = 180                       # every column is kept this long (the views of up to 2 minutes) …
 FINE_COARSE_S = 0.128                   # … and the max over this for the whole SCOPE_S (the longer ones)
@@ -251,17 +262,22 @@ class MeteorCounter:
         # the waterfalls of the page (meteor_fine.Tiered: every column for the short views, the max for the long ones)
         self.wfw = meteor_fine.Tiered(WFW_DT, VIEW_FINE_S, WFW_COARSE_S, SCOPE_S)     # the wide one ±SAT_HZ
         self.wff = meteor_fine.Tiered(meteor_fine.CELL_S, VIEW_FINE_S, FINE_COARSE_S, SCOPE_S)  # the meteor band
+        self.wfk = meteor_fine.Tiered(meteor_fine.CELL_S, VIEW_FINE_S, FINE_COARSE_S, SCOPE_S)  # … and ±WIDE1K_HZ
         self._fn = None                 # its spectrum (meteor_fine.Fine)
         self._fine_wait = []            # [ts, t_start, t_end]: details waiting for their fine cells
         self._deferred = {}             # ts -> (ev, e): echoes reported when their fine cells are there
+        self._line_wait = []            # (ev, e): meteors reported, looked at again for a satellite line (_line_check)
+        self._ext_wait = []             # (when, a satellite echo, the AFC): its line followed on (meteor_line.extend)
         self.afc = True                 # AFC: the carrier found from the meteors (set_afc)
         self.afc_hz = 0.0               # how far the carrier is from where the dial says (the receiver's error)
-        self.afc_locked = False         # a meteor confirmed it since the start
+        self.afc_locked = False         # a meteor confirmed it
+        self.afc_slow = False           # AFC_FIRST_N meteors trimmed it: only slow corrections now (kept over a restart)
         self._afc_dops = collections.deque(maxlen=AFC_N)
         self._afc_flash = collections.deque(maxlen=200)                # (t, Hz) flashes in the wide spectrum
         self._afc_met = None            # the time of the last meteor (or of the start)
         self._resetup = False           # the carrier moved: set up again with the next block
         self.sat_tle = False            # SAT·TLE: weak satellites along their predicted Doppler (set_weak)
+        self.dead = set(DEAD)           # not working objects a satellite is compared with too (meteor_sat.DEAD)
         self.sat_lines = False          # SAT·LINES: weak straight streaks (set_weak)
         self.fast = False               # FAST: short pings in the time signal (set_weak)
         self.fasts = 0                  # FAST pings counted since the start
@@ -301,7 +317,7 @@ class MeteorCounter:
         on = bool(on)
         if on != self.afc:
             self.afc = on
-            self.afc_locked = False
+            self.afc_locked = self.afc_slow = False
             self._afc_dops.clear()
             self._afc_flash.clear()
             with self.lock:
@@ -334,8 +350,10 @@ class MeteorCounter:
         new = max(-AFC_MAX_HZ, min(AFC_MAX_HZ, self.afc_hz + d))
         if abs(new - self.afc_hz) < AFC_STEP_HZ:
             return
-        self.afc_hz = round(new, 1)
+        d, self.afc_hz = round(new, 1) - self.afc_hz, round(new, 1)
+        dops = [x - d for x in self._afc_dops]          # the same meteors against the new carrier
         self._afc_dops.clear()
+        self._afc_dops.extend(dops)
         self._afc_flash.clear()
         with self.lock:
             self.rx_offsets = []        # measured against the old carrier
@@ -353,8 +371,19 @@ class MeteorCounter:
                 self._afc_move(e["doppler"])
             return
         self._afc_dops.append(e["doppler"])
-        if len(self._afc_dops) >= AFC_MIN:
-            m = float(np.median(self._afc_dops))
+        q = np.array(self._afc_dops, float)
+        last = float(np.median(q[-AFC_FIRST_N:]))
+        if not self.afc_slow:
+            if len(q) >= AFC_MIN and abs(last) >= AFC_STEP_HZ:
+                self._afc_move(last)
+            if len(q) >= AFC_FIRST_N:
+                self.afc_slow = self._dirty = True
+        elif len(q) >= AFC_FIRST_N and abs(last) >= AFC_FAR_HZ:
+            self._afc_dops.clear()      # the older ones were against another carrier
+            self.afc_slow = False
+            self._afc_move(last)
+        elif len(q) >= AFC_N:
+            m = float(np.mean(np.sort(q)[len(q) // 4:-(len(q) // 4)]))      # the middle half (the Doppler has ~8 Hz steps)
             if abs(m) >= AFC_STEP_HZ:
                 self._afc_move(m)
 
@@ -381,7 +410,7 @@ class MeteorCounter:
             if len(near) > len(best):
                 best = near
         if len(best) >= AFC_WIDE_N:
-            self.afc_locked = False     # the first meteor there trims it
+            self.afc_locked = self.afc_slow = False     # the first meteor there trims it
             self._afc_move(float(np.median(best)))
             self._afc_met = now
 
@@ -402,6 +431,8 @@ class MeteorCounter:
         ks = np.arange(-int(BAND_HZ // bw), int(BAND_HZ // bw) + 1) + int(round(self.f_off / bw))
         self.idx = ks % self.n
         self.bin_hz = ks * bw - self.f_off              # Doppler of each watched bin
+        self._far_db = np.where(np.abs(self.bin_hz) <= NEAR_HZ, 0.0, FAR_DB)
+        self._far = 10 ** (self._far_db / 10)
         self.dt = self.hop / fs
         self._floor_up = 10 ** (FLOOR_UP_DB_S * self.dt / 10)
         self._hist = collections.deque(maxlen=SMOOTH)
@@ -537,22 +568,26 @@ class MeteorCounter:
             return
         if self.status.startswith("learning"):
             self.status = "listening"
-        k = int(np.argmax(ratio))
+        # the strongest bin for its threshold (THR, further from the carrier FAR_DB more; the same everywhere until a
+        # meteor has told where the carrier is)
+        flat = self.afc and not self.afc_locked
+        k = int(np.argmax(ratio if flat else ratio / self._far))
         snr = 10 * math.log10(max(ratio[k], 1e-6))
+        level = snr if flat else snr - float(self._far_db[k])
         wide = np.count_nonzero(ratio >= thr / 2) > WIDE_FRAC * len(ratio)
-        self._scope(t, -99.0 if wide else snr)
+        self._scope(t, -99.0 if wide else level)
         if wide:
             return
         ev = self._ev
         if ev is None:
-            if snr >= self.threshold_db:
+            if level >= self.threshold_db:
                 self._ev = {"t0": t, "t1": t, "peak": snr, "dop": float(self.bin_hz[k]), "k": k, "track": [(t, float(self.bin_hz[k]))],
                             "trace": [(t, float(self.bin_hz[k]), snr)], "afc": self.afc_hz}
             return
         a = max(0, ev["k"] - TRACK_BINS)
         j = a + int(np.argmax(ratio[a:ev["k"] + TRACK_BINS + 1]))        # the echo's own bins (its Doppler moves)
         snr_j = 10 * math.log10(max(ratio[j], 1e-6))
-        if (snr >= self.threshold_db and snr >= snr_j + HEAD_JUMP_DB
+        if (level >= self.threshold_db and snr >= snr_j + HEAD_JUMP_DB
                 and abs(float(self.bin_hz[k] - self.bin_hz[ev["k"]])) <= HEAD_JUMP_HZ):
             j, snr_j = k, snr            # a head echo coming onto its trail (much stronger, near): the echo goes on there
         if snr_j >= self.threshold_db - HYST_DB:
@@ -862,6 +897,8 @@ class MeteorCounter:
         if e["kind"] != "plane" and not e.get("fast"):     # a FAST ping does not move the carrier
             self._afc_meteor(e, ev["t1"], ev.get("afc", self.afc_hz))
             self._prior.add(ev["t0"], ev["dop"])
+        if e["kind"] != "plane" and self._fn is not None:
+            self._line_wait.append((ev, e))     # looked at again REACH_S later (_fine_feed)
         if self.on_echo:
             self.on_echo(e)
 
@@ -1123,22 +1160,105 @@ class MeteorCounter:
     def _fine_feed(self, base, now):
         fn = self._fn
         if fn is None:
-            if abs(self.f_off) + FINE_HZ + 50 > self._fs / 2:
+            room = self._fs / 2 - abs(self.f_off) - 50
+            if FINE_HZ > room:
                 return
-            fn = self._fn = meteor_fine.Fine(self._fs, self.f_off, FINE_HZ, WF_DB)
+            fn = self._fn = meteor_fine.Fine(self._fs, self.f_off, WIDE1K_HZ if WIDE1K_HZ <= room else FINE_HZ, WF_DB)
+            k = int(np.searchsorted(fn.hz, -FINE_HZ))
+            self._fn_in = slice(k, fn.nf - k)       # the meteor band in it (±FINE_HZ)
+            self._fn_1k = np.arange(0, fn.nf, WIDE1K_CELLS) if k else None
             with self.lock:
-                if fn.hz != self.wff.hz:
+                hz = fn.hz[self._fn_in]
+                if hz != self.wff.hz:
                     self.wff.clear()
-                self.wff.hz = fn.hz
+                self.wff.hz = hz
+                self.wfk.clear()
+                self.wfk.hz = [round(fn.hz[i] + (WIDE1K_CELLS - 1) / 2, 1) for i in self._fn_1k] if k else []
         cols = fn.feed(base, now)
         if cols:
             with self.lock:
                 for t, b in cols:
-                    self.wff.add(t, b)
+                    b = np.frombuffer(b, np.uint8)
+                    self.wff.add(t, b[self._fn_in])
+                    if self._fn_1k is not None:
+                        self.wfk.add(t, np.maximum.reduceat(b, self._fn_1k))
         t_last = cols[-1][0] if cols else -np.inf
         # details whose fine cells are all there (or that waited too long: reported without them)
         while self._fine_wait and (self._fine_wait[0][2] <= t_last or self._fine_wait[0][2] < now - FINE_WAIT_S):
             self._fine_cut(*self._fine_wait.pop(0))
+        # once more when the line would be there after the echo too (a satellite fading in later)
+        while self._line_wait and self._line_wait[0][0]["t1"] + meteor_line.REACH_S <= t_last:
+            ev, e = self._line_wait.pop(0)
+            if self._line_check(ev, e):
+                self._retract(ev, e)
+
+        while self._ext_wait and self._ext_wait[0][0] <= t_last:
+            self._line_extend(*self._ext_wait.pop(0)[1:])
+
+    def _line_extend(self, e, afc):
+        """The line drawn over a satellite, followed on where it faded and came back (before and after its track)."""
+        if afc != self.afc_hz or not e["line"]:
+            return
+        try:
+            with self.lock:
+                times, rows = self.wff.fine.since(e["line"][0][0] - meteor_line.EXT_S, e["line"][-1][0] + meteor_line.EXT_S)
+                hz = np.array(self.wff.hz)
+            if len(times) and rows.shape[1] == len(hz):
+                end = e["line"][-1][0]
+                e["line"] = meteor_line.extend(times, rows, hz, e["line"], WF_DB)
+                if e["line"][-1][0] > end:          # it came back: once more from there (the beams of GRAVES light it
+                    self._ext_wait.append((e["line"][-1][0] + meteor_line.EXT_S, e, afc))       # every ~10 s)
+                    return
+            if e["line"][-1][0] - e["line"][0][0] >= e["dur"] + RENAME_S and e.get("how") != "tle":
+                threading.Thread(target=self._sat_rename, args=(e, [tuple(p) for p in e["line"]]), daemon=True,
+                                 name="meteor-sat").start()
+        except Exception as x:          # the line stays as long as the track
+            self.error = f"meteor line: {x}"
+
+    # ----- a meteor that was a piece of a satellite (meteor_line.py) -----
+    def _line_check(self, ev, e):
+        """Is the meteor echo on the line of a satellite, too weak around it for the detector? With the fine waterfall
+        there is by now -> the satellite was reported instead (or it is a piece of one just reported)."""
+        if e["kind"] not in ("under", "over") or e.get("head") or ev.get("head_now") or ev.get("afc", self.afc_hz) != self.afc_hz:
+            return False
+        try:
+            r0, r1 = ev["t0"] - meteor_line.REACH_S, ev["t1"] + meteor_line.REACH_S
+            with self.lock:
+                times, rows = self.wff.fine.since(r0, r1)
+                hz = np.array(self.wff.hz)
+            if not len(times) or rows.shape[1] != len(hz):
+                return False
+            r = meteor_line.find(times, rows, hz, ev["t0"], ev["t1"], ev["dop"], WF_DB)
+            fit = ev.get("fit")
+            if not meteor_line.is_line(r, (fit[0], fit[3]) if fit else None):
+                return False
+            pts = meteor_line.points(times, rows, hz, r, ev["t0"], ev["t1"], WF_DB)
+            if len(pts) < 2 or self._ws is None:
+                return False
+        except Exception as x:          # the echo stays what the detector said
+            self.error = f"meteor line: {x}"
+            return False
+        self._sweep_last = (pts[-1][0], r["f"] + r["slope"] * (pts[-1][0] - r["t"]), r["slope"])      # its next pieces
+        if not any(self._on_track(s, pts) for s in self._sat_recent):
+            self._sat_found({"pts": pts, "t0": pts[0][0], "t1": pts[-1][0], "slope": r["slope"]}, "line")
+        return True
+
+    def _retract(self, ev, e):
+        """A meteor already reported was a satellite: out of the list, the counts and what is learnt from the meteors
+        (the archive takes an echo only after meteor_hist.ARCHIVE_AFTER_S)."""
+        with self.lock:
+            self.events = collections.deque((x for x in self.events if x is not e), maxlen=self.events.maxlen)
+            self.details.pop(e["ts"], None)
+            h = self.hours.get(hour_key(ev["t0"]))
+            if h:
+                i = 0 if e["kind"] == "under" else 1
+                h[i] = max(0, h[i] - 1)
+                self._dirty = True
+            if e.get("fast"):
+                self.fasts = max(0, self.fasts - 1)
+        for q, v in ((self._prior.pts, (ev["t0"], float(ev["dop"]))), (self._afc_dops, e["doppler"])):
+            if not e.get("fast") and v in q:
+                q.remove(v)
 
     def _fine_flush(self):
         """Stop, retune: the echoes waiting for their fine cells are reported with what there is."""
@@ -1147,6 +1267,8 @@ class MeteorCounter:
         for ev, e in list(self._deferred.values()):
             self._publish(ev, e)
         self._deferred.clear()
+        self._line_wait.clear()
+        self._ext_wait.clear()
 
     def _fine_cut(self, ts, a, b):
         """The fine waterfall from a to b into the detail of the echo ts (only the newest DETAIL_FINE_N keep it): around
@@ -1180,6 +1302,10 @@ class MeteorCounter:
             self.error = f"meteor fine detail: {x}"
         item = self._deferred.pop(ts, None)
         if item is not None:
+            if self._line_check(*item):         # a satellite: reported as one, not as a meteor
+                with self.lock:
+                    self.details.pop(ts, None)
+                return
             self._publish(*item)
 
     def _head_track(self, ev):
@@ -1306,6 +1432,11 @@ class MeteorCounter:
              "f0": round(pts[0][1]), "f1": round(pts[-1][1]), "sat": None}
         if how:
             e["how"], e["z"] = how, z
+        try:                            # the line over it on the LIVE waterfall (static/mtsatline.js)
+            e["line"] = meteor_line.smooth(pts)
+            self._ext_wait.append((t1 + meteor_line.EXT_S, e, self.afc_hz))
+        except Exception as x:          # reported without it
+            self.error = f"meteor line: {x}"
         cut = self._ws.rows(t0 - SAT_PRE_S, t1 + SAT_PRE_S, SAT_COLS)
         step = max(1, len(pts) // 400)
         det = None
@@ -1332,7 +1463,7 @@ class MeteorCounter:
                 self.error = f"meteor audio: {x}"
         try:
             qth = self.station() if self.station else None
-            res = dict(known) if known else identify(pts, qth, (GRAVES_LAT, GRAVES_LON), GRAVES_HZ)
+            res = dict(known) if known else self._sat_name(pts, qth)
         except Exception as x:          # the echo is reported anyway
             res = {"norad": None, "why": f"identification failed: {x}"}
         if det is not None:
@@ -1342,7 +1473,7 @@ class MeteorCounter:
         e["sat"] = res
         if "candidates" in res:         # compared with the elements: identified or not (_q_unknown)
             self._sat_known.append(bool(res.get("norad")))
-        if res.get("norad") and not res.get("others") and res.get("rms", 99) <= OFFSET_RMS_HZ:
+        if res.get("sure") and res.get("rms", 99) <= OFFSET_RMS_HZ:
             with self.lock:             # a sure fit measures the receiver offset (for the aircraft)
                 self.rx_offsets = (self.rx_offsets + [[round(e["ts"]), res["offset"]]])[-OFFSET_N:]
                 self._dirty = True
@@ -1356,6 +1487,39 @@ class MeteorCounter:
             self.events.append(e)
         if self.on_echo:
             self.on_echo(e)
+
+    def _sat_name(self, pts, qth):
+        return identify(pts, qth, (GRAVES_LAT, GRAVES_LON), GRAVES_HZ, dead=self.dead,
+                        offset=(0.0, AFC_SD_HZ[self.afc_slow]) if self.afc and self.afc_locked else None)
+
+    def _sat_rename(self, e, line):
+        """The satellite of the echo named again from its whole line (_line_extend): much longer than the track of the
+        first report, so fewer others fit. The echo is changed in place; its line in the daily log keeps the first name."""
+        end = time.time() + 60
+        while e["sat"] is None and time.time() < end:       # the first name is still being looked for (a download)
+            time.sleep(0.2)
+        old = e["sat"]
+        if not old:
+            return
+        try:
+            res = self._sat_name(line, self.station() if self.station else None)
+        except Exception as x:          # the first name stays
+            self.error = f"meteor sat: {x}"
+            return
+        curve = res.pop("curve", None) or []
+        if not res.get("norad") and old.get("sure"):        # they disagree: the first name, but not sure any more
+            res, curve = dict(old, sure=False), None
+        res["span"] = round(line[-1][0] - line[0][0], 1)
+        with self.lock:
+            e["sat"] = res
+            det = self.details.get(e["ts"])
+            if det is not None and curve is not None:
+                curve = [p for p in curve if det["t0"] <= p[0] <= det["t0"] + det["dt"] * det["n"]]
+                det["curve"] = curve if len(curve) > 1 else None
+            self.rx_offsets = [o for o in self.rx_offsets if o[0] != round(e["ts"])]
+            if res.get("sure") and res["rms"] <= OFFSET_RMS_HZ:
+                self.rx_offsets = (self.rx_offsets + [[round(e["ts"]), res["offset"]]])[-OFFSET_N:]
+            self._dirty = True
 
     # ----- which aircraft (meteor_air.py, adsb.fi) -----
     def rx_offset(self):
@@ -1464,9 +1628,11 @@ class MeteorCounter:
             self.sat_tle = bool(d.get("sat_tle", False))
             self.sat_lines = bool(d.get("sat_lines", False))
             self.fast = bool(d.get("fast", False))
+            self.dead = set(DEAD) & set(d.get("dead", DEAD))
             self.rx_offsets = [[float(a), float(b)] for a, b in d.get("rx_offsets", [])][-OFFSET_N:]
             self.afc = bool(d.get("afc", True))
             self.afc_hz = float(d.get("afc_hz", 0.0)) if self.afc else 0.0
+            self.afc_slow = self.afc_locked = self.afc and bool(d.get("afc_slow", False))
             if "afc_hz" not in d:       # before the AFC: the offsets may have been measured with a wrong ppm
                 self.rx_offsets = []
         except (OSError, ValueError, TypeError, IndexError, AttributeError):
@@ -1481,7 +1647,7 @@ class MeteorCounter:
         with self.lock:
             self.hours = {k: v for k, v in self.hours.items() if k >= cut}
             d = {"graves_hz": GRAVES_HZ, "threshold_db": self.threshold_db, "head": self.head, "air": self.air, "rx_offsets": self.rx_offsets,
-                 "afc": self.afc, "afc_hz": self.afc_hz, "sat_tle": self.sat_tle, "sat_lines": self.sat_lines, "fast": self.fast,
+                 "afc": self.afc, "afc_hz": self.afc_hz, "afc_slow": self.afc_slow, "sat_tle": self.sat_tle, "sat_lines": self.sat_lines, "fast": self.fast, "dead": sorted(self.dead),
                  "hours": {k: [v[0], v[1], round(v[2], 1)] for k, v in self.hours.items()}}
             self._dirty = False
         try:
@@ -1516,10 +1682,12 @@ class MeteorCounter:
         floor). The newest column may still grow: the page replaces it. A column is never shorter than what is kept
         (meteor_fine.Tiered: every column for VIEW_FINE_S, the max over a coarser step for the whole SCOPE_S).
         wide: True / "wide" the wide spectrum ±SAT_HZ (satellites), "narrow" the meteor band ±NARROW_HZ, else all of it
-        ±FINE_HZ (1 Hz x 16 ms)."""
+        ±FINE_HZ (1 Hz x 16 ms); "wide1k" ±WIDE1K_HZ (WIDE1K_CELLS Hz x 16 ms)."""
         span = min(float(SCOPE_S), max(10.0, float(span)))
         cols = min(MAX_COLS, max(100, int(cols or VIEW_COLS)))
         src = self.wfw if wide in (True, "wide", "wide1k") else self.wff
+        if wide == "wide1k" and self.wfk.hz:            # else the VFO band is too narrow for it: a part of the wide one
+            src, wide = self.wfk, "fine1k"
         with self.lock:
             tier, dt = src.pick(span / cols if span <= VIEW_FINE_S else max(span / cols, src.coarse_dt))
             b = max(dt, span / cols)
@@ -1581,7 +1749,7 @@ class MeteorCounter:
         return {"enabled": self.enabled, "status": self.status, "error": self.error, "threshold_db": self.threshold_db,
                 "head": self.head, "head_hz": self.head_hz, "air": self.air, "rx_offset": round(self.rx_offset(), 1),
                 "rx_offset_n": len(self.rx_offsets), "afc": self.afc, "afc_hz": self.afc_hz, "afc_locked": self.afc_locked,
-                "sat_hz": self.sat_hz, "sats": self.sats, "tle": tle_state(),
+                "sat_hz": self.sat_hz, "sats": self.sats, "tle": tle_state(), "dead": dead_state(self.dead),
                 "sat_tle": self.sat_tle, "sat_lines": self.sat_lines, "fast": self.fast, "fasts": self.fasts,
                 "graves_hz": GRAVES_HZ, "dial_usb_hz": DIAL_USB_HZ, "now": now, "planes": self.planes,
                 "this_hour": hours[-1][1] + hours[-1][2], "last_hour": hours[-2][1] + hours[-2][2],
@@ -1598,6 +1766,7 @@ def register(app, counter, station=None):
     counter.station = station           # which satellite a satellite echo was (meteor_sat.identify)
     meteor_store.register(app, counter, counter.tag)      # the history from the log, the marked echoes
     meteor_hist.register(app, counter, counter.tag)       # HISTORY: every echo of the last 48 hours with its detail
+    meteor_place.register(app, counter, station, (GRAVES_LAT, GRAVES_LON), METEOR_KM)     # MAP: where the echoes came from
 
     @app.route("/api/meteors", methods=["GET", "POST", "DELETE"])
     def api_meteors():
@@ -1625,6 +1794,10 @@ def register(app, counter, station=None):
                 counter.save()
             if "afc" in body:
                 counter.set_afc(body["afc"])
+                counter.save()
+            if isinstance(body.get("dead"), dict):
+                counter.dead = {k for k in DEAD if body["dead"].get(k, k in counter.dead)}
+                counter._dirty = True
                 counter.save()
             if any(k in body for k in ("sat_tle", "sat_lines", "fast")):
                 counter.set_weak(body.get("sat_tle"), body.get("sat_lines"), body.get("fast"))

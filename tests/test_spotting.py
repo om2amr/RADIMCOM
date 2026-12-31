@@ -88,6 +88,18 @@ class Dedupe(unittest.TestCase):
                           (14075000, "JO62", 4900.0)])
 
 
+class Lq8(unittest.TestCase):
+    def test_not_sent(self):
+        psk, d = mock.Mock(), {"call": "DL1ABC", "freq_hz": 14084700, "snr": -10, "ts": 1000.0}
+        cfg = dict(spotting.DEFAULTS, callsign="OM0ABC", pskreporter=True)
+        with mock.patch.object(spotting, "_cfg", lambda: cfg), mock.patch.object(spotting, "_psk", psk), \
+                mock.patch.object(spotting, "_remote", [lambda: False]):
+            spotting.decode("ft8", dict(d, mode="LQ8"))
+            self.assertFalse(psk.mock_calls)
+            spotting.decode("ft8", d)
+        psk.add.assert_called_once()
+
+
 class Failures(unittest.TestCase):
     CFG = dict(spotting.DEFAULTS, callsign="OM0ABC", antenna="", pskreporter=True, wsprnet=True)
 

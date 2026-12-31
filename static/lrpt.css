@@ -1,0 +1,24 @@
+/* ===== DECODERS › METEOR-M (static/lrpt.js, lrpt.py): SATELLITE, SIGNAL, PICTURE, NEXT PASSES and the picture ===== */
+#lrptCard { container-type: inline-size; container-name: lrpt; }
+#lrptCard:not(.off-page):not([hidden]) { display: flex; flex-direction: column; }
+#lrptCard .ft8-head select { width: auto; max-width: 210px; min-width: 0; height: 22px; padding: 0 4px; font-size: 11px; border-radius: 4px; }
+.lrpt-grid { display: grid; gap: 6px; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 92px; margin-top: 6px; }
+.lrpt-b > span { line-height: 16px; }
+.lrpt-sig { padding-right: 84px; }
+.lrpt-sig canvas { position: absolute; right: 8px; top: 10px; width: 72px; height: 72px; }
+.lrpt-next { display: grid; gap: 0; }
+.lrpt-next span { display: grid; grid-template-columns: 44px minmax(0, 1fr) 34px; line-height: 16px; white-space: nowrap; }
+.lrpt-next i { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+.lrpt-next i:last-child { text-align: right; }
+.lrpt-box { margin-top: 6px; flex: 1 1 320px; min-height: 320px; overflow: auto; border-radius: 6px; background: #000; }
+.lrpt-box[hidden] { display: none; }
+.lrpt-globe { position: relative; overflow: hidden; min-height: 420px; }      /* 3D: the globe of globe.js (lrptglobe.js) */
+.lrpt-globe-note { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 1101; pointer-events: none; }
+.lrpt-globe-note[hidden] { display: none; }
+.lrpt-wrap { position: relative; line-height: 0; }
+.lrpt-wrap[hidden] { display: none; }
+.lrpt-wrap canvas { width: 100%; height: auto; display: block; }
+.lrpt-wrap #lrptLines { position: absolute; inset: 0; pointer-events: none; }
+.lrpt-wrap.up { transform: rotate(180deg); }      /* a northbound pass: north up */
+@container lrpt (max-width: 760px) { .lrpt-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container lrpt (max-width: 380px) { .lrpt-grid { grid-template-columns: minmax(0, 1fr); } }

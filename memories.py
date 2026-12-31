@@ -8,6 +8,10 @@ first of them, so the file stays readable for older versions. "decoder" is switc
 squelch) or "asq" (with the auto squelch). "color" is the colour of its tag in the spectrum ("" = default green),
 "tag" false hides the tag. "lat" / "lon" is the location of the station on the channel (decimal degrees, WGS84,
 north / east positive), both or neither (null).
+"tone" is the tone squelch of an FM memory, set when it is recalled: "88.5" = CTCSS (TSQ-C), "023N" / "023I" = DCS
+(TSQ-D), "" = none (both keys off). " TX" after it ("88.5 TX") = the tone is only sent, the receiver is not muted without
+it. An entry without the field (saved before 1.6beta6, an import) takes the tone written
+in its note or name (tone_from_text), as " TX": the lists do not say whether the repeater sends its tone too.
 Scanner (scanner.py, SCAN tab): "scan" false leaves the memory out of every scan (lockout), "scan_sq" its own squelch
 level in dBFS (null = by the scan settings), "scan_asq" its own auto squelch margin in dB above the noise (null = the
 margin of the scan), "scan_prio" 1 = priority channel.
@@ -31,23 +35,28 @@ import uuid
 import xml.etree.ElementTree as ET
 
 from paths import data
+from tonesq import DCS_CODES, norm_ctcss, norm_dcs
 
 PATH = data("memories.json")
 GROUPS_PATH = data("memory_groups.json")
-MODES = ("AM", "FM", "WFM", "LSB", "USB", "CW", "DAB", "DSD", "DRM")
+MODES = ("AM", "FM", "WFM", "LSB", "USB", "CW", "DAB", "DSD", "DRM", "FREEDV")
 DAB_MODE = "DAB"     # a DAB memory: its channel ("dab_channel") is recalled, the frequency is the centre of the channel
 DAB_BW, DSD_BW = 1536000, 12500    # fixed widths: a DAB ensemble, the channel of the digital voice decoder
 DAB_SNAP_HZ = 10000  # a DAB memory without a channel (import) takes the channel whose centre is this close
-DECODERS = ("", "ft8", "wefax", "cw", "rtty", "sstv", "packet", "pocsag", "sonde", "acars", "vdl2", "hfdl", "ais", "adsb", "ism", "navtex", "cellscan", "gnss")
+DECODERS = ("", "ft8", "wefax", "cw", "rtty", "sstv", "packet", "pocsag", "sonde", "acars", "vdl2", "hfdl", "ais", "adsb", "ism", "navtex", "cellscan", "gnss", "lrpt", "tetra")
 RECORDS = ("off", "on", "sq", "asq")
 DETECTORS = {"AM": "AM", "DSB": "AM", "NFM": "FM", "WFM": "WFM", "LSB": "LSB", "USB": "USB", "CW": "CW"}
 NAME_MAX, GROUP_MAX, NOTE_MAX = 80, 40, 200
 DEFAULT_GROUP = "Moje"
 DUP_HZ = 50          # memories closer than this (same mode) are duplicates, as on the VFO display
 FIELDS = ("name", "group", "groups", "freq_hz", "mode", "bw", "fav", "dab_channel", "decoder", "record", "note",
-          "color", "tag", "lat", "lon", "scan", "scan_sq", "scan_asq", "scan_prio")
+          "color", "tag", "lat", "lon", "scan", "scan_sq", "scan_asq", "scan_prio", "tone")
 CSV_COLUMNS = ("name", "frequency_hz", "mode", "bandwidth_hz", "groups", "decoder", "record", "dab_channel",
-               "favourite", "note", "color", "show_tag", "lat", "lon")
+               "favourite", "note", "color", "show_tag", "lat", "lon", "tone")
+TONE_SNAP_HZ = 0.3   # a CTCSS tone this close to a standard one is that one
+# "CTCSS 88.5" and "DCS 023N" anywhere in the text, "(T88.5)" as in the lists of repeaters
+CTCSS_TEXT = re.compile(r"\bCTCSS[ :=]*(\d{2,3}(?:[.,]\d)?)(?![\d.,]*\d)|\(T(\d{2,3}[.,]\d)\)", re.IGNORECASE)
+DCS_TEXT = re.compile(r"\bDCS[ :=]*(\d{3}[NI]?)\b", re.IGNORECASE)
 
 _lock = threading.RLock()
 
@@ -76,6 +85,8 @@ def _normalize(m):
     m.setdefault("scan_sq", None)
     m.setdefault("scan_asq", None)
     m.setdefault("scan_prio", 0)
+    if m.get("tone") is None:
+        m["tone"] = tone_from_text(m.get("note"), m.get("name")) if m.get("mode") == "FM" else ""
     return m
 
 
@@ -115,6 +126,43 @@ def _save_groups(groups):
 
 
 # ---------- validation ----------
+
+def _tone(value):
+    """Tone squelch of a memory: "" (none), a CTCSS tone "88.5" or a DCS code "023N", with " TX" when it is only sent;
+    ValueError for a tone or code outside the standard lists."""
+    s = str(value or "").strip().upper().replace(",", ".")
+    if s.endswith("TX"):
+        s = s[:-2].strip()
+        if not s:
+            raise ValueError("TX without a tone")
+        return _tone(s) + " TX"
+    if not s:
+        return ""
+    if s[-1] in "NI":
+        return norm_dcs(s)
+    try:
+        hz = float(s)
+    except ValueError:
+        raise ValueError(f"unknown tone {value}") from None
+    std = norm_ctcss(hz)
+    if not abs(std - hz) <= TONE_SNAP_HZ:
+        raise ValueError(f"{value} Hz is not a CTCSS tone")
+    return f"{std:.1f}"
+
+
+def tone_from_text(*texts):
+    """The tone written in the first of the texts that has a valid one (CTCSS_TEXT, DCS_TEXT) as "88.5 TX", or ""."""
+    for text in texts:
+        for m in CTCSS_TEXT.finditer(text or ""):
+            try:
+                return _tone(m[1] or m[2]) + " TX"
+            except ValueError:
+                pass
+        for m in DCS_TEXT.finditer(text or ""):
+            if m[1][:3] in DCS_CODES:
+                return norm_dcs(m[1]) + " TX"
+    return ""
+
 
 def _group_name(g):
     g = " ".join(str(g).split())[:GROUP_MAX]
@@ -180,8 +228,10 @@ def _opt_num(value, lo, hi, what):
 
 
 def make(name, group, freq_hz, mode, bw, fav=False, groups=None, decoder="", note="", color="", tag=True,
-         record="off", lat=None, lon=None, scan=True, scan_sq=None, scan_asq=None, scan_prio=0):
-    """Validates and creates an entry; ValueError on invalid data. groups (list) wins over group (one name)."""
+         record="off", lat=None, lon=None, scan=True, scan_sq=None, scan_asq=None, scan_prio=0,
+         tone=None):
+    """Validates and creates an entry; ValueError on invalid data. groups (list) wins over group (one name).
+    tone None = not given: the one in the note or name. Only FM has a tone."""
     name = " ".join(str(name).split())[:NAME_MAX]
     freq_hz = int(round(float(freq_hz)))
     if not name:
@@ -198,9 +248,10 @@ def make(name, group, freq_hz, mode, bw, fav=False, groups=None, decoder="", not
     if record not in RECORDS:
         raise ValueError(f"unknown record mode (one of {', '.join(RECORDS)})")
     lo, hi = {"WFM": (50000, 250000), "FM": (500, 50000), DAB_MODE: (DAB_BW, DAB_BW),
-              "DSD": (DSD_BW, DSD_BW), "DRM": (10000, 10000)}.get(mode, (100, 18000))
+              "DSD": (DSD_BW, DSD_BW), "DRM": (10000, 10000), "FREEDV": (2700, 2700)}.get(mode, (100, 18000))
     bw = int(min(max(float(bw), lo), hi))
     groups = _groups(groups) if groups is not None else [(" ".join(str(group).split()) or DEFAULT_GROUP)[:GROUP_MAX]]
+    tone = "" if mode != "FM" else tone_from_text(str(note or ""), name) if tone is None else _tone(tone)
     lat, lon = _coord(lat, 90, "latitude"), _coord(lon, 180, "longitude")
     if (lat is None) != (lon is None):
         raise ValueError("location needs both latitude and longitude")
@@ -208,7 +259,8 @@ def make(name, group, freq_hz, mode, bw, fav=False, groups=None, decoder="", not
             "freq_hz": freq_hz, "mode": mode, "bw": bw, "fav": _bool(fav), "decoder": decoder,
             "record": record, "note": str(note or "").strip()[:NOTE_MAX], "color": _color(color), "tag": _bool(tag),
             "lat": lat, "lon": lon, "scan": _bool(scan), "scan_sq": _opt_num(scan_sq, -120, 0, "scan squelch"),
-            "scan_asq": _opt_num(scan_asq, 1, 30, "scan ASQ margin"), "scan_prio": 1 if _bool(scan_prio) else 0}
+            "scan_asq": _opt_num(scan_asq, 1, 30, "scan ASQ margin"), "scan_prio": 1 if _bool(scan_prio) else 0,
+            "tone": tone}
 
 
 def from_dict(e, dab_channels):
@@ -230,7 +282,8 @@ def from_dict(e, dab_channels):
              e.get("bw", 3000), e.get("fav", False), groups=groups, decoder=e.get("decoder", ""),
              note=e.get("note", ""), color=e.get("color", ""), tag=e.get("tag", True),
              record=e.get("record", "off"), lat=e.get("lat"), lon=e.get("lon"), scan=e.get("scan", True),
-             scan_sq=e.get("scan_sq"), scan_asq=e.get("scan_asq"), scan_prio=e.get("scan_prio", 0))
+             scan_sq=e.get("scan_sq"), scan_asq=e.get("scan_asq"), scan_prio=e.get("scan_prio", 0),
+             tone=e.get("tone"))
     if ch:
         m["dab_channel"] = ch
     return m
@@ -513,7 +566,7 @@ def parse_csv(text):
                     "record": r.get("record", ""),
                     "dab_channel": r.get("dab_channel", ""), "fav": r.get("favourite", ""), "note": r.get("note", ""),
                     "color": r.get("color", ""), "tag": r.get("show_tag", "1") or "1",
-                    "lat": r.get("lat", ""), "lon": r.get("lon", "")})
+                    "lat": r.get("lat", ""), "lon": r.get("lon", ""), "tone": r.get("tone")})
     return out
 
 

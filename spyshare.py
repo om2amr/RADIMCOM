@@ -117,6 +117,10 @@ HTTP_TIMEOUT_S = 8
 GUARD_S = 0.5                # how often the guard is asked while a client is connected (and before each change by a client)
 TICKET_S = 600               # a ticket of a member is good so long for connecting (again), and while its connection lasts
 HELLO_S = 5                  # community only: who sends no valid HELLO in this time is disconnected
+OPEN_HELLO_S = 30            # open to everybody: who says neither HELLO nor PING so long is a port scanner, its place is free again
+STALL_S = 30                 # a client that takes no data so long is gone or does not read: disconnected
+CMD_RATE, CMD_BURST = 200, 1000   # commands of one client a second (dragging a frequency: ~60); more are read later, none is lost
+NOISE_PER_MIN = 60           # log lines a minute about strangers (RAW, REJECTED); a botnet once made 31 000 of them in a day
 PENDING = 4                  # connections before HELLO let in besides the clients (a member's lost connection may hold its place)
 KICK_S, LIMIT_S = 600, 300   # no new ticket for so long after DISCONNECT by the user / after the time limit
 DEFAULT_LIMIT = 60           # minutes of "cm_limit"
@@ -329,7 +333,9 @@ class _Client:
         self.mbps = 0.0
         self.cpu = 0.0               # % of one core used by this client's sender thread (DSP + sending)
         self._win = (time.monotonic(), 0, time.thread_time())
-        self._nco_key = None         # (offset, fs, n) the NCO table was made for
+        self.sending = None          # monotonic time since when a message is on its way, None = nothing is being sent
+        self._budget, self._cmd_t = CMD_BURST, time.monotonic()      # commands it may send at once (_pace)
+        self._nco_key = None        # (offset, fs, n) the NCO table was made for
         self._ph = np.complex64(1)
         self._fir_key = None         # (decimation, fs) the FIR and its history belong to
         # FFT stream (the spectrum display of SDR#): its own centre and zoom, width in pixels, dB scale
@@ -388,9 +394,11 @@ class _Client:
             head = struct.pack("<5I", PROTOCOL_VERSION, mtype, stream, seq, len(body))
             if plain:
                 self.seq += 1
+            self.sending = time.monotonic()
             self.conn.sendall(head + body if len(body) < 4096 else head)
             if len(body) >= 4096:
                 self.conn.sendall(body)
+            self.sending = None
             self.sent += 20 + len(body)
 
     def close(self):
@@ -410,13 +418,22 @@ class _Client:
 
     # ----- commands -----
 
+    def _pace(self):
+        """A flood of commands would take the CPU of the receiver: over CMD_RATE they are read later."""
+        now = time.monotonic()
+        self._budget = min(CMD_BURST, self._budget + (now - self._cmd_t) * CMD_RATE) - 1
+        self._cmd_t = now
+        if self._budget < 0:
+            time.sleep(-self._budget / CMD_RATE)
+
     def _read(self):
         try:
             while self.alive:
                 head = self._recv(8)
+                self._pace()
                 cmd, size = struct.unpack("<II", head)
                 if size > MAX_CMD_BODY:
-                    self.share.log_line(f"RAW {self.addr} {bytes(head).hex()} (body {size} bytes: too big, closed)")
+                    self.share.noise(f"RAW {self.addr} {bytes(head).hex()} (body {size} bytes: too big, closed)")
                     break
                 body = self._recv(size) if size else b""
                 quiet = cmd == CMD_PING and getattr(self, "_pinged", False)      # the directory pings again: once is enough
@@ -425,7 +442,7 @@ class _Client:
                 if not quiet and cmd != CMD_HELLO and self.share.settings()["on"] and (not self.hello or cmd not in (CMD_SET_SETTING, CMD_PING)):
                     # a peer that speaks before (or instead of) HELLO, or an unknown command: what exactly it sent
                     # (the Airspy directory holds such a connection to every listed server)
-                    self.share.log_line(f"RAW {self.addr} cmd {cmd} size {size} {bytes(head + body)[:64].hex()}")
+                    self.share.noise(f"RAW {self.addr} cmd {cmd} size {size} {bytes(head + body)[:64].hex()}")
                 if cmd == CMD_HELLO:
                     if not self.hello and not self.share.admit(self, bytes(body[4:]).decode("utf-8", "replace").strip("\0 ")):
                         break
@@ -441,6 +458,7 @@ class _Client:
                 elif cmd == CMD_PING:
                     # the body comes back: the Airspy directory pings with its 8 byte time (µs) and measures the
                     # round trip; an empty PONG leaves it waiting, the server stays "registered": false (Unreachable)
+                    self.conn.settimeout(None)       # it keeps the connection and says no HELLO: not a port scanner
                     self.message(MSG_PONG, STREAM_STATUS, bytes(body))
         except (OSError, struct.error):
             pass
@@ -515,6 +533,10 @@ class _Client:
         try:
             self.q.put_nowait(item)
         except queue.Full:
+            t = self.sending
+            if t is not None and time.monotonic() - t > STALL_S:
+                self.close()                 # the reader thread ends too and frees the place
+                return
             self.dropped += 1
             try:
                 self.q.get_nowait()
@@ -686,6 +708,7 @@ class SpyShare:
                                      # LAN client (the owner's RADIMCOM) comes before the members
         self.tickets = {}            # ticket -> {"uid", "nick", "max_bw", "exp" (monotonic)}
         self.banned = {}             # userid -> (monotonic time, why) no ticket until then
+        self.noise_min, self.noise_n = 0, 0      # log lines about strangers in this minute
         self.lock = threading.Lock()
         self.clients = []
         self.sock = None
@@ -1001,7 +1024,10 @@ class SpyShare:
             try:
                 conn, addr = s.accept()
             except OSError:
-                return
+                if self.sock is not s:
+                    return
+                time.sleep(0.1)     # Windows: the peer was gone before accept (a port scanner); the server goes on
+                continue
             s_, dirip = self.settings(), _directory_ip()
             with self.lock:     # the connection the Airspy directory holds is not a listener: not counted
                 others = [c for c in self.clients if c.addr.split(":")[0] != dirip]
@@ -1009,13 +1035,17 @@ class SpyShare:
             full = addr[0] != dirip and (sum(not c.hello for c in others) >= PENDING if s_["community"] else len(others) >= s_["max_clients"])
             if full:
                 conn.close()
-                self.log_line(f"REJECTED {addr[0]}:{addr[1]} (max. {s_['max_clients']} clients)")
+                self.noise(f"REJECTED {addr[0]}:{addr[1]} (max. {s_['max_clients']} clients)")
                 continue
-            if self.stranger(addr[0]):
-                conn.settimeout(HELLO_S)
-            conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            conn.settimeout(HELLO_S if self.stranger(addr[0]) else OPEN_HELLO_S)
             try:
+                conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 conn.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, SNDBUF)
+                # a client that vanished (its PC off, its line down) while nothing is sent to it: found in ~2 minutes
+                conn.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+                for name, v in (("TCP_KEEPIDLE", 60), ("TCP_KEEPINTVL", 15), ("TCP_KEEPCNT", 4)):
+                    if hasattr(socket, name):
+                        conn.setsockopt(socket.IPPROTO_TCP, getattr(socket, name), v)
             except OSError:
                 pass
             c = _Client(self, conn, addr)
@@ -1064,7 +1094,7 @@ class SpyShare:
             for x in old:
                 x.close()
         elif self.stranger(c.addr):
-            self.log_line(f"REJECTED {c.addr} ({'the code is not valid any more' if m else 'no code'}: only members of the community)")
+            self.noise(f"REJECTED {c.addr} ({'the code is not valid any more' if m else 'no code'}: only members of the community)")
             return False
         if s["community"] and self._count(c) >= s["max_clients"]:
             if self.lan_first and not c.member:                # the owner comes in: the newest member makes room
@@ -1073,7 +1103,7 @@ class SpyShare:
                 if last:
                     self.kick(uid=last[-1].member["uid"], seconds=LIMIT_S, why="full")
                     return True
-            self.log_line(f"REJECTED {c.addr} (max. {s['max_clients']} clients)")
+            self.noise(f"REJECTED {c.addr} (max. {s['max_clients']} clients)")
             return False
         return True
 
@@ -1313,6 +1343,17 @@ class SpyShare:
     def log_line(self, text):
         """The SpyServer log of the station (always written): data\\logs\\spyserver\\YYYY\\MM\\DD (UTC)."""
         self.log.write(f":{self.settings()['port']} {text}")
+
+    def noise(self, text):
+        """A line about a stranger: at most NOISE_PER_MIN, the others are only counted."""
+        m = int(time.monotonic() // 60)
+        if m != self.noise_min:
+            if self.noise_n > NOISE_PER_MIN:
+                self.log_line(f"{self.noise_n - NOISE_PER_MIN} more lines about strangers left out")
+            self.noise_min, self.noise_n = m, 0
+        self.noise_n += 1
+        if self.noise_n <= NOISE_PER_MIN:
+            self.log_line(text)
 
     def publish(self, raw, fs, center):
         """Receiver loop: hands the block to the clients (no copy: every block is a new array)."""

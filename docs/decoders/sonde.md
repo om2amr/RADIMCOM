@@ -232,6 +232,12 @@ taken over.
   altitude under −100 m or over 45 km, a fall faster than 60 m/s + altitude / 250, a jump farther than
   2 km + 0.25 km/s from the last good position (after 30 jumps in a row the new place is believed). Also when a log is
   read back, so old flights are shown cleaned; the log files are not changed.
+- **NO GPS FIX** (state): the sonde is heard, but no good position came for 10 s, or none yet. An M20 does this often: it then
+  sends a fixed altitude of 159 088.6 m and mostly a wrong GPS week. Climb, speed and direction are left empty. If the sonde sends the
+  air pressure, the altitude is estimated from it (standard atmosphere) and shown with `~`, e.g. `~33 100`; the position stays the
+  last good one with its age. The M20 sensor reads about 4.6 hPa too low (18 logged flights against their GPS above 20 km,
+  3.3–6.7 hPa), which is added. Typical error under 0.5 km below 20 km, 1–3 km above 30 km. It is only shown: the map, the
+  prediction, the rotor and the log do not use it. Computed in the page, no cost on the server.
 - The server keeps the last 300 frames and the flight path of up to 50 sondes (`/api/sonde`; not over a restart).
 
 ## Tests

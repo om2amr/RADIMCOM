@@ -66,6 +66,7 @@ LOG_KEYS = ("time", "type", "serial", "frame", "lat", "lon", "alt", "vh", "dir",
 LOG_NAME = re.compile(r"^\d{4}-\d\d-\d\d_[\w.-]+\.jsonl$")
 TRACK_SEC = 2.0              # a track point at most this often
 POS_MIN_SATS = 4             # fewer GPS satellites: no fix, the sonde sends an extrapolated or frozen position
+M20_NO_FIX_ALT = 159088.6    # m: the fixed altitude an M20 without a GPS fix sends (two sondes, 2026-12-30)
 POS_ALT = (-100.0, 45000.0)  # m: a position outside is wrong (a sonde does not go under the ground or to 60 km)
 POS_FALL = (60.0, 250.0)     # a fall faster than 60 m/s + alt / 250 (60 at the ground, 140 at 20 km) is a bad GPS fix
 POS_JUMP = (2.0, 0.25)       # km + km/s × time from the last good position: farther is a jump of a bad fix
@@ -1893,6 +1894,8 @@ def pos_filter(s, d, now):
     why = None
     if sats is not None and sats < POS_MIN_SATS:
         why = f"no GPS fix ({sats} satellites)"
+    elif d.get("type") == "M20" and alt == M20_NO_FIX_ALT:
+        why = "no GPS fix"
     elif alt is None or not POS_ALT[0] <= alt <= POS_ALT[1]:
         why = f"altitude {alt} m"
     elif vv is not None and vv < -(POS_FALL[0] + max(0.0, alt) / POS_FALL[1]):

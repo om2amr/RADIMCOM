@@ -1,4 +1,4 @@
-"""MIC NR: spectral noise reduction of MIC TX's microphone (SETTINGS › FT-897 › AUDIO › MIC TX AUDIO › NR).
+"""MIC NR: spectral noise reduction of MIC TX's microphone (SETTINGS › FT-897 › MIC › NR).
 
 The room's noise (fan, PC, hum, street) is taken out of the voice all the time, also under the words; DEXP only turns
 down the pauses. The receiver's two algorithms of the DNR key, with frames sized for the 16 kHz capture of MIC TX:

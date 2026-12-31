@@ -12,7 +12,7 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import imd  # noqa: E402
-from gainctl import SmartAgc, Target  # noqa: E402
+from gainctl import SmartAgc, Target, sagc_params  # noqa: E402
 
 N = 32768
 REAL = [4200, 6100, 8000, 9900, 12500, 14300, 17700, 20100, 23900, 26600]
@@ -101,6 +101,47 @@ class Flow(unittest.TestCase):
         self.assertEqual(gain, 16.6)
         self.assertIn(19.7, sa.fails)
         self.assertIsNotNone(sa.imd_ref)
+
+    def climb(self, spectrum, secs=60.0):
+        """AGC+ from 12.5 dB with nothing clipping: (time after the start, gain) of every change. spectrum(gain, t, rng)."""
+        rng = np.random.default_rng(5)
+        gains = [8.7, 12.5, 16.6, 19.7]
+        sa, p, tgt = SmartAgc(), sagc_params({}), Target("narrow", 137.9e6)
+        raw = np.full(4096, 128, np.uint8)
+        gain, blk, settle, log = 12.5, 0.064, 0, []
+        sa.meter.spec = {"margin": 12.0}
+        for i in range(int(secs / blk)):
+            sa.lin.feed(spectrum(gain, i * blk, rng), gain, sa.t, blk, settle > 0, 137.5e6, 2.048e6)
+            settle = max(0, settle - 1)
+            new = sa.step(raw, gains, gain, blk, 0, p, 1.0, tgt)
+            if new is not None and new != gain:
+                gain, settle = new, 3
+                log.append((i * blk, gain))
+        return sa, gain, log
+
+    def test_a_signal_that_comes_on_during_a_probe_is_not_intermodulation(self):
+        on = []
+
+        def spectrum(gain, t, rng):             # a comb of a local source comes on with the step to 19.7 dB and stays
+            if gain > 16.6 and not on:
+                on.append(t)
+            x = band(gain, rng, False)
+            if on:
+                for i in PHANTOM:
+                    x[i] = 10 ** ((-85.0 + gain) / 10)
+            return x
+
+        sa, gain, log = self.climb(spectrum, 30.0)
+        self.assertEqual([g for _t, g in log][:4], [16.6, 19.7, 16.6, 19.7])   # it did go back down first
+        self.assertEqual(gain, 19.7, log)
+        self.assertEqual(sa.imd_n, 0)
+        self.assertLess(next(t for t, g in log if g == 19.7), 20.0)
+
+    def test_real_intermodulation_still_holds_the_gain_down(self):
+        sa, gain, log = self.climb(lambda gain, t, rng: band(gain, rng), 60.0)
+        self.assertLess(gain, 19.7, log)
+        self.assertGreaterEqual(sa.imd_n, 1)
+        self.assertIsNotNone(sa.ceil)
 
     def test_ceiling_goes_when_the_strong_stations_fall(self):
         rng = np.random.default_rng(3)

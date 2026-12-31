@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -266,6 +267,36 @@ class CommunityTest(unittest.TestCase):
         assert [q[0] for q in com.q] == ["radimcom/v1/community/Dano-1459/device/Pi-SDR_PI_3/dec/adsb"]
         ac = json.loads(com.q[0][1])["data"]["ac"]
         assert ac[0]["icao"] == "4CA2D1" and ac[0]["call"] == "RYR12AB" and ac[0]["lat"] == 48.9 and ac[0]["seen_pos"] == 2
+
+    def test_a_request_of_my_own_uid_from_another_device_is_answered(self):
+        """LISTEN of the member's notebook to the member's own Pi (same login): the request of the own uid is answered like any other."""
+        com = self.com
+        com.cfg["userid"] = "Dano-1459"
+        seen = []
+        com.answer = lambda letter, who, rid: seen.append((letter, who, rid))
+        ts = cp._iso()
+        for who in ("Dano-1459", "Eva-0001"):
+            t = com.request(f"{com.device()}/vfo/A/req/{who}", json.dumps({"v": 1, "id": "r-" + who, "ts": ts}).encode())
+            t.join(5)
+        self.assertEqual(seen, [("A", "Dano-1459", "r-Dano-1459"), ("A", "Eva-0001", "r-Eva-0001")])
+        self.assertIsNone(com.request(f"{com.device()}/vfo/A/req/not a uid", json.dumps({"v": 1, "id": "x", "ts": ts}).encode()))    # the rest is still checked
+        self.assertIsNone(com.request(f"{com.device()}/vfo/A/req/Eva-0001", json.dumps({"v": 1, "id": "y", "ts": "2001-01-01T00:00:00"}).encode()))
+
+    def test_my_own_uid_gets_the_lan_address_never_the_relay(self):
+        """The relay of the server refuses the owner himself: his notebook behind a closed port of the Pi gets the direct answer."""
+        com = self.com
+        com.cfg["userid"] = "Dano-1459"
+        com.ports, com.ports_at, com.ip, com.relay = {8000: False}, time.monotonic(), "85.1.2.3", True
+        com._dongles = lambda: [("S3", 11031, True, {"member": {"port": 8000}}, "k")]
+        com.letter = lambda serial: "A"
+        com._ctl = lambda st, key, msg: {"ok": True, "port": 8000, "ticket": "t" * 32}
+        asked = []
+        com.api = lambda *a, **k: asked.append(a) or {"id": "s" * 32}
+        with mock.patch.object(cp, "lan_ip", lambda: "192.168.1.9"):
+            mine, other = com._answer("A", "Dano-1459"), com._answer("A", "Eva-0001")
+        self.assertEqual(mine, {"ok": True, "host": "85.1.2.3", "lan": "192.168.1.9", "port": 8000, "ticket": "t" * 32})
+        self.assertEqual(other, {"ok": True, "relay": "s" * 32, "ticket": "t" * 32})        # a member over the relay
+        self.assertEqual(len(asked), 1)
 
 
 class TestLocalTopics(unittest.TestCase):

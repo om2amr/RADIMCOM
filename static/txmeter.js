@@ -41,13 +41,24 @@ function txmRow(row, s, txHere) {
   gain.classList.remove("hot", "clip", "quiet");
   if (zone) gain.classList.add(zone);
   gain.textContent = lvl == null ? "---" : `${minusSign(lvl.toFixed(1))} dBFS`;
+  // TUNE looks for the most power with the ALC at almost 0 (txauto.py): the DRIVE tried (amber) and found (green)
+  const au = s.tx_auto;
+  if (au && au.db != null && (au.state === "search" || au.state === "done")) {
+    gain.classList.remove("hot", "clip", "quiet");
+    if (au.state === "search") gain.classList.add("hot");
+    gain.textContent = `${au.what || "DRV"} ${minusSign(au.db.toFixed(1))}`;       // FDV: TUNE of the FREEDV tab
+    if (!hovered(foot)) foot.title = gain.title = au.state === "search" ? `TUNE looks for the most power with the ALC at ${au.max ? `${au.max} at most` : "0"}: ${au.what === "FDV" ? "FREEDV" : "DRIVE"} ${minusSign(au.db)} dB now`
+      : `TUNE saved ${minusSign(au.msg)}`;
+    return;
+  }
   // after the Windows volume of the output (s.tx_vol, outvol.py): what the radio's DATA input gets
   const v = s.tx_vol;
   const after = lvl == null || !v ? ""
     : v.mute ? "\nWindows: the output is MUTED, the radio gets nothing"
     : `\nafter the Windows volume ${minusSign(v.db.toFixed(1))} dB: ~${minusSign((lvl + v.db).toFixed(1))} dBFS to the radio`;
+  const cut = (s.mictx && s.mictx.alc_cut) || (s.ft8tx && s.ft8tx.alc_cut);      // less level because of the ALC (txauto.py)
   const tip = lvl == null ? "TX MOD: no audio is being sent to the radio (CAT / PTT only)"
-    : `TX modulation: peak of the audio to the radio ${minusSign(lvl.toFixed(1))} dBFS${after}\n` +
+    : `TX modulation: peak of the audio to the radio ${minusSign(lvl.toFixed(1))} dBFS${after}\n` + (cut ? `${cut} dB under the set level, because the ALC was too high\n` : "") +
       `blue under ${TXM_QUIET} dBFS too quiet, amber over ${TXM_HOT} dBFS, red at full scale (the sound card clips)`;
   if (!hovered(foot)) foot.title = gain.title = tip;
 }
@@ -56,9 +67,18 @@ function txmRow(row, s, txHere) {
 // radio's PO meter (s.rig_po, 0-15 as its own meter, read once a second with the TX status) and its HIGH SWR flag
 // (s.rig_high_swr: the FT-897 CAT gives no SWR value, only this flag). Called after renderVfoAdc, which restores the
 // bar, the value and the tooltip of the ADC row by itself; this only puts back the label.
+// With TX meter = ALC (SETTINGS › FT-897) the row is the radio's ALC meter instead (s.rig_alc 0-15, there only then; CAT
+// 0xBD, 5 times a second): green 0, amber from 1 up. HIGH SWR shows in its value too.
 const TXP_FULL = 15;
+const TXA_FULL = 10;              // ALC at the right end of the bar
 
+let txaSeen = 0;                 // the failed search of the level already told
 function txpRow(row, s, txHere) {
+  const au = s.tx_auto;
+  if (au && au.state === "fail" && au.t > txaSeen) {
+    if (Date.now() / 1000 - au.t < 60) adError(au.msg);
+    txaSeen = au.t;
+  }
   const foot = row.querySelector(".vfo-adcrow");
   if (!foot) return;
   const lbl = foot.querySelector(".vfo-lbl"), bar = foot.querySelector(".vfo-adc"), val = foot.querySelector(".vfo-adcv");
@@ -70,16 +90,27 @@ function txpRow(row, s, txHere) {
     return;
   }
   foot.classList.add("txp");
-  lbl.textContent = "PWR";
+  const isAlc = "rig_alc" in s, alc = s.rig_alc;
+  lbl.textContent = isAlc ? "ALC" : "PWR";
   const po = s.rig_po, high = !!s.rig_high_swr;
   foot.classList.toggle("swr", high);
   // the lit part snapped to the gap between segments (period 7 px, as renderVfoAdc); all segments red (transmitting)
   const wpx = Math.round(bar._w || bar.clientWidth) || 100;
-  const px = po == null ? 0 : Math.max(0, Math.round(pwrPos(pwrWatts(po)) * wpx / 7) * 7 - 1);   // watts on the PWR scale (pwrscale.js)
+  const px = po == null ? 0 : Math.max(0, Math.round((isAlc ? Math.min(1, (alc || 0) / TXA_FULL) : pwrPos(pwrWatts(po))) * wpx / 7) * 7 - 1);   // watts on the PWR scale (pwrscale.js)
   bar.style.setProperty("--p", `${px}px`);
   bar.style.setProperty("--z1", "0px");
   bar.style.setProperty("--z2", "0px");
-  bar.style.setProperty("--z3", "0px");
+  bar.style.setProperty("--z3", isAlc ? "100%" : "0px");       // ALC: all segments amber
+  if (isAlc) {
+    val.className = `vfo-adcv${high ? " clip" : alc > 0 ? " hot" : alc == null ? "" : " ok"}`;
+    val.textContent = high ? "HIGH SWR" : alc ?? "---";
+    const tip = (alc == null ? "ALC: no value from the radio (it comes about a second after PTT)"
+      : `FT-897 ALC meter: ${alc}${alc ? "" : " (the ALC does nothing)"}`) +
+      `, PWR ${po == null ? "---" : pwrText(pwrWatts(po))}, ${high ? "HIGH SWR (check the antenna / tuner)" : "SWR OK"}\n` +
+      "FT8, LQ8 and FREEDV: keep the ALC at 2 at most (lower DRIVE or the level), else the signal gets wider. A voice may move it a little.";
+    if (!hovered(foot)) foot.title = tip;
+    return;
+  }
   val.className = `vfo-adcv${high ? " clip" : po == null ? "" : " ok"}`;
   val.textContent = po == null ? "---" : high ? "HIGH SWR" : "SWR OK";
   const tip = po == null ? "PWR: waiting for the radio's TX status (read once a second)"

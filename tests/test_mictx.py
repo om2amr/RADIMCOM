@@ -4,6 +4,7 @@ pre-emphasis, the flow of a transmission with a fake radio and a fake sound card
 
 Run: python -m unittest tests.test_mictx
 """
+import json
 import os
 import sys
 import tempfile
@@ -79,6 +80,53 @@ class TestDsp(unittest.TestCase):
         self.assertGreater(lv[3000] - lv[300], 14)
 
 
+class TestVoiceLevel(unittest.TestCase):
+    """AUTO LEVEL and the low cut, on "words" (a tone of 700 Hz, 0.35 s of every 0.5 s)."""
+
+    def words(self, amp, seconds=6):
+        t = np.arange(FS * seconds) / FS
+        return amp * np.sin(2 * np.pi * 700 * t) * (t % 0.5 < 0.35) + 1e-5 * np.sin(2 * np.pi * 900 * t)
+
+    def out_db(self, x, mode="USB", **cfg):
+        s = mictx.build(dict(mictx.DEFAULTS, **cfg), FS, mode)
+        y = blocks(lambda b: mictx.voice(s, b), x)
+        return 10 * np.log10(np.mean(y[len(y) // 2:] ** 2))
+
+    def test_low_cut(self):
+        c = mictx.LowCut(FS, 200)
+        at = lambda hz: level_db(blocks(c.process, tone(hz, FS))[FS // 2:], hz, FS) - 20 * np.log10(0.3)   # noqa: E731
+        self.assertLess(at(100), -40)                       # the hum of the mains
+        self.assertGreater(at(300), -1)
+
+    def test_mic_gain_and_distance_do_not_matter(self):
+        for mode in ("USB", "FM"):
+            v = [self.out_db(self.words(a, 14), mode, mic_db=m) for a, m in ((0.05, 0.0), (0.05, -8.0), (0.05, 10.0), (0.015, 0.0))]
+            self.assertLess(max(v) - min(v), 1.0, (mode, v))
+            off = [self.out_db(self.words(a), mode, mic_db=0.0, auto_level=False, comp_db=0.0, clip_db=0.0, fm_comp_db=0.0)
+                   for a in (0.05, 0.015)]
+            self.assertGreater(off[0] - off[1], 9.0)
+
+    def test_pause_stays_quiet(self):
+        """DEXP moves with the level: what is a pause for it stays one after +20 dB of AUTO LEVEL."""
+        for amp in (0.05, 0.015):
+            s = mictx.build(dict(mictx.DEFAULTS, dexp_db=-50.0, dexp_depth_db=40.0), FS, "USB")
+            y = blocks(lambda b: mictx.voice(s, b), self.words(amp))
+            t = np.arange(len(y)) / FS
+            p = y[(t > 3) & (t % 0.5 > 0.45)]
+            self.assertLess(20 * np.log10(np.abs(p).max() + 1e-9), -50)
+
+    def test_fm_ceiling(self):
+        s = mictx.build(dict(mictx.DEFAULTS, fm_comp_db=20.0), FS, "FM")
+        y = blocks(lambda b: mictx.voice(s, b), self.words(0.5))
+        self.assertLessEqual(np.abs(y).max(), 0.9001)
+
+    def test_up_keeps_the_peak(self):
+        """The limited voice does not grow on the way to the card's rate."""
+        x = mictx.PeakLimiter(FS, 0.8).process(tone(450, FS, amp=0.79) + tone(2300, FS, amp=0.3))
+        y = blocks(mictx.Up(FS * 3, 3000).process, x)
+        self.assertLess(np.abs(y).max(), 0.8 * 1.04)
+
+
 class TestSubTone(unittest.TestCase):
     """The CTCSS tone and DCS code generated for TX are recognised by RADIMCOM's own tone squelch (tonesq.py) under
     voice, and a wrong tone / code / polarity is not."""
@@ -119,7 +167,10 @@ class FakeStream:
         self.out.append(np.asarray(x))
 
     def buffered_s(self):
-        return 0.1
+        return 0.0                      # played at once: PTT off has nothing to wait for
+
+    def splice(self):
+        pass
 
     def close(self):
         self.closed = True
@@ -141,6 +192,112 @@ class TestFlow(Base):
 
     def pcm(self, hz=1000, n=800):
         return (tone(hz, n, amp=0.3) * 32767 / mictx.HEADROOM).astype("<i2").tobytes()
+
+    def test_fm_volume(self):
+        """The card's volume is up while MIC is armed in FM, also before PTT; back in SSB and with MIC off."""
+        import outvol
+        f, mic = self.make("FM", 145_500_000.0)
+        path, vol = os.path.join(self.dir.name, "outvol.json"), {"Realtek": -20.0}
+        moves = []
+
+        def set_db(name, db):
+            vol[name] = db
+            moves.append(db)
+        mic.fm_volume = outvol.FmVolume(path, lambda name: {"db": vol[name]}, set_db)
+        for mode, want in (("FM", 0.0), ("USB", -20.0)):
+            self.vfo.mode = mode
+            mic.arm(True)
+            self.run_steps(f)
+            self.assertEqual(vol["Realtek"], want, mode)
+            f.ptt(True)
+            self.run_steps(f, 2)
+            mic.audio(self.pcm(), 16000)
+            self.assertEqual(vol["Realtek"], want, mode)
+            f.ptt(False)
+            mic.release()
+            self.run_steps(f, 2)
+            self.assertEqual(vol["Realtek"], want, mode)
+            mic.arm(False)
+            self.assertEqual(vol["Realtek"], -20.0, mode)
+        self.assertEqual(moves, [0.0, -20.0])
+        self.vfo.mode = "FM"
+        mic.arm(True)
+        self.vfo.mode = "USB"               # the mode changes with MIC armed: the volume follows
+        time.sleep(0.8)
+        self.assertEqual(vol["Realtek"], -20.0)
+        self.vfo.mode = "FM"
+        time.sleep(0.8)
+        self.assertEqual(vol["Realtek"], 0.0)
+        mic.arm(False)
+        self.assertEqual(vol["Realtek"], -20.0)
+
+    def test_fm_voice_stays(self):
+        """The volume raised for the CTCSS tone does not raise the voice: its level on the card is as without it."""
+        import outvol
+        rms = {}
+        for start in (0.0, -20.0):
+            f, mic = self.make("FM", 145_500_000.0)
+            mic.vfo_cfg = lambda: {"ctcss": True, "ctcss_hz": 88.5}
+            vol = {"Realtek": start}
+            mic.fm_volume = outvol.FmVolume(os.path.join(self.dir.name, "v.json"), lambda name: {"db": vol[name]},
+                                            lambda name, db: vol.update({name: db}))
+            mic.arm(True)
+            self.run_steps(f)
+            f.ptt(True)
+            self.run_steps(f, 2)
+            for _ in range(20):
+                mic.audio(self.pcm(), 16000)
+            out = np.concatenate(self.streams[-1].out)[24000:]
+            rms[start] = (level_db(out, 1000, 48000) + vol["Realtek"], level_db(out, 88.5, 48000) + vol["Realtek"])
+            f.ptt(False)
+            mic.release()
+            mic.arm(False)
+        self.assertAlmostEqual(rms[-20.0][0], rms[0.0][0] - 20.0, delta=0.5)     # the voice: as the volume was set
+        self.assertAlmostEqual(rms[-20.0][1], rms[0.0][1], delta=1.0)            # the tone: full
+
+    def test_fm_level_is_the_voice(self):
+        """The FM slider moves the voice, also during the over, and not the CTCSS tone."""
+        f, mic = self.make("FM", 145_500_000.0)
+        mic.vfo_cfg = lambda: {"ctcss": True, "ctcss_hz": 88.5}
+        mic.arm(True)
+        self.run_steps(f)
+        f.ptt(True)
+        self.run_steps(f, 2)
+        got = []
+        for db in (0.0, -8.0):
+            mic.set_settings({"fm_db": db, "auto_level": False, "nr": ""})
+            n = len(self.streams[-1].out)
+            for _ in range(30):
+                mic.audio(self.pcm(), 16000)
+            out = np.concatenate(self.streams[-1].out[n:])[36000:] * self.streams[-1].gain
+            got.append((level_db(out, 1000, 48000), level_db(out, 88.5, 48000)))
+        self.assertAlmostEqual(got[1][0], got[0][0] - 8.0, delta=0.7)
+        self.assertAlmostEqual(got[1][1], got[0][1], delta=0.7)
+
+    def test_fm_volume_other_modes(self):
+        """No other mode ever gets the volume of FM: MIC armed in it, or changed to it from FM, before and during PTT."""
+        import outvol
+        for mode in ("USB", "LSB", "FREEDV", "CW", "AM"):
+            f, mic = self.make("FM", 145_500_000.0)
+            vol = {"Realtek": -20.0}
+            mic.fm_volume = outvol.FmVolume(os.path.join(self.dir.name, "v.json"), lambda name: {"db": vol[name]},
+                                            lambda name, db: vol.update({name: db}))
+            mic.arm(True)
+            self.assertEqual(vol["Realtek"], 0.0)
+            self.vfo.mode = mode
+            if mode in ("USB", "LSB"):          # PTT at once after the change, before the 0.3 s look
+                with mic.lock:
+                    mic._start(mode)
+                    self.assertEqual(vol["Realtek"], -20.0, mode)
+                mic.stop()
+            time.sleep(0.5)
+            self.assertEqual(vol["Realtek"], -20.0, mode)
+            mic.arm(False)
+            mic.arm(True)                       # armed in this mode from the start
+            time.sleep(0.4)
+            self.assertEqual(vol["Realtek"], -20.0, mode)
+            mic.arm(False)
+            self.assertEqual(vol["Realtek"], -20.0, mode)
 
     def test_voice_map(self):
         f, mic = self.make("LSB", 7_100_000.0)
@@ -515,6 +672,63 @@ class TestFlow(Base):
         m2 = mic.audio(self.pcm(800), 16000, test=True)
         self.assertEqual(m2["in_db"], m["in_db"])                      # IN is the microphone itself, before the gain
 
+    def test_level_learnt_is_kept(self):
+        """AUTO LEVEL per microphone: kept over the overs, in the file, and right after a change of Mic."""
+        f, mic = self.make("USB")
+        mic.mic_name = "Mic 1"
+        mic.arm(True)
+        self.run_steps(f)
+        f.ptt(True)
+        for _ in range(80):
+            mic.audio(self.pcm(), 16000)
+        mic.stop()
+        g = mic.vlevels["Mic 1"].gain
+        self.assertLess(g, -3)                                          # 0.3 of a sine is louder than -20 LUFS
+        self.assertAlmostEqual(mic.level_saved["Mic 1"], g, delta=0.5)
+        self.assertAlmostEqual(mic.last["auto_db"], g, delta=0.1)
+        mic.set_settings({"mic_db": 6.0})
+        self.assertAlmostEqual(mic._voice_level().gain, g - 6, delta=0.01)
+        again = mictx.MicTx(self.cfgpath, f, lambda: "Realtek", stream_factory=None, card_rate=lambda d: 48000)
+        again.mic_name, again.rate_in = "Mic 1", 16000
+        self.assertAlmostEqual(again._voice_level().gain, g - 6, delta=0.5)
+
+    def test_drive_and_a_level_moved_on_the_air(self):
+        f, mic = self.make("USB")
+        drive = [-6.0]
+        mic.drive_fn = lambda: drive[0]
+        mic.set_settings({"ssb_db": -2.0, "fm_db": -1.0, "fdv_level_db": -9.0})
+        self.assertEqual([mic._level_db(m) for m in ("USB", "FREEDV", "FM")], [-8.0, -15.0, -1.0])
+        mic.arm(True)
+        self.run_steps(f)
+        f.ptt(True)
+        mic.audio(self.pcm(), 16000)
+        s = mic.session
+        self.assertAlmostEqual(20 * np.log10(self.streams[0].gain), -8.0, delta=0.01)
+        mic.set_settings({"ssb_db": -4.0})
+        self.assertIs(mic.session, s)                                   # the same chain, no gap
+        self.assertAlmostEqual(20 * np.log10(self.streams[0].gain), -10.0, delta=0.01)
+        mic.set_settings({"comp_db": 3.0})
+        self.assertIsNone(mic.session)
+
+    def test_tune_two_tones(self):
+        """TUNE with the 2-TONE key lit sends the two tones; ATUNE (steady) always the carrier."""
+        for steady in (False, True):
+            f, mic = self.make("USB")
+            mic.tone = mic.two_tone = True
+            mic.tune(True, steady=steady)
+            self.run_steps(f)
+            f.ptt(True)
+            end = time.time() + 5
+            while sum(len(b) for b in self.streams[0].out) < 24000 and time.time() < end:
+                time.sleep(0.02)
+            mic.tune(False)
+            f.ptt(False)
+            out = np.concatenate(self.streams[0].out)[:24000]
+            one, two = level_db(out, 1000, 48000), level_db(out, mictx.TWO_TONE_HZ[0], 48000)
+            self.assertEqual(two > one + 20, not steady)
+            self.assertAlmostEqual(np.abs(out).max(), mictx.TONE_PEAK, delta=0.02)
+            f.close()
+
     def test_wrong_rate_and_settings(self):
         f, mic = self.make()
         mic.arm(True)
@@ -525,6 +739,16 @@ class TestFlow(Base):
         mic.set_settings({"ssb_db": -6, "preemph": True})
         self.assertEqual(mictx.load(self.cfgpath)["ssb_db"], -6.0)
         self.assertTrue(mictx.load(self.cfgpath)["preemph"])
+
+    def test_freedv_level_of_an_older_file(self):
+        """Until 1.6beta3 FREEDV was saved against SSB (fdv_db): the same level to the radio after the update."""
+        self.make()
+        for old, want in (({"ssb_db": 0.0, "fdv_db": -9.0}, -9.0), ({"ssb_db": -6.0, "fdv_db": -9.0}, -15.0),
+                          ({"ssb_db": -40.0, "fdv_db": -20.0}, -40.0), ({"ssb_db": 0.0}, -25.0),
+                          ({"ssb_db": -6.0, "fdv_db": -9.0, "fdv_level_db": -8.0}, -8.0)):
+            with open(self.cfgpath, "w", encoding="utf-8") as fh:
+                json.dump(old, fh)
+            self.assertEqual(mictx.load(self.cfgpath)["fdv_level_db"], want, old)
 
     def test_cost(self):
         """Time of one 50 ms block (16 kHz, LSB: the whole chain) — printed, for the changelog."""

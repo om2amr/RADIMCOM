@@ -168,7 +168,7 @@ function mtGlDraw(w, h, left, colPx) {
   gl.uniform1i(u.uN, g.n); gl.uniform1i(u.uNb, g.nb); gl.uniform1i(u.uR, R);
   gl.uniform1f(u.uH, h); gl.uniform1f(u.uLeft, L); gl.uniform1f(u.uNew, mtWf.newest + 1 - kBase);
   gl.uniform1f(u.uColPx, colPx);
-  gl.uniform1f(u.uK, mtWf.wide === "1" || mtWf.wide === "1000" ? MT_WIDE_K : 1);
+  gl.uniform1f(u.uK, mtWfCoarse() ? MT_WIDE_K : 1);
   gl.uniform1f(u.uLo, mtWfLo); gl.uniform1f(u.uSc, 255 / Math.max(1, mtWfHi - mtWfLo));
   gl.uniform1f(u.uGridV, MT_GRID_V); gl.uniform1i(u.uFine, fine ? 1 : 0);
   gl.uniform3f(u.uBg, bg[0], bg[1], bg[2]);

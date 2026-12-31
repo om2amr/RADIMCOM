@@ -310,7 +310,7 @@ class Atune:
         f, bad = self.follow, 0
         self.at = self.prev = home
         try:
-            self.mic.tune(True)             # arms MIC TX (the radio to DIG); the tone only while PTT is keyed
+            self.mic.tune(True, steady=True)             # arms MIC TX (the radio to DIG); the tone only while PTT is keyed
             for k, point in enumerate(pts):
                 self.i = k + 1
                 self.msg = f"{point / 1e6:.3f} MHz: listening"

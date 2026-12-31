@@ -42,7 +42,13 @@ import rig897
 
 RIG_FILE = "rig.json"
 DEFAULTS = {"vfo": "", "port": "", "baud": 0, "dig": "auto", "ptt": "off", "ppm": 0.0,
-            "rpt_2m": True, "rpt_2m_khz": -600, "rpt_70": True, "rpt_70_khz": -7600}
+            "rpt_2m": True, "rpt_2m_khz": -600, "rpt_70": True, "rpt_70_khz": -7600,
+            "tx_wide": False, "meter": "pwr", "alc_max": 3}
+# "tx_wide": true, written by hand into this station's rig.json (the page neither shows nor sets it), lets the FT-897 be
+# keyed in the whole TX range of a radio with the wide TX jumpers, not only in the TX bands of app.py. OFF by default.
+# !!! Whoever switches it on is solely responsible for any transmission outside the bands they are licensed for.
+TX_WIDE = ((1_800_000, 56_000_000), (137_000_000, 164_000_000), (420_000_000, 470_000_000))
+TX_WIDE_EDGE_HZ = 5000    # the whole emission must fit in, as app.TX_EDGE_HZ
 # Repeater shift (FM only): a VFO inside the repeater outputs of the IARU Region 1 band plan transmits on the input,
 # output + shift. The radio is retuned to the input just before PTT (it ignores CAT tuning on the air) and back after.
 #   2 m: outputs 145.600-145.7875 MHz (RV48-RV63, 12.5 kHz), input -600 kHz
@@ -56,12 +62,14 @@ TUNE_GAP_S = 0.06
 PPM_MAX = 50.0        # the radio's frequency calibration, ± ppm
 DIG_CHOICES = ("auto", "on", "off")
 PTT_CHOICES = ("off", "cat", "rts", "dtr")
+METER_CHOICES = ("pwr", "alc")   # what the VFO window shows while transmitting (txmeter.js)
 # the holder VFO stays silent this much after PTT OFF. Measured 2026-12-06 (IQ of the RX tap, 5 TX ends on 20 m): the
 # radio is back in ~4 ms (3 ms relay gap, no overshoot), but the samples reach the VFO ~72 ms after the CAT command
 # (the dongle's and the processing's buffers); 0.15 s = that and a spare for a busier CPU.
 TX_TAIL_S = 0.15
 STEP_S = 0.1          # holder: how often the VFO is compared with what was sent
 RELOAD_S = 1.0        # every VFO: how often the settings file is looked at
+ALC_TOP = 15          # "alc_max": SSB, FT8 / LQ8 lower their level with the ALC over it (txauto.AlcGuard); 15 = never
 POLL_S = 1.0          # holder: the radio's frequency, mode and S-meter
 SWR_POLL_S = 0.2      # holder, while transmitting: the TX status (HIGH SWR ends TX ~SWR_GRACE_S after it; ~3 ms CAT each)
 SWR_CONFIRM = 3       # HIGH SWR ends TX only when seen in this many sane reads in a row (garbled bytes in keyed CW)
@@ -70,14 +78,15 @@ SWR_GRACE_S = 3.0     # HIGH SWR ends TX only after it stayed this long: an auto
 RETRY_S = 3.0        # after an error the port is opened again this much later
 # Receive ranges of the FT-897 (Operating Manual, specifications); the WFM broadcast band 76-108 MHz is receive-only.
 RX_RANGES = ((100_000, 56_000_000), (76_000_000, 108_000_000), (118_000_000, 164_000_000), (420_000_000, 470_000_000))
-MODE_MAP = {"USB": "USB", "LSB": "LSB", "CW": "CW", "AM": "AM", "FM": "FM", "DSD": "FM"}
+MODE_MAP = {"USB": "USB", "LSB": "LSB", "CW": "CW", "AM": "AM", "FM": "FM", "DSD": "FM", "FREEDV": "USB"}
 # MIC TX (mictx.py): the voice goes in through the DATA jack, which the radio uses only in DIG and PKT. USB = DIG
 # (USER-U); LSB = DIG too, with the audio's spectrum turned over (a -> LSB_SHIFT_HZ - a) and the radio LSB_SHIFT_HZ
 # lower, so the signal on the air is LSB at the VFO's frequency; FM = PKT (menu 073 PKT RATE = 1200).
 # 2900: the FT-897 sends the DATA audio 100-2750 Hz flat (±1.5 dB, measured with a sweep 2026-12-11), so the voice
 # 150-2800 Hz lands as 2750-100 Hz inside it (3000 put the voice's 250-300 Hz on the radio's upper edge, -4 to -10 dB)
 LSB_SHIFT_HZ = 2900
-VOICE_MAP = {"USB": ("DIG", 0), "LSB": ("DIG", -LSB_SHIFT_HZ), "FM": ("PKT", 0)}
+# FREEDV: the modem's signal around 1500 Hz (fdvtx.py), always as USB (V1 "in LSB" is turned over by the modem)
+VOICE_MAP = {"USB": ("DIG", 0), "LSB": ("DIG", -LSB_SHIFT_HZ), "FM": ("PKT", 0), "FREEDV": ("DIG", 0)}
 # CW TX (cwtx.py, experimental): keyed audio tone through the DATA jack, so DIG too. A CW VFO's carrier is then reached
 # with the tone CW_TX_DIAL_HZ (the middle of the flat DATA passband): the radio CW_TX_DIAL_HZ lower.
 CW_TX_DIAL_HZ = 1400
@@ -139,6 +148,12 @@ def clean(body, vfo_names):
     c["ptt"] = str(body.get("ptt") or "off")
     if c["ptt"] not in PTT_CHOICES:
         raise ValueError(f"PTT is one of {PTT_CHOICES}")
+    c["meter"] = str(body.get("meter") or "pwr")
+    if c["meter"] not in METER_CHOICES:
+        raise ValueError(f"the TX meter is one of {METER_CHOICES}")
+    c["alc_max"] = int(body.get("alc_max", DEFAULTS["alc_max"]))
+    if not 0 <= c["alc_max"] <= ALC_TOP:
+        raise ValueError(f"Max ALC is 0 to {ALC_TOP}")
     for b, _lo, _hi in RPT_BANDS:
         c[f"rpt_{b}"] = bool(body.get(f"rpt_{b}", DEFAULTS[f"rpt_{b}"]))
         k = int(round(float(body.get(f"rpt_{b}_khz", DEFAULTS[f"rpt_{b}_khz"]))))
@@ -170,7 +185,7 @@ class RigFollow:
         self.get_uplink = get_uplink      # () -> (uplink Hz with Doppler, inverting) of the satellite tuned, or None
         self.sat_block = sat_block        # () -> why the satellite tracked must not be transmitted to ("" = it may)
         self.opener, self.clock = opener, clock
-        self.allowed, self.on_change = allowed, on_change
+        self.band_of, self.on_change = allowed, on_change
         self.cat = catlog.CatLog()        # SETTINGS › DEBUG › CAT: every exchange with the radio (decoded on request)
         self.tx_req = False               # the page holds PTT (from the first press to the release)
         self.voice = False                # MIC TX armed (mictx.py): USB / LSB / FM go to the radio as VOICE_MAP
@@ -191,10 +206,27 @@ class RigFollow:
         self.next_swr = 0.0
         self.swr_fault = None             # {"t", "msg"}: HIGH SWR ended a transmission; no TX until the page's OK
         self.swr_since = None             # clock() of the first confirmed HIGH SWR of the flag now set (SWR_GRACE_S)
+        self.on_release = None            # () -> True: PTT stays on until the end of the over is out (mictx.finish)
+        self.why_no_freedv = None         # () -> why a FREEDV over cannot be sent ("" = it can), fdvtx.py
+        self.want_alc = False             # TUNE looks for the level (txauto.py): the ALC is read whatever the meter shows
+        self.alc_users = []               # senders that watch the ALC (mictx, ft8qso): f(None) -> on the air now? f(alc)
+        self.alc_n = 0                    # ALC readings so far: a new one is a new number
         self.tune_hold = False            # a TUNE carrier runs (an antenna tuner needs the high SWR for a while)
         self.lock = threading.RLock()
         self._stop = threading.Event()
         self.thread = None
+
+    def shows_alc(self):
+        """The VFO window shows the ALC: TX meter = ALC, but PWR in FM (PKT), where the ALC only holds the carrier's power."""
+        return self.cfg["meter"] == "alc" and base_mode(self.radio.get("mode") or "") not in ("FM", "PKT")
+
+    def allowed(self, hz):
+        """TX band name at hz or None (= no PTT): the bands of app.tx_band, with tx_wide also the radio's TX_WIDE."""
+        band = self.band_of(hz) if self.band_of else None
+        if not band and self.cfg["tx_wide"] is True and any(
+                lo + TX_WIDE_EDGE_HZ <= hz <= hi - TX_WIDE_EDGE_HZ for lo, hi in TX_WIDE):
+            band = "wide TX"
+        return band
 
     # ---------- settings ----------
     def reload(self, force=False):
@@ -206,8 +238,10 @@ class RigFollow:
             self.mtime = mt
             new = load(self.path)
             if new != self.cfg:
+                only_meter = dict(new, meter="", alc_max=0) == dict(self.cfg, meter="", alc_max=0)
                 self.cfg = new
-                self.close("settings changed")
+                if not only_meter:            # only shown / read by the senders: the port (and a transmission) stays
+                    self.close("settings changed")
 
     def holds(self):
         return bool(self.cfg["vfo"]) and self.cfg["vfo"] == self.name and bool(self.cfg["port"]) and not self.foreign
@@ -273,7 +307,15 @@ class RigFollow:
                 if self.rig.tx_on and now >= self.next_swr:
                     self.next_swr = now + SWR_POLL_S
                     self._swr_check()
+                    users = [f for f in self.alc_users if f(None)]
+                    alc = self.rig.tx_alc() if self.want_alc or users or self.shows_alc() else None
+                    self.radio["alc"] = alc
+                    self.alc_n += alc is not None
+                    if alc is not None:
+                        for f in users:
+                            f(alc)
                 elif not self.rig.tx_on:
+                    self.radio.pop("alc", None)
                     self.swr_since = None     # every transmission (page PTT, FT8, CW, DVK) gets its own SWR_GRACE_S
                 if now >= self.next_poll:
                     self.next_poll = now + POLL_S
@@ -292,7 +334,8 @@ class RigFollow:
                             self.back_hz = None
                     if self.rig.tx_on:            # the E7 S-meter means nothing while transmitting: PO and SWR
                         tx = self.rig.tx_status()
-                        self.radio = {"hz": hz, "mode": mode, "tx": True, "po": tx["po"], "high_swr": tx["high_swr"]}
+                        self.radio = {"hz": hz, "mode": mode, "tx": True, "po": tx["po"], "high_swr": tx["high_swr"],
+                                      "alc": self.radio.get("alc")}
                     else:
                         rx = self.rig.rx_status()
                         self.radio = {"hz": hz, "mode": mode, "s_meter": rx["s_meter"], "squelch_open": rx["squelch_open"]}
@@ -374,7 +417,7 @@ class RigFollow:
         except Exception:
             up = None
         if up:
-            return up[0], ({"USB": "LSB", "LSB": "USB"}.get(mode, mode) if up[1] else mode), "satellite uplink"
+            return up[0], ({"USB": "LSB", "LSB": "USB", "FREEDV": "LSB"}.get(mode, mode) if up[1] else mode), "satellite uplink"
         rpt = repeater_tx(hz, mode, self.cfg)
         return (rpt[0], mode, "repeater input") if rpt else None
 
@@ -421,7 +464,7 @@ class RigFollow:
 
     def tx_band(self):
         hz = self.radio_hz()
-        return self.allowed(hz) if self.allowed and hz else None
+        return self.allowed(hz) if hz else None
 
     def ptt_here(self):
         """This VFO holds the radio and PTT is switched on in the settings (the page shows the PTT key for it)."""
@@ -443,6 +486,10 @@ class RigFollow:
                 return f"MIC TX: USB, LSB or FM only (the VFO is {mode})"
             if self.sent[1] != VOICE_MAP[mode][0]:
                 return f"MIC TX: the radio is being switched to {VOICE_MAP[mode][0]}"
+            if mode == "FREEDV" and self.why_no_freedv and self.why_no_freedv():
+                return self.why_no_freedv()
+        elif self.get_vfo()[1] == "FREEDV":      # the radio in USB would send its own microphone as SSB
+            return "FREEDV: switch MIC on (the voice goes out through the FreeDV encoder)"
         elif self.cw_tx:
             mode = self.get_vfo()[1]
             if mode not in CW_TX_MAP:
@@ -454,7 +501,7 @@ class RigFollow:
         if why:
             return why
         if tt:                            # it transmits on the uplink / repeater input, not where it listens
-            if not (self.allowed and self.allowed(tt[0])):
+            if not self.allowed(tt[0]):
                 return f"the {tt[2]} {tt[0] / 1e6:.4f} MHz is outside the allowed TX bands"
             return ""
         hz = self.radio_hz()
@@ -476,6 +523,8 @@ class RigFollow:
                 return (f"{hz / 1e6:.4f} MHz is in a satellite segment: choose the satellite's transmitter in "
                         "SATELLITES › TRACK, PTT then goes to its uplink")
             return ""
+        if mode == "FREEDV" and tt[1] != mode:
+            return "inverting transponder: FREEDV cannot be sent through it"
         # the audio of FT8 / CW TX goes through the DATA jack, which the radio uses only in DIG and PKT
         if self.radio_target(hz, mode, digital)[1] == "DIG" and self.radio_target(tt[0], tt[1], digital)[1] not in ("DIG", "PKT"):
             return f"inverting transponder: digital audio cannot go out in {tt[1]}" + (" (CW TX: put the VFO in CW)" if self.cw_tx else "")
@@ -502,9 +551,16 @@ class RigFollow:
             got = f"it is on {r_hz / 1e6:.5f} MHz {r_mode}"
         raise ValueError(f"the radio did not go to {hz / 1e6:.5f} MHz {mode or ''}: {got}")
 
-    def ptt(self, on):
+    def ptt(self, on, now=False):
         """PTT from the page: on=True keys (the first time) or keeps it keyed (every ~300 ms), on=False releases.
-        Returns the TX band; ValueError with the reason when refused."""
+        Returns the TX band; ValueError with the reason when refused.
+        FREEDV: a release waits for the end of the over (on_release keeps the radio keyed and then calls this with now)."""
+        if not on and not now and self.on_release:
+            try:
+                if self.on_release():
+                    return None
+            except Exception as e:          # whatever happens there, PTT goes off
+                print(f"FT-897: end of the over: {e}")
         try:
             with self.lock:
                 rig = self.rig
@@ -668,6 +724,7 @@ def register(app, follow, vfos, same_host):
         try:
             body = request.get_json(force=True) or {}
             c = clean(body, names)
+            c["tx_wide"] = load(follow.path)["tx_wide"]    # only by hand in the file; SAVE keeps it
             if c["vfo"] in foreign:
                 raise ValueError(f"VFO {c['vfo']} listens to a VFO of the community: the FT-897 cannot follow it")
             if c["ptt"] != "off" and load(follow.path)["ptt"] == "off" and not body.get("tx_ack"):

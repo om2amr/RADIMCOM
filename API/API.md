@@ -74,6 +74,7 @@ Main fields:
 | `mode` | `AM`, `FM`, `WFM`, `LSB`, `USB`, `CW` |
 | `bandwidth` | filter width per mode, e.g. `{"USB": 2700, "FM": 12500}` |
 | `gain`, `gains` | current gain (`"auto"` or dB), available gains |
+| `gain_manual` | the last gain set by hand before `"auto"` or AGC+ (dB; null = none yet): the page goes back to it when AGC is switched off |
 | `smart_agc`, `adc_peak`, `adc_clip`, `adc_clip_ppm` | AGC+ on; A/D peak of the last block (dBFS), whether it clipped and how many samples per million (measured while AGC+ is on) |
 | `sagc` | AGC+ settings `{clip_ppm, heavy_ppm, down_db, heavy_db, low_dbfs, target_dbfs, hold_s, up_db, settle}` |
 | `smeter` | signal level (dBFS) |
@@ -126,6 +127,7 @@ aircraft changed since the last one, without `trail`), `msgs` (new messages, at 
 `error`, `next_in` seconds to the next scan, `sweep` = `null` or `{"band", "step", "steps", "all"}`), the `bands` this VFO can sweep (`[{"id", "label"}]`), `stale_s` and the cells in `list`: `key`,
 `tech` (`GSM`, `LTE`, `NB-IoT`), `freq_hz`, `freq_off_hz`, `band`, `chan`, `pci` (the BSIC of a GSM cell, see `id_name`), `level_db`, `first`, `last`, `seen` and, when decoded, `mcc`, `mnc`, `op`, `lac` / `tac`, `ci`,
 `bw_mhz`, `ports`, `mode`, `plmns`, `arfcns`, `neigh`… `POST /api/cellscan` with `{"sweep": "800"}` (a band id or `"all"`) starts a sweep (409 with `error` when it cannot), `{"sweep": null}` stops it and tunes back; `DELETE` clears the list.
+TETRA: the state has `tetra`, `tetra_afc`, `tetra_slot`; `GET /api/tetra` gives the decoder state and the lists `calls`, `sds` (messages) and `cells`. `POST /api/tetra` with `{"clear": true}` clears the calls and messages, `{"cell": key, "note": text}` writes the note of a cell, `{"cell": key, "delete": true}` removes it. Encrypted calls are only listed. `POST /api/tetra/scan` with `{"on": true}` / `{"on": false}` starts / stops TETRA BAND SCAN (**it tunes the VFO** and puts it back at the end; the answer has `error` when it cannot start); its state is `scan` in `/api/tetra`: `on`, `step`, `steps`, `i`, `n`, `hz`, `tetra`, `cells`, `error`.
 
 ### POST /api/set
 
@@ -153,9 +155,10 @@ Send any combination of these keys:
 | `spur_on` | use the learned spurs, true / false (default false) |
 | `spur_hz`, `spur_edge`, `spur_db` | band-stop on each spur: stopband 100 – 10000 Hz (default 3000), width of each side 0 – 3000 Hz (default 1000), depth at most 0 – 60 dB (default 40; each point goes down to the noise around the band-stop and no further) |
 | `spur_shift` | moves all spur band-stops, -1000 – 1000 Hz (default 0) |
-| `nc`, `nc_ref` | QRM key (local interference remover, `noisecancel.py`; the API keeps the old name NC) on / off; `nc_ref` = the name of the reference VFO (another VFO with its own dongle; default C). While on, the reference VFO is borrowed (its decoders off, tuned to this VFO's centre and sample rate) and given back as it was when QRM goes off. State: `nc`, `nc_ref`, `nc_refs` (the possible references) and, while on, `nc_info` = `state`, `locked`, `bins` (adapted 1 kHz bins), `db` (expected suppression of them), `lag_ms`, `lo_hz`, `steps` (timing steps followed), `late`, `comb_khz` (spacing of the comb found; only its lines are subtracted), `deep_db`, `cpu` (% of one core), `ref_peak_db` |
+| `nc`, `nc_ref` | QRM key (local interference remover, `noisecancel.py`; the API keeps the old name NC) on / off; `nc_ref` = the name of the reference VFO (another VFO with its own dongle; default C). While on, the reference VFO is borrowed (its decoders off, tuned to this VFO's centre and sample rate) and given back as it was when QRM goes off. A reference that another VFO holds is refused (400 with `error`). State: `nc`, `nc_ref`, `nc_refs` (the possible references), `nc_holds` (the reference this VFO holds now, also while it is being given back; null = none) and, while on, `nc_info` = `state`, `locked`, `bins` (adapted 1 kHz bins), `db` (expected suppression of them), `lag_ms`, `lo_hz`, `steps` (timing steps followed), `late`, `comb_khz` (spacing of the comb found; only its lines are subtracted), `deep_db`, `cpu` (% of one core), `ref_peak_db` |
 | `nc_deep_khz` | QRM DEEP width, 1 … 15 kHz (default 2, kept in the config): how far from each comb line DEEP notches |
 | `nc_deep_db` | QRM DEEP depth, 0 … 30 dB (default 30, kept in the config; 0 = off): what the subtraction leaves of the comb lines and their humps (± `nc_deep_khz`) is turned down this much, never under the local floor (noise of the floor fills in). 30 = a notch (a station there is lost too); `nc_info.deep_db` = how much of that rest it takes now. About 5 % of one core more while above 0 |
+| `nc_deep_auto` | QRM finds `nc_deep_db` and `nc_deep_khz` itself, once a second (default true, false when `nc_deep_db` was 0); the status then has the values in use. Setting one of the two turns it off and keeps the other as it is. `nc_info.notch` = true: above 30 MHz without a phase lock, DEEP alone works (`db` and `lag_ms` are null) |
 | `nc_ref_gain` | `"auto"` (default: QRM sets it from the A/D peak of the reference, −10 … −3 dBFS) or the RF gain (dB) of the reference VFO while QRM borrows it, kept per reference VFO; the status has `nc_ref_gain` (the gain now) and `nc_ref_gain_auto`; its AGC+ and RTL AGC are off while borrowed and come back with QRM off. The status has `nc_ref_gains` (the gain steps of that dongle) and `nc_info.ref_peak_db` (its A/D peak over 1 s, dBFS; above −1 it clips) |
 | `nc_deep` | the older DEEP switch, still accepted: true = `nc_deep_db` 30, false = 0; in the status: depth above 0 |
 | `iq_share` | true: this VFO starts its IqServer (VFO port + 100) if it has none, so that the NC of another VFO gets its samples |
@@ -180,6 +183,7 @@ Send any combination of these keys:
 | `dab`, `dab_channel` | DAB on / off and channel. `dab: true` starts welle-cli and switches the VFO to 2.048 MS/s on the channel centre (ACARS and VDL2 off, RTL-SDR only); `dab: false` restores the sample rate; `dab_channel` alone retunes a running DAB |
 | `hfdl`, `hfdl_band` | HFDL decoder on / off; `hfdl_band` (index into `hfdl_bands`) centres and tunes the VFO on the middle of that band and turns HFDL on (ACARS, VDL2, DAB and ISM off). HFDL decodes all channels inside the band of the VFO and mutes its audio; not on a chained VFO |
 | `cellscan`, `cellscan_sweep` | CELLS decoder on / off (the other IQ decoders off); switching it on sweeps all the mobile bands of the VFO once and tunes it back, with `cellscan_sweep: false` in the same request it stays on its frequency; not on a chained VFO |
+| `tetra`, `tetra_slot`, `tetra_afc` | TETRA decoder on / off; the timeslot to be heard (`auto`, `1`–`4`); AFC (the VFO is tuned exactly to the carrier) |
 | `ais`, `ais_center` | AIS decoder on / off; `ais_center: true` centres and tunes the VFO on 162.000 MHz in FM (between the two AIS channels, both are decoded) and turns AIS on (ACARS, VDL2, DAB, ISM and HFDL off). AIS decodes the channels inside the band of the VFO and mutes its audio; not on a chained VFO |
 | `ism_raw` | ISM: also show packages no decoder read (rtl_433 pulse analyzer), saved per VFO |
 | `ism`, `ism_hz` | ISM decoder on / off and preset (one of `ism_freqs`). `ism: true` starts rtl_433, mutes the audio and switches the VFO to 2.048 MS/s on that preset in AM (ACARS, VDL2 and DAB off, RTL-SDR only); `ism: false` restores the sample rate; `ism_hz` alone re-centres a running decoder |
@@ -214,6 +218,7 @@ On connect a `status` event with the full state, then:
 | `dabstate` | DAB state (channel, welle-cli connected, dongle on channel, error) |
 | `adsb`, `adsbstate` | ADS-B: changed aircraft and new messages once a second; decoder state (see `/api/adsb`) |
 | `cellscan`, `cellscanstate` | CELLS: a cell found or updated; decoder state (see `/api/cellscan`) |
+| `tetra`, `tetracells`, `tetracall`, `tetrasds` | TETRA: the decoder state, the cells, a call, a message (see `/api/tetra`) |
 | `ism`, `ismstate` | ISM device message (the same `id` again = the repeat count `n` of a message grew); decoder state (`enabled`, `error`, `count`, `dropped`, `running`, `raw`, `raw_count`, `channels` = centres of the rtl_433 channels, `channel_rates` = their sample rates); a RAW row has `raw: true`, `view` (triq.org link) and `flex`. A decoded message has `fields` (its values, numbers as numbers) and `dev` (device key `model|id|channel`); `ismstate` has `rate` (messages per minute, the last 60 minutes, the oldest first) |
 | `ismdev` | an ISM device after a new message of it: `key`, `model`, `dev_id`, `channel`, `first`, `last`, `n`, `fields`, `freq_hz`, `rssi`, `snr`, `mod`, `protocol`, `mic`, `new` (not heard on this PC in 60 days), `times` (message times of the last hour), `series` ([t, °C, %] per 5 min, 24 h), `act` ([t, messages] per 5 min, 24 h) |
 | `ismnames` | names, pins and hidden ISM devices changed: `{key: {name, pin, hide}}` (`data\ism_devices.json`, all VFOs) |
@@ -240,8 +245,11 @@ is removed. 0 dB is a sine at 75 kHz deviation. Outside WFM, `db` is empty and `
 
 | Method | Path | Description |
 |---|---|---|
-| GET | `/api/dsd` | DSD mode: `enabled`, `installed`, `error`, `protocol`, `slot`, detected `proto` and `cc`, running calls in `active`, finished calls in `calls`, the allowed values in `protocols` and `slots` |
+| GET | `/api/dsd` | DSD mode: `enabled`, `installed`, `error`, `protocol`, `slot`, detected `proto` and `cc`, running calls in `active`, finished calls in `calls` (a DMR data transmission is there too, with its kind in `data` and its description in `alias`), the allowed values in `protocols` and `slots`; `dmr` (null without a DMR signal): `vendor`, `system`, `net`, `site`, `rest` (rest channel) and `slots`, the state of each time slot: `{"1": "idle", "2": "data"}` (`idle`, `voice`, `data`, `control`) |
 | POST | `/api/dsd` | `{"protocol": "auto"}` and/or `{"slot": "both"}` (restarts the decoder), `{"action": "clear"}` |
+| GET | `/api/freedv` | FREEDV mode: `installed`, `running`, `error`, `version` (chosen), the signal now (`v`, `snr`, `off`, `call`), our own over in `tx`, overs heard in `history`, calling frequencies in `freqs` |
+| POST | `/api/freedv` | `{"version": "auto"}` (`auto`, `v2`, `v1`), `{"clear": true}` |
+| GET, POST | `/api/freedv/reporter` | FreeDV Reporter: the state and the stations (`?rev=N`: the list only when it has changed); POST `{"qrv": true}` puts this station into the public list, `{"message": "…"}` |
 | GET | `/api/ft8` | recent FT8 decodes |
 | GET, DELETE | `/api/ft8/stations` | FT8 stations heard in the last 24 h (call, locator + lat/lon, newest message, SNR, frequency, `ts`, `n`); DELETE clears them |
 | GET | `/api/cw` | CW skimmer: `span`, the followed station (`cur`, `follow`, `station`, `tone_hz`, `freq_hz`, `wpm`, `snr_db`), all `channels` (tone, frequency, WPM, SNR, call, key type, the last 300 characters `text` with `conf`, timing profile), `text` of the followed station and its confidence `conf` (one digit 0–9 per character). `?id=3`: the whole text of one station (`text`, `conf`; 404 when it is gone) |
@@ -284,6 +292,8 @@ when the memory is recalled in the page: `""` (none), `ft8`, `wefax`, `cw`, `rtt
 |---|---|---|
 | GET | `/api/rotor` | antenna rotor of the station (settings in `data\rotor.json`; only on the receiver that holds the rotor, see `/api/vfos` `rotor`; the others answer 409 `{"error", "host"}`): `on`, `connected`, `device`, `az`, `el`, `target`, `target_raw` (K3NG azimuth 0–450 given by the satellite tracking, else null), `tracker` (the satellite tracking moves the rotor), `aim` ([az, el] of the tracked satellite while it is above the horizon), `source` (`manual` or `tracker`), `control`, `fault`, `error`, `next_pass` (`{"sat", "event": "AOS" or "LOS", "seconds"}` of the tracked satellite); `k3ng_az` (the K3NG azimuth 0–450 from its left stop, followed by RADIMCOM), `k3ng_guess` (true while it is not yet known whether K3NG is at 0–90 or 360–450), `az_cal` ([true azimuth at K3NG 0, at K3NG 450]); `az`, `target` and `aim` are true azimuths; `?ports=1` adds the serial `ports` |
 | POST | `/api/rotor` | any of `{"enabled": true/false, "port", "usb_serial"}` (link on / off, saved), `{"start": true}` (rotor control on: the satellite tracking may move it), `{"stop": true}` (stop the rotor, control off), `{"reset": true}` (clear a fault), `{"goto": [az, el]}` (true azimuth 0–360, elevation 0–180; refused while the satellite tracking moves the rotor), `{"az_cal": [az0, az450]}` (true azimuth at K3NG 0 and at K3NG 450, saved; `[0, 450]` = no correction). **Moves the antenna.** Refused with 403 from a page of another host |
+| GET | `/api/findme` | FIND_ME of this VFO: `state` (`idle`, `run`, `back` = the antenna turns to the maximum, or back to where it was when there is none), `msg`, `error`, `with_el`, `done` (0–1), `axis`, `pos` ([az, el]), `level`, `live` (the bars while it runs), `result`; `?saved=1` adds the `saved` results (newest first). A result: `id`, `t`, `hz`, `mode`, `gain`, `vfo`, `antenna`, `at_el`, `doubts`, and `az` / `el` (`el` null when not measured) with `bars` (dB under the maximum in steps of `bin` degrees, null = not measured), `peak`, `width` (−3 dB), `second` (`{"at", "db"}`), `lag`, `rms`, `flat` |
+| POST | `/api/findme` | `{"start": true, "el": true/false, "at_el": 0–90}` starts it (409 with `error` when it cannot), `{"stop": true}`, `{"delete": id}`. **Moves the antenna.** While it runs, `/api/set` refuses the gain and AGC keys with 409. Refused with 403 from a page of another host |
 | GET | `/api/memories` | all memories |
 | POST | `/api/memories` | add: `{"name", "group" or "groups", "freq_hz", "mode", "bw"}` and optionally `"fav"`, `"decoder"`, `"record"` (`"off"` default, `"on"`, `"sq"` or `"asq"`: recording started at recall), `"note"`, `"color"`, `"tag"`, `"lat"` and `"lon"` (location of the station, decimal degrees, both or neither; `null` = none); returns the new memory with its `id`. Name up to 80 characters, group up to 40, frequency 0–1766 MHz, `bw` clamped to the mode's range. With `dab_channel` the frequency is the centre of that channel and the mode `DAB`; the mode `DAB` without `dab_channel` takes the channel whose centre is within 10 kHz of `freq_hz` (400 if none) |
 | PATCH | `/api/memories/<id>` | change any of `{"name", "groups", "group", "freq_hz", "mode", "bw", "fav", "dab_channel", "decoder", "record", "note", "color", "tag", "lat", "lon", "scan", "scan_sq", "scan_asq", "scan_prio"}` (`group` replaces all groups with one), or `{"groups_add": [...]}` / `{"groups_remove": [...]}`; the memory is checked like a new one (400 with `error` if invalid, `bw` clamped to the mode's range). `dab_channel` sets the frequency to the centre of the channel (mode `DAB`), `null` or `""` removes it; a `mode` other than `DAB` without `dab_channel` removes it too. Returns the changed memory |
@@ -427,5 +437,15 @@ api(8443, "/api/set", {"tune_hz": 145500000, "mode": "FM"})
 ## Security
 
 The API has no login. It listens on all network interfaces (`host` 0.0.0.0, can be changed in `data\vfos.json` /
-config) and allows requests from any web page (`Access-Control-Allow-Origin: *`). Anyone on the network can tune
-the receivers, change memories or, with TX enabled, key the LimeSDR. Use it on a trusted network only.
+config). Anyone on the network can tune the receivers, change memories or, with TX enabled, key the LimeSDR. Use it on a
+trusted network only.
+
+Web pages of other hosts are refused with `403` (`webguard.py`), so that a page of a stranger opened in a browser of your
+network cannot use the API:
+
+- a foreign `Origin` header, or `Sec-Fetch-Site: cross-site` without an `Origin`; a page on the same host may use it from any port,
+- a `Host` name that is not local. An IP address, a name without a dot and names such as `radio.local`, `radio.lan` or
+  `radio.fritz.box` always pass.
+
+Programs (curl, Python, Home Assistant …) send no `Origin` and work as before. A name of your own goes into
+[`allowed_hosts`](../docs/configuration.md#vfosjson-assigning-dongles-to-vfos).

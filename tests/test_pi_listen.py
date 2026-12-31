@@ -1,6 +1,7 @@
 """LISTEN to a dongle of a Pi (rtltcp-manager 1.5.5): the request of a member answered by rpi/community_pi.py, the ticket from the
 SpyServer of the dongle (rpi/spyshare_pi.py, spyshare.py), a client without a ticket only from the LAN, the owner before the
 members, the token sent only on demand (rtltcp_community.py). A real TCP connection on this PC, no dongle, no server."""
+import http.client
 import json
 import os
 import sys
@@ -99,8 +100,10 @@ class SharedDongle(base.Base):
         self.com.cfg["blocked"] = [DANO]
         self.assertEqual(self.ask()["why"], "blocked")
         self.assertEqual(self.ask(EVA, "B")["why"], "off")
-        self.assertIsNone(self.ask(UID))                      # not to the own account
         self.assertIsNone(self.ask("not a userid"))
+
+    def test_own_account(self):
+        self.assertTrue(self.ask(UID)["ok"])                  # another device of the same member
 
     def test_wrong_key_gives_nothing(self):
         d = self.com._ctl({"ctl_port": self.ctl}, "k2", {"op": "ticket", "uid": DANO, "nick": "Dano"})
@@ -199,6 +202,30 @@ class ManagerAndPc(unittest.TestCase):
         rc.apply("pi", "nolisten", None)
         self.assertEqual(sent[1], {"clear_api_token": True})
 
+    def test_a_web_page_cannot_command_the_manager(self):
+        """DNS rebinding: the page of a stranger under a name that points at this Pi; its browser sends Origin with a POST."""
+        got, made = [], []
+
+        class Server(rtltcp_manager.ThreadingHTTPServer):
+            def __init__(self, *a):
+                super().__init__(*a)
+                made.append(self)
+        mgr = mock.Mock(cfg={"BIND": "127.0.0.1", "HTTP_PORT": 0})
+        mgr.update = lambda code, files: got.append(code) or (200, {"ok": True})
+        with mock.patch.object(rtltcp_manager, "ThreadingHTTPServer", Server), mock.patch.object(rtltcp_manager, "log", lambda *a: None):
+            threading.Thread(target=rtltcp_manager.Manager.http, args=(mgr,), daemon=True).start()
+            for _ in range(200):
+                if made:
+                    break
+                time.sleep(0.01)
+            self.addCleanup(made[0].server_close)
+            self.addCleanup(made[0].shutdown)
+            for head, code in (({"Origin": "http://evil.example:8080", "Host": "evil.example:8080"}, 403), ({"Origin": "null"}, 403), ({}, 200)):
+                c = http.client.HTTPConnection("127.0.0.1", made[0].server_address[1], timeout=5)
+                c.request("POST", "/update", json.dumps({"code": "x"}), {"Content-Type": "application/json", **head})
+                self.assertEqual(c.getresponse().status, code, head)
+                c.close()
+        self.assertEqual(got, ["x"])                 # only the program without an Origin (RADIMCOM)
 
 
 class OverRelay(relay_test.Relayed):

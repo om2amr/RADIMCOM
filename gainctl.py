@@ -101,7 +101,7 @@ def kind_for(mode, adsb=False, dab=False):
 def passband(mode, tune, bw):
     """(lo, hi) Hz of the channel of a mode."""
     bw = max(float(bw or 0), 500.0)
-    if mode == "USB":
+    if mode in ("USB", "FREEDV"):
         return tune + 100, tune + bw
     if mode == "LSB":
         return tune - bw, tune - 100
@@ -256,7 +256,22 @@ class SmartAgc:
         self.lin_probe = None                   # ("up" | "down", gain before, gain after, time): a step being checked
         self.lin_next, self.lin_wait = 0.0, 30.0   # the next check one step down, and the wait after a linear one
         self.lin_last = None                    # the last result (for the page)
+        self.lin_back = None                    # a probe up came out as intermodulation: (gain below, gain above, time back,
+                                                # the ceiling before), looked at once more below (_linearity)
+        self.center = None                      # centre of the band (Hz) the ceiling belongs to
         self.reset()
+
+    def band(self, center_hz, fs):
+        """The centre of the dongle, on every block: a ceiling belongs to the stations of its band, so once the dongle
+        is tuned further than the width of the band it goes (else 80 m would hold the gain down on VHF, up to 15 min)."""
+        if self.center is None or self.ceil is None or self.t >= self.ceil_until:
+            self.center = center_hz
+        elif abs(center_hz - self.center) > fs:
+            self.center = center_hz
+            self.ceil, self.ceil_until, self.ceil_ref = None, 0.0, None
+            self.up_from = None
+            self.cwin.clear()
+            self.limit = ""
 
     def reset(self, settle=0, acquire=True):
         self.skip = settle
@@ -265,7 +280,7 @@ class SmartAgc:
             self.acq_until = self.t + self.ACQ_S
             self.before = None
             self.fails = {}                     # another band or a start: the probes start again
-            self.lin_probe = None
+            self.lin_probe = self.lin_back = None
             self.lin_next, self.lin_wait = self.t + 20.0, 30.0
             self.imd_n = 0                      # intermodulation found on this band (each one holds longer)
             self.imd_ref = None                 # the level of the strongest lines then (dB at the antenna, gain out)
@@ -530,7 +545,8 @@ class SmartAgc:
         this one) or False (nothing to do here, the smart clipping decides).
         * A step up (a probe) is checked when both gains have a mean spectrum: intermodulation = a failed probe, back
           down, a ceiling under that gain (IMD_HOLD_S, doubled with each one found on the band up to IMD_HOLD_MAX_S;
-          a probe up that stays linear halves the next one). When the strongest stations fall QUIET_DB under their level
+          a probe up that stays linear halves the next one). Back down the two gains are compared once more: when the
+          lines are still there, a signal had only come on during the probe, and the ceiling goes. When the strongest stations fall QUIET_DB under their level
           then for QUIET_S (gain out), the ceiling goes at once and it climbs again.
         * At the top (held by the clipping, a ceiling or the end of the range) a step of at least CHECK_DB down (one or
           more tuner steps) is tried now and then:
@@ -549,6 +565,26 @@ class SmartAgc:
                 self.imd_n = max(0, self.imd_n - 1)
                 if self.limit == "imd":
                     self.limit = ""
+        if self.lin_back is not None:
+            # back under the gain with "intermodulation": lines that stayed are no products of the gain but signals that came
+            # on during the probe (2026-12-29, VFO C: a 100 kHz comb of a local source held it 16 dB too low for 2 min)
+            lo, hi, t0, before = self.lin_back
+            if gain != lo or t - t0 > 6.0:
+                self.lin_back = None
+            elif not self.lin.ready(lo, t0):
+                return None
+            else:
+                self.lin_back = None
+                res = self.lin.compare(hi, lo, (hi - lo) * dpu)
+                if not res["imd"]:
+                    self.lin_last = res
+                    self.ceil, self.ceil_until, self.ceil_ref, self.imd_ref, self.imd_n, self.lin_next, n = before
+                    if n:
+                        self.fails[hi] = n
+                    else:
+                        self.fails.pop(hi, None)
+                    self.limit = ""
+                    self._note("no intermodulation: the lines stayed at the lower gain (a signal came on), climbing again")
         lp = self.lin_probe
         if lp is not None:
             kind, g_from, g_to, t0 = lp
@@ -568,6 +604,7 @@ class SmartAgc:
             res = self.lin.compare(hi, lo, (hi - lo) * dpu)
             self.lin_last = res
             if res["imd"]:
+                before = (self.ceil, self.ceil_until, self.ceil_ref, self.imd_ref, self.imd_n, self.lin_next, self.fails.get(hi, 0))
                 self.fails[hi] = self.fails.get(hi, 0) + 1
                 # one count for the band, not per gain: the products are heard, so they come back only rarely
                 # (2026-11-22, VFO A: 20 s ceilings let it climb back into the phantom AM station every half minute)
@@ -584,6 +621,7 @@ class SmartAgc:
                 if kind == "up":
                     self._note(f"down {(hi - lo) * dpu:.1f} dB: {self.lin.describe(res)}")
                     self.last_down = t
+                    self.lin_back = (lo, hi, t, before)
                     return lo
                 self._note(f"stays {(hi - lo) * dpu:.1f} dB lower: {self.lin.describe(res)}")
                 return None

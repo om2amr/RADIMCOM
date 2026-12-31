@@ -2,6 +2,7 @@
 import os
 import sys
 import tempfile
+import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import contest  # noqa: E402
@@ -109,6 +110,19 @@ def test_okom_and_wpx():
     s = contest.score(rid)
     assert [r["pts"] for r in s["rows"]] == [2, 1] and s["total"]["mults"] == 2
     assert [r["nr_s"] for r in s["rows"]] == [1, 2]
+
+
+class EdiBandTest(unittest.TestCase):
+    def test_band_names(self):
+        setup()
+        rid = contest.save_run({"tpl": "vhf-r1"})["id"]
+        for khz in ("144300", "432200"):
+            contest.save_qso(rid, {"call": "OK1ABC", "freq": khz, "mode": "SSB", "rst_s": "59", "rst_r": "59",
+                                   "nr_r": "5", "loc": "JO70AA", "ts": T0})
+        for val, b2, b70 in (("", "144", "432"), ("144", "144", "432"), ("145", "145", "435")):
+            contest.save_run({"id": rid, "edi_band": val})
+            self.assertIn(f"PBand={b2} MHz", contest.edi(rid, "2m"))
+            self.assertIn(f"PBand={b70} MHz", contest.edi(rid, "70cm"))
 
 
 if __name__ == "__main__":

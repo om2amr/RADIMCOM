@@ -1,0 +1,25 @@
+/* DECODERS › GRAVES › MAP: where the echoes came from (mtmap.js) */
+.meteor .mt-mapp:not([hidden]) { display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.meteor .mtg-head { flex: none; display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; }
+.meteor .mtg-shs { display: flex; align-items: center; gap: 4px 10px; flex-wrap: wrap; min-height: 22px; font: 600 11px system-ui, sans-serif; }
+.meteor .mtg-sh { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.meteor .mtg-sh i { width: 10px; height: 10px; border-radius: 2px; background: var(--c); }
+.meteor .mtg-m { color: #ffeb78; white-space: nowrap; }
+.meteor .mtg-map { position: relative; flex: 1 1 0; min-height: 300px; border-radius: 6px; background: #0e1116; }
+/* the map and, beside it, the echo chosen: its place is always kept, so the map does not jump */
+.meteor .mtg-body { flex: 1 1 0; min-height: 300px; display: grid; grid-template-columns: minmax(0, 1fr) 220px; gap: 8px; }
+.meteor .mtg-body > .mtg-map { min-height: 0; }
+.meteor .mtg-body > .mtg-selb { min-width: 0; flex-direction: column; align-items: stretch; justify-content: flex-start; overflow: auto; }
+.meteor .mtg-sel { min-width: 0; font-size: 12px; }
+.meteor .mtg-name { font: 700 14px system-ui, sans-serif; margin: 4px 0 6px; color: #6cb8ff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meteor .mtg-name.sat { color: #c79bff; }
+.meteor .mtg-rows { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; }
+.meteor .mtg-rows > span { color: var(--muted); font-size: 11px; }
+.meteor .mtg-rows > b { font-weight: 600; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.meteor .mtg-unsure { margin-top: 8px; color: var(--amber); white-space: normal; }
+.meteor .mtg-sel > .key { margin-top: 10px; }
+.meteor .mtg-note { flex: none; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1100px) { .meteor .mtg-body { flex: none; grid-template-columns: 1fr; grid-template-rows: 460px minmax(230px, auto); } }
+.mtg-map.leaflet-container { font: 12px system-ui, sans-serif; }
+.mtg-dot i { display: block; width: 10px; height: 10px; border: 1.5px solid #000; border-radius: 50%; }
+.mtg-plane svg { display: block; width: 22px; height: 22px; fill: #6cb8ff; stroke: #000; stroke-width: 1.2; }

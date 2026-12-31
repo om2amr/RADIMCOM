@@ -153,5 +153,6 @@ def identify(pts, qth, tx, f_hz, aircraft, t_now, offset=0.0, tol=AIR_OFFSET_TOL
     km = ground_km(st[1], st[2], qth[0], qth[1])
     return {"hex": a.get("hex"), "flight": (a.get("flight") or "").strip(), "reg": a.get("r", ""), "type": a.get("t", ""),
             "desc": a.get("desc", ""), "alt_ft": round(st[3] / FT), "km": round(km), "lat": round(st[1], 3),
-            "lon": round(st[2], 3), "rms": round(rms, 1), "offset": round(off), "others": others, "candidates": n_cand,
+            "lon": round(st[2], 3), "t": round(st[0], 1), "gs": round(st[4] / KT), "trk": round(st[5]),
+            "rms": round(rms, 1), "offset": round(off), "others": others, "candidates": n_cand,
             "curve": [[round(float(a_), 2), round(float(b + off), 1)] for a_, b in zip(t, fd)]}

@@ -57,8 +57,8 @@ ITEMS = [
      "note": "names, pins and hidden ISM devices, the devices heard", "files": ["ism_devices.json", "ism_known.json"]},
     {"key": "services", "title": "Services", "default": True,
      "note": "spotting (PSK Reporter, WSPRnet), ADS-B RECEIVER, SpyServer sharing, ATC speech to text, GRAVES REC, "
-             "own sonde sites",
-     "files": ["spotting.json", "fr24.json", "spyshare.json", "atc.json", "sonde_sites_extra.json"],
+             "own sonde sites, the TETRA cells and their notes",
+     "files": ["spotting.json", "fr24.json", "spyshare.json", "atc.json", "sonde_sites_extra.json", "tetra_cells.json"],
      "pattern": r"meteor_rec(_[A-Z])?\.json"},
     {"key": "maps", "title": "Map layers", "default": True,
      "note": "own map layers (GeoJSON / KML / GPX) of the maps and COMPOSITE, own notes of vector map objects",

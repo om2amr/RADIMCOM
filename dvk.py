@@ -9,7 +9,9 @@ until DVK, PTT or SPACE is pressed, at most LOOP_MAX_MIN, static/dvk.js).
 Sending: the page keys PTT as for TUNE (its keepalive, app.js's ptt object with dvk: true) and this module feeds the
 recording, in BLOCK_S blocks kept AHEAD_S ahead of the card, to MicTx.audio(): the same chain as the live microphone
 (Comp, Clip, Treble, the EQ of the microphone it was recorded with, LSB turned over, FM with TSQ-C / TSQ-D), the same
-level and card, so a change of MIC TX AUDIO changes the DVK too. MIC is armed for the message when it was not (the
+level and card, so a change of MIC TX AUDIO changes the DVK too, except Mic: that is set for the live microphone as it is
+now, a recording gets its own gain from its speech level (own_mic_db, with AUTO LEVEL settled in advance: mictx.settle; not in
+FREEDV, which levels the voice itself). TONE / 2-TONE left on are switched off: a message goes out, never a tone. MIC is armed for the message when it was not (the
 radio goes to DIG / PKT) and disarmed after it. USB, LSB and FM only, as MIC TX (the DATA input works in DIG / PKT).
 
 PLAY in SETTINGS (preview, nothing is transmitted): micsetup.playback(), as MIC CHECK's PLAY: MIC = as recorded, USB /
@@ -48,6 +50,21 @@ _lock = threading.Lock()   # the index is written by the servers of all VFOs: re
 def _safe_id(s):
     s = str(s or "")
     return s if re.fullmatch(r"[0-9a-z]{6,24}", s) else ""
+
+
+def own_mic_db(x, rate):
+    """Mic for a recording: its speech at the level MIC CHECK aims at (miccheck.TARGET_DB); None = no speech found."""
+    import miccheck
+    import mictx
+    import micsetup
+    if len(x) < micsetup.FRAME:
+        return None
+    speech, _ = micsetup.frames(x, rate)
+    if not speech.any():
+        return None
+    fr = x[:len(speech) * micsetup.FRAME].reshape(-1, micsetup.FRAME)[speech]
+    lo, hi = mictx.LIMITS["mic_db"]
+    return float(np.clip(miccheck.TARGET_DB - 10 * np.log10(np.mean(fr ** 2)), lo, hi))
 
 
 class Dvk:
@@ -167,6 +184,9 @@ class Dvk:
         import miccheck
         x, rate, it = self.audio(iid)
         cfg = self.mic.cfg
+        own = own_mic_db(x, rate)
+        if own is not None:
+            cfg = dict(cfg, mic_db=own)
         eq = (cfg.get("eq") or {}).get(it.get("mic", ""))
         if what == "am":                # the compressor + limiter of MicChain, no envelope clipper (FM's path)
             c = dict(cfg, preemph=False, fm_comp_db=cfg["comp_db"], fm_treble_db=cfg["treble_db"])
@@ -191,6 +211,8 @@ class Dvk:
         x, rate, it = self.audio("")
         mic = self.mic
         import rigfollow
+        import mictx
+        own = own_mic_db(x, rate)
         mode = mic.follow.get_vfo()[1]
         if mode not in rigfollow.VOICE_MAP:
             raise ValueError(f"USB, LSB or FM only (the VFO is {mode})")
@@ -210,7 +232,9 @@ class Dvk:
             self.mic_was = mic.mic_name
             mic.stop()
             mic.mic_name = it.get("mic", "")   # the EQ of the microphone it was recorded with
-        import mictx
+            mic.dvk_mic_db, mic.tone = own, False
+            c = mic.cfg if own is None else dict(mic.cfg, mic_db=own)
+            mic.dvk_level = mictx.settle(x, rin, c, (c.get("eq") or {}).get(mic.mic_name), "FM" if mode == "FM" else "USB") if c.get("auto_level") else None
         pcm = (np.clip(x / mictx.HEADROOM, -1, 1) * 32767).astype("<i2")
         self.error, self.stop_flag, self.playing, self.on_air = "", False, True, False
         self.mode = mode.lower()        # the page's monitor plays the message as this mode's receiver hears it
@@ -237,9 +261,11 @@ class Dvk:
                 if self.clock() - keyed_at < TX_DELAY_S:
                     self.sleep(0.02)
                     continue
-                st = mic.stream
-                buf = st.buffered_s() if st is not None else 0.0
+                buf = mic.queued_s()
                 if i >= len(pcm):
+                    if self.mode == "freedv":
+                        mic.release()   # the encoder sends the rest and the end of the over, then PTT goes off
+                        break
                     if buf <= 0.01:
                         self.sleep(TAIL_S)
                         break
@@ -267,6 +293,7 @@ class Dvk:
         mic = self.mic
         with mic.lock:
             mic.stop()
+            mic.dvk_mic_db = mic.dvk_level = None
             if self.mic_was is not None:
                 mic.mic_name, self.mic_was = self.mic_was, None
             if self.armed_me:

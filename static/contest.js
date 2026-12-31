@@ -570,6 +570,7 @@ const CT_RUN_F = [["name", "NAME", "Name of the contest (export files, EDI TName
   ["power_w", "POWER W", "Transmitter power in watts (EDI SPowe)"], ["operators", "OPERATORS", "Callsigns of the operators"],
   ["name_op", "OP NAME", "Your name (Cabrillo NAME, EDI RName)"], ["email", "E-MAIL", "E-mail for the contest manager"], ["club", "CLUB", "Club"],
   ["address", "ADDRESS", "Postal address (commas = lines)"], ["edi_sect", "EDI SECTION", "SINGLE, MULTI (EDI PSect)"],
+  ["edi_band", "EDI BANDS", "Band names in the EDI file (PBand): 144 or empty = 144 MHz / 432 MHz; 145 = 145 MHz / 435 MHz (OK / OM contest robots)"],
   ["edi_tx", "EDI TX", "Transmitter (STXEq)"], ["edi_rx", "EDI RX", "Receiver (SRXEq)"], ["edi_ant", "EDI ANTENNA", "Antenna (SAnte)"],
   ["edi_anth", "EDI ANT H", "Antenna height (SAntH, e.g. 10;450 = above ground;above sea)"], ["soapbox", "SOAPBOX", "Remarks"]];
 function ctRunFields() {

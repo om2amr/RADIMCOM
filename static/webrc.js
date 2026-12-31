@@ -14,7 +14,7 @@
     ...ids("recBtn recSqBtn recIqBtn iqPlayBtn retroBtn mwKey ncKey atcKey rctrlKey propKey dvkKey txMonKey pttKey micKey tuneKey hlKey " +
       "scanKey cmtyKeyB rotTab hlTab scanTab recsTab cmtyTab propTab ft8TxEnable ft8TxHalt ft8TxCq ft8TxCqDx ft8TxAutoCq ft8TxTune " +
       "ft8TxSend ft8TxAuto ft8TxHunt cwTxArm cwTxSend cwTxStop appPower"),
-    ...["DAB", "DSD", "DRM"].flatMap((m) => [`#modes [data-v="${m}"]`, `#lbDigi [data-p="${m}"]`]),
+    ...["DAB", "DSD", "DRM", "FREEDV"].flatMap((m) => [`#modes [data-v="${m}"]`, `#lbDigi [data-p="${m}"]`]),
     ...DEC.filter((k) => !info.decoders.includes(k)).flatMap((k) => [`.dtile[data-page="${k}"]`, `#decPages [data-page="${k}"]`, `.tt-tree [data-tt="${k}"]`]),
     ...["src", "rtl", "spy", "fr24", "mqtt", "cmty", "rig", "dvk", "logs", "dbg", "wx", "cal", "sta"].flatMap((k) =>
       [`[data-set-tab="${k}"]`, `#setTree [data-st="p:${k}"]`, `#setTree [data-st^="s:${k}:"]`, `#setTree [data-st^="k:${k}"]`, `#setTree [data-st^="v:${k}:"]`]),

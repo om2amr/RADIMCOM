@@ -4,7 +4,7 @@
 // Loaded after app.js; uses its globals ($, st, send, wheelStep) and, after the page is parsed, those of afset.js
 // (afsGroup, AFS_GROUPS, afsOpen, afsNoRoom). app.js calls ncStatus(s) with every status of the selected VFO.
 // The status: nc (on), nc_ref (the reference VFO), nc_refs (the VFOs that can be it), nc_deep_db (DEEP depth, 0 = off),
-// nc_deep (depth > 0), nc_deep_khz, nc_ref_gain (RF gain of the reference while borrowed), nc_ref_gains (its steps), nc_info
+// nc_deep (depth > 0), nc_deep_khz, nc_deep_auto (QRM finds both, they are then what it uses now), nc_ref_gain (RF gain of the reference while borrowed), nc_ref_gains (its steps), nc_info
 // (while on: state, locked, bins, db, lag_ms, lo_hz, steps, late, comb_khz, deep_db, cpu, ref_peak_db).
 
 const NC_TIP = "QRM – local interference remover: the antenna of another VFO (SETTINGS › VFO › RX CHAIN › QRM) hears the " +
@@ -31,6 +31,8 @@ function ncGainIdx(s) {
   g.forEach((x, k) => { if (Math.abs(x - v) < Math.abs(g[best] - v)) best = k; });
   return best;
 }
+/** AUTO: QRM sets the REF gain and the DEEP depth and width itself; one of them moved by hand = AUTO off. */
+const ncAuto = (s) => s?.nc_ref_gain_auto !== false && !!s?.nc_deep_auto;
 /** ADC peak of the reference: amber from −3 dBFS, red at −1 (it clips). */
 function ncAdcText(i) {
   const p = i.ref_peak_db;
@@ -71,7 +73,7 @@ function ncStatus(s) {
   gIn.max = gs.length - 1;
   if (document.activeElement !== gIn) gIn.value = gi;
   gIn.disabled = !refs.length;
-  $("ncRefAuto").checked = s.nc_ref_gain_auto !== false;
+  $("ncRefAuto").checked = ncAuto(s);
   $("ncRefAuto").disabled = !refs.length;
   set("ncRefGainV", `${gs[gi]} dB`, `RF gain of VFO ${s.nc_ref} while borrowed` +
     (s.nc_ref_gain_auto !== false ? " (AUTO: set by QRM)" : " (by hand)"));
@@ -112,6 +114,7 @@ function ncSetCut(v) {
   if (v === ncCut(st)) return;
   st.nc_deep_db = v;
   st.nc_deep = v > 0;
+  st.nc_deep_auto = false;                                  // moved by hand: AUTO off
   ncStatus(st);
   if (typeof renderAfSet === "function") renderAfSet();
   clearTimeout(ncCutT);
@@ -139,6 +142,7 @@ function ncSetKhz(v) {
   v = Math.round(Math.min(NC_KHZ_MAX, Math.max(NC_KHZ_MIN, v)));
   if (v === ncKhz(st)) return;
   st.nc_deep_khz = v;
+  st.nc_deep_auto = false;
   ncStatus(st);
   if (typeof renderAfSet === "function") renderAfSet();
   clearTimeout(ncKhzT);
@@ -151,13 +155,14 @@ $("ncRef").addEventListener("change", () => send({ nc_ref: $("ncRef").value }));
 $("ncDeepCut").addEventListener("input", () => ncSetCut(Number($("ncDeepCut").value)));
 $("ncRefGain").addEventListener("input", () => ncSetGainIdx(Number($("ncRefGain").value)));
 $("ncRefAuto").addEventListener("change", () => ncSetAuto($("ncRefAuto").checked));
-/** REF gain AUTO on, or off at the gain shown now. */
+/** AUTO (REF gain, DEEP depth and width) on, or off at the values shown now. */
 function ncSetAuto(on) {
   if (!st) return;
-  st.nc_ref_gain_auto = on;
+  for (const t of [ncCutT, ncGainT, ncKhzT]) clearTimeout(t);   // a slider value not sent yet would turn it off again
+  st.nc_ref_gain_auto = st.nc_deep_auto = on;
   ncStatus(st);
   if (typeof renderAfSet === "function") renderAfSet();
-  send({ nc_ref_gain: on ? "auto" : ncGains(st)[ncGainIdx(st)] });
+  send({ nc_ref_gain: on ? "auto" : ncGains(st)[ncGainIdx(st)], nc_deep_auto: on });
 }
 $("ncDeepKhz").addEventListener("input", () => ncSetKhz(Number($("ncDeepKhz").value)));
 
@@ -167,7 +172,7 @@ function ncAfGroup() {
   if (typeof afsGroup !== "function" || typeof AFS_GROUPS !== "object") return;
   const g = afsGroup("nc", "QRM", `<div class="afs-tgs afs-tgs2">
   <button type="button" data-nc="nc" title="QRM on / off: the comb of the station subtracted with the reference antenna">QRM</button>
-  <button type="button" data-nc="auto" title="REF gain AUTO: QRM sets the gain of the reference itself (as high as its A/D takes without clipping). Off = by hand with REF">AUTO</button></div>
+  <button type="button" data-nc="auto" title="AUTO: QRM sets REF (as high as the A/D of the reference takes without clipping), DEEP (the lines just down to the floor) and WID (as wide as their humps) itself. Moving one of them = by hand">AUTO</button></div>
 <div class="afs-sl" data-v="gain" title="REF gain: RF gain of the reference VFO while borrowed, by hand (its AGC+ off); the interference well above its floor, its A/D below −1 dBFS (REF line). Mouse wheel = one gain step"><span>REF</span><input type="range" min="0" step="1"><b></b></div>
 <div class="afs-sl" data-v="cut" title="DEEP depth: what is left of the comb lines and their humps turned down by up to 0 … 30 dB (0 = off), never under the floor; 30 = a notch, a station there is lost too (mouse wheel = 1 dB)"><span>DEEP</span><input type="range" min="0" max="${NC_CUT_MAX}" step="1"><b></b></div>
 <div class="afs-sl" data-v="khz" title="DEEP width: ± kHz around each comb line, 1 … 15 (mouse wheel = 1 kHz)"><span>WID</span><input type="range" min="${NC_KHZ_MIN}" max="${NC_KHZ_MAX}" step="1"><b></b></div>
@@ -185,7 +190,7 @@ function ncAfGroup() {
     if (!box.isConnected || !st) return;
     const on = !!st.nc, i = st.nc_info || {}, khz = ncKhz(st), cut = ncCut(st), refs = st.nc_refs || [];
     for (const b of box.querySelectorAll("[data-nc]")) {
-      b.classList.toggle("on", b.dataset.nc === "nc" ? on : st.nc_ref_gain_auto !== false);
+      b.classList.toggle("on", b.dataset.nc === "nc" ? on : ncAuto(st));
       b.disabled = !refs.length;
     }
     for (const [k, s] of Object.entries(sl)) {
@@ -201,7 +206,7 @@ function ncAfGroup() {
     box.querySelector(".afs-nc-comb").textContent = on && i.comb_khz ? ncFmt(i.comb_khz, 2, " kHz") : "–";
     const db = on && i.locked ? i.db || 0 : 0, ddb = on && cut ? i.deep_db || 0 : 0;
     box.querySelector(".afs-nc-bar").style.width = `${Math.min(100, db / NC_DB_FULL * 100)}%`;
-    box.querySelector(".afs-nc-db").textContent = !on ? "off" : i.locked ? `−${db.toFixed(0)} dB` : "…";
+    box.querySelector(".afs-nc-db").textContent = !on ? "off" : i.notch ? "–" : i.locked ? `−${db.toFixed(0)} dB` : "…";
     box.querySelector(".afs-nc-dbar").style.width = `${Math.min(100, ddb / NC_DB_FULL * 100)}%`;
     box.querySelector(".afs-nc-ddb").textContent = !cut ? "off" : !on || i.deep_db == null ? "–" : `−${ddb.toFixed(0)} dB`;
     box.classList.toggle("idle", !on);
@@ -209,7 +214,7 @@ function ncAfGroup() {
   box.querySelector(".afs-tgs").addEventListener("click", (e) => {
     const b = e.target.closest("[data-nc]");
     if (!b || !st || b.disabled) return;
-    if (b.dataset.nc === "nc") ncToggle(!st.nc); else ncSetAuto(st.nc_ref_gain_auto === false);
+    if (b.dataset.nc === "nc") ncToggle(!st.nc); else ncSetAuto(!ncAuto(st));
   });
   for (const s of Object.values(sl)) {
     s.inp.addEventListener("input", () => s.set(Number(s.inp.value)));

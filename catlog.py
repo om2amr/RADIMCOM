@@ -99,6 +99,8 @@ def reply_text(cmd, kind, rx):
         if rx[0] == 0xF0:
             return "refused / already so (F0)", False
         return f"acknowledge 0x{rx[0]:02X}", None
+    if cmd == 0xBD and rx == b"\xff":
+        return "not transmitting (BD is valid only in TX)", None
     if len(rx) < kind:
         return f"only {len(rx)} of {kind} bytes: no reply (timeout)", False
     if cmd == 0x03:
@@ -121,8 +123,9 @@ def reply_text(cmd, kind, rx):
     if cmd == 0x10:
         return ("not keyed" if rx[0] == 0 else f"keyed (0x{rx[0]:02X})"), True
     if cmd == 0xBD:
-        return (f"PWR {rx[0] >> 4}, SWR {rx[0] & 0x0F}, MOD {rx[1] >> 4}, ALC {rx[1] & 0x0F}"
-                if any(rx) else "00 00: receiving (meters only in TX)"), True
+        # FT-897: PWR and ALC checked against its display (2026-12-28), SWR and MOD deduced.
+        # The FT-817 has another order (KA7OEI): PWR, SWR / MOD, ALC
+        return (f"PWR {rx[0] >> 4}, ALC {rx[0] & 0x0F}, SWR {rx[1] >> 4}, MOD {rx[1] & 0x0F}"), True
     return " ".join(f"{x:02X}" for x in rx), None
 
 
@@ -139,7 +142,7 @@ def describe(e):
     if e.get("err"):
         meaning, ok = f"{meaning} · {e['err']}", False
     d.update(kind="cmd", tx=" ".join(f"{x:02X}" for x in tx), rx=" ".join(f"{x:02X}" for x in rx) or "—",
-             cmd=name, poll=cmd in (0x03, 0xE7, 0xF7), args=args_text(cmd, tx[:4]) if cmd is not None else "",
+             cmd=name, poll=cmd in (0x03, 0xE7, 0xF7, 0xBD), args=args_text(cmd, tx[:4]) if cmd is not None else "",
              reply=meaning, ok=ok, ms=round(e["ms"], 1))
     return d
 

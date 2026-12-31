@@ -23,6 +23,7 @@ import serverlog
 import sources
 import sysload
 import update_check
+import webguard
 from paths import BASE, data
 
 VFOS_PATH = data("vfos.json")
@@ -85,6 +86,7 @@ def main():
     procs.start_all(vfos)
 
     app = Flask(__name__, static_folder="static")
+    webguard.register(app)                  # only our own pages may use the API
     src_state = {"setup": setup, "vfos": vfos, "path": VFOS_PATH}   # shared by SDR SOURCES and BACKUP
     sources.register(app, procs, src_state, ensure_configs)
     dxcluster.register(app)                 # /api/dxcluster: DX cluster spots for the DX tab

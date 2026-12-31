@@ -153,6 +153,24 @@ class Asking(unittest.TestCase):
         self.assertEqual(cu.clean_vfo(dict(row, dev={}))["spy"], row["spy"])
         self.assertNotIn("spy", self.dano.vfo.rows([{"vfo": "A", "on": True}], [{"spy_cm": None}])[0])
 
+    def test_a_device_of_the_owner_gets_the_direct_answer_never_the_relay(self):
+        """The relay of the server refuses the owner himself (404): his notebook behind a closed port gets the LAN address instead."""
+        nb = member(self.b, DANO, "notebook")
+        self.addCleanup(nb.vfo.pool.shutdown)
+        nb.ip = self.dano.ip                                        # behind the same router
+        self.dano.vfo.tunnels.serve = lambda *a: self.fail("a relay session for the owner")
+        self.dano.open, self.dano.relay = False, True
+        with mock.patch("spyshare.lan_ip", lambda: "192.168.1.5"):
+            a = nb.vfo.ask(SRC)
+            self.assertEqual(nb.vfo.ticket(SRC), ("192.168.1.5:5555", TICKET))
+        self.assertEqual(a, {"ok": True, "host": "62.65.54.1", "lan": "192.168.1.5", "port": 5555, "ticket": TICKET})
+        self.assertEqual(self.dano.sessions, [])
+        self.assertNotIn("max_bw", self.calls[0][2])                # the whole band, not the one of the relay
+        served = []
+        self.dano.vfo.tunnels.serve = lambda *a: served.append(a)
+        self.assertEqual(self.eva.vfo.ask(SRC)["relay"], SID)       # a stranger still goes over it
+        self.assertEqual(served, [(SID, 5555)])
+
     def test_relay(self):
         served = []
         self.dano.vfo.tunnels.serve = lambda *a: served.append(a)
@@ -192,6 +210,64 @@ class Asking(unittest.TestCase):
     def test_label(self):
         self.assertEqual(cv.label(SRC), "Dano · VFO A")
         self.assertEqual(cv.label("192.168.1.5:5555"), "")
+
+
+class Listed(unittest.TestCase):
+    """SDR SOURCES: every VFO of another member that may be listened to, a dongle of a Pi included (a Pi that is down is not)."""
+
+    @staticmethod
+    def vfo(letter, model="", ant=None, **spy):
+        return {"vfo": letter, "on": True, "dev": {"model": model, "type": "rtl_tcp"}, "ant": ant,
+                "spy": dict({"open": True, "relay": False, "n": 0, "max": 4}, **spy)}
+
+    def vfo_of(self, devs, mine=()):
+        """A CommunityVfo of "Me-0000" (device "radimcom"); the other member DANO has devs, "Me-0000" has mine."""
+        users = SimpleNamespace(list=lambda _r: ([{"uid": "Me-0000"}, {"uid": DANO}], 1),
+                                one=lambda uid: {"devs": list(mine) if uid == "Me-0000" else devs})
+        v = cv.CommunityVfo.__new__(cv.CommunityVfo)
+        v.com = SimpleNamespace(client=object(), conn={"status": "connected"}, users=users, vfos_fn=lambda: [],
+                                cfg={"receive": True, "userid": "Me-0000", "device": "radimcom"})
+        v.offers, v.kept = {}, {}
+        return v
+
+    def listed(self, devs, mine=()):
+        return self.vfo_of(devs, mine)._listed()
+
+    def test_my_other_devices_are_sources_this_one_is_not(self):
+        mine = [{"host": "radimcom", "pi": False, "up": True, "vfos": [self.vfo("A", "RTL-SDR")]},
+                {"host": "Pi-SDRPI3", "pi": True, "up": True, "vfos": [self.vfo("A")]},
+                {"host": "notebook", "pi": False, "up": True, "vfos": [self.vfo("B", "Airspy")]}]
+        res = self.listed([], mine)
+        self.assertEqual([r["serial"] for r in res], ["cmty:Me-0000/Pi-SDRPI3/A", "cmty:Me-0000/notebook/B"])
+        self.assertEqual([r["owner"] for r in res], ["MY DEVICE · Pi-SDRPI3 A", "MY DEVICE · notebook B"])
+        self.assertEqual(self.vfo_of([]).owner(f"cmty:{DANO}/shack/C"), "Dano · VFO C")
+
+    def test_listen_refuses_only_this_device(self):
+        v = self.vfo_of([])
+        with self.assertRaises(RuntimeError) as e:
+            v.listen("Me-0000", "radimcom", "A")
+        self.assertIn("this computer", str(e.exception))
+        for uid, host in (("Me-0000", "Pi-SDRPI3"), ("Me-0000", "notebook"), (DANO, "radimcom")):     # not refused for being mine
+            with self.assertRaises(RuntimeError) as e:
+                v.listen(uid, host, "A")
+            self.assertIn("not in the list", str(e.exception))
+
+    def test_pi_dongles_are_listed(self):
+        res = self.listed([{"host": "Pi-SDRPI3", "pi": True, "up": True, "vfos": [self.vfo("A", ant={"name": "vertical"}), self.vfo("B")]},
+                           {"host": "shack", "pi": False, "up": True, "vfos": [self.vfo("C", "RTL-SDR")]}])
+        self.assertEqual([r["serial"] for r in res], [f"cmty:{DANO}/Pi-SDRPI3/A", f"cmty:{DANO}/Pi-SDRPI3/B", f"cmty:{DANO}/shack/C"])
+        self.assertEqual([r["name"] for r in res], ["Pi-SDRPI3 A · vertical", "Pi-SDRPI3 B", "RTL-SDR"])
+        self.assertTrue(all(cv.SRC_RE.fullmatch(r["serial"]) for r in res))
+
+    def test_a_device_that_is_down_or_a_closed_port_is_not(self):
+        res = self.listed([{"host": "Pi-SDRPI1", "pi": True, "up": False, "vfos": [self.vfo("A")]},
+                           {"host": "Pi-SDRPI3", "pi": True, "up": True, "vfos": [self.vfo("A", open=False), self.vfo("B", open=False, relay=True)]}])
+        self.assertEqual([r["serial"] for r in res], [f"cmty:{DANO}/Pi-SDRPI3/B"])
+
+    def test_my_own_device_behind_a_closed_port_is_not(self):
+        """The relay never serves the owner: only an open port makes a device of mine a source in SDR SOURCES."""
+        mine = [{"host": "Pi-SDRPI3", "pi": True, "up": True, "vfos": [self.vfo("A", open=False, relay=True), self.vfo("B")]}]
+        self.assertEqual([r["serial"] for r in self.listed([], mine)], ["cmty:Me-0000/Pi-SDRPI3/B"])
 
 
 class Return(unittest.TestCase):

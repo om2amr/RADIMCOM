@@ -42,11 +42,12 @@ const BANDWIDTHS = {
   CW: [300, 500, 800, 1200],
   DSD: [12500],      // fixed channel width of the digital voice decoder
   DRM: [10000],      // fixed channel width of the DRM decoder (static/drm.js)
+  FREEDV: [2700],    // likewise (static/freedv.js)
 };
 // STEP keys: the same four steps in every mode; WFM remembers its own chosen step, the other modes share one
 const STEPS = [10, 100, 1000, 10000];
 // MODE keys: the demodulator modes and DAB (not a demodulator: DAB on with the DAB tab; lit while DAB runs)
-const MODE_KEYS = ["FM", "WFM", "LSB", "AM", "DAB", "DSD", "USB", "CW", "DRM"];   // 2 rows; AM beside SAM (5th column), LSB above USB; DRM one tall key (6th)
+const MODE_KEYS = ["FM", "WFM", "LSB", "AM", "DAB", "DSD", "USB", "CW", "DRM", "FREEDV"];   // 2 rows; AM beside SAM (5th column), LSB above USB; DRM above FREEDV (6th)
 const stepSet = (mode) => (mode === "WFM" ? "wfm" : "narrow");
 const STEP_SETS = { narrow: STEPS, wfm: STEPS };
 const STEP_KEYS = { narrow: "step", wfm: "stepWfm" };   // browser storage
@@ -195,7 +196,7 @@ function renderStatusPill() {
 
 function passband() {
   const f = st.tune_hz, bw = st.bandwidth[st.mode] || 3000;
-  if (st.mode === "USB") return [f + 300, f + bw];
+  if (st.mode === "USB" || st.mode === "FREEDV") return [f + 300, f + bw];
   if (st.mode === "LSB") return [f - bw, f - 300];
   return [f - bw / 2, f + bw / 2];
 }
@@ -2094,6 +2095,7 @@ function drawOverlays() {
     if (spectrum) specBotReset(h);
     if (spectrum) drawCwMarks(ctx, w, h);
     if (spectrum) drawDxMarks(ctx, w, h);
+    if (spectrum && typeof drawTetraMarks === "function") drawTetraMarks(ctx, w, h);   // the carriers of the cells (tetra.js)
     drawTnfMarks(ctx, w, h, spectrum);
     if (typeof drawMwMarks === "function") drawMwMarks(ctx, w, h, spectrum);   // MULTIWATCH (multiwatch.js)
     if (typeof drawHoverLine === "function") drawHoverLine(ctx, w, h, spectrum);   // the frequency bubble's line (hoverline.js)
@@ -2191,6 +2193,7 @@ function drawMemTags(ctx, w, modeLabel) {
   if (!mems.length || !specShowMems) return;
   if (window.mvShown) return;   // MULTI VFO: no memory tags (multivfo.js)
   if (typeof hlScopeSplit !== "undefined" && hlScopeSplit) return;   // HAMLOG › SPEC + WF: no memory tags (contest.js)
+  if (window.fdvScopeSplit) return;   // FREEDV › SPEC + WF likewise (freedv.js)
   const v = viewNow();
   const f0 = v.c - v.span / 2, f1 = v.c + v.span / 2;
   const list = mems.filter((m) => m.tag !== false && m.freq_hz >= f0 && m.freq_hz <= f1)
@@ -2245,6 +2248,13 @@ function memTagAt(x, y) {
   return memTagBoxes.find((b) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1)?.m || null;
 }
 
+/** Decimals of a MHz label that show the axis step (Hz) in full: 250 kHz needs 2 (423.25, not 423.3), at least 1. */
+function stepDecimals(s) {
+  let d = 1;
+  while (d < 6 && Math.abs(s / 10 ** (6 - d) - Math.round(s / 10 ** (6 - d))) > 1e-6) d++;
+  return d;
+}
+
 function niceStep(span) {
   const raw = span / 8;
   const p = Math.pow(10, Math.floor(Math.log10(raw)));
@@ -2284,7 +2294,7 @@ function drawAxis() {
   ctx.textBaseline = "middle";
   ctx.strokeStyle = "rgba(255,255,255,.4)";
   ctx.fillStyle = "#d6d8dc";
-  const decimals = s >= 1e5 ? 1 : s >= 1e4 ? 2 : s >= 1e3 ? 3 : 4;
+  const decimals = stepDecimals(s);
   // The axis is above the spectrum: the ticks point down to the spectrum.
   // A label is not drawn under the zoom bar in the top right corner (layout px, as w).
   const bar = $("zoomBar"), barX = bar.offsetParent ? bar.offsetLeft - ctx.canvas.offsetLeft - 6 : Infinity;
@@ -2325,7 +2335,7 @@ function passX(w) {
 }
 
 function bwEdgeAt(x, w) {
-  if (st.mode === "DSD" || st.mode === "DRM") return null;      // fixed width
+  if (st.mode === "DSD" || st.mode === "DRM" || st.mode === "FREEDV") return null;      // fixed width
   const [x0, x1] = passX(w);
   const d0 = st.mode === "USB" ? Infinity : Math.abs(x - x0);
   const d1 = st.mode === "LSB" ? Infinity : Math.abs(x - x1);
@@ -2449,11 +2459,12 @@ for (const id of ["specOverlay", "wfOverlay"]) {
     if (spectrum && !drag && st) {
       const m = memTagAt((e.clientX - r.left) / uiScale, (e.clientY - r.top) / uiScale);
       const dx = m ? null : dxMarkAt((e.clientX - r.left) / uiScale, (e.clientY - r.top) / uiScale);
+      const tc = m || dx ? null : tetraMarkAt((e.clientX - r.left) / uiScale, (e.clientY - r.top) / uiScale);   // a TETRA cell
       const onBand = inPassband(e.clientX - r.left, e.clientY - r.top, r.width);
-      const onMw = !onBand && !m && !dx && typeof mwAt === "function" && mwAt(e.clientX - r.left, r.width);   // MULTIWATCH
-      cv.style.cursor = bwEdgeAt(e.clientX - r.left, r.width) ? "ew-resize" : m || dx ? "pointer" : onBand || onMw ? "grab" : "";
+      const onMw = !onBand && !m && !dx && !tc && typeof mwAt === "function" && mwAt(e.clientX - r.left, r.width);   // MULTIWATCH
+      cv.style.cursor = bwEdgeAt(e.clientX - r.left, r.width) ? "ew-resize" : m || dx || tc ? "pointer" : onBand || onMw ? "grab" : "";
       const tip = m ? `${m.name} · ${m.freq_hz >= 30e6 ? `${fmtMHz(m.freq_hz, 4)} MHz` : `${fmtKHz(m.freq_hz, 2)} kHz`} · ${m.mode} · ${memGroupsOf(m).join(", ")}${m.note ? ` · ${m.note}` : ""}`
-        : dx ? dxTip(dx) : "";
+        : dx ? dxTip(dx) : tc ? tetraMarkTip(tc) : "";
       if (cv.title !== tip) cv.title = tip;
     }
     if (!drag || !cv.hasPointerCapture(e.pointerId)) return;
@@ -2511,11 +2522,13 @@ for (const id of ["specOverlay", "wfOverlay"]) {
       const r = cv.getBoundingClientRect();
       const m = spectrum ? memTagAt((e.clientX - r.left) / uiScale, (e.clientY - r.top) / uiScale) : null;
       const dx = spectrum && !m ? dxMarkAt((e.clientX - r.left) / uiScale, (e.clientY - r.top) / uiScale) : null;
+      const tc = spectrum && !m && !dx ? tetraMarkAt((e.clientX - r.left) / uiScale, (e.clientY - r.top) / uiScale) : null;
       if (e.altKey && !spectrum) retroPlay(xToFreq(e.clientX - r.left, r.width), retroTimeAt((e.clientY - r.top) / r.height));
       else if (typeof mwPointer === "function" && mwPointer(e, xToFreq(e.clientX - r.left, r.width), spectrum)) { /* MULTIWATCH */ }
       else if (e.shiftKey) { if (["AM", "LSB", "USB", "CW"].includes(st.mode)) send({ tnf_click: Math.round(xToFreq(e.clientX - r.left, r.width)) }); }   // TNF: a notch there / removed (AM, SSB, CW)
       else if (m) recallMem(m);   // a click on a memory tag recalls it (frequency, mode, width)
       else if (dx) dxTune(dx);   // a click on a DX spot mark tunes to it with its mode
+      else if (tc) tune(tc.hz);   // a click on the mark of a TETRA carrier
       else if (st.autotune && ATU_MODES.includes(st.mode)) autotuneAt(xToFreq(e.clientX - r.left, r.width));
       else tune(xToFreq(e.clientX - r.left, r.width), true);
     }
@@ -2587,8 +2600,22 @@ const noRtlDongle = (s) => !["rtl", "rtltcp"].includes(s.driver || "rtl");
 /** The Airspy gain is a preset 0–21, not dB. */
 const gainLabel = (s) => (s.driver === "airspy" ? `${Number(s.gain)} / 21` : `${Number(s.gain).toFixed(1)} dB`);
 
+/** Index of the gain step nearest to g (the position of the RF GAIN sliders). */
+const gainStep = (gains, g) => gains.reduce((best, x, i) => (Math.abs(x - g) < Math.abs(gains[best] - g) ? i : best), 0);
+/** Where the RF GAIN slider stands: the gain, or with AGC the last one set by hand (never set: the middle one). */
+const gainPos = (s) => (s.gain !== "auto" ? gainStep(s.gains, s.gain)
+  : s.gain_manual != null ? gainStep(s.gains, s.gain_manual) : s.gains.length >> 1);
+/** What AGC does on this device; the tuner does not report the gain it chose. */
+const agcTip = (s) => "AGC: " + ({
+  lime: "a fixed middle gain (LimeSDR has no automatic one)",
+  spyserver: "the gain stays as the server has it",
+}[s.driver] || "the tuner sets its LNA and mixer gain itself, by the strength of everything at its input. " +
+  "It does not see the A/D converter (AGC+ does) and does not report the gain") +
+  ".\nMove the RF GAIN slider: AGC off, gain by hand";
+
 function renderGain() {
   const auto = st.gain === "auto", smart = !!st.smart_agc && !auto;
+  if (!hovered($("agcKey"))) $("agcKey").title = `${agcTip(st)}.\nAGC off: back to the last gain set by hand`;
   $("agcPlusKey").disabled = !!st.cmty_src;
   $("gainAuto").checked = auto;
   $("agcKey").classList.toggle("on", auto);
@@ -2605,13 +2632,10 @@ function renderGain() {
   if (!hovered($("agcPlusKey"))) $("agcPlusKey").title = plusTip;
   $("rtlAgc").checked = !!st.rtl_agc;
   $("rtlAgc").disabled = smart;
-  $("gainSlider").disabled = auto || smart;
+  $("gainSlider").disabled = smart || !st.gains.length;     // with AGC it works: moving it ends AGC
+  $("gainSlider").classList.toggle("agc", auto);
   $("gainSlider").max = Math.max(st.gains.length - 1, 0);
-  if (!auto) {
-    let best = 0;
-    st.gains.forEach((g, i) => { if (Math.abs(g - st.gain) < Math.abs(st.gains[best] - st.gain)) best = i; });
-    $("gainSlider").value = best;
-  }
+  $("gainSlider").value = gainPos(st);
   $("gainText").textContent = auto ? "auto" : smart ? `AGC+ ${gainLabel(st)}` : gainLabel(st);
   // RF gain under the waterfall speed bar: only the number (32 px wide), the full text in the tooltip
   $("wfGainText").textContent = auto ? "AUTO" : st.driver === "airspy" ? String(Number(st.gain)) : Number(st.gain).toFixed(1);
@@ -2866,7 +2890,7 @@ function renderRds() {
   $("dynExpInfo").textContent = !expOn ? "EXP off" : !ei ? "" : `${ei.auto ? "AUTO" : "manual"}${st.dyn_exp_fast ? " FAST" : ""} · sens ${ei.sens} · depth ${Math.round(ei.depth_db)} dB · hold ${ei.hold_ms} ms`
     + ` · SNR ${ei.snr_db == null ? "…" : Math.round(ei.snr_db) + " dB"}`;
   $("agcSmooth").checked = st.agc_smooth !== false;
-  const afiMode = st.mode !== "WFM" && st.mode !== "DSD" && st.mode !== "DRM";
+  const afiMode = !["WFM", "DSD", "DRM", "FREEDV"].includes(st.mode);
   const atuMode = ATU_MODES.includes(st.mode);
   $("atuKey").disabled = !atuMode;
   $("atuKey").classList.toggle("on", atuMode && !!st.autotune);
@@ -2898,7 +2922,7 @@ function renderRds() {
 // (disabled, with the reason in their tip), and SETTINGS › VFO › AUDIO says why. NB and SP act on the samples before
 // the channel and its baseband decoders, so they stay usable while such a decoder (FT8, CW, …) runs beside.
 const RAW_DEC_NAMES = { vdl2: "VDL2", ism: "ISM", hfdl: "HFDL", ais: "AIS", adsb: "ADS-B", acars: "ACARS", sonde: "SONDE" };
-const BASEBAND_DECS = ["ft8", "wefax", "cw", "rtty", "packet", "pocsag", "sstv", "wspr", "msk144", "meteor", "q65", "bpsk", "navtex"];
+const BASEBAND_DECS = ["ft8", "wefax", "cw", "rtty", "packet", "pocsag", "sstv", "wspr", "msk144", "meteor", "q65", "bpsk", "navtex", "tetra"];
 const BYPASS_KEYS = ["stereoKey", "notchKey", "bpfKey", "alcKey", "dynKey", "afiKey", "asqKey", "tsqcKey", "tsqdKey", "dnrKey", "humKey", "tnfKey", "apfKey", "binKey"];
 function audioBypassWhy(s) {
   if (s.dab) return "DAB is on: welle-cli decodes the ensemble from the raw IQ and plays the station";
@@ -3062,7 +3086,8 @@ $("wfComp").addEventListener("change", () => {
 });
 
 function setAgc(on) {
-  st.gain = on ? "auto" : st.gains[Number($("gainSlider").value)] ?? 0;
+  if (on && st.gain !== "auto" && !st.smart_agc) st.gain_manual = st.gain;      // as the server does
+  st.gain = on ? "auto" : st.gains[gainPos(st)] ?? 0;
   st.smart_agc = false;                  // the server ends AGC+ on any gain it gets
   renderGain();
   send({ gain: st.gain });
@@ -3451,14 +3476,18 @@ function renderTsqKeys() {
   for (const [id, on, what] of [["tsqcKey", st.ctcss, `CTCSS ${ctcssText(hz)} Hz`], ["tsqdKey", st.dcs, `DCS ${code}`]]) {
     $(id).disabled = !fm;
     $(id).classList.toggle("on", fm && !!on);
+    const label = (st.tsq_tx ? "TX-" : "TSQ-") + (id === "tsqcKey" ? "C" : "D");
+    if ($(id).textContent !== label) $(id).textContent = label;
     $(id).title = `${id === "tsqcKey" ? "TSQ-C" : "TSQ-D"}: ${what} tone squelch in FM, in addition to the SQL bar or ASQ` +
       `${fm && on ? (st.tone_match ? " – received now" : " – not received") : ""}. Click = on/off, mouse wheel = ` +
-      `${id === "tsqcKey" ? "tone" : "code"} (also in SETTINGS › VFO › AUDIO)` +
+      `${id === "tsqcKey" ? "tone" : "code"} (also in SETTINGS › VFO › AUDIO), right click = ${st.tsq_tx ? "RX + TX" : "TX only"}` +
+      (st.tsq_tx ? ". Now TX only: the tone is sent, the receiver is not muted without it" : "") +
       (st.mictx ? `. FT-897 MIC TX: the ${id === "tsqcKey" ? "tone" : "code"} is also sent under the FM voice while it is on` : "");
   }
   if (document.activeElement !== $("ctcssHz")) $("ctcssHz").value = String(hz);
   if (document.activeElement !== $("dcsCode")) $("dcsCode").value = code.slice(0, 3);
   if (document.activeElement !== $("dcsPol")) $("dcsPol").value = code.slice(3);
+  if (document.activeElement !== $("tsqTx")) $("tsqTx").value = st.tsq_tx ? "1" : "0";
 }
 
 /** Local change of the tone squelch (TSQ-C and TSQ-D are never on together), sent to the receiver. */
@@ -3474,6 +3503,10 @@ function setTsq(changes) {
 }
 $("tsqcKey").addEventListener("click", () => st && setTsq({ ctcss: !st.ctcss }));
 $("tsqdKey").addEventListener("click", () => st && setTsq({ dcs: !st.dcs }));
+for (const id of ["tsqcKey", "tsqdKey"]) {   // right click: the tone only sent (TX only) or also needed to hear (RX + TX)
+  $(id).addEventListener("contextmenu", (e) => { e.preventDefault(); if (st && st.mode === "FM") setTsq({ tsq_tx: !st.tsq_tx }); });
+}
+$("tsqTx").addEventListener("change", () => setTsq({ tsq_tx: $("tsqTx").value === "1" }));
 $("tsqcKey").addEventListener("wheel", (e) => {
   e.preventDefault();
   const dir = wheelStep(e);
@@ -3725,10 +3758,33 @@ const FT8_MAX_ROWS = 400;
 let ft8Count = 0;
 let ft8Cycle = null;
 
-function renderFt8Bands(freqs) {
-  $("ft8Bands").innerHTML = freqs.map((f) =>
-    `<button data-f="${f}" title="${FT8_BANDS[f] ? FT8_BANDS[f] + " m · " : ""}${fmtKHz(f, 0)} kHz USB">${fmtMHz(f, 3)}</button>`).join("");
+const LQ8_BANDS = { 7084000: "40", 10146000: "30", 14084000: "20", 18106000: "17", 21084000: "15", 24925000: "12", 28084000: "10" };
+let ft8Freqs = { FT8: [], LQ8: [] }, ft8ProtoShown = "";   // the frequency keys of the mode shown
+const ft8Proto = () => (st && st.ft8_proto) || "FT8";
+function renderFt8Bands(freqs, lq8) {
+  if (freqs) ft8Freqs = { FT8: freqs, LQ8: lq8 || [] };
+  const p = ft8Proto(), m = { ...FT8_BANDS, ...LQ8_BANDS };
+  ft8ProtoShown = p;
+  for (const b of document.querySelectorAll("#ft8Proto [data-proto]")) b.classList.toggle("active", b.dataset.proto === p);
+  // where it is reported: FT8 decodes to PSK Reporter, LQ8 transmissions to the map of lq8.org
+  for (const [net, on] of [["pskreporter", p === "FT8"], ["lq8org", p === "LQ8"]]) {
+    document.querySelector(`#ft8Card [data-spot="${net}"]`).closest("label").hidden = !on;
+    document.querySelector(`#ft8Card [data-spot-cnt="${net}"]`).hidden = !on;
+  }
+  $("ft8Bands").innerHTML = ft8Freqs[p].map((f) =>
+    `<button data-f="${f}" title="${m[f] ? m[f] + " m · " : ""}${fmtKHz(f, 0)} kHz USB">${fmtMHz(f, 3)}</button>`).join("");
 }
+$("ft8Proto").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-proto]");
+  if (!b || !st || b.dataset.proto === ft8Proto()) return;
+  const p = b.dataset.proto, band = { ...FT8_BANDS, ...LQ8_BANDS }[ft8Freqs[ft8Proto()].find((f) => Math.abs(f - st.tune_hz) < 500)];
+  st.ft8_proto = p;
+  renderFt8Bands();
+  send({ ft8_proto: p });
+  // on a frequency of the mode left: to the one of the new mode on the same band
+  const to = band && ft8Freqs[p].find((f) => (p === "LQ8" ? LQ8_BANDS : FT8_BANDS)[f] === band);
+  if (to) tune(to);
+});
 
 // The message split into coloured tokens: CQ (+ its modifier), callsigns, grid locators, reports, 73 / RR73.
 const ft8Esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
@@ -3740,7 +3796,7 @@ function ft8MsgHtml(msg) {
     else if (i === 1 && w[0] === "CQ" && /^([A-Z]{2,4}|\d{3})$/.test(t) && w.length > 3) c = "t-cqm";   // CQ DX / CQ POTA / CQ 290
     else if (/^(RR73|RRR|73)$/.test(t)) c = "t-73";
     else if (/^R?[+-]\d{2}$/.test(t)) c = "t-rep";
-    else if (/^[A-R]{2}\d{2}$/.test(t) && i === w.length - 1) c = "t-grid";
+    else if (/^[A-R]{2}\d{2}$/.test(t) && (i === w.length - 1 || i === 2)) c = "t-grid";   // LQ8: "TO FROM GRID -05"
     else if (/^<.*>$/.test(t)) c = "t-hash";
     else if (/\d/.test(t) && /[A-Z]/.test(t)) c = "t-call";
     return c ? `<span class="${c}">${ft8Esc(t)}</span>` : ft8Esc(t);
@@ -3768,6 +3824,8 @@ function addFt8(d, fresh) {
   }
   const sep = tb.firstChild;
   const tr = document.createElement("tr");
+  const text = d.msg;
+  if (d.free) d = { ...d, msg: "" };          // LQ8 free text: what looks like a callsign in it is only a word
   tr.className = "k-" + ft8Kind(d.msg);
   if (/^CQ\b/.test(d.msg)) tr.classList.add("cq");
   if (fresh) tr.classList.add("new");
@@ -3779,7 +3837,7 @@ function addFt8(d, fresh) {
     `<td class="snr ${snrCls}"><div class="cf"><span class="snr-v">${d.snr > 0 ? "+" : ""}${d.snr}</span><span class="snr-b"><i style="width:${(lvl * 100).toFixed(0)}%"></i></span></div></td>` +
     `<td class="num ${dtCls}">${d.dt >= 0 ? "+" : ""}${d.dt.toFixed(1)}</td>` +
     `<td class="num hz">${d.df}</td><td class="num km">${d.km != null ? d.km.toLocaleString("en") : ""}</td>` +
-    `<td class="num fq">${fmtKHz(d.freq_hz, 1)}</td><td class="msg" title="${escHtml(d.msg)}">${ft8MsgHtml(d.msg)}</td>${ft8CtyCells(d.msg)}`;
+    `<td class="num fq">${fmtKHz(d.freq_hz, 1)}</td><td class="msg" title="${escHtml(text)}">${d.free ? escHtml(text) : ft8MsgHtml(d.msg)}</td>${ft8CtyCells(d.msg)}`;
   if (typeof ft8TxRow === "function") ft8TxRow(tr, d);   // FT8 TX: double click answers, our QSO marked (static/ft8tx.js)
   if (typeof hlFt8Row === "function") hlFt8Row(tr, d, fresh);   // HAMLOG call roster: NEW DXCC / BAND / GRID / CALL (hamlog.js)
   // New messages go to the top, right under the separator of their cycle.
@@ -3792,6 +3850,7 @@ function addFt8(d, fresh) {
 
 function renderFt8Info(text) {
   if (!st) return;
+  if (ft8ProtoShown !== ft8Proto()) renderFt8Bands();
   $("ft8Card").hidden = !st.ft8;
   $("ft8Info").textContent = !st.ft8 ? "off" : st.ft8_error ? `error: ${st.ft8_error}` : text || $("ft8Info").textContent || "waiting for cycle…";
 }
@@ -3829,7 +3888,8 @@ var ft8PageShown = false;   // var: renderDecTab can run before this line
 let ft8Map = null, ft8MapLay = null, ft8MapFitted = !!mapViewSaved("ft8"), ft8Sel = null, ft8Qth = null, ft8MapTimer = null;
 
 const ft8Shown = () => MAP_ONLY === "ft8" || (bodyTab === "dec" && decPage === "ft8");
-const ft8BandOf = (hz) => FT8_BANDS[Object.keys(FT8_BANDS).find((f) => Math.abs(f - hz) < 5000)];
+const FT8_LQ8_BANDS = { ...FT8_BANDS, ...LQ8_BANDS };
+const ft8BandOf = (hz) => FT8_LQ8_BANDS[Object.keys(FT8_LQ8_BANDS).find((f) => Math.abs(f - hz) < 5000)];
 function ft8Ago(ts) {
   const s = Math.max(0, Date.now() / 1000 - ts);
   return s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(s < 36000 ? 1 : 0)} h`;
@@ -4149,6 +4209,7 @@ function vfoAutoTab() {
   if (st && st.dab) { setBodyTab("dab", false); return; }        // a mode with its own tab
   if (st && st.mode === "DSD") { setBodyTab("dsd", false); return; }
   if (st && st.mode === "DRM") { setBodyTab("drm", false); return; }
+  if (st && st.mode === "FREEDV") { setBodyTab("freedv", false); return; }
   const run = DEC_PAGES.find((p) => decRunning(p.key));
   if (run && !decPageSaved) setDecPage(run.key, false);
   setBodyTab(run ? "dec" : "scope");
@@ -4175,6 +4236,7 @@ function guessBodyTab() {
   if (st && st.dab) { setBodyTab("dab", false); return; }        // a mode with its own tab
   if (st && st.mode === "DSD") { setBodyTab("dsd", false); return; }
   if (st && st.mode === "DRM") { setBodyTab("drm", false); return; }
+  if (st && st.mode === "FREEDV") { setBodyTab("freedv", false); return; }
   const run = DEC_PAGES.find((p) => decRunning(p.key));
   if (run && !decPageSaved) setDecPage(run.key, false);
   setBodyTab(run ? "dec" : "scope");
@@ -4206,6 +4268,7 @@ function setBodyTab(tab, save = true) {
   $("dsdPane").hidden = tab !== "dsd";
   if (tab === "dsd") $("dsdTabDot").hidden = true;
   $("drmPane").hidden = tab !== "drm";
+  $("freedvPane").hidden = tab !== "freedv";
   $("amsatPane").hidden = tab !== "sat";
   $("settingsCard").hidden = tab !== "set";
   $("memPane").hidden = tab !== "mem";
@@ -4252,8 +4315,8 @@ function setBodyTab(tab, save = true) {
 
 // order of the page keys; "|" = a vertical separator between the groups (HF digital, aircraft, ships, radiosondes, ISM)
 const DEC_LAYOUT = [
-  { key: "cw", title: "CW" }, { key: "ft8", title: "FT8" }, { key: "packet", title: "PACKET" }, { key: "pocsag", title: "POCSAG" }, { key: "rtty", title: "RTTY" },
-  { key: "sstv", title: "SSTV" }, { key: "wefax", title: "WEFAX" }, { key: "wspr", title: "WSPR" }, { key: "msk144", title: "MSK144" }, { key: "q65", title: "Q65/JT65" }, { key: "meteor", title: "GRAVES" }, { key: "bpsk", title: "BPSK" }, { key: "navtex", title: "NAVTEX" }, { key: "cellscan", title: "CELLS" }, { key: "gnss", title: "GPS" }, "|",
+  { key: "cw", title: "CW" }, { key: "ft8", title: "FT8/LQ8" }, { key: "packet", title: "PACKET" }, { key: "pocsag", title: "POCSAG" }, { key: "rtty", title: "RTTY" },
+  { key: "sstv", title: "SSTV" }, { key: "wefax", title: "WEFAX" }, { key: "wspr", title: "WSPR" }, { key: "msk144", title: "MSK144" }, { key: "q65", title: "Q65/JT65" }, { key: "meteor", title: "GRAVES" }, { key: "bpsk", title: "BPSK" }, { key: "navtex", title: "NAVTEX" }, { key: "cellscan", title: "CELLS" }, { key: "gnss", title: "GPS" }, { key: "tetra", title: "TETRA" }, { key: "lrpt", title: "METEOR-M" }, "|",
   { key: "acars", title: "ACARS" }, { key: "adsb", title: "ADS-B" }, { key: "hfdl", title: "HFDL" }, { key: "vdl2", title: "VDL2" }, "|",
   { key: "ais", title: "AIS" }, "|",
   { key: "sonde", title: "SONDE" }, "|",
@@ -4338,14 +4401,16 @@ function renderModeTabs() {
   $("dsdTab").hidden = !dsd;
   const drm = st.mode === "DRM" && !dab;
   $("drmTab").hidden = !drm;
-  if ((bodyTab === "dab" && !dab) || (bodyTab === "dsd" && !dsd) || (bodyTab === "drm" && !drm)) setBodyTab("scope");
+  const fdv = st.mode === "FREEDV" && !dab;
+  $("freedvTab").hidden = !fdv;
+  if ((bodyTab === "dab" && !dab) || (bodyTab === "dsd" && !dsd) || (bodyTab === "drm" && !drm) || (bodyTab === "freedv" && !fdv)) setBodyTab("scope");
 }
 // decoders that need the raw samples, sample rate and centre of their own RTL-SDR dongle
 const DEC_RTL_ONLY = { vdl2: "VDL2", ism: "ISM" };
 
 /** Why the decoder of the page cannot run on the receiver of the active VFO ("" = it can). */
 function decUnavailable(key) {
-  if ((key === "hfdl" || key === "ais" || key === "adsb" || key === "cellscan" || key === "gnss") && st && st.chain_owner) return `${key === "adsb" ? "ADS-B" : key === "cellscan" ? "CELLS" : key === "gnss" ? "GPS" : key.toUpperCase()} needs its own dongle: ${active ? `VFO ${active.name}` : "this VFO"} shares the dongle of VFO ${st.chain_owner}.`;
+  if ((key === "hfdl" || key === "ais" || key === "adsb" || key === "cellscan" || key === "gnss" || key === "lrpt") && st && st.chain_owner) return `${key === "adsb" ? "ADS-B" : key === "cellscan" ? "CELLS" : key === "gnss" ? "GPS" : key === "lrpt" ? "METEOR-M" : key.toUpperCase()} needs its own dongle: ${active ? `VFO ${active.name}` : "this VFO"} shares the dongle of VFO ${st.chain_owner}.`;
   const name = DEC_RTL_ONLY[key];
   if (!name || !st) return "";
   const vfo = active ? `VFO ${active.name}` : "this VFO";
@@ -4511,7 +4576,7 @@ function decOnlyThis(key) {
   }
   if (key !== "ism" && st) st.ism = false;
 }
-for (const id of ["ft8On", "wefaxOn", "cwOn", "rttyOn", "sstvOn", "packetOn", "pocsagOn", "sondeOn", "acarsOn", "vdl2On", "hfdlOn", "aisOn", "adsbOn", "wsprOn", "msk144On", "meteorOn", "q65On", "bpskOn", "navtexOn", "cellscanOn", "gnssOn"]) {
+for (const id of ["ft8On", "wefaxOn", "cwOn", "rttyOn", "sstvOn", "packetOn", "pocsagOn", "sondeOn", "acarsOn", "vdl2On", "hfdlOn", "aisOn", "adsbOn", "wsprOn", "msk144On", "meteorOn", "q65On", "bpskOn", "navtexOn", "cellscanOn", "gnssOn", "lrptOn", "tetraOn"]) {
   $(id).addEventListener("change", (e) => {
     if (e.target.checked) decOnlyThis(id.slice(0, -2));
     renderDecTab();
@@ -4624,7 +4689,8 @@ $("amsatPages").addEventListener("click", (e) => {
   const b = e.target.closest("button[data-page]");
   if (!b) return;
   amsatPage = b.dataset.page;
-  satTrackPicked = false;     // back on TRACK: the satellite of a running Doppler or rotor again
+  satTrackPicked = false;     // back on TRACK: the satellite (and the pass) of a running Doppler or rotor again
+  satTrackAos = 0;
   store("amsatPage", amsatPage);
   renderSatTab();
   if (amsatPage === "map") satMapOnlyTracked();
@@ -4806,7 +4872,7 @@ function renderSatList() {
 
 async function satShowDetail(sel, fetchNew = true) {
   satSel = sel;
-  const box = $("satDetail");
+  const box = $("satDetail"), page = amsatPage;
   if (!box) return;
   for (const el of document.querySelectorAll(".tl-pass.sel, .satp-list tr.sel")) el.classList.remove("sel");
   for (const el of document.querySelectorAll(`.tl-pass[data-norad="${sel.norad}"], .satp-list tr[data-norad="${sel.norad}"]`)) {
@@ -4814,12 +4880,15 @@ async function satShowDetail(sel, fetchNew = true) {
   }
   if (fetchNew || !satDetail || satDetail.norad !== sel.norad || Math.abs(satDetail.samples[0].t - sel.aos) > 1) {
     box.innerHTML = '<p class="muted">Calculating…</p>';
+    let d;
     try {
-      satDetail = await satFetch(`/api/sat/pass?norad=${sel.norad}&aos=${sel.aos}&los=${sel.los}`);
+      d = await satFetch(`/api/sat/pass?norad=${sel.norad}&aos=${sel.aos}&los=${sel.los}`);
     } catch (e) {
       box.innerHTML = `<p class="error">${escHtml(e.message)}</p>`;
       return;
     }
+    if (satSel !== sel || amsatPage !== page || $("satDetail") !== box) return;     // another pass or page was opened meanwhile
+    satDetail = d;
   }
   renderSatDetail();
 }
@@ -4916,7 +4985,7 @@ function renderSatDetail() {
   // the polar plot with the facts beside it (one table, labels aligned), on PASSES and TRACK alike
   if (track) $("sattPassInfo").textContent = `NORAD ${d.norad} · ${satDay(aos.t)}`;      // the name is above, there without a pass too
   box.innerHTML = `${track ? "" : `<div class="satp-dh"><b>${escHtml(d.name)}</b> <span class="muted">NORAD ${d.norad} · ${satDay(aos.t)}</span>
-    <button class="key small" id="satDetailTrack" data-norad="${d.norad}" title="Open this satellite on the TRACK page (Doppler, rotor); a double click on the pass also turns TRACK on">TRACK</button></div>`}
+    <button class="key small" id="satDetailTrack" data-norad="${d.norad}" data-aos="${aos.t}" title="Open this pass on the TRACK page (Doppler, rotor); a double click on the pass also turns TRACK on">TRACK</button></div>`}
     <div class="satp-dbody satt-plots">${polar}<table class="satp-facts satt-facts">${rows1}${rows2}</table></div>
     ${track ? `<p class="muted small" id="satPolarNote">Red cross: the antenna now. A click on the polar plot turns the antenna there (not while TRACK moves the rotor).</p>`
     : `<div id="amstBox"></div><h4 class="satp-h">Transmitters</h4><div id="satDetailTx"></div>`}`;
@@ -5017,10 +5086,13 @@ setInterval(() => {
 
 let satTrackNorad = Number(recall("satTrackNorad")) || null;
 let satTrackPicked = false;  // chosen by hand (MAP, PASSES): not replaced by the satellite of a running Doppler or rotor
+let satTrackAos = 0;         // AOS of the pass chosen in PASSES (0 = the one the rotor has planned, else the next one)
+const satSamePass = (a, b) => Math.abs(a - b) < 60;     // two AOS of one pass: newer elements move it a little
 
-/** MAP and PASSES: this satellite on the TRACK page; one that is not on the timeline is added to it (SETUP). */
-async function satOpenTrack(norad) {
+/** MAP and PASSES: this satellite (and pass) on the TRACK page; one that is not on the timeline is added to it (SETUP). */
+async function satOpenTrack(norad, aos = 0) {
   satTrackNorad = norad;
+  satTrackAos = aos;
   satTrackPicked = true;
   store("satTrackNorad", norad);
   if (satData && !satData.sats.some((s) => s.norad === norad)) {
@@ -5037,14 +5109,14 @@ async function satOpenTrack(norad) {
   renderSatTab();
 }
 
-// PASSES: a double click on a pass (timeline or list) opens the satellite on TRACK and turns TRACK on (left on when it already tracks it)
+// PASSES: a double click on a pass (timeline or list) opens that pass on TRACK and turns TRACK on (left on when it already tracks that pass)
 $("amsatBody").addEventListener("dblclick", async (e) => {
   const pass = amsatPage === "passes" && e.target.closest(".tl-pass, .satp-list tr[data-norad]");
   if (!pass) return;
-  const norad = Number(pass.dataset.norad);
-  await satOpenTrack(norad);
+  const norad = Number(pass.dataset.norad), aos = Number(pass.dataset.aos);
+  await satOpenTrack(norad, aos);
   satRot = await satFetch("/api/sat/rotor", undefined, rotorBase()).catch(() => satRot);
-  if (!(satRot && satRot.on && satRot.norad === norad)) await satTrackToggle();
+  if (!(satRot && satRot.on && satRot.norad === norad && satRot.pass && satSamePass(satRot.pass.aos, aos))) await satTrackStart();
 });
 let satTx = null;            // /api/sat/transmitters of satTrackNorad
 let satDop = null;           // /api/sat/doppler
@@ -5066,10 +5138,13 @@ async function satTrackPoll() {
   satDopBusy = false;
 }
 
-/** The next (or current) pass of the tracked satellite, for the sky plot. */
+/** The pass shown on TRACK: the one chosen in PASSES, else the one the rotor has planned, else the next (or current) one. */
 function satTrackPass() {
+  if (!satData) return null;
   const now = Date.now() / 1000;
-  return satData && satData.passes.find((p) => p.norad === satTrackNorad && p.los > now);
+  const list = satData.passes.filter((p) => p.norad === satTrackNorad && p.los > now);
+  const aos = satTrackAos || (satRot && satRot.on && satRot.norad === satTrackNorad && satRot.pass ? satRot.pass.aos : 0);
+  return list.find((p) => satSamePass(p.aos, aos)) || list[0];
 }
 
 // line icons of the TRACK blocks (as SDG_ICO, 16 × 16): a satellite with its panels; a pass arching over the horizon
@@ -5296,7 +5371,13 @@ async function satTrackToggle() {
   if (satRot && satRot.on && satRot.norad === satTrackNorad) {
     await satRotSend({ stop: true });
     await rotorPost({ stop: true });
-  } else if (await satRotSend({ start: { norad: satTrackNorad } })) {
+  } else await satTrackStart();
+  renderSatRot();
+}
+
+/** Tracking of the shown satellite from the chosen pass on (without one from the next pass). */
+async function satTrackStart() {
+  if (await satRotSend({ start: { norad: satTrackNorad, aos: satTrackAos } })) {
     if (!(satInfo && satInfo.on && satInfo.control)) await rotorPost({ start: true });
   }
   renderSatRot();
@@ -5934,7 +6015,7 @@ $("amsatBody").addEventListener("mouseout", (e) => {
 
 $("amsatBody").addEventListener("click", (e) => {
   if (e.target.id === "satMapTrack" || e.target.id === "satDetailTrack") {
-    satOpenTrack(Number(e.target.dataset.norad));
+    satOpenTrack(Number(e.target.dataset.norad), Number(e.target.dataset.aos) || 0);
     return;
   }
   if (e.target.id === "satMapCanvas" && satMapData) {
@@ -7587,7 +7668,7 @@ function renderPktStations() {
 function pktMark(s) {
   if (!pktMap || s.lat === undefined) return;
   let mk = pktMarks.get(s.call);
-  const tip = `${s.call}${s.km !== undefined ? ` · ${s.km} km ${s.brg}°` : ""}<br>${escHtml(pktReport(s))}<br>${pktTime(s.last)} UTC`;
+  const tip = `${escHtml(s.call)}${s.km !== undefined ? ` · ${s.km} km ${s.brg}°` : ""}<br>${escHtml(pktReport(s))}<br>${pktTime(s.last)} UTC`;
   if (!mk) {
     mk = L.circleMarker([s.lat, s.lon], { radius: 6, color: "#000", weight: 1, fillColor: s.type === "weather" ? "#6cb8ff" : "#ffd84a", fillOpacity: 1 })
       .bindTooltip(escHtml(s.call), { permanent: true, direction: "right", offset: [6, 0], className: "pkt-label" })
@@ -7836,8 +7917,31 @@ const sondeKmh = (v) => (v == null ? "" : (v * 3.6).toFixed(0));
 const sondeClimb = (v) => (v == null ? "" : `${v > 0 ? "+" : ""}${v.toFixed(1)}`);
 const sondeAlt = (v) => (v == null ? "" : String(Math.round(v)).replace(/\B(?=(\d{3})+$)/g, " "));
 const sondeOld = (s) => Date.now() / 1000 - s.last > SONDE_OLD_S;
+/** No GPS fix: the sonde is heard, but no believable position came for SONDE_FIX_S (or never). */
+const SONDE_FIX_S = 10;
+const sondeNoFix = (s) => !s.encrypted && (s.lat == null || s.last - s.pos_time > SONDE_FIX_S);
+/** Altitude (m) from the air pressure (hPa), standard atmosphere; null without a pressure. The sensor of the M20 reads
+ *  about 4.6 hPa too low (median of 18 logged flights against their GPS above 20 km, 3.3-6.7 hPa): added here. */
+const SONDE_M20_HPA = 4.6;
+function sondeBaro(s) {
+  if (s.pres == null) return null;
+  const p = s.pres + (s.type === "M20" ? SONDE_M20_HPA : 0);
+  if (p <= 0) return null;
+  if (p > 226.32) return 44330.77 * (1 - (p / 1013.25) ** 0.190263);
+  if (p > 54.749) return 11000 + 6341.62 * Math.log(226.32 / p);
+  if (p > 8.6802) return 20000 + 216650 * ((p / 54.749) ** -0.0292713 - 1);
+  return 32000 + (228650 / 2.8) * ((p / 8.6802) ** -0.0819596 - 1);
+}
+/** The altitude shown: from the GPS, without a fix "~" and the one from the pressure (rounded to 100 m). */
+const sondeBaroNow = (s) => (sondeNoFix(s) ? sondeBaro(s) : null);
+function sondeAltTxt(s) {
+  const b = sondeBaroNow(s);
+  return b == null ? sondeAlt(s.alt) : `~${sondeAlt(Math.round(b / 100) * 100)}`;
+}
+const sondeBaroTip = (s) => `No GPS fix: altitude estimated from the air pressure (${s.pres.toFixed(1)} hPa), usually within 0.5 km below 20 km and 1–3 km above 30 km`;
 function sondeState(s) {
   if (sondeOld(s)) return "lost";
+  if (sondeNoFix(s)) return `NO GPS FIX${s.burst ? `, burst ${sondeAlt(s.burst_alt)} m` : ""}`;
   if (s.vv == null) return "no GPS";
   if (s.burst) return s.alt != null && s.alt < 3000 && Math.abs(s.vv) < 1 ? "landed" : `falling, burst at ${sondeAlt(s.burst_alt)} m`;
   if (Math.abs(s.vv) < 1 && (s.alt ?? 0) < 3000) return "on the ground";
@@ -7956,12 +8060,13 @@ function renderSondeTable() {
     `<tr data-serial="${escHtml(s.serial)}" class="${sondeOld(s) ? "old" : ""}"><td>${aisUtc(s.last)}</td><td>${escHtml(s.type)}</td>` +
     `<td class="ser"><a href="#" class="sonde-goto" title="Show on the MAP">${escHtml(s.serial)}</a></td><td>${s.freq_hz ? fmtMHz(s.freq_hz, 3) : ""}</td>` +
     `<td>${s.lat != null ? `<a href="#" class="sonde-goto">${sondePos(s)}</a> <span class="muted">${aisAge(s.pos_time)}</span>` : ""}</td>` +
-    `<td class="num">${sondeAlt(s.alt)}</td><td class="num ${sondeUpDown(s.vv)}">${sondeClimb(s.vv)}</td>` +
-    `<td class="num">${sondeKmh(s.vh)}</td><td class="num">${sondeDir(s.dir)}</td>` +
+    (sondeBaroNow(s) != null ? `<td class="num" title="${sondeBaroTip(s)}">${sondeAltTxt(s)}</td>` : `<td class="num">${sondeAlt(s.alt)}</td>`) +
+    (sondeNoFix(s) ? "<td></td><td></td><td></td>" :      // the old speeds are not true any more
+      `<td class="num ${sondeUpDown(s.vv)}">${sondeClimb(s.vv)}</td><td class="num">${sondeKmh(s.vh)}</td><td class="num">${sondeDir(s.dir)}</td>`) +
     `<td class="num">${s.dist == null ? "" : s.dist.toFixed(1)}</td><td class="num">${s.az == null ? "" : `${Math.round(s.az)}° / ${s.el.toFixed(1)}°`}</td>` +
     `<td class="num" title="${sondeCal(s)}">${s.temp != null ? sondeT(s.temp) : s.cal_n != null && s.type === "RS41" ? `<span class="muted">${s.cal_n}/51</span>` : ""}</td><td class="num">${sondeRh(s.rh)}</td>` +
     `<td class="num">${s.sats ?? ""}</td><td class="num">${s.batt == null ? "" : `${s.batt.toFixed(1)} V`}</td><td class="num">${s.n}</td>` +
-    `<td>${escHtml(sondeState(s))}${s.from_log ? ' <span class="muted" title="Read back from data\\logs\\radiosonde">from log</span>' : ""}${s.subtype ? ` <span class="muted">${escHtml(s.subtype)}</span>` : ""}${s.encrypted ? ' <span class="muted">encrypted</span>' : ""}</td></tr>`).join("");
+    `<td title="${escHtml(sondeState(s))}">${escHtml(sondeState(s))}${s.from_log ? ' <span class="muted" title="Read back from data\\logs\\radiosonde">from log</span>' : ""}${s.subtype ? ` <span class="muted">${escHtml(s.subtype)}</span>` : ""}${s.encrypted ? ' <span class="muted">encrypted</span>' : ""}</td></tr>`).join("");
   if (sondeHistDays && Date.now() - sondeHistAt > 300000) sondeHistSet(sondeHistDays);   // read again every 5 min
   const live = new Set(list.map((s) => s.serial));
   const hist = sondeHist.filter((h) => !live.has(h.serial)).sort((a, b) => b.last - a.last);
@@ -7983,7 +8088,8 @@ function addSondeFrame(f) {
     f.pos_bad ? `position dropped: ${f.pos_bad}` : "", f.encrypted ? "encrypted" : "", f.inverted ? "inverted" : "", f.batt != null ? `batt ${f.batt.toFixed(1)} V` : "",
     f.cal_n != null && f.cal_n < 51 ? `calibration ${f.cal_n}/51` : ""].filter(Boolean).join(" · ");
   tr.innerHTML = `<td title="${escHtml(fmtMHz(f.freq_hz, 4))} MHz">${aisUtc(f.time)}</td><td>${escHtml(f.type)}</td><td class="ser">${escHtml(f.serial || "?")}</td>` +
-    `<td class="num">${f.frame ?? ""}</td><td>${sondePos(f)}</td><td class="num">${sondeAlt(f.alt)}</td>` +
+    `<td class="num">${f.frame ?? ""}</td><td>${sondePos(f)}</td>` +
+    (sondeBaroNow(f) != null ? `<td class="num" title="${sondeBaroTip(f)}">${sondeAltTxt(f)}</td>` : `<td class="num">${sondeAlt(f.alt)}</td>`) +
     `<td class="num ${sondeUpDown(f.vv)}">${sondeClimb(f.vv)}</td><td class="num">${sondeKmh(f.vh)}</td>` +
     `<td class="num">${sondeDir(f.dir)}</td><td class="num">${sondeT(f.temp)}</td><td class="num">${sondeRh(f.rh)}</td>` +
     `<td class="num">${f.sats ?? ""}</td><td class="muted">${escHtml(det)}</td>`;
@@ -8001,17 +8107,21 @@ function sondeIcon(s, sel) {
   return L.divIcon({ className: `sonde-mk ${st}${sel ? " sel" : ""}`, html: svg, iconSize: [22, 22], iconAnchor: [11, 21] });
 }
 
+/** The serial as SondeHub lists it: without the type in front (M20-507-2-03602 -> 507-2-03602). */
+const sondeHubId = (serial) => serial.replace(/^(M10|M20|DFM|LMS6|MRZ|MTS01)-/, "");
+
 function sondePopup(s) {
   const lines = [`<b class="ft8-pop-call">${escHtml(s.serial)}</b> ${escHtml(s.type)}${s.freq_hz ? ` · ${fmtMHz(s.freq_hz, 3)} MHz` : ""}`];
   if (s.lat != null) {
-    lines.push(`${sondeAlt(s.alt)} m · climb ${sondeClimb(s.vv)} m/s · ${sondeKmh(s.vh)} km/h to ${sondeDir(s.dir)}`);
+    if (sondeNoFix(s)) lines.push(sondeBaroNow(s) != null ? `${sondeAltTxt(s)} m from the air pressure (last GPS ${sondeAlt(s.alt)} m)` : `last GPS altitude ${sondeAlt(s.alt)} m`);
+    else lines.push(`${sondeAlt(s.alt)} m · climb ${sondeClimb(s.vv)} m/s · ${sondeKmh(s.vh)} km/h to ${sondeDir(s.dir)}`);
     lines.push(`position ${sondePos(s)} (${aisAge(s.pos_time)} ago)`);
   }
   if (s.temp != null) lines.push(`${s.temp.toFixed(1)} °C${s.rh != null ? ` · RH ${Math.round(s.rh)} %` : ""}`);
   else if (s.cal_n != null && s.type === "RS41") lines.push(`<span class="muted">temperature: calibration ${s.cal_n}/51</span>`);
   if (s.dist != null) lines.push(`${s.dist.toFixed(1)} km, azimuth ${Math.round(s.az)}°, elevation ${s.el.toFixed(1)}°`);
   lines.push(escHtml(sondeState(s)) + (s.max_alt != null ? ` · highest ${sondeAlt(s.max_alt)} m` : ""));
-  lines.push(`last frame ${aisUtc(s.last)} UTC${s.n != null ? ` · ${s.n} frames` : ""} · <a href="https://sondehub.org/${encodeURIComponent(s.serial)}" target="_blank" rel="noopener">SondeHub</a>`);
+  lines.push(`last frame ${aisUtc(s.last)} UTC${s.n != null ? ` · ${s.n} frames` : ""} · <a href="https://sondehub.org/${encodeURIComponent(sondeHubId(s.serial))}" target="_blank" rel="noopener">SondeHub</a>`);
   return lines.join("<br>");
 }
 
@@ -8193,7 +8303,7 @@ async function renderSondeMap() {
     }
     mk.setLatLng([s.lat, s.lon]);
     mk.setIcon(sondeIcon(s, sel));
-    mk.setTooltipContent(`${escHtml(s.serial)}<br>${s.freq_hz ? `${fmtMHz(s.freq_hz, 3)} MHz<br>` : ""}${sondeAlt(s.alt)} m ${sondeClimb(s.vv)}`);
+    mk.setTooltipContent(`${escHtml(s.serial)}<br>${s.freq_hz ? `${fmtMHz(s.freq_hz, 3)} MHz<br>` : ""}${sondeAltTxt(s)} m ${sondeNoFix(s) ? "NO GPS FIX" : sondeClimb(s.vv)}`);
     mk.setPopupContent(sondePopup(s));
   }
   for (const [k, mk] of lay.m) if (!keep.has(k)) { mk.remove(); lay.m.delete(k); }
@@ -8503,7 +8613,7 @@ function renderSondeProfSel(list, shown) {
   const sel = $("sondeProfSel");
   if (document.activeElement === sel) return;
   const opt = (s) => `<option value="${escHtml(s.serial)}"${s.serial === sondeSel ? " selected" : ""}>${escHtml(s.serial)} · ${escHtml(s.type || "")}` +
-    `${s.alt != null ? ` · ${sondeAlt(s.alt)} m` : ""}${s.freq_hz ? ` · ${fmtMHz(s.freq_hz, 3)}` : ""}${s.from_log ? " · log" : ` · ${aisAge(s.last)}`}</option>`;
+    `${sondeAltTxt(s) ? ` · ${sondeAltTxt(s)} m` : ""}${s.freq_hz ? ` · ${fmtMHz(s.freq_hz, 3)}` : ""}${s.from_log ? " · log" : ` · ${aisAge(s.last)}`}</option>`;
   const logged = sondeLogList.filter((l) => !sondes.has(l.serial));
   const html = `<option value=""${shown ? "" : " selected"}>— choose a sonde (or click it on the map) —</option>` +
     (list.length ? `<optgroup label="Heard">${list.map(opt).join("")}</optgroup>` : "") +
@@ -11836,7 +11946,16 @@ function dsdPost(body) {
 
 const dsdTarget = (c) => (!c.tgt ? "-" : c.type === "private" ? `ID ${c.tgt}` : c.type === "group" ? `TG ${c.tgt}` : c.tgt);
 const dsdDuration = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-const dsdEnc = (c) => (c.enc ? ` <span class="type-tag t-enc" title="Encrypted: not decoded, no audio">ENC</span>` : "");
+const dsdEnc = (c) => (c.enc ? ` <span class="type-tag t-enc" title="Encrypted: not decoded${c.data ? "" : ", no audio"}">ENC</span>` : "");
+const DSD_SLOT_TIP = { idle: "idle: the repeater is on the air, nobody talks", voice: "voice call", data: "data transmission, no voice", control: "signalling, no voice" };
+/** DMR: the system (MOTOTRBO, Capacity Plus … with its site and rest channel) and what the two time slots do (dmrsys.py). */
+function dsdSystem(d) {
+  if (!d) return "";
+  const more = [d.net != null && `network ${d.net}`, d.site != null && `site ${d.site}`, d.rest != null && `rest channel LSN ${d.rest}`].filter(Boolean).join(", ");
+  const name = [d.vendor, d.system].filter(Boolean).join(" ");
+  return (name ? `<span class="dsd-sys" title="${escHtml(name + (more ? ": " + more : ""))}">${escHtml(name)}${d.site != null ? ` · site ${escHtml(d.site)}` : ""}</span>` : "") +
+    Object.entries(d.slots || {}).map(([s, v]) => `<span class="dsd-sl ${escHtml(v)}" title="Slot ${s}: ${DSD_SLOT_TIP[v] || escHtml(v)}">${dsdSlot(s)}${escHtml(v)}</span>`).join("");
+}
 // DMR IDs and the national talk groups begin with the country code (MCC, the ITU mobile country code): the first 3
 // digits of a 7-digit ID (BrandMeister / RadioID numbering). Only for the look of the list – an ID may be reused.
 const DSD_MCC = { 202: "GR", 204: "NL", 206: "BE", 208: "FR", 212: "MC", 213: "AD", 214: "ES", 216: "HU", 218: "BA", 219: "HR",
@@ -11876,14 +11995,15 @@ function addDsdCall(c, quiet) {
   if (dsdCalls.length > DSD_MAX_ROWS) dsdCalls.length = DSD_MAX_ROWS;
   const tr = document.createElement("tr");
   tr.className = dsdShort(c) ? "short" : c.enc ? "enc" : "";
-  tr.dataset.k = `${c.proto} ${dsdTarget(c)} ${c.tgt || ""} ${c.src || ""} ${c.alias || ""} ${dsdMcc(c.src)} ${dsdTgName(c.tgt)}`.toUpperCase();
+  tr.dataset.k = `${c.proto} ${dsdTarget(c)} ${c.tgt || ""} ${c.src || ""} ${c.alias || ""} ${dsdMcc(c.src)} ${dsdTgName(c.tgt)}${c.data ? " DATA" : ""}`.toUpperCase();
+  tr.dataset.data = c.data ? "1" : "";
   tr.dataset.tg = c.tgt ? String(c.tgt) : "";
   const dur = Math.min(1, (c.duration || 0) / 120);
   tr.innerHTML = `<td>${new Date(c.time * 1000).toISOString().slice(11, 19)}</td>` +
     `<td class="dsd-f" title="Tune here">${fmtMHz(c.freq_hz, 4)}</td>` +
     `<td>${dsdProto(c.proto)}</td><td>${dsdSlot(c.slot)}</td><td>${dsdTo(c)}</td><td>${dsdFrom(c)}</td>` +
     `<td class="dsd-t"><span>${dsdDuration(c.duration)}</span><i style="width:${(dur * 100).toFixed(0)}%"></i></td>` +
-    `<td class="alias" title="${escHtml(c.alias)}">${dsdAlias(c.alias)}${dsdEnc(c)}</td>`;
+    `<td class="alias" title="${escHtml(c.alias)}">${c.data ? `<span class="type-tag t-data" title="Data transmission, no voice">DATA</span> ${escHtml(c.alias)}` : dsdAlias(c.alias)}${dsdEnc(c)}</td>`;
   tr.dataset.f = c.freq_hz;
   const tb = $("dsdRows");
   tb.prepend(tr);
@@ -11897,6 +12017,7 @@ function dsdRowShown(tr) {
   const q = $("dsdFilter").value.trim().toUpperCase();
   if (q && !tr.dataset.k.includes(q)) return false;
   if (dsdTgPick && tr.dataset.tg !== dsdTgPick) return false;
+  if (tr.dataset.data && $("dsdHideData").checked) return false;
   return !($("dsdHideShort").checked && tr.classList.contains("short"));
 }
 function dsdFilterRows() {
@@ -11907,7 +12028,7 @@ function dsdFilterRows() {
 function renderDsdStats() {
   const tgs = new Map(), srcs = new Set();
   for (const c of dsdCalls) {
-    if (c.tgt && c.type !== "private") { const k = String(c.tgt); tgs.set(k, (tgs.get(k) || 0) + 1); }
+    if (c.tgt && c.type !== "private" && !c.data) { const k = String(c.tgt); tgs.set(k, (tgs.get(k) || 0) + 1); }
     if (c.src) srcs.add(c.src);
   }
   const top = [...tgs].sort((a, b) => b[1] - a[1]).slice(0, 12);
@@ -11915,7 +12036,8 @@ function renderDsdStats() {
   $("dsdTgs").innerHTML = top.map(([tg, n]) => `<button class="dsd-tgb${tg === dsdTgPick ? " on" : ""}" data-tg="${escHtml(tg)}"` +
     ` title="${escHtml(dsdTgName(tg) || "talk group")}: ${n} calls – click to show only these">TG ${escHtml(tg)}<em>${n}</em></button>`).join("") ||
     `<span class="dsd-dim">none yet</span>`;
-  $("dsdSum").textContent = dsdCalls.length ? `${srcs.size} stations · ${dsdCalls.length} calls in the list` : "";
+  const nData = dsdCalls.filter((c) => c.data).length;
+  $("dsdSum").textContent = dsdCalls.length ? `${srcs.size} stations · ${dsdCalls.length - nData} calls${nData ? ` · ${nData} data` : ""} in the list` : "";
 }
 $("dsdTgs").addEventListener("click", (e) => {
   const b = e.target.closest("[data-tg]");
@@ -11927,6 +12049,8 @@ $("dsdTgs").addEventListener("click", (e) => {
 $("dsdFilter").addEventListener("input", dsdFilterRows);
 $("dsdHideShort").checked = recall("dsdHideShort") === "1";
 $("dsdHideShort").addEventListener("change", () => { store("dsdHideShort", $("dsdHideShort").checked ? "1" : ""); dsdFilterRows(); });
+$("dsdHideData").checked = recall("dsdHideData") === "1";
+$("dsdHideData").addEventListener("change", () => { store("dsdHideData", $("dsdHideData").checked ? "1" : ""); dsdFilterRows(); });
 // a click on the frequency of a call tunes the VFO there (the mode stays DSD)
 $("dsdRows").addEventListener("click", (e) => {
   const td = e.target.closest("td.dsd-f"), tr = td && td.parentElement;
@@ -11971,6 +12095,7 @@ function renderDsd(s) {
   if (document.activeElement !== $("dsdSlot")) $("dsdSlot").value = i.slot;
   $("dsdInfo").innerHTML = (i.proto ? `<span class="dsd-sig on">● SIGNAL</span>${dsdProto(i.proto)}` : `<span class="dsd-sig">○ no digital signal</span>`) +
     (i.cc != null ? `<span class="dsd-ccode" title="DMR colour code of the repeater">CC ${i.cc}</span>` : "") +
+    dsdSystem(i.dmr) +
     // AFC: the offset of the signal measured in the last call; a correction made is shown for a while
     (i.afc_fix != null ? `<span class="dsd-afc fix" title="AFC retuned the VFO by ${i.afc_fix} Hz onto the signal">AFC ${i.afc_fix > 0 ? "+" : "−"}${Math.abs(i.afc_fix)} Hz ✓</span>`
       : i.afc_hz != null ? `<span class="dsd-afc${Math.abs(i.afc_hz) >= 120 ? " off" : ""}" title="Offset of the signal from the tuned frequency, measured in the last call${i.afc ? "" : " (AFC off: not corrected)"}">offset ${i.afc_hz > 0 ? "+" : i.afc_hz < 0 ? "−" : ""}${Math.abs(i.afc_hz)} Hz</span>` : "") +
@@ -12511,7 +12636,7 @@ function setSubOpened(name) {
   if (name === "" && !document.querySelector('[data-set-panel="cmty"]').hidden) setTimeout(cmtySetStart);   // COMMUNITY (community.js)
   if (name === "" && !document.querySelector('[data-set-panel="wx"]').hidden) setTimeout(wxSetStart);   // WEATHER (wxset.js)
   if (name === "" && !document.querySelector('[data-set-panel="spy"]').hidden) setTimeout(spyStart);   // SPYSERVER (spyshare.js)
-  if (name.startsWith("rig:")) setTimeout(() => { if (!rigTimer) rigSetStart(); });   // FT-897 › CAT / FT8 / AUDIO (rig.js): loaded when opened, not on each sub-page
+  if (name.startsWith("rig:")) setTimeout(() => { if (!rigTimer) rigSetStart(); });   // FT-897 (rig.js): loaded when opened, not on each sub-page
   if (name.startsWith("cal:")) setTimeout(() => { if (typeof hcOpened === "function") hcOpened(name); });   // CALENDAR › METEORS / CONTESTS (hamcal.js)
   if (name === "" && !document.querySelector('[data-set-panel="src"]').hidden) setTimeout(srcsStart);  // SDR SOURCES
 }
@@ -12631,7 +12756,7 @@ for (const b of document.querySelectorAll("[data-set-sub]")) {
   if (logsSub && document.querySelector(`[data-set-sub="${logsSub}"]`)) showSetSub(logsSub);
   const dbgSub = recall("setSub_dbg");
   if (dbgSub && document.querySelector(`[data-set-sub="${dbgSub}"]`)) showSetSub(dbgSub);
-  const rigSub = recall("setSub_rig");   // SETTINGS › FT-897 › CAT / FT8 / AUDIO
+  const rigSub = recall("setSub_rig") === "rig:audio" ? "rig:mic" : recall("setSub_rig");   // SETTINGS › FT-897 (AUDIO until 1.6beta5: MIC)
   if (rigSub && document.querySelector(`[data-set-sub="${rigSub}"]`)) showSetSub(rigSub);
   const calSub = recall("setSub_cal");   // SETTINGS › CALENDAR › METEORS / CONTESTS
   if (calSub && document.querySelector(`[data-set-sub="${calSub}"]`)) showSetSub(calSub);
@@ -12892,7 +13017,7 @@ const RC_LINKS = [
 const RC_LINK_NAME = Object.fromEntries(RC_LINKS.map((s) => [s.k, s.name]));
 /** Connected? Unknown links (no answer from the rotor yet) count as connected: the server decides then. */
 const rcLinkOn = (k) => !(rotorInfo && rotorInfo.links && rotorInfo.links[k] === false);
-let rcPage = ["conn", "set"].includes(recall("rcPage")) ? "set" : "map";   // CONNECTION is a part of SETTINGS since 1.0beta2
+let rcPage = ["conn", "set"].includes(recall("rcPage")) ? "set" : recall("rcPage") === "find" ? "find" : "map";   // CONNECTION is a part of SETTINGS since 1.0beta2
 
 /** Great circle from a to b: [initial azimuth 0–360, distance km]. */
 function rcBearing(a, b) {
@@ -13221,6 +13346,7 @@ function rcShowPage() {
   }
   $("rcMapBox").hidden = rcPage !== "map";
   $("rcSetBox").hidden = rcPage !== "set";
+  $("rcFindBox").hidden = rcPage !== "find";     // FIND_ME (findme.js)
   for (const el of $("rotPane").querySelectorAll(".rc-map-only")) el.hidden = rcPage !== "map";
 }
 $("rcPages").addEventListener("click", (e) => {
@@ -13425,8 +13551,34 @@ async function loadMems() {
 // MEMORIES tab: the memory editor (CHANNELS, GROUPS, IMPORT, EXPORT; by Brano, brjanicek). A click on a row of CHANNELS
 // recalls the channel, so the table is also the list to tune from.
 // DAB: the channel of the memory is recalled (DAB on with it); DSD: the digital voice mode. Both have a fixed width.
-const MEM_MODES = ["AM", "FM", "WFM", "LSB", "USB", "CW", "DAB", "DSD", "DRM"];
-const MEM_FIXED_BW = { DAB: 1536000, DSD: 12500, DRM: 10000 };
+const MEM_MODES = ["AM", "FM", "WFM", "LSB", "USB", "CW", "DAB", "DSD", "DRM", "FREEDV"];
+// Tone of an FM memory (memories.py "tone"): "88.5" = CTCSS (TSQ-C), "023N" / "023I" = DCS (TSQ-D), "" = none;
+// " TX" after it = the tone is only sent (tsq_tx)
+const memToneBase = (t) => (t || "").replace(" TX", "");
+const memToneName = (t) => (!t ? "" : (/[NI]$/.test(memToneBase(t)) ? `DCS ${memToneBase(t)}` : `CTCSS ${memToneBase(t)} Hz`) +
+  (t.endsWith(" TX") ? ", only sent (TX)" : ", sent and needed to hear (RX + TX)"));
+const memToneNow = () => { const t = !st || st.dab || st.mode !== "FM" ? "" : st.ctcss ? ctcssText(ctcssHz(st)) : st.dcs ? dcsCode(st) : ""; return t && st.tsq_tx ? t + " TX" : t; };
+/** A tone as typed in the lists of IMPORT / EXPORT -> as it is stored; null = not a tone. */
+function memToneTyped(text) {
+  const m = String(text || "").trim().toUpperCase().replace(",", ".").match(/^(.*?)\s*(TX)?$/);
+  if (!m[1]) return m[2] ? null : "";
+  const t = /^\d+(\.\d+)?$/.test(m[1]) ? CTCSS_TONES.map(ctcssText).find((x) => Number(x) === Number(m[1]))
+    : /^\d{3}[NI]$/.test(m[1]) && DCS_CODES.includes(m[1].slice(0, 3)) ? m[1] : null;
+  return t ? t + (m[2] ? " TX" : "") : null;
+}
+const memToneOpts = (cur) => `<option value="">none</option><optgroup label="CTCSS, Hz">` +
+  CTCSS_TONES.map(ctcssText).map((t) => `<option${t === cur ? " selected" : ""}>${t}</option>`).join("") + `</optgroup><optgroup label="DCS">` +
+  DCS_CODES.flatMap((c) => [c + "N", c + "I"]).map((t) => `<option${t === cur ? " selected" : ""}>${t}</option>`).join("") + "</optgroup>";
+$("medTones").innerHTML = [...CTCSS_TONES.map(ctcssText), ...DCS_CODES.map((c) => c + "N")].flatMap((t) => [t, t + " TX"]).map((t) => `<option value="${t}">`).join("");
+/** The tone squelch keys as the recalled FM memory has them (no tone = both off). */
+function memSetTone(m) {
+  if (m.mode !== "FM" || m.tone === undefined) return;   // undefined: a server from before the field
+  const t = memToneBase(m.tone), tsq_tx = m.tone.endsWith(" TX");
+  if (!t) { if (st.ctcss || st.dcs || st.tsq_tx) setTsq({ ctcss: false, dcs: false, tsq_tx }); }
+  else if (/[NI]$/.test(t)) setTsq({ dcs: true, dcs_code: t, tsq_tx });
+  else setTsq({ ctcss: true, ctcss_hz: Number(t), tsq_tx });
+}
+const MEM_FIXED_BW = { DAB: 1536000, DSD: 12500, DRM: 10000, FREEDV: 2700 };
 let dabChannelList = [];     // [[channel, centre Hz]] from /api/state
 
 /** id -> names of the other memories on the same frequency (within 50 Hz) and mode, or the same DAB channel. */
@@ -13516,6 +13668,7 @@ async function recallMem(m) {
   renderControls();
   tune(m.freq_hz);
   send({ mode: m.mode, bandwidth: m.bw });
+  memSetTone(m);
   if (m.decoder) memStartDecoder(m.decoder);
   memStartRecord(m);
   markActiveMem();
@@ -13627,14 +13780,14 @@ $("medSaveCur").addEventListener("click", () => {   // the tuned frequency, mode
   const dabName = st.dab ? ["DAB", st.dab_channel, dabLastInfo.ensemble].filter(Boolean).join(" ") : "";
   const group = $("medGroup").value && $("medGroup").value !== NO_GROUP ? $("medGroup").value : "";
   memOpenEditor({ name: dabName || `${fmtKHz(st.tune_hz, 2)} kHz ${st.mode}`, groups: group ? [group] : [],
-    freq_hz: st.tune_hz, ...memCurMode(), ...(st.dab ? { dab_channel: st.dab_channel } : {}) });
+    freq_hz: st.tune_hz, ...memCurMode(), tone: memToneNow(), ...(st.dab ? { dab_channel: st.dab_channel } : {}) });
 });
 
 // ---------- memory editor (MEM → ✎ EDITOR): channels, groups with notes, import and export with a list ----------
 
 const RECORD_NAMES = { off: "OFF", on: "ON", sq: "SQ", asq: "ASQ" };   // RECORD of a memory: recording at recall
 const DECODER_NAMES = { "": "—", ft8: "FT8", wefax: "WEFAX", cw: "CW", rtty: "RTTY", sstv: "SSTV", packet: "PACKET", pocsag: "POCSAG", sonde: "SONDE",
-  acars: "ACARS", vdl2: "VDL2", hfdl: "HFDL", ais: "AIS", adsb: "ADS-B", ism: "ISM", navtex: "NAVTEX", cellscan: "CELLS", gnss: "GPS" };
+  acars: "ACARS", vdl2: "VDL2", hfdl: "HFDL", ais: "AIS", adsb: "ADS-B", ism: "ISM", navtex: "NAVTEX", cellscan: "CELLS", gnss: "GPS", lrpt: "METEOR-M", tetra: "TETRA" };
 const NO_GROUP = "\u0000none";   // value of "(no group)" in the group filters
 let memGroupList = [];           // [{name, note, count}] from /api/memory_groups
 let medTab = recall("medTab") || "channels";
@@ -13799,6 +13952,7 @@ const MED_COLS = [   // [key, header, class of the column (its fixed width), com
   ["freq", "Frequency", "c-freq num", (a, b) => a.freq_hz - b.freq_hz],
   ["mode", "Mode", "c-mode", (a, b) => (a.dab_channel ? "DAB" : a.mode).localeCompare(b.dab_channel ? "DAB" : b.mode)],
   ["bw", "BW", "c-bw num", (a, b) => a.bw - b.bw],
+  ["tone", "Tone", "c-tone num", (a, b) => (a.tone || "~").localeCompare(b.tone || "~", "en", { numeric: true })],
   ["decoder", "Decoder", "c-dec", (a, b) => (a.decoder || "~").localeCompare(b.decoder || "~")],
   ["record", "Rec", "c-rec", (a, b) => RECORD_ORDER.indexOf(a.record || "off") - RECORD_ORDER.indexOf(b.record || "off")],
   ["groups", "Groups", "c-groups", null],
@@ -13893,6 +14047,7 @@ function renderMedChannels() {
         `<td class="num mono">${fmtMemFreq(m.freq_hz)}</td>` +
         `<td class="mode">${m.dab_channel ? `DAB ${escHtml(m.dab_channel)}` : m.mode}</td>` +
         `<td class="num mono">${fmtBw(m.bw)}</td>` +
+        `<td class="num mono" title="${escHtml(memToneName(m.tone))}">${escHtml(m.tone || "")}</td>` +
         `<td title="${escHtml(dec)}">${escHtml(dec)}</td>` +
         `<td class="med-rec${m.record && m.record !== "off" ? " on" : ""}">${escHtml(rec)}</td>` +
         `<td class="groups" title="${escHtml(groups.join(", "))}">${groups.map((g) => `<span class="chip">${escHtml(g)}</span>`).join("")}</td>` +
@@ -14127,7 +14282,7 @@ function medOpenForm(m, template) {
   medFormDirty = false;
   const f = $("medForm");
   const src = m || template || { name: "", groups: $("medGroup").value && $("medGroup").value !== NO_GROUP ? [$("medGroup").value] : [],
-    freq_hz: st ? st.tune_hz : 0, ...memCurMode(), ...(st && st.dab ? { dab_channel: st.dab_channel } : {}), decoder: "", record: "off", note: "", color: "", tag: true, fav: false };
+    freq_hz: st ? st.tune_hz : 0, ...memCurMode(), ...(st && st.dab ? { dab_channel: st.dab_channel } : {}), tone: memToneNow(), decoder: "", record: "off", note: "", color: "", tag: true, fav: false };
   f.elements.mode.innerHTML = MEM_MODES.map((x) => `<option>${x}</option>`).join("");
   f.elements.decoder.innerHTML = Object.entries(DECODER_NAMES).map(([k, v]) => `<option value="${k}">${k ? v : "none"}</option>`).join("");
   f.elements.dab.innerHTML = `<option value="">—</option>` + dabChannelList.map(([n, hz]) => `<option value="${escHtml(n)}">${escHtml(n)} · ${fmtMHz(hz, 3)} MHz</option>`).join("");
@@ -14135,6 +14290,8 @@ function medOpenForm(m, template) {
   f.elements.freq.value = src.freq_hz == null ? "" : fmtMHz(src.freq_hz, 6);
   f.elements.mode.value = src.dab_channel ? "DAB" : src.mode;
   f.elements.bw.value = kHzText(src.bw);
+  f.elements.tone.innerHTML = memToneOpts(memToneBase(src.tone));
+  f.elements.tonetx.value = !src.tone || src.tone.endsWith(" TX") ? " TX" : "";
   f.elements.decoder.value = src.decoder || "";
   f.elements.record.innerHTML = Object.entries(RECORD_NAMES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
   f.elements.record.value = src.record || "off";
@@ -14189,6 +14346,9 @@ function medFormModeFields() {
     const hz = (dabChannelList.find(([n]) => n === f.elements.dab.value) || [])[1];
     if (hz) f.elements.freq.value = fmtMHz(hz, 6);
   }
+  f.elements.tone.disabled = mode !== "FM";
+  if (mode !== "FM") f.elements.tone.value = "";
+  f.elements.tonetx.disabled = !f.elements.tone.value;
   f.elements.bw.disabled = !!MEM_FIXED_BW[mode];
   if (MEM_FIXED_BW[mode]) f.elements.bw.value = kHzText(MEM_FIXED_BW[mode]);
 }
@@ -14220,7 +14380,7 @@ $("medForm").addEventListener("input", (e) => {
   medFormDirty = true;
   if ((e.target === f.elements.lat || e.target === f.elements.lon) && medMap) medMapShow(false);
   if (e.target === f.elements.color) medFormColor = e.target.value;
-  if (e.target === f.elements.dab || e.target === f.elements.mode) medFormModeFields();
+  if ([f.elements.dab, f.elements.mode, f.elements.tone].includes(e.target)) medFormModeFields();
   if ([f.elements.freq, f.elements.mode, f.elements.dab].includes(e.target)) medFormDupNote();
 });
 $("medForm").addEventListener("change", (e) => {
@@ -14262,7 +14422,7 @@ $("medForm").addEventListener("submit", async (e) => {
   if (!dab && !freq) return err("Enter a frequency, e.g. 145.5 or 7100k.");
   if (!(bw > 0)) return err("Enter the bandwidth in kHz.");
   const isNew = medEditId === "new";
-  const body = { name: f.elements.name.value.trim(), groups: medFormGroups, mode: f.elements.mode.value, bw: Math.round(bw),
+  const body = { name: f.elements.name.value.trim(), groups: medFormGroups, mode: f.elements.mode.value, bw: Math.round(bw), tone: f.elements.tone.value && f.elements.tone.value + f.elements.tonetx.value,
     decoder: f.elements.decoder.value, record: f.elements.record.value, note: f.elements.note.value.trim(), color: medFormColor, tag: f.elements.tag.checked,
     fav: f.elements.fav.checked, lat: f.elements.lat.value.trim() || null, lon: f.elements.lon.value.trim() || null,
     ...(dab ? { dab_channel: dab } : { freq_hz: Math.round(freq), ...(isNew ? {} : { dab_channel: null }) }) };
@@ -14396,7 +14556,7 @@ function medRow(m) {
   const bw = num(m.bw);
   const r = { name: String(m.name ?? ""), freq: Number.isFinite(hz) ? fmtMHz(hz, 6) : String(m.freq_hz ?? ""),
     mode: m.dab_channel ? "DAB" : String(m.mode || "").toUpperCase(), bw: Number.isFinite(bw) ? kHzText(bw) : String(m.bw ?? ""),
-    decoder: m.decoder || "", record: String(m.record || "off").toLowerCase(), groups: (Array.isArray(m.groups) ? m.groups : m.group ? [m.group] : []).filter(Boolean).join(" | "),
+    tone: m.tone || "", decoder: m.decoder || "", record: String(m.record || "off").toLowerCase(), groups: (Array.isArray(m.groups) ? m.groups : m.group ? [m.group] : []).filter(Boolean).join(" | "),
     note: m.note || "", color: m.color || "", tag: m.tag !== false && m.tag !== "0", fav: !!m.fav, dab: m.dab_channel || "",
     lat: m.lat ?? "", lon: m.lon ?? "", sel: true, err: m.error || "" };
   if (r.mode === "DAB") medRowModeChanged(r, false);   // a DAB entry without a channel: the channel at its frequency
@@ -14420,7 +14580,9 @@ function medRowEntry(r) {
   if (!dab && !hz) throw new Error("bad frequency");
   if (!MEM_MODES.includes(r.mode)) throw new Error("unknown mode");
   if (!(bw > 0)) throw new Error("bad bandwidth");
-  return { name: r.name.trim(), groups: r.groups.split("|").map((g) => g.trim()).filter(Boolean), mode: r.mode, bw: Math.round(bw),
+  const tone = r.mode === "FM" ? memToneTyped(r.tone) : "";
+  if (tone === null) throw new Error("unknown tone");
+  return { name: r.name.trim(), groups: r.groups.split("|").map((g) => g.trim()).filter(Boolean), mode: r.mode, bw: Math.round(bw), tone,
     decoder: r.decoder, record: r.record, note: r.note.trim(), color: r.color, tag: r.tag, fav: r.fav,
     lat: medCoord(r.lat), lon: medCoord(r.lon),
     ...(dab ? { dab_channel: dab } : {}), ...(hz ? { freq_hz: Math.round(hz) } : {}) };   // DAB: the frequency is the centre of the channel
@@ -14470,6 +14632,7 @@ function medEditCells(r, i, extra = "") {
     `<td><select data-f="mode">${MEM_MODES.map((x) => `<option${x === r.mode ? " selected" : ""}>${x}</option>`).join("")}` +
     `${MEM_MODES.includes(r.mode) ? "" : `<option selected value="${escHtml(r.mode)}">${escHtml(r.mode) || "?"}</option>`}</select></td>` +
     `<td><input data-f="bw" class="mono short" value="${escHtml(r.bw)}"></td>` +
+    `<td><input data-f="tone" class="mono short" list="medTones" value="${escHtml(r.tone)}"${r.mode === "FM" ? "" : " disabled"}></td>` +
     `<td><select data-f="decoder">${Object.entries(DECODER_NAMES).map(([k, v]) => `<option value="${k}"${k === r.decoder ? " selected" : ""}>${v}</option>`).join("")}</select></td>` +
     `<td><select data-f="record">${Object.entries(RECORD_NAMES).map(([k, v]) => `<option value="${k}"${k === r.record ? " selected" : ""}>${v}</option>`).join("")}${r.record in RECORD_NAMES ? "" : `<option selected value="${escHtml(r.record)}">${escHtml(r.record) || "?"}</option>`}</select></td>` +
     `<td><input data-f="groups" value="${escHtml(r.groups)}" title="Several groups: A | B"></td>` +
@@ -14477,7 +14640,7 @@ function medEditCells(r, i, extra = "") {
 }
 
 const MED_EDIT_HEAD = `<th class="c-name">Name</th><th class="c-freq">Frequency, MHz</th><th class="c-mode">Mode</th><th class="c-bw">BW, kHz</th>` +
-  `<th class="c-dec">Decoder</th><th class="c-rec">Rec</th><th class="c-groups">Groups (A | B)</th><th class="c-note">Note</th>`;
+  `<th class="c-tone" title="CTCSS 88.5 or DCS 023N; TX after it = only sent, the receiver is not muted without it">Tone</th><th class="c-dec">Decoder</th><th class="c-rec">Rec</th><th class="c-groups">Groups (A | B)</th><th class="c-note">Note</th>`;
 
 // Columns of the tables have fixed widths: a text that does not fit is cut, its whole value is the tooltip.
 document.addEventListener("mouseover", (e) => {
@@ -14503,11 +14666,44 @@ function medBindEditList(table, list, after) {
       medRowModeChanged(r);
       tr.querySelector("[data-freqcell]").innerHTML = medFreqCell(r);
       tr.querySelector("[data-f=bw]").value = r.bw;
+      if (r.mode !== "FM") r.tone = tr.querySelector("[data-f=tone]").value = "";
+      tr.querySelector("[data-f=tone]").disabled = r.mode !== "FM";
     }
     after(r, tr, f);
   };
   table.addEventListener("input", onEdit);
   table.addEventListener("change", onEdit);
+}
+
+// Pages of the lists of IMPORT and EXPORT: a row has about 10 fields, so fewer rows than in CHANNELS are drawn at once.
+// The keys, the ticks in the header, IMPORT and DOWNLOAD work with the whole list, not only with the shown page.
+const MED_EDIT_PAGE = 100;
+/** The shown page of a list as [[row, its index in the list]], its ◀ ▶ keys updated; list = medImp or medExp. */
+function medEditPage(list, pager) {
+  const total = list.rows.length, pages = Math.max(1, Math.ceil(total / MED_EDIT_PAGE));
+  list.page = Math.min(Math.max(0, list.page || 0), pages - 1);
+  const a = list.page * MED_EDIT_PAGE, b = Math.min(total, a + MED_EDIT_PAGE);
+  pager.hidden = pages <= 1;
+  const info = pager.querySelector(".med-pageinfo");
+  info.textContent = `${a + 1}–${b} / ${total}`;
+  info.title = `Rows ${a + 1}–${b} of ${total}, page ${list.page + 1} of ${pages}. The keys and IMPORT / DOWNLOAD work with all pages`;
+  pager.querySelector("[data-page='-1']").disabled = list.page <= 0;
+  pager.querySelector("[data-page='1']").disabled = list.page >= pages - 1;
+  return list.rows.slice(a, b).map((r, i) => [r, a + i]);
+}
+/** The page with the first ticked row that has an error, so that it is seen. */
+function medEditPageOfError(list) {
+  const i = list.rows.findIndex((r) => r.sel && r.err);
+  if (i >= 0) list.page = Math.floor(i / MED_EDIT_PAGE);
+}
+for (const [id, list, table, draw] of [["medImpPager", medImp, "medImpTable", () => renderMedImport()], ["medExpPager", medExp, "medExpTable", () => renderMedExport()]]) {
+  $(id).addEventListener("click", (e) => {
+    const b = e.target.closest("[data-page]");
+    if (!b || b.disabled) return;
+    list.page += Number(b.dataset.page);
+    draw();
+    $(table).closest(".med-table-wrap").scrollTop = 0;
+  });
 }
 
 // ----- IMPORT -----
@@ -14520,11 +14716,11 @@ function renderMedImport() {
     `<label class="chip-check" data-gi="${i}"><input type="checkbox" data-gf="sel" ${g.sel ? "checked" : ""}> ${escHtml(g.name)}` +
     `<input data-gf="note" value="${escHtml(g.note)}" placeholder="note" maxlength="200"></label>`).join("");
   let html = `<thead><tr><th class="c-chk"><input type="checkbox" data-selall ${rows.length && rows.every((r) => r.sel) ? "checked" : ""}></th>${MED_EDIT_HEAD}<th class="c-status">Status</th></tr></thead><tbody>`;
-  rows.forEach((r, i) => {
+  medEditPage(medImp, $("medImpPager")).forEach(([r, i]) => {
     const dup = medRowDup(r);
     html += medEditCells(r, i, `<td class="status" data-status>${medImpStatus(r, dup)}</td>`);
   });
-  if (!rows.length) html += `<tr><td colspan="10" class="mem-empty">Load an SDR# folder or a file (JSON, CSV, frequencies.xml).</td></tr>`;
+  if (!rows.length) html += `<tr><td colspan="11" class="mem-empty">Load an SDR# folder or a file (JSON, CSV, frequencies.xml).</td></tr>`;
   $("medImpTable").innerHTML = html + "</tbody>";
   medImpCount(dupCount);
 }
@@ -14606,7 +14802,7 @@ $("medImpGo").addEventListener("click", async () => {
   for (const r of chosen) {
     try { entries.push(medRowEntry(r)); } catch (e) { r.err = e.message; bad++; }
   }
-  if (bad) { renderMedImport(); medMsg(`${bad} selected channel${bad === 1 ? " has" : "s have"} an error: correct ${bad === 1 ? "it" : "them"} or untick ${bad === 1 ? "it" : "them"}.`, true); return; }
+  if (bad) { medEditPageOfError(medImp); renderMedImport(); medMsg(`${bad} selected channel${bad === 1 ? " has" : "s have"} an error: correct ${bad === 1 ? "it" : "them"} or untick ${bad === 1 ? "it" : "them"}.`, true); return; }
   const r = await memApi("/api/memories/import_entries", { entries, groups: medImp.groups.filter((g) => g.sel).map(({ name, note }) => ({ name, note })) });
   if (!r.ok) { medMsg(r.error, true); return; }
   medImp.rows = medImp.rows.filter((x) => !x.sel);
@@ -14654,7 +14850,7 @@ function renderMedExport() {
     `<th class="inc c-inc"><label title="Export the note of every channel"><input type="checkbox" data-all="inNote" ${all("inNote") ? "checked" : ""}> note</label></th>` +
     `<th class="inc c-incloc"><label title="Export the location (LAT / LON) of every channel"><input type="checkbox" data-all="inLoc" ${all("inLoc") ? "checked" : ""}> LAT/LON</label></th>` +
     `<th class="c-del"></th></tr></thead><tbody>`;
-  rows.forEach((r, i) => {
+  medEditPage(medExp, $("medExpPager")).forEach(([r, i]) => {
     html += medEditCells(r, i,
       `<td class="inc"><label><input type="checkbox" data-f="inColor" ${r.inColor ? "checked" : ""}><span class="swatch" style="--c:${r.color || MEM_COLOR}"></span></label></td>` +
       `<td class="inc"><label><input type="checkbox" data-f="inTag" ${r.inTag ? "checked" : ""}> ${r.tag ? "on" : "off"}</label></td>` +
@@ -14662,7 +14858,7 @@ function renderMedExport() {
       `<td class="inc" title="${escHtml(String(r.lat ?? "") && `${r.lat}, ${r.lon}`)}"><label><input type="checkbox" data-f="inLoc" ${r.inLoc ? "checked" : ""}> ${String(r.lat ?? "") !== "" ? "✓" : "—"}</label></td>` +
       `<td><button class="key small" data-del title="Remove from the list">×</button></td>`);
   });
-  if (!rows.length) html += `<tr><td colspan="14" class="mem-empty">Add groups, the starred channels or all of them above, or tick channels in CHANNELS and press ⇩ TO EXPORT.</td></tr>`;
+  if (!rows.length) html += `<tr><td colspan="15" class="mem-empty">Add groups, the starred channels or all of them above, or tick channels in CHANNELS and press ⇩ TO EXPORT.</td></tr>`;
   $("medExpTable").innerHTML = html + "</tbody>";
   medExpCountNote();
 }
@@ -14728,14 +14924,14 @@ $("medExpGo").addEventListener("click", () => {
       out.push(e);
     } catch (err) { r.err = err.message; bad++; }
   }
-  if (bad) { renderMedExport(); medMsg(`${bad} channel${bad === 1 ? " has" : "s have"} an error (marked red): correct or untick.`, true); return; }
+  if (bad) { medEditPageOfError(medExp); renderMedExport(); medMsg(`${bad} channel${bad === 1 ? " has" : "s have"} an error (marked red): correct or untick.`, true); return; }
   const fmt = $("medExpFormat").value;
   const name = ($("medExpName").value.trim() || "radimcom-memories").replace(/[^\w.-]+/g, "_");
   let blob;
   if (fmt === "csv") {
-    const cols = ["name", "frequency_hz", "mode", "bandwidth_hz", "groups", "decoder", "record", "dab_channel", "favourite", "note", "color", "show_tag", "lat", "lon"];
+    const cols = ["name", "frequency_hz", "mode", "bandwidth_hz", "groups", "decoder", "record", "dab_channel", "favourite", "note", "color", "show_tag", "lat", "lon", "tone"];
     const lines = [cols.join(";")].concat(out.map((e) => [e.name, e.freq_hz ?? "", e.mode, e.bw, e.groups.join("|"), e.decoder, e.record,
-      e.dab_channel || "", e.fav ? 1 : 0, e.note ?? "", e.color ?? "", e.tag === undefined ? "" : e.tag ? 1 : 0, e.lat ?? "", e.lon ?? ""].map(csvCell).join(";")));
+      e.dab_channel || "", e.fav ? 1 : 0, e.note ?? "", e.color ?? "", e.tag === undefined ? "" : e.tag ? 1 : 0, e.lat ?? "", e.lon ?? "", e.tone ?? ""].map(csvCell).join(";")));
     blob = new Blob(["﻿" + lines.join("\r\n") + "\r\n"], { type: "text/csv" });   // BOM: Excel reads it as UTF-8
   } else {
     const groups = [...new Set(out.flatMap((e) => e.groups))].sort().map((g) =>
@@ -14796,8 +14992,11 @@ function onStatus(s) {
   navtexStatus(s);
   cellscanStatus(s);
   gnssStatus(s);     // DECODERS › GPS (static/gnss.js)
+  tetraStatus(s);    // DECODERS › TETRA (static/tetra.js)
+  lrptStatus(s);     // DECODERS › METEOR-M (static/lrpt.js)
   atcStatus(s);      // AUDIO › ATC key (static/atc.js)
   drmStatus(s);      // DRM mode: the DRM tab and the AD (static/drm.js)
+  fdvStatus(s);      // FREEDV mode likewise (static/freedv.js)
   mtStatus(s);
   decBandsMark(s);
   $("wefaxOn").checked = s.wefax;
@@ -14945,6 +15144,7 @@ function connectEvents(v) {
     addFt8(d, true);
     renderFt8Info(`cycle ${ft8Cycle} · ${ft8Count} messages`);
   });
+  on("ft8clear", () => $("ft8Clear").click());       // FT8 <-> LQ8: the decodes of the other mode go
   on("wefaxnew", (d) => wefaxReset(d.id, d.width));
   on("wefaxrow", (d) => { if (d.id === wfx.id) wefaxAddRow(d.row); });
   on("wefaxtrim", (d) => { if (d.id === wfx.id) wefaxTrim(d.rows); });
@@ -14970,6 +15170,7 @@ function connectEvents(v) {
   on("packetspec", drawPktSpec);
   on("dsdcall", (c) => { addDsdCall(c); if (bodyTab !== "dsd") $("dsdTabDot").hidden = false; });
   on("drm", drmAdd);   // DRM: a station / text message heard (static/drm.js)
+  on("freedv", fdvAdd);   // FREEDV: an over heard (static/freedv.js)
   on("acars", (m) => { acarsReceive(m); decActivity(st && st.vdl2 ? "vdl2" : "acars"); });
   on("cpdlc", (c) => { if (c.imi === "ATN") { addAtn(c, true); decActivity("vdl2"); } });   // others come inside "acars"
   on("ft8", () => decActivity("ft8"));
@@ -15007,7 +15208,12 @@ function connectEvents(v) {
   on("navtexstate", (i) => navtexState(i));
   on("cellscan", (c) => { cellscanAdd(c); decActivity("cellscan"); });
   on("cellscanstate", (i) => cellscanState(i));
+  on("tetra", (i) => tetraState(i));                                      // DECODERS › TETRA (tetra.js)
+  on("tetracells", (l) => tetraCells(l));
+  on("tetracall", (c) => { tetraCall(c); decActivity("tetra"); });
+  on("tetrasds", (m) => { tetraSds(m); decActivity("tetra"); });
   on("gnss", (i) => gnssState(i));   // DECODERS › GPS: the state once a second (gnss.js)
+  on("lrpt", (i) => lrptState(i));   // DECODERS › METEOR-M: the state once a second (lrpt.js)
   on("atc", (d) => atcText(d));   // ATC speech to text (atc.js)
   on("meteor", (d) => { mtEvent(d); if (d.kind !== "plane") decActivity("meteor"); });
   on("wsprcycle", (d) => { wsprInfo(st, d.info); wsprProg = { ...wsprProg, ...d }; renderWsprProg(); });
@@ -15096,7 +15302,7 @@ function renderVfoAnns(row, s) {
   agc.classList.toggle("clip", smart && adcClip(s).over);
   a("sp").classList.toggle("on", !!s.spur_on);
   a("alc").classList.toggle("on", ["AM", "LSB", "USB", "CW"].includes(s.mode) && s.audio_agc !== false);
-  a("afi").classList.toggle("on", s.mode !== "WFM" && s.mode !== "DSD" && s.mode !== "DRM" && !!s.afi);
+  a("afi").classList.toggle("on", !["WFM", "DSD", "DRM", "FREEDV"].includes(s.mode) && !!s.afi);
   a("asq").classList.toggle("on", ["AM", "FM", "WFM"].includes(s.mode) && !!s.auto_sql_on);
   a("nb").classList.toggle("on", !["WFM", "DAB"].includes(s.mode) && !!s.nb);
   a("nth").classList.toggle("on", ["AM", "LSB", "USB", "CW"].includes(s.mode) && !!s.dyn);
@@ -15127,7 +15333,9 @@ function renderVfoTone(row, s) {
     el.classList.toggle("rx", act && !!s.tone_match);
     const b = el.querySelector("b");
     if (b.textContent !== val) b.textContent = val;
-    el.title = `${name} ${val}${c === "ctcss" ? " Hz" : ""}: ` + (!on ? "off" : !fm ? "on, works only in FM"
+    const label = act && s.tsq_tx ? (c === "ctcss" ? "TX-C" : "TX-D") : c.toUpperCase();   // TX only: the tone is sent, it does not mute
+    if (el.firstChild.data !== label) el.firstChild.data = label;
+    el.title = `${name}${s.tsq_tx ? " (TX only, no muting)" : ""} ${val}${c === "ctcss" ? " Hz" : ""}: ` + (!on ? "off" : !fm ? "on, works only in FM"
       : s.tone_match ? "received now" : "not received");
   }
 }
@@ -15340,10 +15548,10 @@ function renderVfoDisplaysNow(only) {
       if (recTag) {
         const iqOn = !!s.iq_rec?.on && (!v.name || v.online);
         const on = (recs.some((r) => r?.on) || iqOn) && (!v.name || v.online);
-        const writing = on && (iqOn || !!recs[0]?.on || !!(recs[1]?.on && (recs[1].active ?? recs[1].open)));
+        const writing = on && (iqOn || !recTetra(s) && (!!recs[0]?.on || !!(recs[1]?.on && (recs[1].active ?? recs[1].open))));
         recTag.classList.toggle("on", on);
         recTag.classList.toggle("writing", writing);
-        recTag.title = !on ? "REC: not recording" : iqOn ? "REC: recording IQ to WAV" : writing ? "REC: recording, writing a file" : "REC: recording on, waiting for the squelch to open";
+        recTag.title = !on ? "REC: not recording" : iqOn ? "REC: recording IQ to WAV" : writing ? "REC: recording, writing a file" : recTetra(s) ? `REC: ${REC_TETRA_TIP}` : "REC: recording on, waiting for the squelch to open";
         // the key of this VFO (A–H) red as well, blinking while a file is written
         if (row.classList.contains("vfo-recording") !== on || row.classList.contains("vfo-rec-writing") !== writing) {
           row.classList.toggle("vfo-recording", on);
@@ -15420,17 +15628,15 @@ ${netWarn.includes("listen only") ? "SPYSERVER: LISTEN ONLY, another client cont
       mode.classList.toggle("txm", !!txMode);
       const smart = s.smart_agc && s.gain !== "auto";
       gain.textContent = s.gain === "auto" ? "AGC" : smart ? `+${gainLabel(s)}` : gainLabel(s);
-      if (!hovered(gain)) gain.title = smart ? `AGC+ ${gainLabel(s)}, A/D peak ${s.adc_peak} dBFS${s.adc_clip ? ", clipping" : ""}` : "RF gain";
-      // slider: disabled with AGC (as in SET); while dragging, the state from the server does not overwrite it
+      if (!hovered(gain)) gain.title = smart ? `AGC+ ${gainLabel(s)}, A/D peak ${s.adc_peak} dBFS${s.adc_clip ? ", clipping" : ""}`
+        : s.gain === "auto" ? agcTip(s) : "RF gain";
+      // slider: disabled with AGC+, with AGC moving it ends AGC (as in SET); while dragging, the state from the server does not overwrite it
       const rf = row.querySelector(".vfo-rf input");
       const gains = s.gains || [];
-      rf.disabled = s.gain === "auto" || smart || !gains.length;
+      rf.disabled = smart || !gains.length;
+      rf.classList.toggle("agc", s.gain === "auto");
       rf.max = Math.max(gains.length - 1, 0);
-      if ((smart || document.activeElement !== rf) && gains.length && s.gain !== "auto") {
-        let best = 0;
-        gains.forEach((g, i) => { if (Math.abs(g - s.gain) < Math.abs(gains[best] - s.gain)) best = i; });
-        rf.value = best;
-      }
+      if ((smart || document.activeElement !== rf) && gains.length) rf.value = gainPos(s);
       setBarFill(rf);
       // manual RF gain (AGC and AGC+ off): the whole RF bar and its dB value red while the A/D clips, held 1 s
       const manual = s.gain !== "auto" && !smart, now = performance.now();
@@ -15609,10 +15815,13 @@ async function selectVfo(v, keepTab) {
   mskReset();
   q65Reset();
   drmReset();
+  fdvReset();
   bpskReset();
   navtexReset();
   cellscanReset();
   gnssReset();
+  tetraReset();
+  lrptReset();
   mtTarget();        // GRAVES: a reset only when the page shows another VFO now (it stays on the VFO where GRAVES runs)
   cwReset(); rttyOut.clear();
   packetReset();
@@ -15682,10 +15891,13 @@ async function loadDecoders() {
   await mskLoad(v);
   await q65Load(v);
   await drmLoad(v);
+  await fdvLoad(v);
   await bpskLoad(v);
   await navtexLoad(v);
   await cellscanLoad(v);
   await gnssLoad(v);
+  await tetraLoad(v);
+  await lrptLoad(v);
   mtLoad(mtTarget());
   const ac = await fetch(vbase + "/api/acars").then((r) => r.json());
   const cp = await fetch(vbase + "/api/cpdlc").then((r) => r.json());
@@ -16045,19 +16257,24 @@ const REC_BUTTONS = [
 const recErrors = {};
 /** State of a REC key: REC / REC SQ in st.recording, REC IQ in st.iq_rec. */
 const recState = (b) => (b.key === "iq" ? st && st.iq_rec : st && st.recording && st.recording[b.key]) || {};
+/** TETRA is on: app.py on_audio gives REC / REC SQ no sound (with DAB they record its MP3). */
+const recTetra = (s) => !!(s && s.tetra && !s.dab);
+const REC_TETRA_TIP = "TETRA is not recorded";
 
 function renderRec() {
   for (const b of REC_BUTTONS) {
     const r = recState(b);
     const btn = $(b.btn);
+    const na = b.key !== "iq" && recTetra(st);      // grey, a click only switches a recording off
+    btn.classList.toggle("na", na);
     // blinks while audio goes into the file, steady while REC SQ waits for the squelch (also in the pause after it)
-    const active = !!r.on && (b.key !== "squelch" || !!(r.active ?? r.open));   // REC and REC IQ blink from the press on
+    const active = !!r.on && !na && (b.key !== "squelch" || !!(r.active ?? r.open));   // REC and REC IQ blink from the press on
     btn.classList.toggle("on", active);
     btn.classList.toggle("armed", !!r.on && !active);
-    $(b.time).textContent = r.on && r.open ? `${Math.floor(r.secs / 60)}:${String(r.secs % 60).padStart(2, "0")}` : b.label;
+    $(b.time).textContent = r.on && r.open && !na ? `${Math.floor(r.secs / 60)}:${String(r.secs % 60).padStart(2, "0")}` : b.label;
     const iqInfo = b.key === "iq" && r.open
       ? `\n${r.mb} MB, ${(r.rate / 1e6).toFixed(3)} MS/s${r.dropped ? `, ${r.dropped} blocks lost (the disk is too slow)` : ""}` : "";
-    btn.title = r.error || (r.on ? `Recording, click to stop${r.file ? "\n" + r.file : ""}${iqInfo}` : b.title);
+    btn.title = r.error || (na ? REC_TETRA_TIP + (r.on ? `: ${b.label} goes on when TETRA is off. Click to switch it off` : "") : r.on ? `Recording, click to stop${r.file ? "\n" + r.file : ""}${iqInfo}` : b.title);
     if (r.error && r.error !== recErrors[b.key]) adError(r.error);
     recErrors[b.key] = r.error;
   }
@@ -16066,6 +16283,7 @@ function renderRec() {
 for (const b of REC_BUTTONS) {
   $(b.btn).addEventListener("click", () => {
     const r = recState(b);
+    if (b.key !== "iq" && recTetra(st) && !r.on) return;
     if (b.key !== "iq") memRec[b.key] = false;   // pressed by hand: the recording no longer follows the recalled memory
     send({ [b.send]: !r.on });
   });
@@ -18722,12 +18940,12 @@ const COM_LIST_ITEMS = (() => {
     s_: [
       I("name", "Serial", (m) => `<b>${esc(m.sonde.serial)}</b>`), I("type", "Type", (m) => `<span class="stype">${esc(m.sonde.type || "")}</span>`),
       I("freq", "MHz", (m) => (m.sonde.freq_hz ? fmtMHz(m.sonde.freq_hz, 3) : ""), (m) => m.sonde.freq_hz || 0),
-      I("alt", "Alt m", (m) => (m.sonde.alt != null ? sondeAlt(m.sonde.alt) : ""), (m) => m.sonde.alt ?? -1),
-      I("vs", "m/s", (m) => (m.sonde.vv != null ? sondeClimb(m.sonde.vv) : ""), (m) => m.sonde.vv ?? -99),
-      I("spd", "km/h", (m) => (m.sonde.vh != null ? sondeKmh(m.sonde.vh) : ""), (m) => m.sonde.vh ?? -1),
+      I("alt", "Alt m", (m) => sondeAltTxt(m.sonde), (m) => sondeBaroNow(m.sonde) ?? m.sonde.alt ?? -1),
+      I("vs", "m/s", (m) => (sondeNoFix(m.sonde) ? "" : sondeClimb(m.sonde.vv)), (m) => (sondeNoFix(m.sonde) ? -99 : m.sonde.vv ?? -99)),
+      I("spd", "km/h", (m) => (sondeNoFix(m.sonde) ? "" : sondeKmh(m.sonde.vh)), (m) => (sondeNoFix(m.sonde) ? -1 : m.sonde.vh ?? -1)),
       I("temp", "°C", (m) => (m.sonde.temp != null ? m.sonde.temp.toFixed(1) : ""), (m) => m.sonde.temp ?? -999),
       I("rh", "RH %", (m) => (m.sonde.rh != null ? Math.round(m.sonde.rh) : ""), (m) => m.sonde.rh ?? -1),
-      I("state", "State", (m) => esc(sondeState(m.sonde))), I("land", "Landing", (m) => esc(sondeLandTxt(m.sonde).replace(/^land ≈ /, ""))),
+      I("state", "State", (m) => `<span title="${esc(sondeState(m.sonde))}">${esc(sondeState(m.sonde))}</span>`), I("land", "Landing", (m) => esc(sondeLandTxt(m.sonde).replace(/^land ≈ /, ""))),
       ad, age, src,
     ],
     w_: [
@@ -20307,8 +20525,8 @@ function comMapSettings(map, kind, rerender, noTrails) {
 const aisLblF = (s) => ({ at: s.lat != null ? s : null, name: aisLabel(s), id: s.mmsi, type: s.station !== "ship" ? s.station : s.shiptype, spd: s.sog != null && s.sog >= 0.3 ? aisKt(s.sog) : "",
   call: s.callsign || "", crs: s.cog != null ? `${Math.round(s.cog)}°` : "", nav: s.status || "", dest: s.destination || "" });
 /** Label items of a sonde. */
-const sondeLblF = (s) => ({ at: s.lat != null ? s : null, name: s.serial, type: s.type, freq: s.freq_hz ? `${fmtMHz(s.freq_hz, 3)} MHz` : "", alt: s.alt != null ? `${sondeAlt(s.alt)} m` : "",
-  vs: s.vv != null ? `${sondeClimb(s.vv)} m/s` : "", spd: s.vh != null ? `${sondeKmh(s.vh)} km/h` : "",
+const sondeLblF = (s) => ({ at: s.lat != null ? s : null, name: s.serial, type: s.type, freq: s.freq_hz ? `${fmtMHz(s.freq_hz, 3)} MHz` : "", alt: sondeAltTxt(s) ? `${sondeAltTxt(s)} m` : "",
+  vs: s.vv != null && !sondeNoFix(s) ? `${sondeClimb(s.vv)} m/s` : "", spd: s.vh != null && !sondeNoFix(s) ? `${sondeKmh(s.vh)} km/h` : "",
   temp: s.temp != null ? `${s.temp.toFixed(1)} °C` : "", rh: s.rh != null ? `${Math.round(s.rh)} %` : "", state: sondeState(s), land: sondeLandTxt(s) });
 /** The predicted landing time of a sonde (the predictor of the SONDE decoder), "" when it cannot be predicted. */
 function sondeLandTxt(s) {
@@ -20509,6 +20727,8 @@ async function init() {
     const r = await fetch("/api/vfos");
     if (r.ok) list = await r.json();
   } catch (e) { /* no VFOs */ }
+  // The rest uses functions of the scripts after app.js (drmAdd, fdvAdd, …): on a slow load they may not be here yet.
+  if (document.readyState === "loading") await new Promise((r) => document.addEventListener("DOMContentLoaded", r, { once: true }));
   vfos = list && list.length
     ? list.map((x) => ({ ...x, base: vfoBase(x), st: null, rows: [], online: false,
         cue: recall("cue_" + x.name) === "1", mute: recall("mute_" + x.name) === "1", cueAudio: null }))
@@ -20531,7 +20751,7 @@ async function init() {
   }
   vfoReadyDone();
   sampleRates = info.sample_rates;
-  renderFt8Bands(info.ft8_freqs);
+  renderFt8Bands(info.ft8_freqs, info.lq8_freqs);
   dabChannelList = info.dab_channels || [];
   $("dabChannel").innerHTML = (info.dab_channels || []).map(([n, f]) => `<option value="${n}">${n} · ${fmtMHz(f, 3)}</option>`).join("");
   renderDabChannelMems();
@@ -20738,10 +20958,10 @@ var sdg = { rotor: null, dop: {}, qth: null, at: 0, timer: null, html: "" };   /
 const SDG_DEC = [["ft8", "FT8"], ["cw", "CW"], ["rtty", "RTTY"], ["packet", "PACKET"], ["pocsag", "POCSAG"], ["sstv", "SSTV"],
   ["wefax", "WEFAX"], ["acars", "ACARS"], ["vdl2", "VDL2"], ["hfdl", "HFDL"], ["adsb", "ADS-B"], ["ais", "AIS"], ["ism", "ISM"],
   ["sonde", "SONDE"], ["dab", "DAB"], ["wspr", "WSPR"], ["msk144", "MSK144"], ["q65", "Q65/JT65"], ["meteor", "GRAVES"],
-  ["bpsk", "BPSK"], ["navtex", "NAVTEX"], ["cellscan", "CELLS"], ["gnss", "GPS"]];     // every new decoder goes here too (state key, chip text); SDG_RAW when it takes the raw IQ
+  ["bpsk", "BPSK"], ["navtex", "NAVTEX"], ["cellscan", "CELLS"], ["gnss", "GPS"], ["lrpt", "METEOR-M"], ["tetra", "TETRA"]];     // every new decoder goes here too (state key, chip text); SDG_RAW when it takes the raw IQ
 // where a decoder takes its samples: the raw A/D samples of the whole band (IQ, before DC, NB and the channel filter),
 // otherwise the baseband of the channel or the demodulated audio (SSTV, DSD); SONDE MULTI works on the raw samples
-const SDG_RAW = new Set(["vdl2", "dab", "ism", "hfdl", "ais", "adsb", "cellscan", "gnss"]);
+const SDG_RAW = new Set(["vdl2", "dab", "ism", "hfdl", "ais", "adsb", "cellscan", "gnss", "lrpt"]);
 const sdgIsRaw = (k, s) => SDG_RAW.has(k) || (k === "sonde" && s.sonde_multi !== false);
 // the rest take the baseband after MIXER and SP, before the filter (app.py on_baseband); only these the demodulated audio
 const SDG_AUDIO_DEC = new Set(["sstv"]);
@@ -20804,7 +21024,7 @@ function sdgRig() {
   const ptt = String(c.ptt || "off").toUpperCase();
   const swr = r.high_swr || fault;
   const chips = sdgChip(tx ? "TX" : "RX", tx ? "bad" : on ? "on" : "", tx ? "transmitting" : "receiving") +
-    sdgChip(ptt === "OFF" ? "PTT OFF" : `PTT ${ptt}`, ptt === "OFF" ? "" : "on", ptt === "OFF" ? "no transmitting (SETTINGS › FT-897 › CAT › PTT)" : "PTT key, SPACE, FT8 TX, MIC, TUNE") +
+    sdgChip(ptt === "OFF" ? "PTT OFF" : `PTT ${ptt}`, ptt === "OFF" ? "" : "on", ptt === "OFF" ? "no transmitting (SETTINGS › FT-897 › RADIO › PTT)" : "PTT key, SPACE, FT8 TX, MIC, TUNE") +
     (swr ? sdgChip("HIGH SWR", "bad", fault ? `${fault.msg}; TX blocked until OK under the clock` : "the radio reports a high SWR") : "");
   const stTxt = { connecting: "connecting…", error: "error" }[d.status] || d.status || "–";
   return sdgBlk("FT-897", `<span class="v">${on ? `${escHtml(mhz(r.hz))} ${escHtml(r.mode || "")}` : escHtml(stTxt)}</span>` +
@@ -20830,7 +21050,7 @@ function sdgFt8Tx() {
   return sdgBlk("FT8 TX", `<span class="v">${escHtml(what)}</span>` +
     (next ? `<span title="${escHtml(next)}">${escHtml(next)}</span>` : "") + `<span class="chips">${chips}</span>`,
   (t.tx ? "lit bad" : t.armed || hunt.on ? "lit warn" : "lit") + " k-ftx",
-  `DECODERS › FT8 › TX on VFO-${h.name}: the decoder's QSO automation keys the FT-897 (CAT PTT) and sends the FT8 audio to its DATA jack (FT8 TX AUDIO)`);
+  `DECODERS › FT8 › TX on VFO-${h.name}: the decoder's QSO automation keys the FT-897 (CAT PTT) and sends the FT8 audio to its DATA jack (SETTINGS › FT-897 › TX LEVEL)`);
 }
 
 /** TRANSMIT row of STATION: what sends (FT8 TX, MIC voice) → the sound card to the DATA jack → the FT-897. Empty while
@@ -20843,11 +21063,11 @@ function sdgTx() {
   const micOn = !!(m.armed || m.on_air || m.tune);
   const mic = sdgBlk("MIC", `<span class="v">${m.tune ? "TUNE" : m.on_air ? "on the air" : m.armed ? "armed" : "off"}</span>` +
     `<span>${m.error ? `<span class="err">${escHtml(m.error)}</span>` : "voice of the page · USB / LSB / FM"}</span>`,
-  `${m.error ? "lit bad" : m.on_air ? "lit bad" : micOn ? "lit warn" : "off"} k-mon sdg-txsrc`, "MIC key (TX group): the browser's microphone, processed in RADIMCOM (MIC TX AUDIO)");
+  `${m.error ? "lit bad" : m.on_air ? "lit bad" : micOn ? "lit warn" : "off"} k-mon sdg-txsrc`, "MIC key (TX group): the browser's microphone, processed in RADIMCOM (SETTINGS › FT-897 › MIC)");
   const lv = s.tx_mod, vol = s.tx_vol;
   const card = sdgBlk("TX AUDIO", `<span class="v" title="${escHtml(t.device || "")}">${escHtml(t.device || "no card chosen")}</span>` +
     `<span>${lv != null ? `peak ${minusSign(lv)} dBFS${vol && vol.db != null ? ` · Windows ${minusSign(vol.db)} dB` : ""}` : "→ DATA jack"}</span>`,
-  `${!t.device ? "lit warn" : lv != null ? "lit bad" : "lit"} k-out`, "SETTINGS › FT-897 › FT8 › FT8 TX AUDIO: the sound card to the radio's DATA jack (FT8, MIC, TUNE)");
+  `${!t.device ? "lit warn" : lv != null ? "lit bad" : "lit"} k-out`, "SETTINGS › FT-897 › TX LEVEL › RADIO SOUND CARD: the sound card to the radio's DATA jack (FT8, MIC, TUNE)");
   return `<div class="sdg-txsrc-col">${sdgFt8Tx()}${mic}</div>${card}${sdgRig()}`;
 }
 
@@ -20902,6 +21122,7 @@ function sdgDemodPic(mode, sb) {
   } else if (mode === "DAB") p = base + '<path class="sb" d="M8 22V7H72V22"/>' + '<path class="th" d="' + Array.from({ length: 15 }, (_, i) => `M${12 + i * 4} 8V21`).join("") + '"/>';
   else if (mode === "DSD") p = '<path d="M2 18H10V6H18V14H26V22H34V10H42V6H50V18H58V14H66V22H72V10H78"/>';
   else if (mode === "DRM") p = base + '<path class="sb" d="M22 22V7H58V22"/>' + '<path class="th" d="' + Array.from({ length: 8 }, (_, i) => `M${26 + i * 4} 8V21`).join("") + '"/>';   // a narrow OFDM block
+  else if (mode === "FREEDV") p = base + '<path class="sb" d="M46 22V7H70V22"/>' + '<path class="th" d="M50 8V21M54 8V21M58 8V21M62 8V21M66 8V21"/>';   // a few carriers above the dial
   else return "";
   return `<svg class="sdg-dpic" viewBox="0 0 80 24" aria-hidden="true">${p}</svg>`;
 }
@@ -20911,13 +21132,13 @@ function sdgLane(v) {
   const off = !v.online || !v.st;
   // recording and scanner (they were in the OUTPUT block, now the MAIN / CUE buses take the sound)
   const rec = s.recording || {}, recSq = rec.squelch && rec.squelch.on, recOn = (rec.cont && rec.cont.on) || recSq;
-  const recAct = (rec.cont && rec.cont.active) || (rec.squelch && rec.squelch.active);
+  const recAct = !recTetra(s) && ((rec.cont && rec.cont.active) || (rec.squelch && rec.squelch.active));
   const sc = s.scan || {}, scOn = sc.state && sc.state !== "off";
   const head = `<div class="sdg-h${v === active ? " main" : ""}${off ? " off" : ""}"><b>VFO-${escHtml(v.name)}</b>` +
     `<span class="f">${off ? "offline" : sdgHz(s.tune_hz || 0)}</span><span class="n">${escHtml(v.note || "")}</span>` +
     `<span>${v === active ? sdgChip("MAIN", "on") : ""}${v.cue && v !== active ? sdgChip("CUE", "cue") : ""}${v.mute ? sdgChip("MUTE", "bad", "silenced in this browser (MUTE key)") : ""}${s.tx ? sdgChip("TX", "bad") : ""}` +
     `${s.tx_why !== undefined ? sdgChip("FT-897", "rig", "the FT-897 follows this VFO over CAT (SETTINGS › FT-897); FT8 TX of this VFO keys it") : ""}` +
-    `${!off && recOn ? sdgChip(recSq ? "REC SQ" : "REC", recAct ? "bad blink" : "warn", recAct ? "recording" : "waiting for the squelch") : ""}` +
+    `${!off && recOn ? sdgChip(recSq ? "REC SQ" : "REC", recAct ? "bad blink" : "warn", recAct ? "recording" : recTetra(s) ? REC_TETRA_TIP : "waiting for the squelch") : ""}` +
     `${!off && s.iq_rec && s.iq_rec.on ? sdgChip("REC IQ", "iq blink", "recording the whole IQ of the dongle (WAV)") : ""}` +
     `${!off && s.iq_play ? sdgChip("IQ PLAY", "iq blink", "IQ PLAYER: an IQ file plays instead of the dongle") : ""}` +
     `${!off && scOn ? sdgChip(`SCAN ${escHtml(sc.state)}`, "on", sc.cur ? sdgHz(sc.cur) : "") : ""}</span></div>`;
@@ -21013,8 +21234,9 @@ function sdgLane(v) {
   // the output – the decoder sits in the audio chain, not at its end
   const dsdOn = mode === "DSD";                        // (DAB first: under DAB dsd-fme is off)
   const drmOn = mode === "DRM";                        // DRM: the same place, Dream decodes the channel baseband
-  if (dsdOn || drmOn) aChain.splice(0, aChain.length, lpfC, hpfC);
-  const drmB = drmOn ? drmSdgBlock(s) : "";            // static/drm.js
+  const fdvOn = mode === "FREEDV";
+  if (dsdOn || drmOn || fdvOn) aChain.splice(0, aChain.length, lpfC, hpfC);
+  const drmB = drmOn ? drmSdgBlock(s) : fdvOn ? fdvSdgBlock(s) : "";    // static/drm.js, freedv.js
   // DSD as its own block between DEMOD and AUDIO (in the AUDIO column, which has the room)
   const dsdB = dsdOn ? sdgBlk("DSD", `<span class="v">${escHtml(s.dsd.proto || "auto")}</span>` +
     (s.dsd.error ? `<span class="err">${escHtml(s.dsd.error)}</span>` : "<span>voice</span>"), `${s.dsd.error ? "lit bad" : "lit"} k-dec sdg-dsd`,
@@ -21032,7 +21254,7 @@ function sdgLane(v) {
   const cueTip = { on: "CUE → CUE bus: audible at the CUE level while another VFO is MAIN", muted: `CUE MUTED – ${muteWhy}`,
     idle: v === active ? "CUE: not used – this VFO is MAIN" : "CUE off (CUE key)" }[cueSt];
   // decoders: on the baseband / audio at the end of the row, on the raw IQ in a branch from the A/D (under the row)
-  const decChip = ([k, n]) => sdgChip(k === "sonde" && sdgIsRaw(k, s) ? "SONDE MULTI" : n, s[`${k}_error`] ? "bad" : "on", s[`${k}_error`] || "");
+  const decChip = ([k, n]) => sdgChip(k === "sonde" && sdgIsRaw(k, s) ? "SONDE MULTI" : k === "ft8" && s.ft8_proto === "LQ8" ? "LQ8" : n, s[`${k}_error`] ? "bad" : "on", s[`${k}_error`] || "");
   const rawDecs = SDG_DEC.filter(([k]) => s[k] && sdgIsRaw(k, s)).map(decChip);
   const decs = SDG_DEC.filter(([k]) => s[k] && !sdgIsRaw(k, s)).map(decChip);
   const d = sdg.dop[v.name];
@@ -21054,7 +21276,7 @@ function sdgLane(v) {
   // the MP3 of the station), REC IQ and PRE-REC the raw A/D samples of the whole band like the IQ decoders
   const mmss = (n) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
   const rc = s.recording || {}, rcC = rc.cont || {}, rcS = rc.squelch || {}, iqr = s.iq_rec || {}, rt = s.retro || {};
-  const recNoAudio = s.audio_muted && !s.dab;          // a raw-IQ decoder mutes the sound: REC gets nothing
+  const recNoAudio = (s.audio_muted && !s.dab) || recTetra(s);   // a raw-IQ decoder mutes the sound, TETRA is not recorded: REC gets nothing
   const iqChips = (iqr.on ? sdgChip(`REC IQ${iqr.secs ? ` ${mmss(iqr.secs)}` : ""}`, iqr.error ? "bad" : iqr.open ? "iq blink" : "iq",
       iqr.error || `REC IQ: the raw samples of the whole band into a WAV${iqr.open ? `, ${iqr.mb} MB` : ""}${iqr.dropped ? `, ${iqr.dropped} blocks dropped` : ""}`) : "") +
     (rt.on ? sdgChip(`PRE-REC ${rt.seconds || 60} s`, rt.error ? "bad" : "iq", rt.error || `PRE-REC: the last ${rt.seconds || 60} s of raw IQ kept in RAM` +
@@ -21067,7 +21289,7 @@ function sdgLane(v) {
       (rawDecs.length ? ": these decoders take them" : "") + (iqChips ? `${rawDecs.length ? ";" : ":"} REC IQ / PRE-REC record them` : "")) : "";
   const recChip = (t, name, waitTip) => sdgChip(`${name}${t.active && t.secs ? ` ${mmss(t.secs)}` : ""}`,
     t.error ? "bad" : recNoAudio ? "warn" : t.active ? "rec blink" : "on",
-    t.error || (recNoAudio ? `${name}: no sound to record – ${SDG_RAW_TIP}` : t.active ? `${name}: recording${t.file ? ` into ${t.file}` : ""}` : waitTip));
+    t.error || (recNoAudio ? `${name}: ${recTetra(s) ? REC_TETRA_TIP : `no sound to record – ${SDG_RAW_TIP}`}` : t.active ? `${name}: recording${t.file ? ` into ${t.file}` : ""}` : waitTip));
   const recB = rcC.on || rcS.on ? sdgBlk("RECORDER", `<span class="chips">${rcC.on ? recChip(rcC, "REC", "REC: armed") : ""}` +
       `${rcS.on ? recChip(rcS, "REC SQ", "REC SQ: waiting for the squelch to open") : ""}</span><span>${s.dab ? "MP3 of the DAB station" : "sound after the squelch"}</span>`,
     `lit k-rec sdg-rec${recNoAudio ? " warn" : ""}`, s.dab ? "REC / REC SQ: the MP3 of the DAB station as welle-cli sends it" :
@@ -21141,7 +21363,7 @@ function sdgLane(v) {
   const alcL = !agc || !alcIn ? "" : `<i class="sdg-alcl${linkOn ? " on" : ""}" title="AGC+ LINK ${linkOn ? "on: when AGC+ changes the RF gain, " +
       "the ALC moves by the same step at the sample it lands at, so the sound keeps its level" : s.alc_link === false ? "off (SETTINGS › VFO › AUDIO › ALC)" :
       "waits for AGC+"}"><i class="up"></i><em>AGC+ → ALC ${linkOn ? "LINK" : "OFF"}</em></i>`;
-  return head + [ant, sdr, meterOnly(iq, why && !keepIq), meterOnly(mixer, why && !keepIq), meterOnly(spB, why && !keepIq), meterOnly(filt, why), idle(demod, why), dsdOn || drmOn ? `<div class="sdg-pair">${dsdB || drmB}${idle(audio, why)}</div>` : idle(audio, why),
+  return head + [ant, sdr, meterOnly(iq, why && !keepIq), meterOnly(mixer, why && !keepIq), meterOnly(spB, why && !keepIq), meterOnly(filt, why), idle(demod, why), dsdOn || drmOn || fdvOn ? `<div class="sdg-pair">${dsdB || drmB}${idle(audio, why)}</div>` : idle(audio, why),
     dec, `<i class="sdg-busc"></i>`].join("") + out + bbl + wfB + agc + (why ? smB.replace('class="sdg-sml', 'class="sdg-sml nouse') : smB) + raw + recB + atcB + ctl + dop + asqL + alcL +
     // DAB: the sound comes from the DAB decoder on the raw IQ – a line from IQ DECODERS along the bottom up into OUTPUT
     (s.dab ? `<i class="sdg-dabl" title="DAB: the audio of the station comes from the DAB decoder (welle-cli) on the raw IQ samples">` +
@@ -22864,7 +23086,7 @@ function propChartsRender(d) {
     "Kp 0–2 quiet: best for the low bands and polar paths; 4 active; 5+ storm (G1+): the F2 layer drops (lower MUF), polar paths close, " +
     "absorption; aurora on 6 m / 2 m possible.");
   $("propXray").innerHTML = sdgBlk("X-RAY · LAST 48 HOURS", `<span class="v">${d.xray?.cls || "–"}<i>GOES 0.1–0.8 nm, log scale</i></span>` +
-    `<span class="prop-sub">last flare ${fl?.max || "–"}${fl?.max_t ? ` at ${propHM(fl.max_t)}` : ""}${last ? ` · ${last.date.slice(5)}: C${last.c} M${last.m} X${last.x}` : ""}</span>${propXraySvg(d)}`,
+    `<span class="prop-sub">last flare ${escHtml(fl?.max || "–")}${fl?.max_t ? ` at ${propHM(fl.max_t)}` : ""}${last ? ` · ${last.date.slice(5)}: C${last.c} M${last.m} X${last.x}` : ""}</span>${propXraySvg(d)}`,
     `${d.xray ? "lit" : "off"} ${xc === "X" ? "bad" : xc === "M" ? "warn" : ""} k-xr`,
     "GOES X-ray flux 0.1–0.8 nm and the flares of the last full day. An M or X flare ionises the D layer on the day side: " +
     "short-wave fade-out for minutes to hours, the low bands first (NOAA R scale).");
@@ -22982,7 +23204,7 @@ async function propTestStart(name) {
   const busy = ["dab", "vdl2", "acars", "ism"].find((k) => s0[k]);
   if (busy) { adError(`FT8 test: VFO-${name} runs ${busy.toUpperCase()} now – choose another VFO or switch ${busy.toUpperCase()} off`); return; }
   // its frequency, mode and FT8 before the test: kept also in this browser, so a test cut by closing the page is undone on the next start
-  const saved = { mode: s0.mode, center_hz: s0.center_hz, tune_hz: s0.tune_hz, ft8: !!s0.ft8 };
+  const saved = { mode: s0.mode, center_hz: s0.center_hz, tune_hz: s0.tune_hz, ft8: !!s0.ft8, ft8_proto: s0.ft8_proto || "FT8" };
   const beat = () => store("propTestSaved", JSON.stringify({ vfo: name, saved, at: Date.now() }));   // "still running" for other windows
   beat();
   Object.assign(propTest, { run: true, stop: false, vfo: name, i: -1, res: {}, startAt: Date.now(), at: 0, saved });
@@ -22991,7 +23213,7 @@ async function propTestStart(name) {
     for (let i = 0; i < PROP_TEST_FREQS.length && !propTest.stop; i++) {
       const [band, hz] = PROP_TEST_FREQS[i];
       propTest.i = i;
-      try { await propTestPost(v, { mode: "USB", tune_hz: hz, ft8: true }); } catch (e) { propTest.res[band] = { err: e.message }; renderPropTest(); continue; }
+      try { await propTestPost(v, { mode: "USB", tune_hz: hz, ft8: true, ft8_proto: "FT8" }); } catch (e) { propTest.res[band] = { err: e.message }; renderPropTest(); continue; }
       const t0 = Date.now() / 1000, slot = Math.ceil(t0 / 15) * 15;      // a cycle is decoded only when heard from its start
       propTest.endAt = (slot + 15 * propTest.cycles + 2.5) * 1000;          // + the time of the decoding
       while (Date.now() < propTest.endAt && !propTest.stop) { renderPropTest(); beat(); await propSleep(500); }
@@ -24832,18 +25054,20 @@ var snRun = null;            // the running measurement {abort, cycles: [{on, of
 var snResult = null;         // the last result {y, spread, gt_sun, gt_moon, body, f, n}
 var snLog = [];
 var snTimer = null;
-var SN_DEFAULTS = { body: "sun", offset: 40, dwell: 10, cycles: 3, sfu: "", gain: "", scan_span: 15, fast_trips: 2 };
+var SN_DEFAULTS = { body: "sun", offset: 40, dwell: 10, cycles: 3, sfu: "", gain: "", scan_span: 50, beam: "" };
 
 function snCfg() {
   let c = {};
   try { c = JSON.parse(recall("sunNoise") || "{}"); } catch { c = {}; }
-  return { ...SN_DEFAULTS, ...c, body: "sun", scan_el: recall("sunNoiseScanEl") === "1" };     // the Moon is too weak for a station without an EME array
+  c = { ...SN_DEFAULTS, ...c, body: "sun" };
+  c.scan_span = Math.max(SN_SCAN_MIN, c.scan_span);      // older versions had 15°
+  return c;     // the Moon is too weak for a station without an EME array
 }
 function snSaveCfg() {
   const c = { body: "sun", offset: Number($("snOffset").value) || 20, dwell: Number($("snDwell").value) || 10,
     cycles: Number($("snCycles").value) || 3, sfu: $("snSfu").value, gain: $("snGain").value,
-    scan_span: Math.min(SN_SCAN_MAX, Math.max(5, Number($("snSpan").value) || 15)),
-    fast_trips: Math.min(5, Math.max(1, Math.round(Number($("snFastN").value) || 2))) };
+    scan_span: Math.min(SN_SCAN_MAX, Math.max(SN_SCAN_MIN, Number($("snSpan").value) || 50)),
+    beam: $("snBeam").value };
   store("sunNoise", JSON.stringify(c));
   return c;
 }
@@ -24899,6 +25123,8 @@ function renderSunNoise() {
         <li><b>Rotor:</b> RCTRL › SETTINGS, the path SAT TRACKER → ROTOR LINKED, no satellite tracked (the ROTOR block is lit).</li>
         <li><b>Sun:</b> at least 15–20° above the horizon (lower, the ground noise gets in); in winter around noon.</li>
         <li><b>Offset:</b> cold sky at least two beam widths beside the Sun: 40–50° for a 70 cm Yagi, 70–80° for a 2 m one.</li>
+        <li><b>SUN SCAN</b> (rotor calibration) is best on 2 m: the key <b>144.7</b> tunes there. It counts with the galaxy and the
+          ground, so a low Sun in winter is fine; it refuses a scan spoiled by local noise.</li>
         <li><b>Average</b> 10 s or more, <b>Cycles</b> 3–5. <b>POINT</b> first and peak the antenna on the Sun by ear and
           the S-meter if the rotor is off a little, then <b>START</b>.</li>
         <li><b>Flux:</b> empty = worked out from today's SFI (PROPAGATION). A measured value for a nearby frequency
@@ -24917,8 +25143,8 @@ function renderSunNoise() {
           <label class="set-field" title="Cold sky: the antenna is turned this many degrees in azimuth away from the body (several beam widths)"><span>Offset °</span><input id="snOffset" type="number" min="3" max="90" step="1"></label>
           <label class="set-field" title="Seconds the noise is averaged at each point (START)"><span>Average s</span><input id="snDwell" type="number" min="2" max="120" step="1"></label>
           <label class="set-field"><span>Cycles</span><input id="snCycles" type="number" min="1" max="20" step="1"></label>
-          <label class="set-field" title="SUN SCAN: how far the antenna sweeps to each side of the Sun. About 1.5 beam widths"><span>Scan ±°</span><input id="snSpan" type="number" min="5" max="60" step="2.5"></label>
-          <label class="set-field" title="SUN SCAN: how many times the antenna sweeps there and back across the Sun"><span>Sweeps ×</span><input id="snFastN" type="number" min="1" max="5" step="1"></label>
+          <label class="set-field" title="SUN SCAN: how far the antenna sweeps in azimuth to each side of the Sun. About 1.5 beam widths: 50 for a 2 m Yagi"><span>Scan ±°</span><input id="snSpan" type="number" min="30" max="60" step="5"></label>
+          <label class="set-field" title="SUN SCAN: the beam width of the antenna (−3 dB, degrees) from its data sheet, for a crossed Yagi the mean of the two planes. Empty: found by the scan"><span>Beam °</span><input id="snBeam" type="number" min="17" max="67" step="1" placeholder="auto"></label>
           <label class="set-field" title="Flux of the Sun at the measuring frequency in SFU (1 SFU = 1e-22 W/m²/Hz). Empty: worked out from today's SFI of PROPAGATION (F10.7 = the flux at 2800 MHz). Type a value only if you have a measured one for a nearby frequency (Learmonth, San Vito, Penticton)"><span>Own flux SFU</span><input id="snSfu" type="number" min="1" max="100000" step="0.1" placeholder="est."></label>
           <label class="set-field" title="Gain of the antenna in dBi (optional): with it the result also gives the system noise temperature Tsys"><span>Ant. gain dBi</span><input id="snGain" type="number" min="0" max="60" step="0.1" placeholder="–"></label>
         </div></div>
@@ -24928,9 +25154,9 @@ function renderSunNoise() {
           <button class="key small" id="snStop" disabled>STOP</button></div>
         <span class="v" id="snRunV">idle</span><small id="snRunSub"></small></div>
       <div class="sdg-b k-scan" id="snScanRunB"><b>SUN SCAN</b>${ico("scan")}
-        <div class="sn-keys"><button class="key small" id="snScan" title="SUN SCAN: the antenna sweeps across the Sun without stopping, ± Scan ° there and back (Sweeps × of SETTINGS), the noise of the whole band read all the way; the beam is fitted in each direction (their mean cancels the lag): the pointing error of the rotor calibration. About a minute">SCAN</button>
+        <div class="sn-keys"><button class="key small" id="snScan" title="SUN SCAN: the antenna sweeps across the Sun without stopping, in azimuth at three elevations and in elevation, there and back; the Sun, the galaxy, the ground and the local noise are fitted together: the errors of the rotor calibration in AZ and EL. About 4 minutes">SCAN</button>
           <button class="key small" id="snScanStop" disabled>STOP</button>
-          <label class="sn-chk" title="Also scan in elevation (APPLY then corrects the EL offset of the rotor)"><input type="checkbox" id="snScanEl">EL</label></div>
+          <button class="key small" id="snCal144" title="Tune this VFO to 144.7 MHz FM, a clean part of 2 m, for SCAN">144.7</button></div>
         <span class="v" id="snScanV">idle</span><small id="snScanSub">pointing error of the rotor calibration</small></div>
       <div class="sdg-b k-log" id="snLogB"><b>LOG</b>${ico("log")}<div id="snLog" class="sn-log"></div></div>
     <span class="sdg-sec sn-sec-res">RESULT</span>
@@ -24943,8 +25169,8 @@ function renderSunNoise() {
   rotDialWire("sn", snDialOpts());
   $("snOffset").value = c.offset; $("snDwell").value = c.dwell; $("snCycles").value = c.cycles; $("snSfu").value = c.sfu; $("snGain").value = c.gain;
   $("snSpan").value = c.scan_span;
-  $("snFastN").value = c.fast_trips;
-  for (const id of ["snOffset", "snDwell", "snCycles", "snSfu", "snGain", "snSpan", "snFastN"]) {
+  $("snBeam").value = c.beam;
+  for (const id of ["snOffset", "snDwell", "snCycles", "snSfu", "snGain", "snSpan", "snBeam"]) {
     $(id).addEventListener("change", () => { snSaveCfg(); snLoad(); snRenderResult(); snRenderLive(); });
     $(id).addEventListener("wheel", (e) => { if (document.activeElement === e.target) e.target.blur(); }, { passive: true });   // no change by the wheel
   }
@@ -24953,14 +25179,13 @@ function renderSunNoise() {
   $("snStop").addEventListener("click", () => snRun && snRun.abort("stopped"));
   $("snScanStop").addEventListener("click", () => snRun && snRun.abort("stopped"));
   $("snScan").addEventListener("click", () => snFastStart());       // static/snfast.js
-  $("snScanEl").checked = !!snCfg().scan_el;
-  $("snScanEl").addEventListener("change", () => store("sunNoiseScanEl", $("snScanEl").checked ? "1" : ""));
+  $("snCal144").addEventListener("click", () => snTuneCal());
   $("snRotSet").addEventListener("click", () => openSetPage("rotor"));
   $("snInfoBtn").addEventListener("click", () => { $("snInfo").hidden = !$("snInfo").hidden; $("snInfoBtn").classList.toggle("open", !$("snInfo").hidden); });
   snRenderLog();
   snRenderButtons();
   snRenderResult();
-  snRenderScan();
+  if (typeof snRenderScan === "function") snRenderScan();       // static/snfast.js, loaded after this file
   snRenderLive();
   snRenderRotor();
   snLoad();
@@ -25092,7 +25317,7 @@ function snComment(r, gt) {
 
 /** fetch that gives up after `ms` (a receiver that does not answer must not hang the measurement). */
 function snFetch(url, opt = {}, ms = 8000) {
-  const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms);
+  const ac = new AbortController(), t = setTimeout(() => ac.abort(new Error(`no answer from the receiver in ${Math.round(ms / 1000)} s`)), ms);
   return fetch(url, { ...opt, signal: ac.signal }).finally(() => clearTimeout(t));
 }
 async function snRotor() {
@@ -25249,146 +25474,10 @@ async function snStart() {
 }
 renderAudioBlocks();
 
-// ---------- SUN NOISE › SCAN: the beam across the Sun -> the pointing error, applied to the rotor calibration on request ----------
-var snScan = null;           // the last scan {az: {pts, fit}, el: {pts, fit}, f, t, cal}
-var SN_SCAN_MAX = 60;
+// ---------- SUN NOISE › SUN SCAN: static/snfast.js ----------
+var snScan = null;           // the last scan {f, t, sweeps, res, err, cal, elOff}
+var SN_SCAN_MIN = 30, SN_SCAN_MAX = 60;
 var SN_ROT_TOL = 5.5;     // the rotor's own tolerance (DEADBAND_DEG 5° of rotor.py) plus the jitter of the reading
-
-/** An elevation scan needs the Sun clear of the ground: the lower part of the beam on the warm ground makes a slope
- *  the fit cannot take apart from the Sun (simulated: under ~1.3 beam widths the error is several degrees). "" = OK. */
-function snElTooLow(sunEl) {
-  const ft = snScan && snScan.az && snScan.az.fit, w = ft && ft.ok ? ft.width : 30, min = 1.3 * w;
-  return sunEl < min ? `ELEVATION not scanned: the Sun is ${sunEl.toFixed(0)}° high, under ${min.toFixed(0)}° (1.3 beam widths) ` +
-    "the lower part of the beam sees the warm ground and the fit is wrong. Scan the elevation when the Sun is higher " +
-    "(around noon, about March to September)" : "";
-}
-/** The beam fitted to the scan points (sunnoise.fit_scan). slope: a baseline with a slope (the elevation: the ground
- *  seen by the lower part of the beam). */
-async function snScanFit(pts, slope) {
-  try {
-    const r = await snFetch(rotorBase() + "/api/sunnoise/fit", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ x: pts.map((q) => q.x), db: pts.map((q) => q.db), slope: !!slope }) });
-    return await r.json();
-  } catch (e) { return { ok: false, why: e.message }; }
-}
-
-function snRenderScan() {
-  const box = document.getElementById("snScanR");
-  if (!box) return;
-  $("snScanB").classList.toggle("lit", !!snScan);
-  if (!snScan) {     // the block stays in place, ready for the result
-    box.innerHTML = `<span class="v">no scan yet</span><small>SCAN sweeps the antenna across the Sun there and back and fits the beam:
-      the pointing error of the rotor calibration, with a chart of each axis and APPLY.</small>`;
-    return;
-  }
-  // the charts fill the block: as wide as it, the height shared by the axes (room left for the text under each chart);
-  // drawn in real pixels (viewBox = size), again when the block changes its size
-  if (!box._ro) {
-    box._ro = new ResizeObserver(() => {
-      const k = `${box.clientWidth}x${box.clientHeight}`;
-      if (k !== box._sz) { box._sz = k; requestAnimationFrame(snRenderScan); }
-    });
-    box._ro.observe(box);
-  }
-  const nAx = ["az", "el"].filter((k) => snScan[k] && snScan[k].pts.length).length || 1;
-  const fitW = Math.max(220, box.clientWidth - 14), fitH = snRenderScan.fitH || Math.min(300, Math.max(90, ((box.clientHeight || 300) - 20) / nAx - 64));
-  const parts = [];
-  for (const axis of ["az", "el"]) {
-    const a = snScan[axis];
-    if (!a || !a.pts.length) continue;
-    const W = Math.round(fitW), H = Math.round(fitH), L = 30, B = 16, ft = a.fit && a.fit.ok ? a.fit : null;
-    const lo = Math.min(...a.pts.map((q) => q.db)), hi = Math.max(lo + 0.5, ...a.pts.map((q) => q.db));
-    const sp = snCfg().scan_span, x0 = Math.min(-sp, ...a.pts.map((q) => q.x)) - 2, x1 = Math.max(sp, ...a.pts.map((q) => q.x)) + 2;
-    const X = (x) => L + (x - x0) / (x1 - x0) * (W - L - 4);
-    const Y = (db) => 4 + (1 - (db - lo) / (hi - lo)) * (H - B - 8);
-    let curve = "";
-    if (a.fit && a.fit.base) {
-      const f = a.fit, ref = 10 * Math.log10(f.base);
-      const pts = [];
-      for (let x = x0; x <= x1; x += 0.5) {
-        const pw = f.base + f.amp * Math.exp(-4 * Math.LN2 * (x - f.x0) ** 2 / (f.width * f.width));
-        pts.push(`${X(x).toFixed(1)},${Y(lo + 10 * Math.log10(pw) - ref).toFixed(1)}`);
-      }
-      curve = `<polyline class="sn-fitc" points="${pts.join(" ")}"/>`;
-    }
-    const tk = [];
-    for (let t = Math.ceil(x0 / 10) * 10; t <= x1; t += 10) tk.push(t);
-    const ticks = tk.map((t) => `<line class="sn-grid" x1="${X(t)}" x2="${X(t)}" y1="4" y2="${H - B}"/><text x="${X(t)}" y="${H - 4}" text-anchor="middle">${t > 0 ? "+" : ""}${t}°</text>`).join("");
-    const dots = a.pts.map((q) => `<circle class="${q.dir < 0 ? "sn-back" : ""}" cx="${X(q.x).toFixed(1)}" cy="${Y(q.db).toFixed(1)}" r="2.6"/>`).join("");
-    const mark = ft ? `<line class="sn-peak" x1="${X(ft.x0)}" x2="${X(ft.x0)}" y1="4" y2="${H - B}"/>` : "";
-    const svg = `<svg class="sn-chart" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}"><text x="2" y="12">+${(hi - lo).toFixed(1)}</text><text x="2" y="${H - B}">0 dB</text>${ticks}${curve}${mark}${dots}</svg>`;
-    let txt;
-    if (!a.fit) txt = `<small>${a.pts.length} points…</small>`;
-    else if (!ft) txt = `<span class="warn">${escHtml(a.fit.why || "no fit")}</span>`;
-    else {
-      const sure = Math.abs(ft.x0) > 2 * ft.sigma, dr = a.dirs, lagBad = !!(dr && (dr.bad || dr.why));     // dirs: only in scans made there and back (older)
-      txt = `<span class="v">${axis.toUpperCase()} error ${ft.x0 >= 0 ? "+" : ""}${ft.x0.toFixed(1)}° <i>± ${ft.sigma.toFixed(1)}°</i></span>
-        <small>beam ${ft.width.toFixed(0)}° (−3 dB${axis === "az" ? ", in azimuth degrees" : ""}) · peak ${ft.peak_db.toFixed(2)} dB · the rotor reads ${Math.abs(ft.x0).toFixed(1)}° too ${ft.x0 >= 0 ? "high" : "low"} on the Sun
-        ${sure ? "" : " · within the uncertainty: no correction needed"}</small>`;
-      if (dr && dr.why) txt += `<small class="warn">there and back could not be fitted apart (${escHtml(dr.why)}): the lag is not checked, not applied – scan again</small>`;
-      else if (dr) txt += `<small class="${lagBad ? "warn" : ""}">● there ${dr.there >= 0 ? "+" : ""}${dr.there.toFixed(1)}° · ● back ${dr.back >= 0 ? "+" : ""}${dr.back.toFixed(1)}°` +
-        ` (difference ${dr.d.toFixed(1)}°${dr.lag_s != null ? `, lag ${dr.lag_s.toFixed(2)} s` : ""})${lagBad ? (a.fast ? ": a lag over 3 s, something is wrong; not applied" : ": too different; not applied") : ": the lag cancelled"}</small>`;
-      // where the rotor stood at the peak and where the Sun was: a peak that stays at one rotor azimuth while the Sun
-      // moves (scans some time apart) is a noise source on the ground, not the Sun
-      if (a.sun != null) { const pk = axis === "az" ? ((a.sun + ft.x0) % 360 + 360) % 360 : a.sun + ft.x0;
-        txt += `<small>peak at rotor ${axis.toUpperCase()} ${pk.toFixed(1)}° · the Sun at ${a.sun.toFixed(1)}° (at the start of the scan)</small>`; }
-      if (axis === "az" && sure && !lagBad && snScan.cal && !snRun)
-        txt += `<div class="sn-apply"><button class="key small" id="snApply" data-axis="az">APPLY TO ROTOR CALIBRATION</button>
-          <small>AZ calibration ${snScan.cal[0].toFixed(1)}° / ${snScan.cal[1].toFixed(1)}° → ${(snScan.cal[0] - ft.x0).toFixed(1)}° / ${(snScan.cal[1] - ft.x0).toFixed(1)}° (RCTRL › SETTINGS)</small></div>`;
-      if (axis === "el" && sure && !lagBad && snScan.elOff != null && !snRun)
-        txt += `<div class="sn-apply"><button class="key small" id="snApplyEl" data-axis="el">APPLY TO ROTOR CALIBRATION</button>
-          <small>EL offset ${snScan.elOff >= 0 ? "+" : ""}${snScan.elOff.toFixed(1)}° → ${snScan.elOff - ft.x0 >= 0 ? "+" : ""}${(snScan.elOff - ft.x0).toFixed(1)}° (RCTRL › SETTINGS)</small></div>`;
-    }
-    parts.push(`<div class="sn-scan-ax"><b>${axis === "az" ? "AZIMUTH" : "ELEVATION"}</b>${svg}${txt}</div>`);
-  }
-  if (!snScan.el && snScan.elSkip) parts.push(`<div class="sn-scan-ax"><b>ELEVATION</b><small class="warn">${escHtml(snScan.elSkip)}</small></div>`);
-  else if (!snScan.el && !snRun) parts.push(`<div class="sn-scan-ax"><b>ELEVATION</b><small>not scanned: tick <b>EL</b> beside SCAN to scan the elevation too</small></div>`);
-  box.innerHTML = parts.join("") + `<small>${fmtMHz(snScan.f, 3)} MHz · ${new Date(snScan.t * 1000).toLocaleString()}</small>`;
-  // too tall for the block (the text under the charts): the charts shrink by the overflow, once
-  if (!snRenderScan.again && box.scrollHeight > box.clientHeight + 1 && nAx) {
-    const over = box.scrollHeight - box.clientHeight;
-    snRenderScan.fitH = Math.max(80, fitH - Math.ceil(over / nAx) - 2);
-    snRenderScan.again = true;
-    try { snRenderScan(); } finally { snRenderScan.again = false; snRenderScan.fitH = 0; }
-    return;
-  }
-  for (const id of ["snApply", "snApplyEl"]) {
-    const ap = document.getElementById(id);
-    if (ap) ap.addEventListener("click", () => snScanApply(ap.dataset.axis));
-  }
-}
-
-/** Shifts the AZ calibration (the scale stays) or the EL offset of the rotor by the error found, after a confirmation. */
-async function snScanApply(axis) {
-  if (axis === "el") {
-    const ft = snScan && snScan.el && snScan.el.fit, off = snScan && snScan.elOff;
-    if (!ft || !ft.ok || off == null) return;
-    const no = Math.round((off - ft.x0) * 10) / 10, sg = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(1)}°`;
-    if (!confirm(`Correct the rotor elevation by ${ft.x0 >= 0 ? "−" : "+"}${Math.abs(ft.x0).toFixed(1)}°?\n\n` +
-      `EL offset (true elevation = K3NG elevation + offset): ${sg(off)} → ${sg(no)}\n\n` +
-      "The rotor then shows the elevation where the antenna really points. RCTRL › SETTINGS shows and edits the offset.")) return;
-    snSay(`rotor EL offset ${sg(off)} → ${sg(no)}`);
-    await rotorPost({ el_off: no });
-    snScan.elOff = null;          // applied: the button goes, a new scan checks it
-    snRot = await snRotor() || snRot;
-    snRenderRotor();
-    snRenderScan();
-    return;
-  }
-  const ft = snScan && snScan.az && snScan.az.fit, cal = snScan && snScan.cal;
-  if (!ft || !ft.ok || !cal) return;
-  const nc = [Math.round((cal[0] - ft.x0) * 10) / 10, Math.round((cal[1] - ft.x0) * 10) / 10];
-  if (!confirm(`Correct the rotor azimuth by ${ft.x0 >= 0 ? "−" : "+"}${Math.abs(ft.x0).toFixed(1)}°?\n\n` +
-    `AZ calibration (true azimuth at K3NG 0 / 450): ${cal[0].toFixed(1)}° / ${cal[1].toFixed(1)}° → ${nc[0].toFixed(1)}° / ${nc[1].toFixed(1)}°\n\n` +
-    "The rotor then shows the azimuth where the antenna really points. The old values stay in the SUN NOISE log; " +
-    "RCTRL › SETTINGS shows and edits the calibration.")) return;
-  snSay(`rotor AZ calibration ${cal[0].toFixed(1)} / ${cal[1].toFixed(1)} → ${nc[0].toFixed(1)} / ${nc[1].toFixed(1)}`);
-  await rotorPost({ az_cal: nc });
-  snScan.cal = null;            // applied: the button goes, a new scan checks it
-  snRot = await snRotor() || snRot;
-  snRenderRotor();
-  snRenderScan();
-}
 
 // ---------- DECODERS › GRAVES (meteor.py): echoes of the GRAVES radar, hourly / daily counts, the meteor showers ----------
 
@@ -25410,17 +25499,25 @@ function mtAirName(e, long) {
     `FL${String(Math.round(a.alt_ft / 100)).padStart(3, "0")} · ${a.km} km from here · fit ${a.rms} Hz` +
     `${a.others ? ` · ${a.others} other${a.others > 1 ? "s" : ""} fit almost as well` : ""}`;
 }
+/** What does not work any more (meteor_sat.DEAD): the badge of the table and its tooltip. */
+const MT_DEAD = { rb: ["R/B", "Rocket body"], dead: ["DEAD", "Satellite that does not work any more"], deb: ["DEB", "Debris"] };
+/** The kind of a satellite echo in MT_DEAD, or undefined: from the server, for the log lines from the name. */
+const mtDeadKind = (e) => {
+  if (e.kind !== "sat") return undefined;
+  const k = e.sat && e.sat.type, n = e.log ? e.name || "" : "";
+  return k ? (k === "sat" ? undefined : k) : / DEB\??$/.test(n) ? "deb" : /R\/B/.test(n) ? "rb" : undefined;
+};
 /** Which satellite a SAT echo was (meteor_sat.identify): a short name for the table, the whole text for the detail. */
 function mtSatName(e, long) {
   if (e && e.kind === "plane") return mtAirName(e, long);
   const s = e && e.sat;
   if (!s) return long ? "identifying…" : "";
   if (!s.norad) return long ? `not identified: ${s.why || ""}` : "?";
-  if (!long) return s.name;
+  if (!long) return s.name + (s.others || s.sure === false ? "?" : "");
   if (s.how === "tle") return `${s.name} (NORAD ${s.norad}) · from here AZ ${Math.round(s.az)}° EL ${Math.round(s.el)}° ${s.km} km · ` +
     `found by SAT·TLE along its predicted Doppler (z ${s.z}), receiver offset ${s.offset > 0 ? "+" : ""}${s.offset} Hz`;
-  return `${s.name} (NORAD ${s.norad}) · from here AZ ${Math.round(s.az)}° EL ${Math.round(s.el)}° ${s.km} km · fit ${s.rms} Hz, receiver offset ${s.offset > 0 ? "+" : ""}${s.offset} Hz` +
-    `${s.lit ? "" : " · outside the sector GRAVES lights (less sure)"}${s.others ? ` · ${s.others} other${s.others > 1 ? "s" : ""} fit almost as well (e.g. a train of satellites)` : ""}`;
+  return `${s.name} (NORAD ${s.norad}) · from here AZ ${Math.round(s.az)}° EL ${Math.round(s.el)}° ${s.km} km · ${s.span ? `named from ${s.span} s of its line · ` : ""}fit ${s.rms} Hz, receiver offset ${s.offset > 0 ? "+" : ""}${s.offset} Hz` +
+    `${s.lit ? "" : " · outside the sector GRAVES lights (less sure)"}${s.others ? ` · ${s.others} other${s.others > 1 ? "s" : ""} fit almost as well (e.g. a train of satellites)` : s.sure === false ? " · not sure: a loose fit, it may be another object" : ""}`;
 }
 const MT_GRAVES = 143050000, MT_DIAL = 143049000;
 var mtData = null, mtBusy = false, mtLastEv = "", mtRot = null, mtRotAt = 0, mtRotMsg = "";
@@ -25463,6 +25560,7 @@ function mtReset() {
   mtWf = mtWfNew();
   mtWfDraw(0);
   if (typeof mtBubRender === "function") mtBubRender(null);
+  if (typeof mtSlRender === "function") mtSlRender(null);
 }
 
 // ---------- GRAVES › the small waterfall: ±500 Hz around the carrier (the whole watched band), 2 minutes, the same time axis as the chart under it ----------
@@ -25509,7 +25607,7 @@ const MT_WF_LAG = 1.2;      // over the 1 s of the chart's answers too: the curv
 function mtWfClock(frameMs = performance.now()) {
   // the meteor band: its cells are final ~1.25 s late (its long frames last 1 s: half of one after the moment) and come
   // with the next answer. frameMs: the time of the frame from requestAnimationFrame (even, at the screen's refresh)
-  return mtWf.srvNow && mtWf.off != null ? frameMs / 1000 + mtWf.off - (mtWf.wide !== "1" && mtWf.wide !== "1000" ? 1.8 : MT_WF_LAG) : null;
+  return mtWf.srvNow && mtWf.off != null ? frameMs / 1000 + mtWf.off - (mtWfCoarse() ? MT_WF_LAG : 1.8) : null;
 }
 var mtWfBusy = false, mtWfRaf = 0;
 async function mtWfLoad(v) {
@@ -25566,6 +25664,8 @@ var mtWfLo = mtNum("mtWfLo", 10, 0, 15), mtWfHi = mtNum("mtWfHi", 25, 6, 30);
 // the wide spectrum (±1 / ±8 kHz) is smoothed over a few frames: its noise reaches about half as many dB as the fine
 // cells (p99.9 5.9 vs 11.5 dB), so its dB count MT_WIDE_K times: the same levels look the same in every width
 const MT_WIDE_K = 1.9;
+/** Is it the wide spectrum (~16 Hz bins)? ±1 kHz only when the VFO band is too narrow for its fine cells. */
+const mtWfCoarse = () => mtWf.wide === "1" || (mtWf.wide === "1000" && Number(mtWf.hz.split(":")[2]) < 250);
 const mtWfV = (c, k = 1) => Math.max(0, Math.min(255, ((c * 30 * k) / 255 - mtWfLo) * (255 / Math.max(1, mtWfHi - mtWfLo)))) | 0;
 function mtWfCfgShow() {
   $("mtSchemes").innerHTML = Object.entries(WF_SCHEMES).map(([k, v]) =>
@@ -25642,7 +25742,7 @@ function mtWfBuild(keys = null) {
   const R = Math.max(1, Math.min(nb, mtWfRows()));
   const rowOf = new Int32Array(nb), m = new Uint8Array(R);
   for (let q = 0; q < nb; q++) rowOf[q] = Math.min(R - 1, Math.floor((q * R) / nb));
-  const k = mtWf.wide === "1" || mtWf.wide === "1000" ? MT_WIDE_K : 1;   // the wide spectrum: its noise as the fine one's
+  const k = mtWfCoarse() ? MT_WIDE_K : 1;   // the wide spectrum: its noise as the fine one's
   const grid = mtWfGrid(nb, R);
   const paint = (px, w, x, col) => {
     m.fill(0);
@@ -25814,7 +25914,7 @@ function mtRender() {
   const afcHz = `${d.afc_hz > 0 ? "+" : d.afc_hz < 0 ? "−" : ""}${Math.abs(Math.round(d.afc_hz || 0))} Hz`;
   mtSet($("mtAfcT"), "textContent", d.afc ? `AFC ${afcHz}` : "AFC");
   mtSet($("mtAfcK"), "title", `AFC: the GRAVES carrier is found from the meteors (their trails are at ~0 Hz). The first strong meteor sets it, ` +
-    `then the median Doppler of the last ${12} meteors trims it; with no meteor for 10 minutes it is looked for in the wide spectrum ±8 kHz ` +
+    `the next 12 trim it, then it follows slowly: the last 60 meteors together (the wind in the trails does not move it), at once only when it jumps by 30 Hz; with no meteor for 10 minutes it is looked for in the wide spectrum ±8 kHz ` +
     `(short flashes without drift at one frequency). Only the GRAVES detectors move, the VFO stays where it is.\n` +
     (d.afc ? `Now: the carrier ${afcHz} from where the dial says${d.afc_locked ? " (confirmed by a meteor)" : " (waiting for a meteor)"}. ` +
       `More than a few hundred Hz = set the PPM of the dongle.` : "Off: the carrier exactly where the dial says."));
@@ -25822,6 +25922,7 @@ function mtRender() {
   $("mtFast").checked = !!d.fast;
   $("mtTle").checked = !!d.sat_tle;
   $("mtLines").checked = !!d.sat_lines;
+  mtSrcRender(d);
   mtSet($("mtFastT"), "textContent", d.fast && d.fasts ? `FAST ${d.fasts}` : "FAST");
   $("mtTleK").classList.toggle("warn", !!d.sat_tle && d.enabled && (!d.path || (!d.sat_hz && /listening/.test(d.status))));  // no location / ±8 kHz
   $("mtLinesK").classList.toggle("warn", !!d.sat_lines && !d.sat_hz && d.enabled && /listening/.test(d.status));
@@ -25843,6 +25944,8 @@ function mtRender() {
   const tab = ["live", "stats", "set"].includes(recall("mtTab")) ? recall("mtTab") : "live";
   mtScope(d); mtTable(d);
   if (typeof mtBubRender === "function") mtBubRender(d);      // info bubbles over the waterfall (mtbubble.js)
+  if (typeof mtSlRender === "function") mtSlRender(d);        // the lines of the satellites (mtsatline.js)
+  if (typeof mtgUpdate === "function") mtgUpdate();         // MAP (mtmap.js)
   if (tab === "stats") { mtHours(d); mtDays(d); }
   if (tab === "set") { mtRenderRx(); mtRenderRot(); rotDialDraw("mt", rotorInfo); }
 }
@@ -25894,6 +25997,7 @@ function mtScope(d) {
 /** Moves the curve and the echo marks to the moment t1 (the clock of the waterfall). */
 function mtScopeShift(t1) {
   if (typeof mtBubShift === "function") mtBubShift(t1);
+  if (typeof mtSlShift === "function") mtSlShift(t1);
   const g = document.getElementById("mtScopeMv"), a = mtScopeAt;
   if (!g || !a) return;
   g.setAttribute("transform", `translate(${(-((t1 - a.now) / a.span) * a.W).toFixed(2)},0)`);
@@ -26043,7 +26147,7 @@ async function mtMarkToggle(ts) {
 }
 /** The sub-pages LIVE · STATS · SETTINGS (remembered); the charts are drawn again at their real width when shown. */
 function mtTabShow() {
-  const t = ["live", "hist", "stats", "set", "how"].includes(recall("mtTab")) ? recall("mtTab") : "live";
+  const t = ["live", "hist", "map", "stats", "set", "how"].includes(recall("mtTab")) ? recall("mtTab") : "live";
   $("mtHowBtn").classList.toggle("open", t === "how");
   for (const b of $("mtTabs").querySelectorAll("[data-mt-tab]")) {
     b.classList.toggle("on", b.dataset.mtTab === t);
@@ -26112,6 +26216,7 @@ function mtRowHtml(e) {
     const cls = [e.kind === "plane" || e.kind === "sat" ? "mt-dim" : "", h ? "mt-headrow" : "", mtDet && mtDet.ts === e.ts ? "sel" : ""].join(" ").trim();
     const sn0 = e.kind === "sat" || e.kind === "plane" ? (e.log ? e.name || "" : mtSatName(e)) : "";
     const sn = e.how === "lines" && sn0 === "?" ? "" : sn0;      // UNKNOWN LINE says it
+    const dk = mtDeadKind(e), snT = dk ? sn.replace(/ (DEB|R\/B)(?=\??$)/, "") : sn;      // the badge says it
     const day = e.log || mtView.src === "marks" ? `${new Date(e.ts * 1000).toISOString().slice(5, 10)} ` : "";
     return `<tr class="${cls}" data-ts="${e.ts}" title="${e.det === false && e.log ? "From the log: no detail kept" : "Click: the detail of this echo"}">` +
       `<td class="mt-star${star ? " on" : ""}" data-star="${e.ts}" title="${star ? "Marked: kept for good (click: unmark)" : "Mark: keep this echo and its detail for good"}">${star ? "★" : "☆"}</td>` +
@@ -26119,7 +26224,8 @@ function mtRowHtml(e) {
       `<td class="num">${e.doppler > 0 ? "+" : ""}${e.doppler}</td><td class="num">${e.drift ? e.drift.toFixed(1) : ""}</td><td><span class="mt-k ${k[1]}" title="${k[0]}">${k[2]}</span>` +
       `${sn ? (e.kind === "plane" && e.air && e.air.hex
         ? `<a class="mt-satn" href="https://globe.adsb.fi/?icao=${mtEsc(e.air.hex.toLowerCase())}" target="_blank" rel="noopener" title="${mtEsc(mtSatName(e, true))}\nClick: open on adsb.fi">`
-        : `<span class="mt-satn" title="${mtEsc(mtSatName(e, true))}">`) + mtEsc(sn.length > 18 ? sn.slice(0, 17) + "…" : sn) + (e.kind === "plane" && e.air && e.air.hex ? "</a>" : "</span>") : ""}` +
+        : `<span class="mt-satn" title="${mtEsc(mtSatName(e, true))}">`) + mtEsc(snT.length > 18 ? snT.slice(0, 16) + "…" + (/\?$/.test(snT) ? "?" : "") : snT) + (e.kind === "plane" && e.air && e.air.hex ? "</a>" : "</span>") : ""}` +
+      `${dk ? `<span class="mt-k mt-sat" title="${MT_DEAD[dk][1]}">${MT_DEAD[dk][0]}</span>` : ""}` +
       `${h ? `<span class="mt-k mt-head" title="${h.log ? "Head echo (from the log)" : `Head echo${h.weak ? " (faint, found along its line)" : ""}: ${h.f0 > 0 ? "+" : ""}${h.f0} → ${h.f1 > 0 ? "+" : ""}${h.f1} Hz, ${(h.slope / 1000).toFixed(1)} kHz/s, ${h.t} s before the echo`}">HEAD</span>` : ""}` +
       `${e.fast ? `<span class="mt-hd mt-how" title="Found by FAST (a short ping in the time signal), not by the meteor detector">FAST BURST</span>` : ""}` +
       `${e.how === "tle" ? `<span class="mt-hd mt-how" title="Found by SAT·TLE along the predicted Doppler (too weak for the tracker)${e.z ? `, z ${e.z}` : ""}">KNOWN (TLE)</span>` : ""}` +
@@ -26426,6 +26532,29 @@ $("mtHead").addEventListener("change", () => {
   fetch(mtVfo().base + "/api/meteors", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ head: $("mtHead").checked }) })
     .then((r) => r.json()).then((d) => { mtData = d; mtRender(); }).catch(() => {});
 });
+/** SOURCES in GRAVES › SETTINGS: the orbital elements a satellite echo is compared with, their number and age. */
+function mtSrcRender(d) {
+  if (!d.dead) return;                          // a server before 1.6beta2
+  const age = (t) => { const h = (Date.now() / 1000 - t) / 3600; return h < 1 ? "under 1 h old" : `${Math.floor(h)} h old`; };
+  const num = (n) => Math.round(n).toLocaleString("en"), t = d.tle || {}, all = Object.values(d.dead).filter((x) => x.on);
+  const err = [t.error, ...all.map((x) => x.error)].filter(Boolean);
+  mtSet($("mtSrcV"), "textContent", `${num((t.sats || 0) + all.reduce((a, x) => a + x.n, 0))} objects`);
+  mtSet($("mtSrcAct"), "textContent", t.sats ? `ACTIVE ${num(t.sats)}` : "ACTIVE");
+  for (const el of document.querySelectorAll("[data-mt-dead]")) {
+    const x = d.dead[el.dataset.mtDead];
+    el.checked = x.on;
+    mtSet(el.nextElementSibling, "textContent", x.n ? ` ${num(x.n)}` : "");
+  }
+  const old = [t.fetched, ...all.map((x) => x.fetched)].filter(Boolean), wait = all.some((x) => !x.fetched);
+  mtSet($("mtSrcAge"), "textContent", err.length ? "download failed" : wait ? "downloaded at the next satellite" : old.length ? `up to ${age(Math.min(...old))}` : "not downloaded yet");
+  mtSet($("mtSrcAge"), "title", err.join("\n"));
+  $("mtSrcB").classList.toggle("warn", !!err.length);
+}
+document.querySelectorAll("[data-mt-dead]").forEach((el) => el.addEventListener("change", () => {
+  if (!mtVfo()) return;
+  fetch(mtVfo().base + "/api/meteors", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dead: { [el.dataset.mtDead]: el.checked } }) })
+    .then((r) => r.json()).then((d) => { mtData = d; mtRender(); }).catch(() => {});
+}));
 // the weak detectors (meteor_weak.py): FAST, SAT·TLE, SAT·LINES
 [["mtFast", "fast"], ["mtTle", "sat_tle"], ["mtLines", "sat_lines"]].forEach(([id, key]) => $(id).addEventListener("change", () => {
   if (!mtVfo()) return;
@@ -26538,10 +26667,11 @@ function spFill(s, form) {
     $("spStn").classList.toggle("error", !s.callsign);
     $("spPsk").checked = s.pskreporter;
     $("spWspr").checked = s.wsprnet;
+    $("spLq8").checked = s.lq8org;
   }
-  const any = s.pskreporter || s.wsprnet;
-  $("spNow").textContent = !s.callsign ? "off (no callsign)" : !any ? `${s.callsign} · no network on` : `${s.callsign} · ${[s.pskreporter && "PSK Reporter", s.wsprnet && "WSPRnet"].filter(Boolean).join(" + ")}`;
-  $("spStat").textContent = s.remote ? "nothing, the receiver is not at your station" : `${spNet("PSK Reporter", s.psk, s.callsign && s.pskreporter)} · ${spNet("WSPRnet", s.wspr, s.callsign && s.wsprnet)}`;
+  const any = s.pskreporter || s.wsprnet || s.lq8org;
+  $("spNow").textContent = !s.callsign ? "off (no callsign)" : !any ? `${s.callsign} · no network on` : `${s.callsign} · ${[s.pskreporter && "PSK Reporter", s.wsprnet && "WSPRnet", s.lq8org && "lq8.org"].filter(Boolean).join(" + ")}`;
+  $("spStat").textContent = s.remote ? "nothing, the receiver is not at your station" : (s.lq8 ? `${spNet("lq8.org", s.lq8, s.lq8org)} · ` : "") + `${spNet("PSK Reporter", s.psk, s.callsign && s.pskreporter)} · ${spNet("WSPRnet", s.wspr, s.callsign && s.wsprnet)}`;
   $("spStat").title = s.remote ? `Not sent: ${spRemoteTip(s)}` : "";
   if (s.callsign && any && !s.ready) spMsg(s.why, true);
 }
@@ -26557,7 +26687,7 @@ async function spLoad(body) {
 }
 $("spSave").addEventListener("click", async () => {
   spMsg("");
-  const ok = await spLoad({ pskreporter: $("spPsk").checked, wsprnet: $("spWspr").checked });
+  const ok = await spLoad({ pskreporter: $("spPsk").checked, wsprnet: $("spWspr").checked, lq8org: $("spLq8").checked });
   if (ok && !$("spMsg").textContent) spMsg("Saved");
 });
 $("spStnGo").addEventListener("click", () => openSetPage("station"));
@@ -26572,13 +26702,13 @@ function spDecRender(s) {
     el.closest("label").classList.toggle("on", el.checked);
   }
   for (const el of document.querySelectorAll("[data-spot-cnt]")) {
-    const net = el.dataset.spotCnt, st = net === "pskreporter" ? s.psk : s.wspr;
+    const net = el.dataset.spotCnt, st = net === "pskreporter" ? s.psk : net === "lq8org" ? s.lq8 : s.wspr;
     if (!s.callsign || !s[net]) { el.innerHTML = ""; continue; }
-    if (s.remote) { el.textContent = "not sent"; el.title = `Not sent: ${spRemoteTip(s)}`; continue; }
+    if (s.remote && net !== "lq8org") { el.textContent = "not sent"; el.title = `Not sent: ${spRemoteTip(s)}`; continue; }
     const sent = st ? st.sent : 0, bad = st ? st.failed : 0, wait = st ? st.queued : 0;
     const next = st && wait && st.next_in_s != null ? ` (next in ${st.next_in_s < 90 ? `${st.next_in_s} s` : `${Math.ceil(st.next_in_s / 60)} min`})` : "";
     el.innerHTML = `${sent} sent` + (wait ? ` · ${wait} waiting${next}` : "") + (bad ? ` · <span class="spot-bad">${bad} failed</span>` : "");
-    el.title = `Spots sent by this VFO since its start${st && st.last_sent ? `, the last ${spAgo(st.last_sent)}` : ""}`
+    el.title = `${net === "lq8org" ? "Announcements of our LQ8 transmissions" : "Spots"} sent by this VFO since its start${st && st.last_sent ? `, the last ${spAgo(st.last_sent)}` : ""}`
       + (st && st.error ? `. Last error: ${st.error}` : "") + ". Failed ones are listed in the daily log logs\\spots.";
   }
 }
