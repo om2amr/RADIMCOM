@@ -71,7 +71,7 @@ def down(col, y1, y2, kind="audio"):
 
 # ---------- title, legend ----------
 text(40, 46, "Transmit audio: from the microphone, DVK, TONE and TUNE to the DATA input of the FT-897", 30, weight=700)
-text(40, 74, "Every setting on the way, for all modes. In brackets the default. Ver. 1.6beta8", 16, MUTE)
+text(40, 74, "Every setting on the way, for all modes. In brackets the default. Ver. 1.6", 16, MUTE)
 for x, k, s in ((1345, "audio", "voice / signal"), (1535, "tone", "test tone"), (1695, "ctl", "level setting"),
                 (1880, "fb", "back from the radio over CAT")):
     path([(x, 69), (x + 46, 69)], k, dash="7 5" if k in ("ctl", "fb") else None)

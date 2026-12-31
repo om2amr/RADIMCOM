@@ -90,138 +90,85 @@ Change log
 ----------
 (also in CHANGELOG.md)
 
-Ver. 1.6beta8
-(test beta, GitHub branch 1.6beta8; continues 1.6beta7)
-- SONDE: a radiosonde that is heard but sends no valid position (often an M20) has the state NO GPS FIX, and its altitude is
-  estimated from the air pressure and shown with ~ (typical error under 0.5 km below 20 km, 1-3 km above 30 km).
-- SONDE: the SondeHub link on the map opens the right sonde also for M10, M20 and DFM; values in the table are not cut any more.
-- TUNE (TX CONTROL, FT8 / LQ8): the key is amber while it looks for the best DRIVE and green when it is found; TUNE then ends by itself after 1 s.
-  With HIGH SWR it stays red and waits for the antenna tuner (30 s at most).
-- DSD: the head shows the DMR system (MOTOTRBO, Capacity Plus, Connect Plus ...) and what each time slot does (idle, voice, data,
-  control). Data transmissions are in the list: who to whom, the kind, encrypted or not, the answer; "hide data" leaves only the
-  calls. Nothing is decrypted.
-- Security: web pages of other sites opened in your browser can no longer use RADIMCOM (read logs, tune, transmit). Programs
-  work as before. If you open RADIMCOM under a domain name of your own, add it to "allowed_hosts" in data\vfos.json.
-- SpyServer server: silent connections and floods from the internet no longer block the places of the clients or load the CPU.
-- Less memory (each process reserves up to 1 GB less) and less CPU in the page with the FT8 table open.
-
-Ver. 1.6beta7
-(test beta, GitHub branch 1.6beta7; continues 1.6beta6)
-- FIND_ME: after the measurement the antenna turns to the strongest signal and stays there; after STOP, an error or without a
-  direction found it goes back to where it was. The round starts at the nearer end (0 or 360 degrees), not always at 0.
-- RF gain with the AGC key on: moving the RF GAIN slider ends AGC and sets the gain by hand (it was locked before). AGC off
-  returns to the last gain set by hand. The tooltip and SETTINGS > VFO > RX CHAIN say what AGC does. AGC+ is unchanged.
-- METEOR-M: every VFO decodes on its own; the signals of several VFOs are no longer added up.
-- AGC+ no longer stays too low for minutes after a short overload when interference comes on at that moment (it took it for
-  intermodulation of the tuner).
-- QRM: a reference VFO that another VFO already uses is refused with a message, instead of being taken away from it.
-- TUNE in the FREEDV tab: finds the most power with the ALC of the FT-897 at 0 and saves it as the FREEDV level; DRIVE does
-  not change. Not tested on the radio yet.
-- The sound comes back by itself after a change of the Windows sound devices (Remote Desktop, a USB sound card).
-- FREEDV > QRV sends the 6-character locator to the public list of qso.freedv.org (before only the first 4 characters).
-- HAMLOG > QRZ: a refused login is not repeated with every callsign (QRZ.com blocks for a few minutes after some).
-- HAMLOG: a saved password shows as dots instead of an empty field; left empty, the saved one stays.
-- TETRA: the CELL block shows also the uplink frequency, the load, the power limits and the security class of the cell.
-- TETRA BAND SCAN: goes over 390-400 and 420-430 MHz and finds which carriers belong to which cell, then the VFO goes back. The
-  known carriers are marked in the spectrum, one colour for each cell; a click tunes there. Blocks THIS CELL and NEIGHBOURS.
-- TETRA is not recorded: REC and REC SQ are grey while it is on.
-
-Ver. 1.6beta6
-(test beta, GitHub branch 1.6beta6; continues 1.6beta5)
-- FIND_ME (ROTOR CONTROL > FIND_ME): the antenna turns all the way round and back and finds the azimuth where the tuned signal
-  is strongest, with a chart, a polar plot and saved results. ELEVATION on request (tested only in a simulation so far).
-  The gain is held during the run; the antenna and AGC+ come back after it.
-- TETRA decoder, EXPERIMENTAL (DECODERS > UTILITY > TETRA), optional in the setup: cells, timeslots, calls, messages and the
-  voice of clear calls. Nothing is decrypted, nothing is recorded. Receive only what the law of your country allows.
-  The voice was tested only with synthetic signals so far. About 0.6 % of one core, with voice 0.9 %.
-- Memories keep the CTCSS tone or DCS code: recalling an FM memory sets TSQ-C / TSQ-D, one without a tone switches them off.
-  A tone written in the note or name (CTCSS 88.5) is taken over by itself.
-- TX only for the tone: it is sent through the FT-897 but does not mute the receiver (right click on TSQ-C / TSQ-D, the keys
-  then read TX-C / TX-D). Tones taken from a note or name are TX only.
-- MEMORIES > IMPORT and EXPORT show long lists in pages of 100 rows and open much faster.
-- The labels of the frequency axis are no longer rounded at some zooms (423.25 MHz read 423.3), also in MULTI VFO.
-
-Ver. 1.6beta5
-(test beta, GitHub branch 1.6beta5; continues 1.6beta4)
-- SPYSERVER: the port chips and the ROUTER line show a changed port / On / Community at once (by Brano, brjanicek, PR #40).
-- COMMUNITY: the SpyServer dongles of another member's Raspberry Pi can be listened to again (USE AS SDR SOURCE on the card and
-  in SETTINGS > SDR SOURCES). LISTEN also works between your own devices (MY DEVICE), on the same network or with an open port;
-  a Pi needs the updated rtltcp manager for this. Cards of devices with the same VFO letter are no longer mixed up (by Brano,
-  brjanicek, PR #39).
-- DECODERS: the FT8 page is now called FT8/LQ8.
-- TUNE sets the level for the FT-897 by itself: every TUNE (the key and the one of FT8) finds the most power at which the
-  radio's ALC is at most 2 of 15 and saves it as DRIVE of the band. It replaces a DRIVE set by hand. Set the power on
-  the radio first and press TUNE again after changing it.
-- Too much ALC of the FT-897 lowers the level by itself while transmitting: over 0 in FREEDV, over
-  Max ALC (SETTINGS > FT-897 > TX LEVEL, default 3) in SSB and FT8 / LQ8;
-  the sliders stay as they are set.
-- ALC of the FT-897 in the VFO window: SETTINGS > FT-897 > RADIO > TX meter chooses PWR or ALC (FM: always PWR).
-- FT-897: repeaters with CTCSS open again, the tone was far too weak. With MIC on in FM the sound card goes to 0 dB by itself and
-  back in every other mode. The FM level now moves only the voice: CHECK IT, on our radio 0 dB overmodulated, -8 dB is right.
-- SETTINGS > FT-897 rearranged: RADIO, TX LEVEL, MIC, FM, FT8, TEST. TX LEVEL has every transmit level in one place; a change
-  there applies at once, without SAVE. The saved values stay.
-- SUN SCAN of the rotor calibration (SATELLITES > SUN NOISE) works anew: azimuth and elevation in about 4 minutes, with the
-  galaxy, the ground and the noise of the town taken into account. A result that is not certain enough is refused. Not
-  confirmed on the air yet.
-
-Ver. 1.6beta4
-(test beta, GitHub branch 1.6beta4; continues 1.6beta3)
-- New mode LQ8 (keys FT8 | LQ8 in DECODERS > FT8), by HB9IPH, lq8.org: the signal of FT8, a whole QSO in 4 transmissions (one
-  minute). Receiving and transmitting through the FT-897, HAMLOG and eQSL. Tested with simulated signals only, not on the air.
-- LQ8.ORG beside it puts your LQ8 transmissions on the live map of lq8.org (callsign, 4-character locator, frequency); off by default.
-- FT-897, voice processed anew. NOT CHECKED ON THE RADIO YET: check your levels before you transmit (TUNE, then DRIVE).
-- FT-897: AUTO LEVEL (on by default) leads the voice to one loudness. DRIVE is a level per band for SSB, FREEDV, TUNE, FT8 and CW TX.
-- FT-897: no clicks, less hum, the last word is not cut off. FREEDV has a level independent of SSB (old values are converted).
-- DVK: a recording gets its own level. MIC CHECK took a quiet room for a noisy one; fixed, run it again.
-- METEOR-M watches both frequencies (137.9 and 137.1 MHz) until good frames come and goes to the one with the signal. A
-  satellite in its other mode (80 kBd) is reported, not decoded.
-
-Ver. 1.6beta3
-(test beta, GitHub branch 1.6beta3; continues 1.6beta2)
+Ver. 1.6
+(what is new against 1.5, tested in the betas 1.6beta1 - 1.6beta8)
+Main Features
+- SECURITY, PLEASE UPDATE: web pages of other sites opened in your browser can no longer use RADIMCOM (before, any of them could
+  read logs, delete files, tune or transmit). Programs work as before. If you open RADIMCOM under a domain name of your
+  own, add it to "allowed_hosts" in data\vfos.json. This is no login: do not open the port to the internet.
 - New mode FREEDV (key in MODE): the digital voice of radio amateurs on shortwave, RADE V2 (FreeDV 3.0+) and V1 (FreeDV 2.x),
-  with a tab of its own: calling frequencies, callsign, SNR, overs heard, waterfall. 4-5 % of one core while receiving.
-- FREEDV: transmitting through the FT-897 with MIC and PTT. First raise the slider FREEDV (MIC TX AUDIO) from -15 dB
-  until the ALC of the radio begins to move, then go back 1 to 2 dB. V1 is not tried on the air yet.
-- FREEDV: the stations of FreeDV Reporter (qso.freedv.org). The key QRV puts your station into this public list (callsign,
-  4-character locator, frequency, stations heard); off by default.
-- HAMLOG: mode FREEDV, in ADIF DIGITALVOICE / FREEDV. The key QSO > HAMLOG in the FREEDV tab fills in its form.
-- GRAVES: audio dropouts every 15 s with SAT-TLE on are fixed; the search also needs half the CPU.
-- GRAVES: the help (?) explains uncertain names, the marks DEAD, R/B and DEB, and SOURCES.
-- QRM works on VHF / UHF with a keychain dongle as the reference: the interference lines both antennas hear are turned down by
-  DEEP (measured on 143 MHz: -25 dB, nothing changed between the lines). A station exactly on a line goes down with it.
-- QRM: AUTO sets DEEP and its width too, not only the gain of the reference. It is on by default (unless DEEP was off) and
-  replaces a DEEP and width set by hand before. Moving a slider sets it by hand again.
-- AGC+: the gain no longer stays low for minutes after a jump from a band with a strong station to another one.
-- CONTEST: EDI BANDS in the contest setup, 145 / 435 MHz in the EDI file for the contest robots that want them.
-- Closing: a dongle or a serial port that hangs no longer holds the web ports, so the next start works.
-
-Ver. 1.6beta2
-(test beta, GitHub branch 1.6beta2; continues 1.6beta1)
-- METEOR-M: new receiver for weak signals, needs about 3 dB less signal than the old one. With METEOR-M on on two or more VFOs
-  with their own dongles and antennas, their signals are added up by itself: 2.8 times the frames of the old receiver from one
-  N2-4 pass. Cost 10-15 % of one core for the receiver (before 4.5 %).
-- METEOR-M: coastlines and borders lie on the picture of Meteor-M N2-4 within about a pixel, by day and at night (before, up to
-  about 5 km off at night), and the colour pictures have no coloured edges. PNG files saved before keep the old lines. The
-  borders on N2-3 are not checked yet.
-- METEOR-M: a saved pass has the VFO in its name and in the list, so two VFOs on the same pass do not write over each other.
+  receiving and transmitting through the FT-897 with MIC and PTT. TUNE in the FREEDV tab finds the level with the ALC of the
+  radio at 0 (press it first). The stations of FreeDV Reporter (qso.freedv.org); QRV puts yours into this public list, off by
+  default. V2 tested on the air on 80 m; V1 transmitting and TUNE of the tab not yet. 4-5 % of one core while receiving.
+- New mode LQ8 (keys FT8 | LQ8 in DECODERS > FT8/LQ8), by HB9IPH, lq8.org: the signal of FT8, a whole QSO in 4 transmissions
+  (one minute). Receiving and transmitting through the FT-897, HAMLOG and eQSL. LQ8.ORG puts your transmissions on the live map
+  of lq8.org, off by default. Tested with simulated signals only, not on the air yet.
+- New decoder METEOR-M (DECODERS > WEATHER > METEOR-M): pictures of the weather satellites Meteor-M N2-3 and N2-4 on 137 MHz,
+  live line by line, with coastlines and borders, flat or on a 3D globe. ON waits for the passes and receives them by itself
+  on 137.9 or 137.1 MHz; saved in data\lrpt. Own receiver for weak signals. About 22 % of one core while receiving, nothing
+  without a satellite. N2-3 is weak (its antenna did not open fully).
+- New decoder TETRA, EXPERIMENTAL (DECODERS > UTILITY > TETRA), optional in the setup: cells, timeslots, calls, messages and
+  the voice of clear calls; BAND SCAN finds the carriers and their cells. Nothing is decrypted, nothing is recorded. Receive only
+  what the law of your country allows. The voice was tested only with synthetic signals so far. About 0.6 % of one core.
+- FIND_ME (ROTOR CONTROL > FIND_ME): the antenna turns all the way round and back, finds the azimuth where the tuned signal is
+  strongest and stays there, with a chart, a polar plot and saved results. ELEVATION on request (only simulated so far).
 - GRAVES > MAP: identified satellites and aircraft at their place, the zone the meteors come from, and the part of it where the
   active showers can reflect to you.
-- GRAVES: a satellite reported as a meteor is recognised by the weak rest of its line and taken out of the meteors.
-- GRAVES: satellites are compared also with dead satellites, rocket bodies and debris (SETTINGS > SOURCES - SATELLITES). A ? after the
-  name = not sure.
-- GRAVES: a line along the track of a satellite on the LIVE waterfall (SAT LINE), a finer +-1 kHz waterfall, fewer false echoes at a
-  low THR, calmer AFC, less load when a satellite is named.
-
-Ver. 1.6beta1
-(test beta, GitHub branch 1.6beta1; continues 1.5)
-- New decoder METEOR-M (DECODERS > WEATHER > METEOR-M): pictures of the weather satellites Meteor-M N2-3 and N2-4 on 137 MHz,
-  live line by line, with coastlines and borders. ON waits for the passes and receives them by itself; saved in data\lrpt.
-  3D lays the picture on a globe (drag to turn, wheel to zoom). About 17 % of one core while receiving, 21 % while searching
-  for the signal, nothing without a satellite. N2-3 is weak (its antenna did not open fully). Receiver based on meteor_demod
-  and meteor_decode (dbdexter).
+- TUNE sets the level for the FT-897 by itself and ends when it is found. See below.
+Transmitting through the FT-897
+- TUNE (the key and the one of FT8 / LQ8) finds the most power at which the radio's ALC is at most 2 of 15 and saves it as DRIVE
+  of the band. The key is red while the tuner works, amber during the search, green when saved. It replaces a DRIVE set by hand.
+  Set the power on the radio first and press TUNE again after changing it.
+- DRIVE: one level per band for SSB, FREEDV, TUNE, FT8 and CW TX.
+- The voice is processed anew. CHECK YOUR LEVELS BEFORE YOU TRANSMIT, it was checked on recordings only. AUTO LEVEL (on by
+  default) leads the voice to one loudness; no clicks, less hum, the last word is not cut off; a DVK recording has its own level.
+- Too much ALC lowers the level by itself while transmitting: over 0 in FREEDV, over Max ALC (default 3) in SSB and FT8 / LQ8.
+- The ALC in the VFO window: SETTINGS > FT-897 > RADIO > TX meter chooses PWR or ALC (FM: always PWR).
+- SETTINGS > FT-897 rearranged: RADIO, TX LEVEL, MIC, FM, FT8, TEST. TX LEVEL has every transmit level in one place; a change
+  there applies at once, without SAVE. The saved values stay.
+- TX only for the CTCSS tone / DCS code: it is sent but does not mute the receiver (right click on TSQ-C / TSQ-D, the keys then
+  read TX-C / TX-D).
+GRAVES
+- Satellites are compared also with dead satellites, rocket bodies and debris (SETTINGS > SOURCES - SATELLITES). A ? after the
+  name = not sure. A satellite reported as a meteor is recognised and taken out of the meteors.
+- A line along the track of a satellite on the LIVE waterfall (SAT LINE), a finer +-1 kHz waterfall, fewer false echoes at a
+  low THR, calmer AFC, no audio dropouts while a satellite is named.
+Changes
+- RF gain with the AGC key on: moving the RF GAIN slider ends AGC and sets the gain by hand; AGC off returns to the last gain
+  set by hand.
+- QRM works on VHF / UHF with a keychain dongle as the reference: the interference lines both antennas hear are turned down by
+  DEEP (measured on 143 MHz: -25 dB). AUTO sets DEEP and its width too. A reference VFO that another VFO already uses is refused
+  with a message.
+- SONDE: a radiosonde that is heard but sends no valid position (often an M20) has the state NO GPS FIX, and its altitude is
+  estimated from the air pressure and shown with ~. The SondeHub link opens the right sonde also for M10, M20 and DFM.
+- DSD: the head shows the DMR system (MOTOTRBO, Capacity Plus, Connect Plus ...) and what each time slot does. Data
+  transmissions are in the list; "hide data" leaves only the calls. Nothing is decrypted.
+- Memories keep the CTCSS tone or DCS code: recalling an FM memory sets TSQ-C / TSQ-D, one without a tone switches them off.
+  A tone written in the note or name (CTCSS 88.5) is taken over by itself, as TX only.
+- MEMORIES > IMPORT and EXPORT show long lists in pages of 100 rows and open much faster.
 - SATELLITES > PASSES: a double click on a pass (or TRACK in its detail) tracks that pass, not always the next one.
-- FT8: switching TX on switches MIC TX off, so its audio is not sent together with FT8. TX MON no longer shows FT8 as a wide
-  signal while MIC TX is armed. In a narrow window the ONLY filters wrap and are not cut off.
+- SUN SCAN of the rotor calibration (SATELLITES > SUN NOISE) works anew: azimuth and elevation in about 4 minutes. Not confirmed
+  on the air yet.
+- CONTEST: EDI BANDS in the contest setup, 145 / 435 MHz in the EDI file for the contest robots that want them.
+- HAMLOG: a saved password shows as dots instead of an empty field; left empty, the saved one stays.
+- SpyServer server: silent connections and floods from the internet no longer block the places of the clients or load the CPU.
+- Less memory (each process reserves up to 1 GB less) and less CPU in the page with the FT8 table open.
+COMMUNITY (by Brano, brjanicek, PR #39, #40)
+- The SpyServer dongles of another member's Raspberry Pi can be listened to again (USE AS SDR SOURCE on the card and in
+  SETTINGS > SDR SOURCES). LISTEN also works between your own devices (MY DEVICE), on the same network or with an open port.
+- Raspberry Pi: rtltcp-manager refuses commands of web pages and answers your own devices. Its number is still 1.5.7: a Pi that
+  has 1.5.7 already is not offered an UPDATE, copy the rpi folder to it and run install_rtltcp.sh again.
+- SPYSERVER: the port chips and the ROUTER line show a changed port / On / Community at once.
+Fixes
+- Repeaters with CTCSS open again through the FT-897, the tone was far too weak. The FM level now moves only the voice: CHECK IT,
+  on our radio 0 dB overmodulated, -8 dB is right.
+- MIC CHECK took a quiet room for a noisy one; run it again.
+- FT8: switching TX on switches MIC TX off, so its audio is not sent together with FT8.
+- AGC+ no longer stays too low for minutes after a jump from a band with a strong station or after a short overload.
+- The sound comes back by itself after a change of the Windows sound devices (Remote Desktop, a USB sound card).
+- Closing: a dongle or a serial port that hangs no longer holds the web ports, so the next start works.
+- HAMLOG > QRZ: a refused login is not repeated with every callsign (QRZ.com blocks for a few minutes after some).
+- The labels of the frequency axis are no longer rounded at some zooms (423.25 MHz read 423.3), also in MULTI VFO.
 
 Ver. 1.5
 (what is new against 1.4, tested in the betas 1.5beta1 - 1.5beta5)

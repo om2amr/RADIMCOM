@@ -48,7 +48,7 @@ def label(x,y,s,kind=None,anchor="middle",size=13,rot=None):
 
 # Title
 text(40,50,"RADIMCOM: block diagram of all components",32,weight=700)
-text(40,78,"Signal flows from the hardware at the bottom up to the browser at the top. Ver. 1.6beta8",16,MUTE)
+text(40,78,"Signal flows from the hardware at the bottom up to the browser at the top. Ver. 1.6",16,MUTE)
 
 # ---------- top row ----------
 group(40,115,300,215,"VFO launcher",FILL["srv"])
@@ -90,9 +90,16 @@ box(1140,Y,98,HA,"/events",["SSE"],size=14)
 box(1248,Y,98,HA,"/audio",["16-bit PCM"],size=14)
 box(1362,Y,230,HA,"/api/vdl2 /hfdl /ais /adsb",["/dab/* /dsd /ism /scan","/rotor /sat/*"],size=13.5)
 box(1612,Y,150,HA,"/api/memories",["list, edit, import"],size=14)
-text(960,527,"Flask API in app.py",13.5,MUTE)
-text(960,547,"sysload.py: CPU, RAM",13,MUTE)
+text(960,515,"Flask API in app.py",13.5,MUTE)
+text(960,533,"webguard.py: own pages only",12.5,MUTE)
+text(960,551,"sysload.py: CPU, RAM",13,MUTE)
 box(1140,590,206,46,"Hub",["broadcast to browsers"],size=14)
+
+# Decoders without a box of their own
+group(110,570,572,100,"More decoders",FILL["dec"],tx=126)
+text(126,617,"Channel: lq8.py (in FT8), freedv.py, tetra.py, wspr.py, drm.py, navtex.py, msk144.py, q65.py",12.5,MUTE)
+text(126,637,"bpsk.py, meteor.py (GRAVES).   Raw IQ: lrpt.py (METEOR-M), gnss.py (GPS), cellscan.py (CELLS)",12.5,MUTE)
+text(126,657,"In lib\\: freedv_rx, tetra_rx, wsprd, dream, jt9, lrpt_rx2, pocket_trk",12.5,MUTE)
 
 # Decoders
 group(110,680,850,195,"Decoders on baseband (on_baseband)",FILL["dec"],tx=126)
@@ -124,7 +131,7 @@ for x,w,n,l in chain:
 box(190,1042,140,44,"DC, spurs, QRM",["SP; noisecancel.py"],mono=False,size=13.5)
 box(336,1042,124,44,"gainctl.py",["AGC+ gain"],size=13.5)
 path([(165,1064),(190,1064)],"iq",sw=2)
-box(1000,1042,120,44,"Waterfall",["FFT, zoom 1–64×"],mono=False,size=13.5)
+box(1000,1042,120,44,"Waterfall",["zoom 1–1024×"],mono=False,size=13.5)
 box(1224,Yd,100,Hd,"PCM",["stereo audio"],mono=False,size=14.5)
 box(624,1042,180,44,"rds.py",["RDS in WFM"],size=13.5)
 box(470,1042,140,44,"autotune.py",["ATU key"],size=13.5)

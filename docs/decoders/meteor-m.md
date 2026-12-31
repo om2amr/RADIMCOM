@@ -29,9 +29,7 @@ picture is 1568 pixels wide, about 2800 km on the ground, 1 km a pixel under the
 - A finished pass (at least 4 rows of 8 lines) is saved in `data\lrpt`: `.png` (the picture with borders, north up) and
   `.npz` (the channels as received, so every view can be made again later). The name holds the UTC time of the first line,
   the satellite and the VFO (`meteor-m_20261225_085716_N2-3_B`); the list shows the VFO too.
-- **Two antennas are better than one:** with METEOR-M on on several VFOs that have dongles of their own, their signals are added up
-  before they are decoded, by itself. Each still saves its own picture. A weaker antenna helps too, and one that hears nothing
-  does no harm. On the recordings below this gave 1.6 times the frames of the better antenna alone. SIGNAL shows how many VFOs are added up.
+- **METEOR-M on on several VFOs:** each decodes on its own and saves its own picture, with its letter in the name.
 
 | Control | |
 |---|---|
@@ -46,7 +44,7 @@ picture is 1568 pixels wide, about 2800 km on the ground, 1 km a pixel under the
 | Block | Shows |
 |---|---|
 | **SATELLITE** | the Meteor-M over the horizon, its elevation and azimuth, what the decoder does |
-| **SIGNAL** | frequency, SNR (Es/N0; a picture needs about 1 dB) and the number of VFOs added up, good frames and share of bad ones, what is left of the carrier offset after the Doppler correction (the clock error of the dongle), the symbols (four separate clouds = a good signal). Until good frames come: the level of both channels (`.9: 2.1 · .1: 8.4 dB` = 137.9 and 137.1 MHz), 3.5 dB and more is taken for a signal |
+| **SIGNAL** | frequency, SNR (Es/N0; a picture needs about 1 dB), good frames and share of bad ones, what is left of the carrier offset after the Doppler correction (the clock error of the dongle), the symbols (four separate clouds = a good signal). Until good frames come: the level of both channels (`.9: 2.1 · .1: 8.4 dB` = 137.9 and 137.1 MHz), 3.5 dB and more is taken for a signal |
 | **PICTURE** | time of the first and last line (UTC), lines, share of lost blocks, channels, saved or not |
 | **NEXT PASSES** | AOS, satellite and highest elevation of the next four |
 
@@ -88,8 +86,7 @@ is no fault of the receiver.
      takes the least sure bytes as lost. Every one of the 4 code words that comes out is certain for the next run and helps the
      others, and so do the sync word and the header that follows from the frame before.
    - The decided symbols make the carrier and the level more exact for the next run.
-   - The receivers of several VFOs exchange their symbols (shared memory), find the time shift between them and add them up,
-     each with the weight of its quality. For this a frame waits up to 0.45 s. When the sum fails, the own signal alone is tried.
+   - It could also add up the symbols of several VFOs; RADIMCOM does not use this, every VFO decodes alone.
    - A frame passes only when Reed–Solomon with at least 4 check bytes to spare accepts it. In simulated passes no wrong
      frame got through.
 3. Each row gets its place from the time the satellite wrote into it, so lost data leave a gap where it belongs.
@@ -113,7 +110,7 @@ Measured 2026-12-24 and 25 on the development PC (i7-10700K), RTL-SDR at 2.048 M
 |---|---|
 | Off, or on and no Meteor-M over the horizon | 0 (no program runs) |
 | Over the horizon, searching for the signal | about 21 % |
-| Receiving | about 12 % `lrpt.py` + 10 % `lrpt_rx`, 15 % when it adds up two VFOs |
+| Receiving | about 12 % `lrpt.py` + 10 % `lrpt_rx` |
 | Receiver running without good frames, both channels measured (2026-12-27, replay) | about 25 % `lrpt.py`; about 13 % before it measured both |
 | 3D, server | 8 ms once for a whole pass (212 KB) |
 | 3D, browser | 0.1 ms for each redraw, only when something changes |
@@ -123,7 +120,7 @@ Measured 2026-12-24 and 25 on the development PC (i7-10700K), RTL-SDR at 2.048 M
 ## Tested
 
 In JN88WQ: five live passes of N2-4 (highest elevation 11–56°, day and night) and one of N2-3. From one pass recorded
-on two receivers came 41 % of the blocks from the vertical, 28 % from the yagi and 46 % from both joined (between the first and
+on two receivers came 41 % of the blocks from the vertical and 28 % from the yagi (between the first and
 the last line received). The highest
 (signal + noise) / noise was 8.7 dB on the vertical and 6.4 dB on the yagi. 3D was tested with saved pictures and a pass
 played back line by line.
