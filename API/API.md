@@ -437,5 +437,15 @@ api(8443, "/api/set", {"tune_hz": 145500000, "mode": "FM"})
 ## Security
 
 The API has no login. It listens on all network interfaces (`host` 0.0.0.0, can be changed in `data\vfos.json` /
-config) and allows requests from any web page (`Access-Control-Allow-Origin: *`). Anyone on the network can tune
-the receivers, change memories or, with TX enabled, key the LimeSDR. Use it on a trusted network only.
+config). Anyone on the network can tune the receivers, change memories or, with TX enabled, key the LimeSDR. Use it on a
+trusted network only.
+
+Web pages of other hosts are refused with `403` (`webguard.py`), so that a page of a stranger opened in a browser of your
+network cannot use the API:
+
+- a foreign `Origin` header, or `Sec-Fetch-Site: cross-site` without an `Origin`; a page on the same host may use it from any port,
+- a `Host` name that is not local. An IP address, a name without a dot and names such as `radio.local`, `radio.lan` or
+  `radio.fritz.box` always pass.
+
+Programs (curl, Python, Home Assistant …) send no `Origin` and work as before. A name of your own goes into
+[`allowed_hosts`](../docs/configuration.md#vfosjson-assigning-dongles-to-vfos).

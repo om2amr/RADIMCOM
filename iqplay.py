@@ -428,6 +428,8 @@ def register(app, receiver, recorder, on_change):
     on_change() saves the settings (and sends the state)."""
     from flask import jsonify, request
 
+    import webguard
+
     def path_of(body):
         if body.get("rel") is not None:
             return recorder.resolve(str(body["rel"]))        # a recording of the RECORDINGS tab
@@ -446,8 +448,12 @@ def register(app, receiver, recorder, on_change):
 
     @app.route("/api/iqplay/browse", methods=["GET"])
     def api_iqplay_browse():
+        folder = request.args.get("dir", "")
+        # opening a network share logs in there with the Windows account: never for a picture on a page of a stranger
+        if folder[:2].replace("/", "\\") == "\\\\" and not webguard.own_page(request):
+            return jsonify({"error": "a network folder can be opened only from the RADIMCOM page"}), 403
         try:
-            return jsonify(browse(request.args.get("dir", "")))
+            return jsonify(browse(folder))
         except (OSError, ValueError) as e:
             return jsonify({"error": str(e)}), 400
 

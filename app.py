@@ -16,6 +16,10 @@ import threading
 import time
 import wave
 
+# One thread for the matrix library of numpy / scipy, set before their import. Its thread pool (one per CPU thread)
+# reserves about 67 MB for each: 1 GB per process on a 16-thread PC. The receivers already run side by side.
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+
 import numpy as np
 from flask import Flask, Response, jsonify, request, send_file, send_from_directory
 
@@ -51,6 +55,7 @@ import datafiles
 import sysload
 import update_check
 import vectormaps
+import webguard
 try:
     import sattrack       # needs the sgp4 package (upgrade.bat installs it)
     import satplan
@@ -905,14 +910,9 @@ def same_host(req):
     return not origin or urlsplit(origin).hostname == urlsplit(req.host_url).hostname
 
 
-@app.after_request
-def cors(resp):
-    # The VFO page runs on the launcher's port and talks to the receivers of the individual VFOs through their ports.
-    resp.headers["Access-Control-Allow-Origin"] = "*"
-    resp.headers["Access-Control-Allow-Headers"] = "Content-Type"
-    resp.headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, DELETE, OPTIONS"
-    resp.headers["Access-Control-Expose-Headers"] = "X-Sample-Rate, X-Channels, X-Rate, X-Seq, X-Rows, X-Key"   # X-Rate / X-Seq: /api/txmon, X-Rows / X-Key: /api/lrpt
-    return resp
+# The VFO page runs on the launcher's port and talks to the receivers of the individual VFOs through their ports: allowed
+# for it (CORS), refused for the page of anybody else.
+webguard.register(app, cors=True)
 
 
 @app.route("/")

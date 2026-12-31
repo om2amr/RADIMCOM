@@ -11,6 +11,10 @@ transmitter, and you are responsible for every transmission.
 - Do not forward the port on your router and do not run RADIMCOM on a public address.
 - If you use it only on the PC it runs on, set `host` to `127.0.0.1` in the configuration.
 - For access from outside your network, use a VPN to your network.
+- Since 1.6 web pages of other sites opened in your browser cannot use the API of RADIMCOM. This does not replace a
+  login: a program in your network still can.
+- The ports of the SpyServer server (SETTINGS > SPYSERVER, 5555 and up) are the exception made for the internet. They serve
+  only the receiver, never the web page or the API. Forward only those.
 
 The missing login is a known limitation, so there is no need to report it.
 
