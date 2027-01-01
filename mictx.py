@@ -963,7 +963,7 @@ class MicTx:
                 self.follow.tune_hold = src is None   # HIGH SWR does not end a TUNE (rigfollow: the tuner needs it)
                 self._tune_thread = threading.Thread(target=self._tune_run, name="mictx-tune", daemon=True)
                 self._tune_thread.start()
-                if self._tune_auto():
+                if self._tune_auto() and (fdv or self.follow.cfg["tune_drive"]):    # off: the tone at the DRIVE set by hand
                     self.auto.start(level=self.fdv_lev if fdv else None)
             elif not on and self.tuning:
                 self.tuning = False

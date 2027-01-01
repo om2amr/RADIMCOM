@@ -43,7 +43,7 @@ import rig897
 RIG_FILE = "rig.json"
 DEFAULTS = {"vfo": "", "port": "", "baud": 0, "dig": "auto", "ptt": "off", "ppm": 0.0,
             "rpt_2m": True, "rpt_2m_khz": -600, "rpt_70": True, "rpt_70_khz": -7600,
-            "tx_wide": False, "meter": "pwr", "alc_max": 3}
+            "tx_wide": False, "meter": "pwr", "alc_max": 3, "tune_drive": True}   # tune_drive: TUNE looks for DRIVE
 # "tx_wide": true, written by hand into this station's rig.json (the page neither shows nor sets it), lets the FT-897 be
 # keyed in the whole TX range of a radio with the wide TX jumpers, not only in the TX bands of app.py. OFF by default.
 # !!! Whoever switches it on is solely responsible for any transmission outside the bands they are licensed for.
@@ -154,6 +154,7 @@ def clean(body, vfo_names):
     c["alc_max"] = int(body.get("alc_max", DEFAULTS["alc_max"]))
     if not 0 <= c["alc_max"] <= ALC_TOP:
         raise ValueError(f"Max ALC is 0 to {ALC_TOP}")
+    c["tune_drive"] = bool(body.get("tune_drive", DEFAULTS["tune_drive"]))
     for b, _lo, _hi in RPT_BANDS:
         c[f"rpt_{b}"] = bool(body.get(f"rpt_{b}", DEFAULTS[f"rpt_{b}"]))
         k = int(round(float(body.get(f"rpt_{b}_khz", DEFAULTS[f"rpt_{b}_khz"]))))
@@ -238,7 +239,8 @@ class RigFollow:
             self.mtime = mt
             new = load(self.path)
             if new != self.cfg:
-                only_meter = dict(new, meter="", alc_max=0) == dict(self.cfg, meter="", alc_max=0)
+                light = {"meter": "", "alc_max": 0, "tune_drive": True}
+                only_meter = {**new, **light} == {**self.cfg, **light}
                 self.cfg = new
                 if not only_meter:            # only shown / read by the senders: the port (and a transmission) stays
                     self.close("settings changed")

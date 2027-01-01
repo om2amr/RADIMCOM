@@ -3,8 +3,8 @@
 **HAMLOG** (the **LOG** key, MENU group) is one log of the station for every QSO: the FT8 QSOs of RADIMCOM come in by
 themselves, other QSOs (SSB, CW, FM …) are typed in, and the logs of other programs are imported. The log is
 `data\hamlog.sqlite`, its settings `data\hamlog.json`; the launcher serves it, so every VFO and every browser sees
-the same log. Nothing runs in the background: the work is done when the tab asks (and by eQSL AUTO UPLOAD while it
-is on).
+the same log. Nothing runs in the background: the work is done when the tab asks (and by the AUTO UPLOAD of eQSL
+or HamQSO while it is on).
 
 ## A new QSO
 
@@ -19,6 +19,11 @@ is on).
 
 **LIST** has filters (search, band, mode, source, QSL) and statistics; **MAP** shows the grid squares worked /
 confirmed (with the same filters, also in its own window).
+
+In the LIST, **QSOs** is the number of QSOs with the station and **BANDS** the bands it was worked on (the band of the row
+lit); the tooltip has the number of QSOs per band. Both count the whole log, whatever the filters, and OK1AA, OK1AA/P and
+EA8/OK1AA as one station. In a list narrower than about 1480 px the bands are only in the tooltip of QSOs. Cost: one
+query when the list loads, 5 ms with 2 600 QSOs.
 
 ## FT8
 
@@ -55,6 +60,11 @@ subscription). The requests go out as `RADIMCOM/<version>`.
   minute, at most 20 a round, a duplicate counts as sent); the eQSL inbox is downloaded every 6 h, and the QSOs others
   confirmed on eQSL (E) are uploaded from our side too, which confirms them. The block shows the last round (added,
   duplicates, refused, queued, an error). One uploader for the whole station, nothing while it is off.
+- **HamQSO AUTO UPLOAD** ([hamqso.app](https://hamqso.app), not eQSL.cc): enter your personal port from HamQSO (Profile ›
+  Receive from other programs; keep it private, whoever knows it can send QSOs with your callsign). Every QSO logged from
+  the moment it is switched on goes to your HamQSO log (looked for every minute, at most 20 a round); older QSOs are not
+  sent. HamQSO never answers, so "sent" is not "saved": its Status card shows what arrived. **TEST** sends a message
+  without a QSO. A QSO changed or deleted here later stays as it was in HamQSO.
 - LoTW upload is not built yet (it needs TQSL).
 
 ## DX SPOT

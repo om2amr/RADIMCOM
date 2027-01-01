@@ -28,7 +28,7 @@ class FakeRig:
 
 
 class FakeFollow:
-    cfg = {"alc_max": 3}
+    cfg = {"alc_max": 3, "tune_drive": True}
 
     def __init__(self):
         self.rig = FakeRig()
@@ -628,6 +628,11 @@ class TestStation(unittest.TestCase):
         self.assertEqual(s.player.trim_db, -6.0)
         self.st._tune_done("stopped")
         self.assertTrue(auto.stopped)
+        auto.apply = None
+        self.st.follow.cfg = {"alc_max": 3, "tune_drive": False}    # TUNE SETS DRIVE off: the tone only
+        self.st._tune()
+        self.assertEqual(len(sent), 2)
+        self.assertIsNone(auto.apply)
 
     def test_tune_ends_after_the_search(self):
         class Auto:

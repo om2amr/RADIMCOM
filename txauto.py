@@ -9,6 +9,7 @@ done (no HIGH SWR, a steady PO), then moves the level and reads PWR and ALC (rig
      flickers by 1 and creeps up while the radio warms: when the check fails, down by FINE_DB until it holds.
 Only a finished search is saved: TUNE ended earlier, HIGH SWR, no ALC reading or DRIVE moved by hand leave the old value.
 The result is that of the power set on the radio. The tone is as strong as FT8 (mictx matches the TUNE key's tone to it).
+With "tune_drive" of rig.json off (SETTINGS > FT-897 > TX LEVEL) TUNE is only a tone at the DRIVE set by hand: no search.
 TUNE of the FREEDV tab does the same with the ALC at 0 and saves the FREEDV level (mictx.FdvLevel); DRIVE stays.
 
 Cost: a thread that sleeps, while TUNE runs only; one more CAT read of ~3 ms every 0.2 s.
@@ -82,7 +83,7 @@ class AlcTune:
                 ev.set()
                 self.level.trial = None
                 self.follow.want_alc = False
-                self.state = dict(self.state, state="", msg="")
+            self.state = dict(self.state, state="", msg="")     # a finished search too: the next TX may be without one
 
     def _say(self, state, db=None, msg="", bad_cat=False):
         self.state = {"state": state, "db": db, "msg": msg, "t": time.time(), "what": self.level.short, "max": self.level.alc_ok, "bad_cat": bad_cat}

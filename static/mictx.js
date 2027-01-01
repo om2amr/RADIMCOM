@@ -370,7 +370,8 @@ function tuneRender() {
     : on ? "TUNE: transmitting — click (or SPACE) to stop"
     : `TUNE: click to key the FT-897 for an antenna tuner, at most ${TUNE_MAX_S} s — USB / LSB ${micTx.tone && micTx.two ? "700 + 1900 Hz (2-TONE is lit)" : "a steady 1 kHz tone"} ` +
       `(the TONE level of SETTINGS › FT-897 › TX LEVEL), FM the bare carrier` + (mode ? ` (the VFO is ${mode})` : "") +
-      "\nAmber: looks for the best DRIVE; green: found and saved, TUNE ends by itself after 1 s (not with 2-TONE lit)\nRight click: ATUNE (the whole ham band, for a tuner with memories)";
+      "\nAmber: looks for the best DRIVE; green: found and saved, TUNE ends by itself after 1 s (not with 2-TONE lit). " +
+      "With TUNE SETS DRIVE off (TX LEVEL) only the tone, DRIVE stays\nRight click: ATUNE (the whole ham band, for a tuner with memories)";
 }
 
 /** fdv: TUNE of the FREEDV tab (the FREEDV level with the ALC at 0, in place of DRIVE). */

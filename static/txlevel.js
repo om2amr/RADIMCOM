@@ -40,6 +40,11 @@ $("rigAlcMax").addEventListener("change", (e) => {
   // the whole saved setting goes with it (the server replaces it whole): not the unsaved inputs of RADIO
   txLevSave("/api/rig", { ...rigCfg, alc_max: n, tx_ack: rigCfg.ptt !== "off" }, back);
 });
+$("rigTuneDrive").addEventListener("change", (e) => {
+  const back = () => { if (rigCfg) $("rigTuneDrive").checked = rigCfg.tune_drive !== false; };
+  if (!rigCfg) return;
+  txLevSave("/api/rig", { ...rigCfg, tune_drive: e.target.checked, tx_ack: rigCfg.ptt !== "off" }, back);
+});
 
 /** The status of the VFO that holds the radio, and its name. */
 function txNowVfo() {

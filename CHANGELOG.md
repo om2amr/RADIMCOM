@@ -4,6 +4,17 @@
 
 Test beta (GitHub branch `1.7beta1`; continues 1.6).
 
+- **FT-897, TUNE SETS DRIVE** (SETTINGS › FT-897 › TX LEVEL, on by default): switch it off and TUNE, also that of FT8 / LQ8, sends only
+  the tone until you stop it (at most 30 s) and leaves DRIVE as you set it. TUNE of the FREEDV tab still finds the FREEDV level. No
+  CPU or memory cost.
+- Fixed: the DRIVE found by TUNE could stay in the TX MOD row in later transmissions.
+- **HAMLOG, upload to HamQSO** (QSL page, off by default): with your personal port of [HamQSO](https://hamqso.app) (Profile › Receive
+  from other programs) and **AUTO UPLOAD** on, every QSO logged from then on goes to your HamQSO log within about a minute, and HamQSO
+  can send its eQSL. **TEST** checks the connection without a QSO. Nothing runs while it is off.
+- **HAMLOG, the LIST shows how often and where you worked a station:** new columns **QSOs** (the number of QSOs with it in the whole
+  log, also as /P or EA8/…) and **BANDS** (the bands, that of the row lit; the tooltip has the number of QSOs per band). In a narrow
+  window the bands are only in the tooltip. Cost: 5 ms when the list loads (2 600 QSOs), nothing in the background.
+
 ## Ver. 1.6
 
 What is new against 1.5 (tested in the betas `1.6beta1` … `1.6beta8`).

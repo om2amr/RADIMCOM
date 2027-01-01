@@ -662,7 +662,8 @@ class TestClean(unittest.TestCase):
         c = rigfollow.clean({"vfo": "A", "port": "COM5", "baud": 38400, "dig": "on"}, ["A", "B"])
         self.assertEqual(c, {"vfo": "A", "port": "COM5", "baud": 38400, "dig": "on", "ptt": "off", "ppm": 0.0,
                              "rpt_2m": True, "rpt_2m_khz": -600, "rpt_70": True, "rpt_70_khz": -7600, "tx_wide": False,
-                             "meter": "pwr", "alc_max": 3})
+                             "meter": "pwr", "alc_max": 3, "tune_drive": True})
+        self.assertIs(rigfollow.clean({"tune_drive": False}, ["A"])["tune_drive"], False)
         self.assertEqual(rigfollow.clean({"vfo": "A", "port": "COM5", "meter": "alc"}, ["A"])["meter"], "alc")
         with self.assertRaises(ValueError):
             rigfollow.clean({"meter": "swr"}, ["A"])

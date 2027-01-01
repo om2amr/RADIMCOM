@@ -1992,6 +1992,11 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
               <input data-k="qrzlog_key" class="wide" type="password" autocomplete="new-password" title="API key of your QRZ.com logbook (QRZ.com › My Logbook › Settings › API); kept in data\hamlog.json">
               <button class="key small" data-qsl-get="qrzlog" title="Download the confirmed QSOs of the QRZ.com logbook and mark the QSOs">DOWNLOAD</button>
               <small class="st"></small></div>
+            <div class="hl-qsl" data-qsl="hamqso"><span class="nm" title="HamQSO (hamqso.app): its log sends your eQSL HamQSO in the app or by e-mail; not eQSL.cc">HamQSO</span>
+              <input data-k="hamqso_port" class="wide" type="password" autocomplete="new-password" title="Your personal port in HamQSO: Profile › Receive from other programs. Whoever knows it can send QSOs with your callsign; kept in data\hamlog.json">
+              <button class="key small" id="hlHamqsoTest" title="Send a test message without a QSO: the Status card in HamQSO then shows the program as connected">TEST</button>
+              <small class="st" title="The personal port is in HamQSO: Profile › Receive from other programs">port: HamQSO › Profile › Receive from other programs</small>
+              <div class="hl-qsl-up"><label class="key small toggle" title="Send every QSO logged from now on to your HamQSO log (each minute; older QSOs are not sent). HamQSO then sends its eQSL to the station, when Automatic sending is on there. A QSO changed or deleted here later stays as it was in HamQSO"><input type="checkbox" data-qsl-auto="hamqso">AUTO UPLOAD</label><small class="up"></small></div></div>
             <small class="hl-qrzst" id="hlQslSum"></small>
           </div>
           <div class="hl-side" data-hl-side-page="imp" hidden>
@@ -2016,7 +2021,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <div class="hl-stbox" id="hlStBox" hidden></div><!-- STATS view (hlstats.js, hamlogstats.py) -->
         <div class="hl-body" id="hlBody">
           <table class="hl-table">
-            <thead><tr><th>DATE</th><th>UTC</th><th>CALL</th><th>COUNTRY</th><th>BAND</th><th>MODE</th><th class="r">MHz</th><th>S</th><th>R</th><th>NAME</th><th>QTH</th><th>GRID</th><th class="r">km</th><th>COMMENT</th><th title="Confirmations: L = LoTW, E = eQSL, Q = QRZ.com logbook, P = paper QSL">QSL</th><th>SOURCE</th><th></th></tr></thead>
+            <thead><tr><th>DATE</th><th>UTC</th><th>CALL</th><th>COUNTRY</th><th>BAND</th><th>MODE</th><th class="r">MHz</th><th>S</th><th>R</th><th>NAME</th><th>QTH</th><th>GRID</th><th class="r">km</th><th class="r" title="How many QSOs with this station are in the whole log (also /P, EA8/… and so on)">QSOs</th><th class="wb" title="The bands this station was worked on; the band of this QSO is lit">BANDS</th><th>COMMENT</th><th title="Confirmations: L = LoTW, E = eQSL, Q = QRZ.com logbook, P = paper QSL">QSL</th><th>SOURCE</th><th></th></tr></thead>
             <tbody id="hlRows"></tbody>
           </table>
           <p class="note" id="hlEmpty" hidden></p>
@@ -3694,6 +3699,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
                 <div class="rig-form">
                   <label title="The highest ALC (0–15) allowed while transmitting SSB, DVK, FT8 and LQ8: over it the level goes down by itself, at most 10 dB. 15 = never. FREEDV always holds the ALC at 0, TUNE looks for at most 2; not in FM and CW TX. Applies from the next transmission">Max ALC <input id="rigAlcMax" type="number" min="0" max="15" step="1"></label>
                   <label><input id="micTxAuto" type="checkbox"> AUTO LEVEL</label>
+                  <label title="On: every TUNE (the TUNE key and that of FT8 / LQ8) looks for the most power with the ALC at 2 at most and saves it as DRIVE of the band. Off: TUNE sends only the tone until you stop it (at most 30 s) and DRIVE stays as you set it. TUNE of the FREEDV tab always looks for the FREEDV level. Applies from the next TUNE"><input id="rigTuneDrive" type="checkbox"> TUNE SETS DRIVE</label>
                 </div>
                 <div class="rig-ctl"><div class="keys rc-keys"><button class="key" id="micTone">TONE</button><button class="key" id="micTone2">2-TONE</button></div><span class="note" id="txLevMsg"></span></div>
               </div>

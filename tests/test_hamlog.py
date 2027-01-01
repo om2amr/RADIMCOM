@@ -229,6 +229,13 @@ class HamlogTest(unittest.TestCase):
         self.assertIn("down", res["error"])
         self.assertEqual(res["queued"], 1)                               # kept for the next round
 
+    def test_qsos_and_bands_of_a_station_in_the_list(self):
+        """Counted over the whole log, whatever the filter; /P belongs to the same station."""
+        for i, (call, band) in enumerate((("OK1AA", "20m"), ("OK1AA", "20m"), ("OK1AA/P", "2m"), ("OK1AAB", "40m"))):
+            hamlog.save_qso({"call": call, "qso_date": f"2026120{i + 1}", "time_on": "1200", "band": band, "mode": "SSB"})
+        self.assertEqual(hamlog.query()["calls"], {"OK1AA": {"20m": 2, "2m": 1}, "OK1AA/P": {"20m": 2, "2m": 1}, "OK1AAB": {"40m": 1}})
+        self.assertEqual(hamlog.query(band="2m")["calls"], {"OK1AA/P": {"20m": 2, "2m": 1}})
+
     def test_helpers(self):
         self.assertEqual(hamlog.band_of(7.074), "40m")
         self.assertEqual(hamlog.band_of(145.5), "2m")

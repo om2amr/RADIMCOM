@@ -601,11 +601,24 @@ async function hlLoad(reset, quiet = false) {
     const d = await hlApi(`/api/hamlog?${hlFilterArgs()}&offset=${off}&limit=${HL_PAGE}`);
     if (quiet && d.total === hlTotal && d.found === hlFound) return;
     hlRows = reset || quiet ? d.rows : hlRows.concat(d.rows);
+    hlCalls = reset || quiet ? d.calls || {} : { ...hlCalls, ...d.calls };
     hlFound = d.found; hlTotal = d.total;
     hlMore = hlRows.length < hlFound;
     hlRenderRows(!(reset || quiet));
   } catch (e) { if (!quiet) { $("hlEmpty").hidden = false; $("hlEmpty").textContent = `Log: ${e.message}`; } }
   finally { hlBusy = false; }
+}
+var hlCalls = {};            // {call: {band: QSOs}} of the calls in the list, over the whole log
+/** The cells QSOs and BANDS of a row: how often and on which bands this station was worked (the band of the row lit). */
+function hlWorkedHtml(r) {
+  const per = hlCalls[r.call];
+  if (!per) return `<td class="r wn"></td><td class="wb"></td>`;
+  const at = (b) => { const i = HL_BAND_ORDER.indexOf(b); return i < 0 ? 99 : i; };
+  const bands = Object.keys(per).filter(Boolean).sort((a, b) => at(a) - at(b));
+  const n = Object.values(per).reduce((a, b) => a + b, 0);
+  const tip = escHtml(`${r.call}: ${n} QSO${n > 1 ? "s" : ""} in the log\n${bands.map((b) => `${b}: ${per[b]}×`).join("\n")}`);
+  return `<td class="r wn${n > 1 ? " more" : ""}" title="${tip}">${n}</td>` +
+    `<td class="wb" title="${tip}">${bands.map((b) => (b === r.band ? `<b>${escHtml(b)}</b>` : escHtml(b))).join(" ")}</td>`;
 }
 function hlRowHtml(r) {
   const d = r.qso_date || "", t = r.time_on || "";
@@ -618,7 +631,7 @@ function hlRowHtml(r) {
     `<td class="cty"${cty ? ` title="${escHtml(cty.name)}"` : ""}>${cty ? callCtyHtml(r.call) : ""}</td>` +
     c(r.band, "bd", "") + c(r.mode, "md", r.submode ? `${r.mode} ${r.submode}` : "") + c(r.freq ? (+r.freq).toFixed(3) : "", "r fq", r.freq || "") +
     c(r.rst_sent, "rs", "") + c(r.rst_rcvd, "rs", "") + c(r.name, "nm") + c(r.qth, "qt") + c(r.gridsquare, "gr", "") +
-    c(r.distance ? (+r.distance).toLocaleString("en") : "", "r km", r.ant_az ? `beam ${r.ant_az}°` : "") + c(r.comment, "cm") + c(hlQslTxt(r), "qsl", [r.lotw_qsl_rcvd === "Y" && `LoTW${r.lotw_qslrdate ? " " + r.lotw_qslrdate : ""}`,
+    c(r.distance ? (+r.distance).toLocaleString("en") : "", "r km", r.ant_az ? `beam ${r.ant_az}°` : "") + hlWorkedHtml(r) + c(r.comment, "cm") + c(hlQslTxt(r), "qsl", [r.lotw_qsl_rcvd === "Y" && `LoTW${r.lotw_qslrdate ? " " + r.lotw_qslrdate : ""}`,
       r.eqsl_qsl_rcvd === "Y" && `eQSL${r.eqsl_qslrdate ? " " + r.eqsl_qslrdate : ""}`, r.qrz_qsl_rcvd === "Y" && "QRZ.com logbook",
       r.qsl_rcvd === "Y" && "paper QSL"].filter(Boolean).join(", ") || "not confirmed") + c(src, "src") +
     `<td class="del"><button class="hl-ed" data-edit="${r.id}" title="Edit this QSO in the form on the left (a second click: back to a new QSO)">✎</button><button class="hl-x" data-del="${r.id}" title="Delete this QSO from the log (asks first)">×</button></td></tr>`;
@@ -802,16 +815,17 @@ function hlQslRender() {
   for (const row of document.querySelectorAll(".hl-qsl[data-qsl]")) {
     const l = (hlCfg.qsl_last || {})[row.dataset.qsl], st = row.querySelector(".st");
     if (st.classList.contains("busy")) continue;
-    st.textContent = l ? `last ${when(l.at)} UTC: ${l.n} confirmations, ${l.matched} QSOs marked, ${l.added} added` : "not downloaded yet";
-    st.title = st.textContent;                       // cut with … when it does not fit
-    st.classList.remove("bad");
+    const down = !!row.querySelector("[data-qsl-get]");        // HamQSO: only an upload
+    if (down) st.textContent = l ? `last ${when(l.at)} UTC: ${l.n} confirmations, ${l.matched} QSOs marked, ${l.added} added` : "not downloaded yet";
+    if (down) st.title = st.textContent;             // cut with … when it does not fit
+    if (down) st.classList.remove("bad");
     // AUTO UPLOAD: its switch and the uploader's last result
     const auto = row.querySelector("[data-qsl-auto]"), up = row.querySelector(".hl-qsl-up .up");
     if (!auto || !up) continue;
     const on = !!hlCfg[`${row.dataset.qsl}_auto`], u = (hlCfg.qsl_up || {})[row.dataset.qsl] || {};
     auto.checked = on;
-    const txt = !on ? "off: only the DOWNLOAD of confirmations" : u.error ? `upload: ${u.error}` :
-      `upload: ${u.added || 0} sent, ${u.dup || 0} already there, ${u.bad || 0} refused, ${u.queued || 0} queued` +
+    const txt = !on ? (down ? "off: only the DOWNLOAD of confirmations" : "off") : u.error ? `upload: ${u.error}` :
+      `upload: ${u.added || 0} sent, ${down ? `${u.dup || 0} already there, ${u.bad || 0} refused, ` : ""}${u.queued || 0} queued` +
       (u.at ? ` · last ${when(u.at)} UTC ${u.last || ""}` : " · waiting for a new QSO");
     up.textContent = txt;
     up.title = txt;
@@ -831,9 +845,18 @@ for (const el of document.querySelectorAll("[data-qsl-auto]")) {
 }
 // the uploader's result, refreshed while the QSL page is shown (the inputs are left alone)
 setInterval(async () => {
-  if (bodyTab !== "hl" || document.querySelector('[data-hl-side-page="qsl"]').hidden || !hlCfg || !hlCfg.eqsl_auto) return;
+  if (bodyTab !== "hl" || document.querySelector('[data-hl-side-page="qsl"]').hidden || !hlCfg || !(hlCfg.eqsl_auto || hlCfg.hamqso_auto)) return;
   try { hlCfg = await hlApi("/api/hamlog/config"); hlQslRender(); } catch (e) { /* the next round */ }
 }, 20000);
+$("hlHamqsoTest").addEventListener("click", async (e) => {
+  const st = e.target.parentElement.querySelector(".st");
+  st.classList.remove("bad");
+  try {
+    await hlApi("/api/hamlog/hamqso_test", {});
+    st.textContent = "test sent: look at the Status card in HamQSO";
+  } catch (err) { st.textContent = err.message; st.classList.add("bad"); }
+  st.title = st.textContent;
+});
 document.querySelector('[data-hl-side-page="qsl"]').addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-qsl-get]");
   if (!b) return;

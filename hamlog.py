@@ -50,8 +50,8 @@ EDITABLE = set(COLS)
 DEFAULTS = {"cluster_host": "dxc.ve7cc.net", "cluster_port": 23, "cluster_login": "", "cluster_password": "",
             "qrz_user": "", "qrz_password": "", "qrz_auto": True, "follow": [], "imported": {},
             "lotw_user": "", "lotw_password": "", "qrzlog_key": "", "eqsl_user": "", "eqsl_password": "", "qsl_last": {},
-            "eqsl_auto": False, "eqsl_since": 0, "qsl_up": {}}
-SECRETS = ("cluster_password", "qrz_password", "lotw_password", "qrzlog_key", "eqsl_password")
+            "eqsl_auto": False, "eqsl_since": 0, "qsl_up": {}, "hamqso_port": "", "hamqso_auto": False, "hamqso_since": 0}
+SECRETS = ("cluster_password", "qrz_password", "lotw_password", "qrzlog_key", "eqsl_password", "hamqso_port")
 QRZ_URL = "https://xmldata.qrz.com/xml/current/"
 QRZ_KEEP_S = 30 * 86400       # a callsign looked up again after this
 QRZ_MISS_S = 86400            # "not found" remembered this long
@@ -170,6 +170,8 @@ def _db():
     for k in COLS:
         if k not in have:                   # a column added in a later version
             c.execute(f"ALTER TABLE qso ADD COLUMN {k} TEXT")
+    if "hamqso_sent" not in have:           # when the QSO went to HamQSO (hamqso.py); not an ADIF field, so not in COLS
+        c.execute("ALTER TABLE qso ADD COLUMN hamqso_sent INTEGER")
     c.execute("CREATE INDEX IF NOT EXISTS qso_call ON qso(call)")
     c.execute("CREATE INDEX IF NOT EXISTS qso_ts ON qso(ts)")
     c.execute("CREATE TABLE IF NOT EXISTS callbook (call TEXT PRIMARY KEY, data TEXT, t INTEGER)")   # QRZ.com answers
@@ -324,9 +326,24 @@ def query(q="", band="", mode="", source="", offset=0, limit=200, qsl=""):
         n = c.execute(f"SELECT COUNT(*) FROM qso{where}", args).fetchone()[0]
         rows = [dict(r) for r in c.execute(f"SELECT * FROM qso{where} ORDER BY ts DESC, id DESC LIMIT ? OFFSET ?",
                                            [*args, limit, max(0, int(offset))])]
+        calls = _call_bands(c, {r["call"] for r in rows if r["call"]})
     finally:
         c.close()
-    return {"rows": rows, "total": total, "found": n}
+    return {"rows": rows, "total": total, "found": n, "calls": calls}
+
+
+def _base(call):
+    return max(call.split("/"), key=len)
+
+
+def _call_bands(c, calls):
+    """{call: {band: QSOs}} over the whole log (not only the filtered part); OK1AA, OK1AA/P and EA8/OK1AA count as one station."""
+    per = {_base(k): {} for k in calls}
+    for call, band, n in c.execute("SELECT call, IFNULL(band,''), COUNT(*) FROM qso WHERE call IS NOT NULL GROUP BY call, band"):
+        d = per.get(_base(call))
+        if d is not None:
+            d[band] = d.get(band, 0) + n
+    return {k: per[_base(k)] for k in calls}
 
 
 def call_info(call):
@@ -334,8 +351,8 @@ def call_info(call):
     call = (call or "").strip().upper()
     if len(call) < 3:
         return {"call": call, "qsos": []}
-    base = max(call.split("/"), key=len)
-    sync()                  # a QSO just made by FT8 TX counts too (at most every SYNC_EVERY_S)
+    base = _base(call)
+    sync()                 # a QSO just made by FT8 TX counts too (at most every SYNC_EVERY_S)
     c = _db()
     try:
         rows = [dict(r) for r in c.execute("SELECT * FROM qso WHERE call=? OR call LIKE ? OR call LIKE ? ORDER BY ts DESC LIMIT 500",
@@ -672,11 +689,13 @@ def _upload_loop():
     lock = None
     try:
         lock = _one_process_lock()
-        while lock and load_cfg().get("eqsl_auto"):
-            try:
-                eqsl_upload_round()
-            except Exception as e:      # noqa: BLE001 – keep the uploader alive (database busy, bad answer …)
-                print(f"hamlog: eQSL upload: {e}", flush=True)
+        import hamqso
+        while lock and _auto_on():
+            for name, send in (("eQSL", eqsl_upload_round), ("HamQSO", hamqso.upload_round)):
+                try:
+                    send()
+                except Exception as e:      # noqa: BLE001 – keep the uploader alive (database busy, bad answer …)
+                    print(f"hamlog: {name} upload: {e}", flush=True)
             time.sleep(UPLOAD_EVERY_S)
     finally:
         if lock:
@@ -684,11 +703,16 @@ def _upload_loop():
         _uploader["thread"] = None
 
 
+def _auto_on():
+    c = load_cfg()
+    return bool(c.get("eqsl_auto") or c.get("hamqso_auto"))
+
+
 def ensure_uploader():
-    """Starts the uploader thread while AUTO UPLOAD is on (it ends by itself when it is switched off)."""
+    """Starts the uploader thread while an AUTO UPLOAD (eQSL, HamQSO) is on (it ends by itself when it is switched off)."""
     with _lock:
         t = _uploader["thread"]
-        if load_cfg().get("eqsl_auto") and not (t and t.is_alive()):
+        if _auto_on() and not (t and t.is_alive()):
             _uploader["thread"] = threading.Thread(target=_upload_loop, name="hamlog-upload", daemon=True)
             _uploader["thread"].start()
 
@@ -1325,10 +1349,13 @@ def register(app):
                         c[k] = str(b[k]).strip()[:80]
                 if "qrz_auto" in b:
                     c["qrz_auto"] = bool(b["qrz_auto"])
-                if "eqsl_auto" in b:
-                    if b["eqsl_auto"] and not c.get("eqsl_auto"):
-                        c["eqsl_since"] = int(time.time())     # only the QSOs logged from now on
-                    c["eqsl_auto"] = bool(b["eqsl_auto"])
+                if "hamqso_port" in b:
+                    c["hamqso_port"] = re.sub(r"\D", "", str(b["hamqso_port"]))[:5]
+                for up in ("eqsl", "hamqso"):
+                    if f"{up}_auto" in b:
+                        if b[f"{up}_auto"] and not c.get(f"{up}_auto"):
+                            c[f"{up}_since"] = int(time.time())     # only the QSOs logged from now on
+                        c[f"{up}_auto"] = bool(b[f"{up}_auto"])
                 save_cfg(c)
             ensure_uploader()
         c = load_cfg()
@@ -1339,7 +1366,7 @@ def register(app):
                         "qrz_auto": c.get("qrz_auto", True), "qrz_sub": _qrz["sub"],
                         "lotw_user": c.get("lotw_user", ""), "eqsl_user": c.get("eqsl_user", ""),
                         "has": {k: bool(c.get(k)) for k in SECRETS}, "qsl_last": c.get("qsl_last", {}),
-                        "eqsl_auto": bool(c.get("eqsl_auto")), "qsl_up": c.get("qsl_up", {}),
+                        "eqsl_auto": bool(c.get("eqsl_auto")), "hamqso_auto": bool(c.get("hamqso_auto")), "qsl_up": c.get("qsl_up", {}),
                         "my_call": my_call(), "my_grid": grid})
 
     @app.route("/api/hamlog/worked")
@@ -1382,3 +1409,5 @@ def register(app):
 
     import hamlogstats
     hamlogstats.register(app)           # /api/hamlog/detail: the STATS view of the LOG block
+    import hamqso
+    hamqso.register(app)                # /api/hamlog/hamqso_test: the TEST key of the QSL page

@@ -74,6 +74,7 @@ function rigRender(d) {
     $("rigPtt").value = c.ptt || "off";
     $("rigMeter").value = c.meter || "pwr";
     $("rigAlcMax").value = c.alc_max ?? 3;
+    $("rigTuneDrive").checked = c.tune_drive !== false;
     $("rigPpm").value = c.ppm || 0;
     $("rigRpt2").checked = c.rpt_2m !== false;
     $("rigRpt2Khz").value = c.rpt_2m_khz ?? -600;
@@ -111,7 +112,7 @@ $("rigSave").addEventListener("click", async () => {
   if (ptt !== "off" && !txAck) { $("rigPtt").value = "off"; msg.textContent = "PTT left OFF"; setTimeout(() => { msg.textContent = ""; }, 3000); return; }
   try {
     await rigApi("/api/rig", { vfo: $("rigVfo").value, port: $("rigPort").value, baud: Number($("rigBaud").value), dig: $("rigDig").value,
-      ptt, tx_ack: txAck, meter: $("rigMeter").value, alc_max: (rigCfg && rigCfg.alc_max) ?? 3, ppm: Number($("rigPpm").value) || 0,
+      ptt, tx_ack: txAck, meter: $("rigMeter").value, alc_max: (rigCfg && rigCfg.alc_max) ?? 3, tune_drive: !rigCfg || rigCfg.tune_drive !== false, ppm: Number($("rigPpm").value) || 0,
       rpt_2m: $("rigRpt2").checked, rpt_2m_khz: Number($("rigRpt2Khz").value), rpt_70: $("rigRpt70").checked,
       rpt_70_khz: Number($("rigRpt70Khz").value) });
     msg.textContent = "Saved";

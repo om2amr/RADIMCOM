@@ -521,6 +521,23 @@ class TestFlow(Base):
         self.assertFalse(mic.armed or mic.tuning)
         self.assertTrue(self.streams[0].closed)
 
+    def test_tune_sets_drive_switch(self):
+        """TUNE SETS DRIVE off: no search with the TUNE key; that of a search before is not shown again."""
+        import txauto
+        import txdrive
+        f, mic = self.make("USB")
+        with tempfile.TemporaryDirectory() as d:
+            drive = txdrive.Drive(os.path.join(d, "d.json"), f, [])
+            mic.auto = txauto.AlcTune(f, drive)
+            for on in (True, False):
+                f.cfg = dict(f.cfg, tune_drive=on)
+                mic.tune(True)
+                self.assertIs(mic.auto.busy(), on)
+                self.assertEqual(mic.auto.state["state"], "wait" if on else "")
+                mic.auto.state = dict(mic.auto.state, state="done")
+                mic.tune(False)
+                self.assertEqual(mic.auto.state["state"], "")
+
     def satellite(self, mode, inverting=True):
         """MIC TX's fake station on a linear satellite: downlink 435.850 in `mode`, uplink 145.900."""
         f, mic = self.make(mode, 435_850_000.0)

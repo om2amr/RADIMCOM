@@ -872,8 +872,8 @@ class Ft8Station:
         s.message = "TUNE"
         self.follow.tune_hold = True             # HIGH SWR does not end a TUNE (rigfollow: the tuner needs it)
         s.play(tone, self.clock(), on_done=self._tune_done)
-        if self.auto:
-            was = self.drive_fn()                # in the tone already
+        if self.auto and self.follow.cfg["tune_drive"]:     # off: the tone at the DRIVE set by hand, until it is stopped
+            was = self.drive_fn()               # in the tone already
             run = self._tune_id = object()
             self.auto.start(lambda db: setattr(s.player, "trim_db", db - was), over=lambda: self._tune_over(run))
         self._changed()
