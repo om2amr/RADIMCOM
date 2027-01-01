@@ -5,6 +5,8 @@ done (no HIGH SWR, a steady PO), then moves the level and reads PWR and ALC (rig
   1. ALC over alc_ok (DRIVE: 2 of 15, FREEDV: 0): down by DOWN_DB until it is not. Else up by UP_DB until it is, or 0 dB
      is reached.
   2. The span between the two is halved down to FINE_DB.
+     PWR and ALC flicker by a step or two: of READS readings per level the middle one counts, so one peak does not give a
+     good level away. FREEDV (ALC 0): the highest of READS_0, there a peak spreads the signal.
   3. The result is the level with the highest PWR of those with the ALC at alc_ok or less, checked again, then saved. The ALC
      flickers by 1 and creeps up while the radio warms: when the check fails, down by FINE_DB until it holds.
 Only a finished search is saved: TUNE ended earlier, HIGH SWR, no ALC reading or DRIVE moved by hand leave the old value.
@@ -21,7 +23,8 @@ SETTLE_S = 1.2          # no HIGH SWR and the PO within 1 step for this long: th
 SWR_SETTLE_S = 2.5      # the same after a HIGH SWR: the tuner may still go on to a better match
 TX_MIN_S = 2.5          # the tuner has at least this long from keying before the level is moved (as atune.py)
 LEVEL_S = 0.5           # from a new level to its meter reading: the audio waiting (0.2 s), the sound card, the radio
-READS = 2               # ALC readings per level, the higher one counts
+READS = 5               # ALC and PWR readings per level, the middle one counts; fewer when most of them agree already
+READS_0 = 2             # the same for a level that allows no ALC (FREEDV): the highest one counts
 READ_MAX_S = 2.0        # no ALC reading for this long: the radio does not give it
 BAD_N, BAD_S = 5, 3.0   # so many garbled CAT replies within this time: RF on the CAT line, PWR / ALC / SWR mean nothing
 BAD_FROM_S = 9.0        # not told before: while the tuner works there may be RF everywhere (its cycle takes up to 6 s)
@@ -186,7 +189,7 @@ class AlcTune:
             self._pause(ev)
 
     def _alc(self, ev, apply, db):
-        """(ALC, PWR 0-15) with the level at db, the highest of READS readings."""
+        """(ALC, PWR 0-15) with the level at db: the middle one of READS readings, at ALC 0 the highest of READS_0."""
         self.at = self.level.trial = db
         if ev.is_set():                         # stop() came in between: it must not leave a trial level behind
             self.level.trial = None
@@ -197,18 +200,22 @@ class AlcTune:
         t = self.clock()
         while self.clock() - t < LEVEL_S:
             self._pause(ev)
-        n, top, power, got, t = self.follow.alc_n, 0, 0, 0, self.clock()
-        while got < READS:
+        ok = self.level.alc_ok
+        most = READS // 2 + 1
+        n, alc, po, t = self.follow.alc_n, [], [], self.clock()
+        while len(alc) < READS_0 if not ok else max(sum(a <= ok for a in alc), sum(a > ok for a in alc)) < most:
             self._pause(ev)
             r = self.follow.radio
             if r.get("high_swr"):
                 raise HighSwr
             if self.follow.alc_n != n and r.get("alc") is not None:
-                n, top, got = self.follow.alc_n, max(top, r["alc"]), got + 1
-                power = max(power, r.get("po") or 0)
+                n, t = self.follow.alc_n, self.clock()
+                alc.append(r["alc"])
+                po.append(r.get("po") or 0)
             elif self.clock() - t > READ_MAX_S:
                 raise Quit("the radio gives no ALC reading")
-        return top, power
+        i = (len(alc) - 1) // 2 if ok else -1
+        return sorted(alc)[i], sorted(po)[i]
 
     def _search(self, ev, apply):
         """-> (level, PWR, ALC): the most power among the levels tried with the ALC at alc_ok of the level or less."""

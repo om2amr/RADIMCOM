@@ -121,6 +121,23 @@ class TestAlcTune(unittest.TestCase):
                 self.assertEqual(self.go(r, start)["state"], "done", (rate, start, self.a.state))
                 self.assertLess(r.t, 20.0)
 
+    def test_one_peak_does_not_count(self):
+        """FT-897 on 21 MHz, 2027-01-01: single ALC peaks over the steady value; the level found is that without them."""
+        for start in (-12.0, -4.0, 0.0):
+            self.go(Radio(-6.0), start)
+            clean = self.d.db()
+            r = Radio(-6.0)
+
+            def wait(ev, s, r=r, plain=r.wait):
+                n, stop = r.alc_n, plain(ev, s)
+                if r.alc_n != n and r.alc_n % 4 == 0:
+                    r.radio["alc"] += 3
+                return stop
+            r.wait = wait
+            self.assertEqual(self.go(r, start)["state"], "done")
+            self.assertEqual(self.d.db(), clean, start)
+            self.assertLess(r.t, 20.0)
+
     def test_garbled_cat(self):
         """2026-12-30 on 30 m: RF on the CAT line, three bad replies in every poll, PO and HIGH SWR jump."""
         def radio(until):
