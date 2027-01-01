@@ -202,6 +202,7 @@ class TestAlcTune(unittest.TestCase):
         r.po = 0
         self.kept(r, "No power")
         self.kept(Radio(-10.0, mode="PKT"), "")
+        self.kept(Radio(-10.0, mode="FM"), "is in FM, not DIG")             # the radio did not take DIG (2027-01-01)
         r = Radio(-10.0)
         r.hook = lambda r: setattr(r, "tx", r.t < 4.0)                      # TUNE ended in the middle
         self.kept(r, "")

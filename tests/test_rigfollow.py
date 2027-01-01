@@ -400,6 +400,32 @@ class TestPtt(Base):
         self.assertFalse(f.transmitting())
         self.assertEqual(self.changes[-1], False)
 
+    def test_radio_refuses_the_mode(self):
+        """FT-897 on 80 m, 2027-01-01: it stays in FM whatever is sent. No PTT until DIG is read back."""
+        plain, self.radio.mode = self.radio.handle, rig897.MODES["FM"]
+        stuck = [True]
+        self.radio.handle = lambda f, baud: (b"\xf0" if stuck[0] and f[4] == rig897.CMD_SET_MODE else plain(f, baud))
+        self.vfo.digital = True
+        f = self.keyed()
+        self.assertIn("being switched to DIG", f.why_no_tx())
+        self.run_steps(f, 30)
+        self.assertIn("is in FM, not DIG", f.why_no_tx())
+        with self.assertRaisesRegex(ValueError, "is in FM, not DIG"):
+            f.ptt(True)
+        self.assertFalse(self.radio.ptt)
+        stuck[0] = False                                       # it takes the mode again
+        self.run_steps(f, 15)
+        self.assertEqual(f.ptt(True), "20 m")
+
+    def test_mode_change_is_read_back_soon(self):
+        f = self.keyed()
+        self.run_steps(f, 12)
+        self.vfo.mode = "LSB"
+        self.run_steps(f, 1)
+        self.assertIn("being switched to LSB", f.why_no_tx())
+        self.run_steps(f, 3)                                   # 0.3 s, not the whole second of POLL_S
+        self.assertEqual(f.why_no_tx(), "")
+
     def test_outside_the_bands(self):
         self.vfo.hz = 10_120_000.0
         f = self.keyed()

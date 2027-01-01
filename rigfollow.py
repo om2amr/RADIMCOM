@@ -59,6 +59,8 @@ RPT_BANDS = (("2m", 145_593_750, 145_793_750), ("70", 438_643_750, 439_431_250))
 SAT_SEGMENTS = ((145_800_000, 146_000_000), (435_000_000, 438_000_000))
 TUNE_TRIES = 4        # before PTT on another frequency: the radio may refuse CAT tuning right after a TX, so it is read back
 TUNE_GAP_S = 0.06
+MODE_READ_S = 0.2     # a mode sent is read back after this long
+MODE_BAD_N = 2        # reads in a row in another mode: the radio does not take ours (one alone: it was still switching)
 PPM_MAX = 50.0        # the radio's frequency calibration, ± ppm
 DIG_CHOICES = ("auto", "on", "off")
 PTT_CHOICES = ("off", "cat", "rts", "dtr")
@@ -201,6 +203,7 @@ class RigFollow:
         self.status, self.error = "off", ""
         self.baud = 0                     # the rate in use (found or set)
         self.sent = (None, None)          # (Hz, radio mode) last sent
+        self.mode_bad = 0                 # reads in a row with the radio in another mode than the one sent (it refused it)
         self.skipped = ""                 # why the last VFO change was not sent
         self.radio = {}                   # last read: hz, mode, s_meter, squelch_open
         self.next_poll = self.retry_at = self.next_reload = 0.0
@@ -322,7 +325,9 @@ class RigFollow:
                 if now >= self.next_poll:
                     self.next_poll = now + POLL_S
                     hz, mode = self.rig.read_freq_mode()
-                    if not self.rig.tx_on and self.sent[1] and base_mode(mode) != self.sent[1]:
+                    wrong = not self.rig.tx_on and self.sent[1] and base_mode(mode) != self.sent[1]
+                    self.mode_bad = self.mode_bad + 1 if wrong else 0
+                    if wrong:
                         # the radio changed its mode itself (band memory, its knob): ours goes again in the next pass
                         self.cat.note(f"radio in {mode}, not {self.sent[1]}: mode sent again", False)
                         self.sent = (self.sent[0], None)
@@ -448,6 +453,8 @@ class RigFollow:
         if want_mode and want_mode != sent_mode:
             self.rig.set_mode(want_mode)
             sent_mode = want_mode
+            if not self.mode_bad:         # PTT waits until it is read back (why_no_mode): soon, not in up to POLL_S
+                self.next_poll = min(self.next_poll, self.clock() + MODE_READ_S)
         self.sent = (sent_hz, sent_mode)
 
     def radio_freq(self, hz):
@@ -499,7 +506,7 @@ class RigFollow:
             if self.sent[1] != CW_TX_MAP[mode][0]:
                 return f"CW TX: the radio is being switched to {CW_TX_MAP[mode][0]}"
         tt = None if self.transmitting() else self.tx_target()
-        why = "" if self.transmitting() else self.why_no_sat(tt)
+        why = "" if self.transmitting() else self.why_no_mode() or self.why_no_sat(tt)
         if why:
             return why
         if tt:                            # it transmits on the uplink / repeater input, not where it listens
@@ -510,6 +517,17 @@ class RigFollow:
         if not self.tx_band():
             return f"{hz / 1e6:.4f} MHz is outside the allowed TX bands" if hz else "the radio's frequency is not known yet"
         return ""
+
+    def why_no_mode(self):
+        """Why PTT is refused because the radio is not read back in the mode sent ("" = it is). Seen 2027-01-01 on 80 m: it
+        stayed in FM, answered SET MODE DIG with F0 (its menu was open, at the power setting) and TUNE went out as an FM carrier."""
+        # sent[1] is None between a read of the wrong mode and the next pass, which sends ours again
+        want, mode = self.sent[1] or self.radio_target(*self.get_vfo())[1], self.radio.get("mode")
+        if not want or mode and base_mode(mode) == want:
+            return ""
+        if mode and self.mode_bad >= MODE_BAD_N:
+            return f"the radio is in {mode}, not {want}, and does not take the mode over CAT: is a menu open on the radio? Close it"
+        return f"the radio is being switched to {want}"
 
     def why_no_sat(self, tt):
         """Why PTT is refused because of a satellite ("" = it is not); tt = tx_target()."""

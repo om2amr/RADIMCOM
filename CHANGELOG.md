@@ -12,6 +12,9 @@ Test beta (GitHub branch `1.7beta1`; continues 1.6).
   reject a level. Now most of up to five readings decide. TUNE of the FREEDV tab still counts every peak.
 - FT8 / LQ8, CLR clears everything heard: the decodes, the QSO window and the stations of the map and list, also in the other tabs of
   this VFO. CLR beside the map does the same. A running QSO and the log stay.
+- **FT-897, no PTT in the wrong mode:** with a menu open the radio takes no mode over CAT, and TUNE or the voice could go out in FM
+  instead of DIG. Now PTT waits until the radio is read back in the right mode (about 0.3 s after a change) and otherwise says why it
+  does not transmit; TUNE says so too. No measurable CPU or memory cost.
 - **HAMLOG, upload to HamQSO** (QSL page, off by default): with your personal port of [HamQSO](https://hamqso.app) (Profile › Receive
   from other programs) and **AUTO UPLOAD** on, every QSO logged from then on goes to your HamQSO log within about a minute, and HamQSO
   can send its eQSL. **TEST** checks the connection without a QSO. Nothing runs while it is off.

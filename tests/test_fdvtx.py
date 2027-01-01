@@ -208,7 +208,7 @@ class Flow(Base):
         self.assertEqual(self.radio.mode, rig897.MODES["USB"])
         self.assertIn("MIC", f.why_no_tx())                 # not the radio's own microphone as SSB
         mic.arm(True)
-        self.run_steps(f)
+        self.run_steps(f, 4)      # PTT only after the radio is read back in the mode
         self.assertEqual((self.radio.mode, self.radio.hz), (rig897.MODES["DIG"], 7_174_000))
         self.assertEqual(f.why_no_tx(), "")
 

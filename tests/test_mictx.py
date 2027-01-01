@@ -207,7 +207,7 @@ class TestFlow(Base):
         for mode, want in (("FM", 0.0), ("USB", -20.0)):
             self.vfo.mode = mode
             mic.arm(True)
-            self.run_steps(f)
+            self.run_steps(f, 4)      # PTT only after the radio is read back in the mode
             self.assertEqual(vol["Realtek"], want, mode)
             f.ptt(True)
             self.run_steps(f, 2)
@@ -510,7 +510,7 @@ class TestFlow(Base):
         self.assertAlmostEqual(level_db(out, 1000, 48000), 20 * np.log10(mictx.TONE_PEAK), delta=1.5)
         f.ptt(False)
         self.vfo.mode = "FM"
-        self.run_steps(f)
+        self.run_steps(f, 4)      # PTT only after the radio is read back in the mode
         self.assertEqual(self.radio.mode, rig897.MODES["PKT"])
         n = len(self.streams[0].out)
         f.ptt(True)
@@ -651,7 +651,7 @@ class TestFlow(Base):
         f.ptt(False)
         mic.audio(self.pcm(), 16000)
         self.vfo.mode = "USB"
-        self.run_steps(f)
+        self.run_steps(f, 4)      # PTT only after the radio is read back in the mode
         f.ptt(True)
         m = mic.audio(self.pcm(), 16000)
         self.assertNotIn("sub", m)

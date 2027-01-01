@@ -107,8 +107,11 @@ class AlcTune:
             for _ in range(3):
                 self._settle(ev, swr)
                 band = self.drive.band()
-                if not band or not str(self.follow.radio.get("mode") or "").startswith("DIG"):
-                    raise Quit("")              # the level is not for this mode / frequency
+                mode = str(self.follow.radio.get("mode") or "")
+                if not band or mode.startswith("PKT"):
+                    raise Quit("")              # the level is not for this frequency / for FM
+                if not mode.startswith("DIG"):
+                    raise Quit(f"The radio is in {mode or 'an unknown mode'}, not DIG: is a menu open on the radio? Close it")
                 try:
                     found = self._search(ev, apply)
                     if self._cat_bad():
