@@ -243,6 +243,7 @@ class Ft8Station:
         self.user_off = True             # HALT / ENABLE TX off by the user (or nothing started yet): no AUTO ANSWER
         self.why_off = ""              # why TX went off by itself (watchdog, no answer, error)
         self.history = []              # {t, dir: "tx" | "rx", msg, snr}
+        self._qso_hidden = False       # CLR after the QSO ended: it is not shown, but its repeated RR73 stays known
         self.logged = self._read_logged()
         self.n_logged = self._count_logged()
         self._thread = None
@@ -282,6 +283,13 @@ class Ft8Station:
             self.kind, self.qso, self.once_msg, self.dx_last = "idle", None, None, None
             self.user_off = True
             self.pending, self.history = [], []
+        self._changed()
+
+    def clear_window(self):
+        """CLR: the QSO window is emptied; a running QSO, its callers waiting and the log are not touched."""
+        with self.lock:
+            self.history = []
+            self._qso_hidden = self.qso is not None and self.qso.state in ("idle", "done")
         self._changed()
 
     # ---------- HUNT (ft8hunt.py) ----------
@@ -606,6 +614,7 @@ class Ft8Station:
     def _arm(self):
         self.mic_off()                       # MIC / TUNE / DVK left on (its page closed): its audio would go out too
         self.armed = True
+        self._qso_hidden = False
         self.why_off = ""
         self.user_off = False
         self.last_action = self.clock()
@@ -1106,7 +1115,7 @@ class Ft8Station:
             d["next_msg"] = self.once_msg
         elif self.kind == "tune":
             d["next_msg"] = "TUNE"
-        elif q is not None:
+        elif q is not None and not self._qso_hidden:
             grid, km = self._dx_grid_km(q)
             d.update(state=q.state, dx=q.dx, dx_grid=grid, dx_km=km, rst_sent=q.rst_sent, rst_rcvd=q.rst_rcvd,
                      tries=q.sent, next_msg=q.message(), cq_mod=q.cq_mod)

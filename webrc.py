@@ -60,7 +60,7 @@ SET_KEYS = frozenset(DECODERS) | frozenset((
 G, GP, GD = ("GET",), ("GET", "POST"), ("GET", "DELETE")
 ALLOW = {
     "api/state": G, "api/events": G, "api/audio": G, "api/mpx": G, "api/events/pause": ("POST",), "api/set": ("POST",),
-    "api/ft8": G, "api/ft8/stations": GD, "api/msk144": GD, "api/bpsk": GD, "api/navtex": GD, "api/cw": GP, "api/rtty": GP,
+    "api/ft8": GD, "api/ft8/stations": GD, "api/msk144": GD, "api/bpsk": GD, "api/navtex": GD, "api/cw": GP, "api/rtty": GP,
     "api/packet": GP, "api/sstv": GP, "api/sstv/image.png": G, "api/wefax": GP, "api/wefax/image.png": G, "api/acars": GP,
     "api/cpdlc": GP, "api/ais": GP, "api/sonde": GP, "api/sonde/sites": G, "api/positions": G,
     "api/memories": GP, "api/memory_groups": GP, "api/location": GP, "api/station": GP, "api/antennas": G,

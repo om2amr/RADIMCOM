@@ -455,6 +455,25 @@ class TestStation(unittest.TestCase):
         self.assertEqual(sum(1 for h in self.st.history if h["msg"] == "OM2AMR LY5J -11"), 1)   # one line, not two
         self.st.command({"cmd": "halt"})
 
+    def test_clear_window(self):
+        """CLR: a running QSO stays; one that ended is not shown any more, but its late 73 is still not answered."""
+        self.st.command({"cmd": "cq", "parity": 0})
+        self.st.clear_window()
+        self.assertEqual(self.st.status()["state"], "cq")
+        self.assertTrue(self.st.armed)
+        self.finish_qso()
+        self.assertEqual(self.st.status()["dx"], "OK1ABC")
+        self.st.clear_window()
+        s = self.st.status()
+        self.assertEqual(s["history"], [])
+        self.assertNotIn("dx", s)
+        self.assertEqual(s["n_logged"], 1)
+        self.decode("OM2AMR OK1ABC 73")
+        self.assertFalse(self.st.armed)
+        self.st.on_decode({"msg": "OM2AMR LY5J -11", "snr": -7, "time": "12:01:15", "df": 1500})
+        self.assertEqual(self.st.status()["dx"], "LY5J")    # the next QSO is shown again
+        self.st.command({"cmd": "halt"})
+
     def test_auto_cq_again_after_a_qso(self):
         """AUTO CQ: CQ at once, a QSO, its 73: CQ again (CQ DX kept); 5 min by default instead of the watchdog."""
         self.assertEqual(self.st.cfg["auto_cq_min"], 5)

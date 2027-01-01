@@ -781,7 +781,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
         <label class="wf-opt spot-opt" title="Report the FT8 decodes to pskreporter.info with the callsign of SETTINGS › STATION (all VFOs)"><input type="checkbox" data-spot="pskreporter">PSK REPORTER</label><span class="spot-cnt" data-spot-cnt="pskreporter" title="Spots sent by this VFO since its start (failed ones in red, listed in the daily log logs\spots)"></span>
         <label class="wf-opt spot-opt" hidden title="Announce our own LQ8 transmissions on the live map lq8.org/live (all VFOs): callsign, 4-character grid, band and frequency, public for 10 min. The map shows who transmits, not who is heard; PSK Reporter does not know LQ8 yet"><input type="checkbox" data-spot="lq8org">LQ8.ORG</label><span class="spot-cnt" data-spot-cnt="lq8org" hidden></span>
         <label class="wf-opt" title="NEEDED: each sending station compared with HAMLOG – NEW DXCC (country never worked), NEW BAND (country not on this band), NEW GRID (locator not on this band), NEW CALL (never worked); worked on this band = struck out"><input type="checkbox" id="ft8Need">NEEDED</label>
-        <label class="wf-opt" title="ALERT: a short beep when a station calls CQ that would be a NEW DXCC or a NEW BAND (each station at most once in 15 min)"><input type="checkbox" id="ft8NeedAlert">ALERT</label>        <button id="ft8Clear" class="key small">CLR</button>
+        <label class="wf-opt" title="ALERT: a short beep when a station calls CQ that would be a NEW DXCC or a NEW BAND (each station at most once in 15 min)"><input type="checkbox" id="ft8NeedAlert">ALERT</label>        <button id="ft8Clear" class="key small" title="Clear the decodes, the QSO window and the stations heard (map and list), also in the other tabs of this VFO; a running QSO and the log stay">CLR</button>
       </div>
       <p class="note">Decodes the USB passband 0–3 kHz above the tuned frequency in 15 s cycles timed by the PC clock (must be accurate to ±1 s).</p>
       <!-- FT8 TX through the FT-897 (ft8qso.py, static/ft8tx.js): shown on the VFO that holds the radio -->
@@ -842,7 +842,7 @@ Key lit = on · fast blinking = a transmission is being transcribed · slow blin
           </div>
           <span id="ft8MapInfo" class="muted"></span><span id="ft8HeardInfo" class="muted"></span>
           <button id="ft8ListKey" class="key small" title="The list of the stations heard beside the map (on / off)">LIST</button>
-          <button id="ft8MapClr" class="key small" title="Clear the stations of the map (also in the other tabs of this VFO)">CLR</button>
+          <button id="ft8MapClr" class="key small" title="Clear the decodes, the QSO window and the stations heard (map and list), also in the other tabs of this VFO; a running QSO and the log stay">CLR</button>
         </div>
         <div class="ft8-map-body">
           <div class="ais-map-main"><div id="ft8Map"></div><div id="ft8MapNote" class="muted"></div></div>

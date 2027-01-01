@@ -614,6 +614,11 @@ class Ft8Decoder:
             self._prune(time.time())
             return [dict(s) for s in self.stations.values()]   # copies: the decoder thread updates them
 
+    def clear(self):
+        """CLR: the decodes and the stations heard."""
+        self.decodes.clear()
+        self.clear_stations()
+
     def clear_stations(self):
         with self.lock:
             self.stations.clear()

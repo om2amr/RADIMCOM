@@ -1076,8 +1076,15 @@ def api_tx():
 threading.Thread(target=tx_watchdog, name="tx-watchdog", daemon=True).start()
 
 
-@app.route("/api/ft8")
+@app.route("/api/ft8", methods=["GET", "DELETE"])
 def api_ft8():
+    """The newest decodes; DELETE (CLR) clears them, the stations heard and the QSO window."""
+    if request.method == "DELETE":
+        ft8.clear()
+        ft8_station.clear_window()
+        hub.event("ft8clear", {})
+        hub.event("ft8stclear", {})
+        return jsonify(ok=True)
     return jsonify(list(ft8.decodes))
 
 

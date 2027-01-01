@@ -3873,11 +3873,16 @@ $("ft8Bands").addEventListener("click", async (e) => {
   if (!st.ft8) { st.ft8 = true; $("ft8On").checked = true; changes.ft8 = true; }
   send(changes);
 });
-$("ft8Clear").addEventListener("click", () => {
+function ft8RowsClear() {
   $("ft8Rows").innerHTML = "";
   $("ft8Empty").hidden = false;
   ft8Cycle = null;
   ft8Count = 0;
+}
+// CLR: the decodes, the QSO window and the stations heard, on the server too (its events clear the other tabs)
+$("ft8Clear").addEventListener("click", async () => {
+  ft8RowsClear();
+  try { await fetch(vbase + "/api/ft8", { method: "DELETE" }); } catch { /* server unreachable */ }
 });
 
 // ---------- FT8 station map: the stations heard (by the locator in their messages), kept 24 h by the server ----------
@@ -4166,10 +4171,7 @@ function setFt8Win(sec) {
 $("ft8Win").addEventListener("click", (e) => { const b = e.target.closest("[data-win]"); if (b) setFt8Win(Number(b.dataset.win)); });
 for (const b of $("ft8Win").children) b.classList.toggle("on", Number(b.dataset.win) === ft8Win);
 $("ft8MapList").addEventListener("click", (e) => { const r = e.target.closest("[data-call]"); if (r && !r.classList.contains("nopos")) ft8Select(r.dataset.call); });
-$("ft8MapClr").addEventListener("click", async () => {
-  try { await fetch(vbase + "/api/ft8/stations", { method: "DELETE" }); } catch { /* server unreachable */ }
-  ft8StClear();
-});
+$("ft8MapClr").addEventListener("click", () => $("ft8Clear").click());   // the same CLR beside the map
 // GRID key of the map: the locator grid, remembered in the browser; our report next to the calls always (no RX key)
 var ft8GridOn = recall("ft8Grid") !== "0", ft8RxOn = true, ft8Grid = null;   // var: the map can open before this line
 function renderFt8MapOpts() {
@@ -15144,7 +15146,7 @@ function connectEvents(v) {
     addFt8(d, true);
     renderFt8Info(`cycle ${ft8Cycle} · ${ft8Count} messages`);
   });
-  on("ft8clear", () => $("ft8Clear").click());       // FT8 <-> LQ8: the decodes of the other mode go
+  on("ft8clear", ft8RowsClear);       // CLR, FT8 <-> LQ8: the decodes of the other mode go
   on("wefaxnew", (d) => wefaxReset(d.id, d.width));
   on("wefaxrow", (d) => { if (d.id === wfx.id) wefaxAddRow(d.row); });
   on("wefaxtrim", (d) => { if (d.id === wfx.id) wefaxTrim(d.rows); });
